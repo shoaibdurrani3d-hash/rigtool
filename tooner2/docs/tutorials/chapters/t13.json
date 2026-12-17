@@ -1,0 +1,419 @@
+{
+ "n": "13",
+ "t": "3D motion on a free-bone character + dummies",
+ "intro": "3D motion is not only for rigged characters like Ben · 360 rig. Layered art with free bones (made in the Bone Editor) can walk, wave and kneel from the same 3D motions, like Cartoon Animator's 3D motion on G3 / sprite characters. Tooner gives the layers ONE human skeleton, makes the hands, feet and head end effectors, maps every bone to the 3D skeleton, and then turns each 3D motion into ONE clip on the character. At the end you make 3D Motion dummies: plain grey bodies at 5 angles that do a motion together.",
+ "make": "Ben's layers become a free-bone character with a human skeleton and a Rig GUI. He walks two steps and kneels down from 3D motions. Then 5 dummies walk with Ben, each at its own angle.",
+ "uses": [
+  "Import (an SVG with layers)",
+  "Animate › 🦴 Bone Editor › 🧍 Human body",
+  "📷 Custom Rig GUI (Motion Key Editor)",
+  "🎥 3D Motion (free bones) window",
+  "Timeline › 🎥 Motion row",
+  "Character › Ready-made › 🧍 3D Motion dummies"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Animate** tab at the top.",
+  "You need layered art: an SVG whose parts are groups named by what they are - **head, body, arm_L, arm_R, hand_L, hand_R, leg_L, leg_R, foot_L, foot_R** (left / right from _L / _R). The pictures use Ben's own layers.",
+  "Click **⏱ Timeline** at the top so you can see the clips."
+ ],
+ "steps": [
+  {
+   "t": "Import the layered art",
+   "text": "Click **Import** in the top bar (1) and choose your SVG. Every group of the file becomes a layer - the Layer Manager lists them (2) - and the art becomes a bone character: the **🦴 Bone Editor** opens and says \"Character Ben · 10 layers · 10 bones\" (3), one bone per layer. Below the bone tools is the **🧍 Human body** section (4).",
+   "img": {
+    "src": "t13/01_import.png",
+    "crop": [
+     0,
+     0,
+     1600,
+     700
+    ],
+    "marks": [
+     [
+      857,
+      16,
+      "1"
+     ],
+     [
+      1432,
+      293,
+      "2"
+     ],
+     [
+      189,
+      122,
+      "3"
+     ],
+     [
+      189,
+      525,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Other art (a picture, an SVG without groups): Bone Editor › Make Bone Character, then name the layers in the Layer Manager."
+  },
+  {
+   "t": "Human bones from layer names",
+   "text": "Click **🧍 Human bones from layer names** (1). Tooner reads each layer's name and places its bones from the layer's own box: an arm gets an upper arm + forearm, a leg a thigh + shin, the body a Hip + Chest, the head a Neck + Head, a hand or foot one bone - all joined into ONE body with the Hip at the root (2). The line below says \"5 end effectors · 16 / 16 bones mapped · **ready for 3D motion**\" (3).",
+   "img": {
+    "src": "t13/02_human.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     840
+    ],
+    "marks": [
+     [
+      189,
+      449,
+      "1"
+     ],
+     [
+      847,
+      450,
+      "2"
+     ],
+     [
+      189,
+      522,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "One undo brings the old bones back. Layers with other names (hat, hair, tail…) keep their own bones."
+  },
+  {
+   "t": "End effectors",
+   "text": "The red rings at the hands, feet and head are END EFFECTORS (3): the bones IK reaches with. Dragging one pulls its limb up to the body's branch (a hand moves the forearm and upper arm, not the chest), and it can be locked. Click **✋ Edit End Effector** (1), then click bones on the canvas to switch them on or off; right-click or Esc ends it. **Auto** (2) = the hands, feet and head.",
+   "img": {
+    "src": "t13/03_ee.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     840
+    ],
+    "marks": [
+     [
+      120,
+      478,
+      "1"
+     ],
+     [
+      258,
+      478,
+      "2"
+     ],
+     [
+      890,
+      700,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Some bones are refused, with a note: the root, a bone where the body branches, the first bone after a branch, the middle of a short chain."
+  },
+  {
+   "t": "Map to the 3D skeleton",
+   "text": "Click **▸ 🦴 Map to the 3D skeleton** (1). The table (3) lists the 16 slots of the 3D skeleton (Hip, Chest, Neck, Head, upper arm, forearm, hand, thigh, shin and foot on each side) and the bone that each one drives. Human bones filled them all; change a slot with its list (2) (– = none). 3D motion needs at least the Hip, both thighs and both shins.",
+   "img": {
+    "src": "t13/04_map.png",
+    "crop": [
+     44,
+     60,
+     340,
+     960
+    ],
+    "marks": [
+     [
+      189,
+      566,
+      "1"
+     ],
+     [
+      227,
+      596,
+      "2"
+     ],
+     [
+      189,
+      783,
+      "3"
+     ]
+    ],
+    "w": 42
+   }
+  },
+  {
+   "t": "📷 Create Custom Rig GUI",
+   "text": "Click **📷 Create Custom Rig GUI**. Tooner takes a picture of the character with a dot on every mapped bone (1), and the **Motion Key Editor** opens with it as its dummy. Click a dot = that bone is selected (no hunting on the canvas). Red dots are end effectors (2): **Ctrl + click** one = lock it. **⟳ Retake picture** (3) after you change the character. The bone tree (4) is below.",
+   "img": {
+    "src": "t13/05_gui.png",
+    "crop": [
+     44,
+     60,
+     330,
+     640
+    ],
+    "marks": [
+     [
+      184,
+      237,
+      "1"
+     ],
+     [
+      205,
+      374,
+      "2"
+     ],
+     [
+      184,
+      403,
+      "3"
+     ],
+     [
+      92,
+      518,
+      "4"
+     ]
+    ],
+    "w": 42
+   },
+   "tip": "Close the Motion Key Editor (✕) to see the Bone Editor's buttons again."
+  },
+  {
+   "t": "Open the 3D Motion window",
+   "text": "Back in the Bone Editor, click **🎥 3D Motion…** (1). The **3D Motion (free bones)** window opens. **Our 3D library** / **Imported (BVH / FBX)** (2): our true-3D motions or your own files. Type **walk** in the search box (3): the list shows every walk, with its group and length; **Walk** (4) is at the top.",
+   "img": {
+    "src": "t13/06_win.png",
+    "crop": [
+     44,
+     60,
+     1400,
+     700
+    ],
+    "marks": [
+     [
+      189,
+      622,
+      "1"
+     ],
+     [
+      1300,
+      171,
+      "2"
+     ],
+     [
+      1100,
+      195,
+      "3"
+     ],
+     [
+      1230,
+      224,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Click Walk: one clip, linked",
+   "text": "Click **Walk** (1). It becomes ONE clip at the playhead, and the window is LINKED to it: every setting changes the clip live. Close the Bone Editor (✕) and open Ben's row on the timeline (▸): the clip is on the **🎥 Motion** row (4). **Projection** = the angle the character was DRAWN from: Ben is drawn from the front, so keep **Front 0** (2). The 3D motion is seen from there and every bone turns as the 3D skeleton does on the screen (3).",
+   "img": {
+    "src": "t13/07_walk.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     900
+    ],
+    "marks": [
+     [
+      1230,
+      208,
+      "1"
+     ],
+     [
+      1127,
+      468,
+      "2"
+     ],
+     [
+      847,
+      330,
+      "3"
+     ],
+     [
+      455,
+      781,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "A front-drawn character walking at Front 0 walks toward you: the legs mostly step in place and look shorter. A character drawn from the side (Side 90) walks across the screen."
+  },
+  {
+   "t": "Set the walk",
+   "text": "**Flip Body** (1) mirrors the motion (left and right swap). **Root Motion** (2) on = he travels; off = on the spot (the hip still goes up and down). **Foot Contact**: the standing foot does not slide. **Ground offset** (3) moves the whole motion up or down; **Body lean** tilts the body for the whole clip; **Speed %** = how fast. Type **2** in **Loops** (4): the clip becomes two walk cycles.",
+   "img": {
+    "src": "t13/08_opts.png",
+    "crop": [
+     1060,
+     60,
+     1400,
+     900
+    ],
+    "marks": [
+     [
+      1088,
+      580,
+      "1"
+     ],
+     [
+      1088,
+      605,
+      "2"
+     ],
+     [
+      1274,
+      661,
+      "3"
+     ],
+     [
+      1103,
+      833,
+      "4"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "✓ Done, then Kneel Down after the walk",
+   "text": "Click **✓ Done**: the window lets go of the clip (it stays on the timeline). Move the playhead to the end of the walk (frame 48), set **Loops** back to **1**, search **kneel** and click **Kneel Down (one knee)** (1): a second clip starts at the playhead, right after the walk (4), and Ben kneels (3). Click **✓ Done** again. With no clip linked, the window shows **Apply to Timeline** (2) instead.",
+   "img": {
+    "src": "t13/09_kneel.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     900
+    ],
+    "marks": [
+     [
+      1230,
+      248,
+      "1"
+     ],
+     [
+      1135,
+      807,
+      "2"
+     ],
+     [
+      847,
+      430,
+      "3"
+     ],
+     [
+      455,
+      781,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "On the 🎥 Motion row the clips work like any motion clip: drag = move, right edge = loop, gold dot = Blend in, Break / Flatten. Double-click a clip = the window links to it again; **✕ Remove** deletes the linked clip."
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space** (or ▶ at the top). Ben walks two steps toward you, then kneels down on one knee:",
+   "img": {
+    "src": "t13/frames.png",
+    "cap": "Frames 0, 6, 12 (the walk) and 56, 62, 68 (Kneel Down)."
+   }
+  },
+  {
+   "t": "3D Motion dummies",
+   "text": "Dummies are plain grey, faceless bodies to make or check a 3D motion on. Here, in a new document, Ben · 360 rig has a Walk clip (Tutorial 9). Go to **Character › ⬚ Object**, keep Ben selected and click **🧍 3D Motion dummies** under READY-MADE (1): a row of buttons opens - one dummy at Front 0, Front Side -45, Side -90, Back Side -135 or Back 180. Click **🧍🧍🧍🧍🧍 All 5** (2): five dummies stand in a row, and because Ben (3) has a 3D motion clip, each dummy does his walk at its own angle (4).",
+   "img": {
+    "src": "t13/10_dummies.png",
+    "crop": [
+     44,
+     88,
+     1320,
+     820
+    ],
+    "marks": [
+     [
+      96,
+      559,
+      "1"
+     ],
+     [
+      213,
+      688,
+      "2"
+     ],
+     [
+      405,
+      350,
+      "3"
+     ],
+     [
+      760,
+      350,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Dummies are ordinary rigged characters named \"Dummy · Side -90\" and so on: delete them when you are done. A dummy's clip can be saved like any clip (right-click › ★ Save to My 3D motions)."
+  }
+ ],
+ "try": [
+  "Click **Side 90** in the Projection buttons while a walk is linked: the legs swing across the screen.",
+  "Untick **Root Motion**: Ben walks on the spot.",
+  "Put a key on a bone's row inside the walk clip (for example the head): it adds on top of the motion, a fix.",
+  "Open ▶ Examples › 34 · free-bone Ben: he walks, waves and kneels from 3D motions."
+ ],
+ "fix": [
+  [
+   "\"3D motion needs the hip and both legs\"",
+   "Click **🧍 Human bones from layer names**, or set the Hip, Thighs and Shins in **Map to the 3D skeleton**."
+  ],
+  [
+   "\"No layer name says what it is\"",
+   "Rename the layers in the Layer Manager (arm_L, leg_R, body, head, hand_L, foot_R…), then click Human bones again."
+  ],
+  [
+   "Picking a second motion changes the first clip",
+   "The window was still linked: click **✓ Done** first, then pick the next motion."
+  ],
+  [
+   "The second clip loops too often",
+   "**Loops** stays as you set it last: set it back to 1 before you pick the next motion."
+  ],
+  [
+   "Seen from the side or back, the art does not turn",
+   "A free-bone character is one flat drawing: only the bones move. For a character that turns, use a rigged 360 character (Character mode)."
+  ],
+  [
+   "All 5 dummies just stand",
+   "Select a RIGGED character with a 3D motion clip before you click All 5 (a free-bone character's clip is not copied to the dummies)."
+  ]
+ ],
+ "more": [
+  "📖 on the 🧍 Human body title and on the 3D Motion window's Projection title: every option with examples.",
+  "📖 Characters card (Character › Object): ready-made characters, My characters, 3D Motion dummies.",
+  "Tutorial 1: rig your own art with free bones. Tutorial 9: put a 3D motion on Ben."
+ ]
+}

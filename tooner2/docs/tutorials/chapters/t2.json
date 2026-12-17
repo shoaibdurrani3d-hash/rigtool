@@ -1,0 +1,387 @@
+{
+ "n": "2",
+ "t": "Springs: hair, tails and plants that move by themselves",
+ "intro": "Springs make parts move by themselves: hair, tails, ears, plants and cloth lag behind and wobble when the object moves - no keys needed. This is Cartoon Animator's Spring Editor: the bones of a spring group follow the motion with that group's settings, so a stiff stem and soft leaves can move differently.",
+ "make": "A potted plant whose stiff stem sways a little and whose heavy leaves swing behind when it moves. Then the springs switched off for a while, baked into keys, and the plant driven by a Null.",
+ "uses": [
+  "Animate › 🌀 Spring Editor",
+  "📚 Spring Library",
+  "⏱ Timeline"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Open Tooner 2 and click **▶ Animate** at the top.",
+  "Springs work on bones: your own bones (Tutorial 1) or the ready rigs of the Spring Library, used here."
+ ],
+ "steps": [
+  {
+   "t": "Open the Spring Editor and the Spring Library",
+   "text": "Press **Shift+S** (or click the 🌀 Spring Editor card in the left panel): the **Spring Editor** window opens. The first time, the **📚 Spring Library** opens next to it; later the button at the bottom of the Spring Editor (1) brings it back. **Templates (14)** (2) are bare spring rigs, 01_Arrow to 14_Hanging. **Samples (14)** (3) are drawings already on a rig. Click **Samples (14)**: here is the **Plant** (4).",
+   "img": {
+    "src": "t2/01_library.png",
+    "crop": [
+     44,
+     60,
+     1560,
+     660
+    ],
+    "marks": [
+     [
+      332,
+      390,
+      "1"
+     ],
+     [
+      1304,
+      202,
+      "2"
+     ],
+     [
+      1394,
+      202,
+      "3"
+     ],
+     [
+      1398,
+      304,
+      "4"
+     ]
+    ],
+    "w": 94
+   }
+  },
+  {
+   "t": "Drag the Plant onto the canvas",
+   "text": "Drag the **Plant** tile onto the canvas and let go: the plant lands there, selected (1). The Spring Editor shows its spring group, Default, with its 10 bones (2), and the group's preset is lit: **Smooth** (3). Red pins hold the pot still.",
+   "img": {
+    "src": "t2/02_plant.png",
+    "crop": [
+     66,
+     124,
+     900,
+     700
+    ],
+    "marks": [
+     [
+      743,
+      443,
+      "1"
+     ],
+     [
+      212,
+      253,
+      "2"
+     ],
+     [
+      212,
+      522,
+      "3"
+     ]
+    ],
+    "w": 77
+   },
+   "tip": "A click on a tile adds it in the middle of the frame. Drag a template onto YOUR drawing: your drawing gets that spring structure (01_Arrow onto a tree = it sways)."
+  },
+  {
+   "t": "Give the group a preset and settings",
+   "text": "Rename the group **Stem** (1) and click the preset **Stiff** (2). **Property** shows its settings: **Bounciness** (3) = how long it keeps wobbling, **Speed** = how fast it swings, **Gravity** = it sags (+) or floats up (−). Under **Limit Angle** set **Clockwise** (4) and **Counterclockwise** to 15: the stem may swing only 15° each way.",
+   "img": {
+    "src": "t2/03_presets.png",
+    "crop": [
+     66,
+     124,
+     900,
+     800
+    ],
+    "marks": [
+     [
+      206,
+      202,
+      "1"
+     ],
+     [
+      104,
+      566,
+      "2"
+     ],
+     [
+      238,
+      659,
+      "3"
+     ],
+     [
+      238,
+      767,
+      "4"
+     ]
+    ],
+    "w": 66
+   },
+   "tip": "The 10 presets: Default, Rubbery, Smooth, Fast, Slow, Stiff, Weighted, Light, Stretchy, Squashy. **Translate** lets the bones also Stretch and Squash. 💾 📂 ⧉ 📋 save, load, copy and paste a group's settings."
+  },
+  {
+   "t": "Drag a preset onto a bone",
+   "text": "Drag the preset **Weighted** (1) from the Spring Editor onto the left leaf's first bone (2). The label under the pointer says what the drop will do. Let go: that bone and the bones below it get their own group, named Weighted, in its own colour.",
+   "img": {
+    "src": "t2/04_dragpreset.png",
+    "crop": [
+     66,
+     124,
+     1120,
+     720
+    ],
+    "marks": [
+     [
+      158,
+      566,
+      "1"
+     ],
+     [
+      687,
+      460,
+      "2"
+     ]
+    ],
+    "w": 82
+   },
+   "tip": "Your own bones: select a bone in the 🦴 Bone Editor and click 🌀 on the small toolbar over it - its chain springs in its own group."
+  },
+  {
+   "t": "Sort the bones into groups",
+   "text": "Drag the right leaf's first bone from the canvas onto the Weighted group: the whole leaf joins it. Rename the group **Leaves** (1) and set its Limit Angle to 35 (the leaves sway, but never flip). Then click the bone in the pot (5), untick **Include Child Bones** (4) and click **Remove from Group** (3): only that bone leaves its group, so the base stays put. **Assign to Group** (2) puts the selected bone into the selected group.",
+   "img": {
+    "src": "t2/05_groups.png",
+    "crop": [
+     66,
+     124,
+     900,
+     700
+    ],
+    "marks": [
+     [
+      294,
+      289,
+      "1"
+     ],
+     [
+      197,
+      462,
+      "2"
+     ],
+     [
+      332,
+      462,
+      "3"
+     ],
+     [
+      98,
+      498,
+      "4"
+     ],
+     [
+      731,
+      571,
+      "5"
+     ]
+    ],
+    "w": 77
+   },
+   "tip": "A spring bone is driven by its parent: leave the root bone out of every group. A group that a move leaves empty is removed."
+  },
+  {
+   "t": "Preview: drag it and watch the springs",
+   "text": "Click **Preview** (1) and drag the pot (2): the whole plant moves, the stem sways a little and the leaves swing behind it (3). Drag a bone instead and only that bone moves (the root bone shakes its whole chain). Right-click (or **Preview** again) ends it and everything goes back - nothing is keyed.",
+   "img": {
+    "src": "t2/06_preview.png",
+    "crop": [
+     66,
+     124,
+     960,
+     975
+    ],
+    "marks": [
+     [
+      163,
+      955,
+      "1"
+     ],
+     [
+      796,
+      651,
+      "2"
+     ],
+     [
+      664,
+      423,
+      "3"
+     ]
+    ],
+    "w": 56
+   }
+  },
+  {
+   "t": "Record a drag as keys",
+   "text": "With **Preview** on (1), tick **● Record** (2) and drag the pot left and right. Your drag becomes the plant's position keys from the playhead (3) - open **⏱ Timeline** (top bar) to see them. Press **Space** to play: the leaves swing by themselves on every move.",
+   "img": {
+    "src": "t2/07_record.png",
+    "crop": [
+     66,
+     124,
+     1320,
+     800
+    ],
+    "marks": [
+     [
+      181,
+      389,
+      "1"
+     ],
+     [
+      98,
+      412,
+      "2"
+     ],
+     [
+      827,
+      731,
+      "3"
+     ]
+    ],
+    "w": 94
+   },
+   "tip": "One drag = one take (Ctrl+Z undoes it). Dragging a bone while recording keys that bone's moves."
+  },
+  {
+   "t": "Switch the springs off and on in time",
+   "text": "In the timeline open the plant's **Free bones** row: it has a **🌀 Spring on / off** row. At frame 0 click its **⏱** (1): a key, on. At frame 48 untick its box (2): an off key, red outline (3). From frame 48 the leaves ease back onto their pose in about 6 frames - no snap. The keys also show as chips in the Spring Editor (4): click one to go there, × deletes it.",
+   "img": {
+    "src": "t2/08_onoff.png",
+    "crop": [
+     66,
+     124,
+     1320,
+     830
+    ],
+    "marks": [
+     [
+      339,
+      797,
+      "1"
+     ],
+     [
+      538,
+      797,
+      "2"
+     ],
+     [
+      891,
+      797,
+      "3"
+     ],
+     [
+      229,
+      472,
+      "4"
+     ]
+    ],
+    "w": 94
+   },
+   "tip": "Use it when a character lands and stands still for a close-up, or for a calm part of a scene before the wind starts."
+  },
+  {
+   "t": "Bake the springs into keys",
+   "text": "Click **🔥 Bake to keys**: the springs' motion becomes ordinary bone keys, one per frame (3), and the springs switch off - the editor says Baked into keys · springs off (1). Now you can change any frame by hand or copy a bone's keys to another bone. **↩ Unbake** (2) gives the live springs back, even after saving.",
+   "img": {
+    "src": "t2/09_bake.png",
+    "crop": [
+     66,
+     124,
+     1320,
+     970
+    ],
+    "marks": [
+     [
+      87,
+      440,
+      "1"
+     ],
+     [
+      282,
+      440,
+      "2"
+     ],
+     [
+      960,
+      907,
+      "3"
+     ]
+    ],
+    "w": 94
+   }
+  },
+  {
+   "t": "Hold it with a Null",
+   "text": "Click **＋ Null** (1): an empty Null now holds the plant at its middle (2). Click **Preview** (3) and drag the Null's cross: the plant goes along and its springs swing, like a puppet on a stick. Key the Null to move the plant in your animation.",
+   "img": {
+    "src": "t2/10_null.png",
+    "crop": [
+     66,
+     124,
+     1000,
+     640
+    ],
+    "marks": [
+     [
+      107,
+      549,
+      "1"
+     ],
+     [
+      712,
+      340,
+      "2"
+     ],
+     [
+      163,
+      412,
+      "3"
+     ]
+    ],
+    "w": 75
+   }
+  }
+ ],
+ "try": [
+  "Drop the **Octopus** or the **Cap** sample and press Preview: Rubbery and Weighted at work.",
+  "Try **Rubbery** on the leaves: they wobble and stretch.",
+  "Drag the template **14_Hanging** onto a drawing of a lamp, then drag the lamp in Preview.",
+  "Put springs on your own bones from Tutorial 1 with 🌀 on a bone's toolbar."
+ ],
+ "fix": [
+  [
+   "The plant folds over or a leaf flips",
+   "Lower the group's Limit Angle (15° for a stem, 35° for leaves)."
+  ],
+  [
+   "The stem slides out of the pot",
+   "Take the root bone out of every group (Include Child Bones off › **Remove from Group**)."
+  ],
+  [
+   "Preview is greyed out",
+   "No bone is in a group yet - or the springs are baked (**↩ Unbake**)."
+  ],
+  [
+   "Nothing springs when the timeline plays",
+   "**Springs on** must be ticked, and the object (or its Null) has to move."
+  ],
+  [
+   "The springs stop at some frame",
+   "There is an off key: delete its chip (×) or add an on key."
+  ]
+ ],
+ "more": [
+  "📖 on the Spring Editor and Spring Library window titles: every option with examples.",
+  "📖 Timeline: the 🌀 Spring on / off row.",
+  "Next: Tutorial 3 - animate the bones with the Motion Key Editor."
+ ]
+}

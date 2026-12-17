@@ -1,0 +1,454 @@
+{
+ "n": "3",
+ "t": "Animate bones: the Motion Key Editor for free bones",
+ "intro": "The Motion Key Editor is Cartoon Animator's tool for animating bones: pick a bone, drag it or type its value - every change is a key at the playhead. It works on any free-bone character or object (Tutorial 1), with FK and IK, locked bones, and keys for the drawing order of the layers.",
+ "make": "Ben waves, reaches out with a rubber arm, crouches with his feet planted, hides an arm behind his back and waves by a recorded drag - all while he rides a drifting cloud.",
+ "uses": [
+  "Animate › 🤸 Motion Key Editor (P)",
+  "🦴 Bone Editor › Preview",
+  "⏱ Timeline",
+  "Inspector › 🔗 Link to"
+ ],
+ "time": "20 minutes",
+ "before": [
+  "Open Tooner 2 and click **▶ Animate** at the top.",
+  "A bone character: your Ben from Tutorial 1, or Ben with named bones like here (Hip, Chest, Upper arm R...): the Bone Editor's **🧍 Human bones from layer names** makes them in one click."
+ ],
+ "steps": [
+  {
+   "t": "Open the Motion Key Editor",
+   "text": "Select Ben and press **P**: the **🤸 Motion Key Editor** opens. **Pose** (1) animates the bones; **Layer** keys the drawing order (step 8). **FK** / **IK** (2) and **Turn** / **Move** / **Stretch** (3) say what a drag on a bone does. The bone tree (4) lists every bone under its parent: click = select, ◆ = keyed at this frame, 🔒 = locked.",
+   "img": {
+    "src": "t3/01_mke.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      178,
+      119,
+      "1"
+     ],
+     [
+      87,
+      151,
+      "2"
+     ],
+     [
+      262,
+      151,
+      "3"
+     ],
+     [
+      191,
+      358,
+      "4"
+     ]
+    ],
+    "w": 62
+   }
+  },
+  {
+   "t": "Turn bones (FK)",
+   "text": "At frame 0 click **◆ Key all** (4): the rest pose is held there. Go to frame 12, pick **FK** (1) and drag the right upper arm on the canvas (2): it turns, and the forearm and hand go along. Drag the forearm up too: a wave. Every drag is a key at the playhead - the tree shows ◆ (3).",
+   "img": {
+    "src": "t3/02_fk.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      87,
+      151,
+      "1"
+     ],
+     [
+      772,
+      268,
+      "2"
+     ],
+     [
+      292,
+      338,
+      "3"
+     ],
+     [
+      316,
+      637,
+      "4"
+     ]
+    ],
+    "w": 62
+   },
+   "tip": "Alt + drag = Move and Shift + drag = Stretch, for one drag. Double-click a bone = back to its rest pose."
+  },
+  {
+   "t": "Type exact values",
+   "text": "Click **Hand R** in the tree (1): its values at the playhead show below. Type **35** in **Turn °** (2): the hand tilts, and that is a key. **Length %** (3) makes the bone longer or shorter; **Move X** (4) and **Move Y** shift it away from its parent.",
+   "img": {
+    "src": "t3/03_values.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      205,
+      378,
+      "1"
+     ],
+     [
+      174,
+      519,
+      "2"
+     ],
+     [
+      316,
+      519,
+      "3"
+     ],
+     [
+      82,
+      545,
+      "4"
+     ]
+    ],
+    "w": 62
+   }
+  },
+  {
+   "t": "Reach with IK",
+   "text": "At frame 24 pick **IK** (1) and, under **IK Constraints**, **Chain 3** (2). Drag the tip of the left hand (3): the hand, forearm and upper arm turn so the hand reaches the pointer, and the chest stays still. A dashed red ring shows where the chain starts (4).",
+   "img": {
+    "src": "t3/04_ik.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      154,
+      151,
+      "1"
+     ],
+     [
+      192,
+      695,
+      "2"
+     ],
+     [
+      465,
+      198,
+      "3"
+     ],
+     [
+      576,
+      277,
+      "4"
+     ]
+    ],
+    "w": 62
+   },
+   "tip": "Chain 2 / 3 / 4 / All = how many bones an IK drag may turn, counted from the bone you drag up to its parents."
+  },
+  {
+   "t": "Rubber arms: Stretch to reach",
+   "text": "At frame 36 tick **Stretch to reach** (1) and drag the hand far away: the arm's bones get longer to reach it (2) - the hand's Length % now says 140.8. They go back to their length when the pointer is in reach again. **Keep bend direction** (3) keeps an elbow or knee bending to its own side - it never flips over.",
+   "img": {
+    "src": "t3/05_stretch.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      72,
+      722,
+      "1"
+     ],
+     [
+      501,
+      268,
+      "2"
+     ],
+     [
+      316,
+      745,
+      "3"
+     ]
+    ],
+    "w": 62
+   }
+  },
+  {
+   "t": "Lock the feet, move the hip",
+   "text": "At frame 48 click 🔓 next to **Foot R** and **Foot L** in the tree (1): they lock and turn red on the canvas (5). (Or select a bone and click **🔒 Lock Selected Bone** (2).) Pick **Move** (3) and drag the Hip down (4): the knees bend and the feet stay planted. Every bone that moved gets a key.",
+   "img": {
+    "src": "t3/06_lock.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      313,
+      459,
+      "1"
+     ],
+     [
+      316,
+      577,
+      "2"
+     ],
+     [
+      257,
+      151,
+      "3"
+     ],
+     [
+      652,
+      447,
+      "4"
+     ],
+     [
+      617,
+      753,
+      "5"
+     ]
+    ],
+    "w": 62
+   },
+   "tip": "Locks are an editing help: only the keys they make are saved in the file."
+  },
+  {
+   "t": "Back to rest: Reset and Reset All",
+   "text": "At frame 60 click **Reset All** (2): every bone goes back to its rest pose, as keys at this frame - the tree shows ◆ on every bone (4). **Reset** (1) does the same for the selected bone only. **◆ Key bone** (3) and **◆ Key all** key the pose as it is now, to hold it before the next move.",
+   "img": {
+    "src": "t3/07_reset.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      175,
+      609,
+      "1"
+     ],
+     [
+      316,
+      609,
+      "2"
+     ],
+     [
+      121,
+      637,
+      "3"
+     ],
+     [
+      292,
+      277,
+      "4"
+     ]
+    ],
+    "w": 62
+   }
+  },
+  {
+   "t": "Key the drawing order (Layer tab)",
+   "text": "At frame 72 the left forearm is turned in across the belly. Click the **Layer** tab (1): the layers, front at the top. Click **▼** (2) on hand_L and arm_L until they are below body: the arm goes behind his back (5). Each move is a layer order key at the playhead; the chips (3) list the keys (frame 0 keeps the old order). **◆ Key the order here** (4) holds the order at the playhead.",
+   "img": {
+    "src": "t3/08_layer.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     860
+    ],
+    "marks": [
+     [
+      260,
+      119,
+      "1"
+     ],
+     [
+      293,
+      340,
+      "2"
+     ],
+     [
+      191,
+      506,
+      "3"
+     ],
+     [
+      175,
+      541,
+      "4"
+     ],
+     [
+      658,
+      389,
+      "5"
+     ]
+    ],
+    "w": 62
+   },
+   "tip": "The timeline shows these keys on a ⧉ Layer order row. **Remove all keys** = one order for the whole animation again."
+  },
+  {
+   "t": "Record a live drag",
+   "text": "Press **Shift+B** for the 🦴 Bone Editor and click **Preview** (1). Tick **● Record my drag** (2), go to frame 84 and wave the right forearm left and right for a second. Your drag is keyed frame by frame, as you moved: the timeline row **Forearm R turn** (3) is full of keys (4). One drag = one take (Ctrl+Z undoes it). Right-click ends Preview.",
+   "img": {
+    "src": "t3/09_record.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     970
+    ],
+    "marks": [
+     [
+      302,
+      399,
+      "1"
+     ],
+     [
+      184,
+      455,
+      "2"
+     ],
+     [
+      339,
+      929,
+      "3"
+     ],
+     [
+      1293,
+      929,
+      "4"
+     ]
+    ],
+    "w": 94
+   }
+  },
+  {
+   "t": "Copy a bone's keys to another bone",
+   "text": "In the timeline right-click the row **Forearm R turn** (1) › **Copy its keys**. Right-click the row **Forearm L turn** (2) and click **Paste onto Forearm L at frame 0** (3): the left forearm now makes the same moves.",
+   "img": {
+    "src": "t3/10_copy.png",
+    "crop": [
+     300,
+     580,
+     1320,
+     970
+    ],
+    "marks": [
+     [
+      339,
+      768,
+      "1"
+     ],
+     [
+      339,
+      834,
+      "2"
+     ],
+     [
+      665,
+      795,
+      "3"
+     ]
+    ],
+    "w": 90
+   },
+   "tip": "With the keyboard: pick a bone, Ctrl+C, pick the other bone, Ctrl+V (it pastes at the playhead). A copied chain pastes onto the picked bone and the bones below it."
+  },
+  {
+   "t": "Ride along: link to a moving object",
+   "text": "Add an object that is keyed to move - here a cloud that drifts right. Select Ben and, in the Inspector, pick the cloud in the **🔗 Link to** list. Now Ben rides on it (1) and his own bone keys keep playing. The Inspector says **🔗 Follows Cloud** (2); **Unlink** (3) lets him go and he stays where he is. Ben and the cloud now sit in a 🔗 Cloud group (4): a click on the cloud selects that group.",
+   "img": {
+    "src": "t3/11_link.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     860
+    ],
+    "marks": [
+     [
+      925,
+      381,
+      "1"
+     ],
+     [
+      1477,
+      480,
+      "2"
+     ],
+     [
+      1390,
+      505,
+      "3"
+     ],
+     [
+      1417,
+      98,
+      "4"
+     ]
+    ],
+    "w": 94
+   },
+   "tip": "Link at the frame where the ride starts: Ben keeps his place there. Springs react to the parent's motion too."
+  }
+ ],
+ "try": [
+  "Press **Space**: the wave, the reach, the rubber arm, the crouch, the arm behind his back and the recorded wave - all on the drifting cloud.",
+  "Lock both hands and move the Chest: as if he leans on a table.",
+  "A bounce: lock the feet, Move the Hip down at 0, up at 6, down at 12.",
+  "Give the hair or a tail 🌀 springs: they react to your keys (Tutorial 2)."
+ ],
+ "fix": [
+  [
+   "Dragging moves the whole character",
+   "You dragged the Hip (the root): pick another bone - or use it on purpose to move him."
+  ],
+  [
+   "IK also turns the chest",
+   "Use a shorter **Chain** (2 or 3)."
+  ],
+  [
+   "A knee or elbow flips over",
+   "Tick **Keep bend direction**."
+  ],
+  [
+   "A locked foot slides away",
+   "Lock it before you move the hip; locks are not saved, so lock again after reopening the file."
+  ],
+  [
+   "The layer order changes at the wrong frame",
+   "Click its key chip to go there, × deletes it; **◆ Key the order here** holds an order."
+  ]
+ ],
+ "more": [
+  "📖 on the Motion Key Editor title: every option with examples.",
+  "📖 Timeline: bone rows, copy / paste, the ⧉ Layer order row. 📖 next to 🔗 Link to.",
+  "Next: Tutorial 4 - a head from your own layers + the 360 Head Creator."
+ ]
+}

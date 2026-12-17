@@ -1,0 +1,450 @@
+{
+ "n": "4",
+ "t": "A head from your own layers + the 360 Head Creator",
+ "intro": "In Cartoon Animator a head can be made from your own drawings: every face feature is a layer (Face, Eye L, Eye R, Brow, Nose, Mouth, Ear, Hair). Tooner finds the layers by their NAMES, clips the eyes and brows by the Face (masks), and the 360 Head Creator makes the head turn left, right, up and down: at a few ANGLE POINTS each layer gets its own place, bend or drawing, and in between it blends by itself.",
+ "make": "Ben's head turns to the left, right, up and down - features slide round the face, the far eye gets narrow, the nose shows its side drawing, the hair bends round the head.",
+ "uses": [
+  "Character › 🙂 Face",
+  "🗂 Layer Manager (head layers, ✂ masks)",
+  "🔄 360 Head Creator (⚡ Quick Head Turn Setup, pad, Transform, Deform, Sprite, Layer order, Mirror)"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Character** tab at the top.",
+  "In **⬚ Object** mode, under READY-MADE, click **Ben · 360 rig**. Ben is the owner's character: his head is already made of named layers and already turns. In this tutorial you look at his layers, then you make his head turn again yourself.",
+  "Your own character: import an SVG whose head group holds groups named face, eye_l, eye_r, brow_l, brow_r, nose, mouth, ear_l, ear_r, hair_front, hair_back. They are found by their names in the same way."
+ ],
+ "steps": [
+  {
+   "t": "Open the Face mode",
+   "text": "With Ben selected, click **🙂 Face** (1). The card **Head from your own layers** (2) says what was found: 18 head layers, the mask shape is the layer **face**, 8 layers are masked. Click **🗂 Layer Manager** (3).",
+   "img": {
+    "src": "t4/01_face.png",
+    "crop": [
+     44,
+     60,
+     930,
+     720
+    ],
+    "marks": [
+     [
+      105,
+      143,
+      "1"
+     ],
+     [
+      240,
+      397,
+      "2"
+     ],
+     [
+      273,
+      472,
+      "3"
+     ]
+    ],
+    "w": 80
+   },
+   "tip": "The other buttons of the card (🔄 360 Head Creator, 🙂 Facial Animation Setup, 😀 Face Key Editor, 🎯 Head turn, 🎎 Face Puppet) are the next steps of the face rig - Tutorials 4, 5 and 6."
+  },
+  {
+   "t": "The Layer Manager: the head's layers",
+   "text": "The pink row **head** (1) is the part on the Head bone; the rows under it are its own layers, the front one at the top. Next to each name you see the feature it was found as (2): **eye_r** = Eye R, **brow_l** = Brow L, **face** (further down) = Face · mask shape. ● (3) = it rides the Head bone (○ = not yet: click it). ✂ (4) = the layer is clipped by the Face in every view, so it vanishes at the face's edge when the head turns. Pink ✂ = masked, grey = free.",
+   "img": {
+    "src": "t4/02_lmgr.png",
+    "crop": [
+     1200,
+     70,
+     1595,
+     695
+    ],
+    "marks": [
+     [
+      1397,
+      176,
+      "1"
+     ],
+     [
+      1356,
+      487,
+      "2"
+     ],
+     [
+      1512,
+      487,
+      "3"
+     ],
+     [
+      1536,
+      526,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "Names that are found: face / skin; eye, lash, lid; iris, pupil; brow; nose; mouth, lip, teeth, tongue; ear; hair, bang, fringe (with back = Hair back); _l / _r or left / right = the side. Double-click a name to rename it. **✂ Auto mask (eyes, brows)** on the Face card masks every eye, iris and brow in one click."
+  },
+  {
+   "t": "Open the 360 Head Creator and start again",
+   "text": "Click **🔄 360 Head Creator** on the Face card. The window (1) opens and the canvas tool becomes the 🔄 360 Head tool. Ben's head is already set up: the pink points of the pad (2) are the angle points he has. To learn how it is made, click **Discard 360** (3): every 360 setting goes, the drawing stays.",
+   "img": {
+    "src": "t4/03_h360.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      191,
+      86,
+      "1"
+     ],
+     [
+      281,
+      217,
+      "2"
+     ],
+     [
+      309,
+      525,
+      "3"
+     ]
+    ],
+    "w": 63
+   }
+  },
+  {
+   "t": "⚡ Quick Head Turn Setup",
+   "text": "Click **⚡ Quick Head Turn Setup**. Four sliders give the biggest turn in each direction. Leave Cartoon Animator's defaults: **Max angle (Right)** 40° (1), Up 30°, **Max angle (Left)** 40° (2), Down 15°. When you move a slider, the head shows that direction at once (3): the eyes, brows and mouth slide round the face and get narrower toward its edge, the nose slides further, the far ear goes behind.",
+   "img": {
+    "src": "t4/04_quick.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      251,
+      209,
+      "1"
+     ],
+     [
+      251,
+      273,
+      "2"
+     ],
+     [
+      650,
+      359,
+      "3"
+     ]
+    ],
+    "w": 63
+   }
+  },
+  {
+   "t": "Masking, layering and hair - then Apply",
+   "text": "Keep the three boxes ticked. **Auto Masking** (1) clips the eyes and brows by the Face. **Auto Layering** (2) puts a feature that goes past the edge under the face (the far ear). **Wrap hair** (3) bends the front hair round the head like hair on a ball; the back hair stays as drawn. **▶ Preview** turns the head round once. Click **Apply** (4) - the head goes back to the front.",
+   "img": {
+    "src": "t4/05_checks.png",
+    "crop": [
+     44,
+     70,
+     560,
+     440
+    ],
+    "marks": [
+     [
+      372,
+      333,
+      "1"
+     ],
+     [
+      372,
+      358,
+      "2"
+     ],
+     [
+      372,
+      383,
+      "3"
+     ],
+     [
+      185,
+      401,
+      "4"
+     ]
+    ],
+    "w": 60
+   },
+   "tip": "Untick Wrap hair for a hat or a stiff helmet drawn as hair - then you move it yourself per point (Transform)."
+  },
+  {
+   "t": "The pad: click a point",
+   "text": "The pad now has 9 points: pink = set, empty = in-between (made from the points beside it), blue = the front (the drawing itself). Click the **Right** point (1): the head turns there and every change you make now goes into this point. The window says **Right - set** (2). The dashed blue lines (3) show the front as an onion (the **Onion** box), so you see how far each layer moved.",
+   "img": {
+    "src": "t4/06_right.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      298,
+      217,
+      "1"
+     ],
+     [
+      152,
+      307,
+      "2"
+     ],
+     [
+      749,
+      424,
+      "3"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "**Quick / 9 / 25 / Full 360** at the top change the pad: 25 adds half turns, Full 360 adds the profile and the back. Drag anywhere in the pad (not on a point) to try any turn - nothing is stored."
+  },
+  {
+   "t": "Layer order at a point",
+   "text": "Click the **Layer order** tab (1). With a point picked, the Layer Manager shows a band (2): dragging rows now changes the order ONLY at Right. Auto Layering already put the far ear under the face here. **🗂 Layer Manager** (3) opens it if it is closed. **⚖ Weight** (4) says where this order takes over: the pink zone on the pad. 100 % = half way to the next point; more = it switches earlier.",
+   "img": {
+    "src": "t4/07_order.png",
+    "crop": [
+     44,
+     65,
+     800,
+     700
+    ],
+    "marks": [
+     [
+      339,
+      375,
+      "1"
+     ],
+     [
+      753,
+      153,
+      "2"
+     ],
+     [
+      170,
+      464,
+      "3"
+     ],
+     [
+      251,
+      504,
+      "4"
+     ]
+    ],
+    "w": 57
+   }
+  },
+  {
+   "t": "Transform: a layer's own place at the point",
+   "text": "Click the **Transform** tab and click the mouth on the canvas: **Layer: mouth** (1). Type **85** in **Width** (2) and press Enter: at Right the mouth is narrower (3), and it says **set here**. Move X / Y, Turn, Height and **Hide here** work the same way. Or drag the layer on the canvas with the 🔄 tool: drag = move, Shift = turn, Alt = size.",
+   "img": {
+    "src": "t4/08_xf.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      211,
+      413,
+      "1"
+     ],
+     [
+      366,
+      462,
+      "2"
+     ],
+     [
+      736,
+      534,
+      "3"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "**↺ Reset layer** = this layer at this point comes from its neighbours again."
+  },
+  {
+   "t": "Deform: bend a layer at the point",
+   "text": "Pick the far eye (**eye_r**) and click the **Deform** tab (1). Choose **2×2** (2): a lattice with 4 pink handles sits on the eye. Drag the two right handles (3) and (4) to the left: the side of the eye that turns away gets narrower, so the eye looks round the face. In between the points the bend blends while the head turns.",
+   "img": {
+    "src": "t4/09_deform.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      198,
+      375,
+      "1"
+     ],
+     [
+      81,
+      455,
+      "2"
+     ],
+     [
+      648,
+      379,
+      "3"
+     ],
+     [
+      648,
+      481,
+      "4"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "3×3 and 4×4 make a smooth lattice through every handle; **Perspective** makes a plane in perspective (a nose or an ear seen from the side). **↺ Reset deform** removes the bend at this point."
+  },
+  {
+   "t": "Sprite: a different drawing at the point",
+   "text": "Click the **Sprite** tab (1) and click the nose on the canvas to pick it. The nose layer holds three drawings: nose_front, nose_side and nose_side_l. Click **nose_side** (2): at Right Ben shows the side nose (3). **⚖ Weight** (4) says how early the drawing switches.",
+   "img": {
+    "src": "t4/10_sprite.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      255,
+      375,
+      "1"
+     ],
+     [
+      195,
+      430,
+      "2"
+     ],
+     [
+      754,
+      488,
+      "3"
+     ],
+     [
+      251,
+      528,
+      "4"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "A sprite layer is a group with several drawings inside (in an SVG: nose › nose_front, nose_side). Points that pick none follow the nearest one that does; the front shows the first drawing."
+  },
+  {
+   "t": "Mirror the right side onto the left",
+   "text": "Click **◫ All R→L** (1): every right point is copied onto the left, flipped (Eye L ↔ Eye R, moves mirrored). Click the **Left** point (2). Mirror copies the drawing's number, so here the nose would point the wrong way: click **nose_side_l** (3) and the nose points left (4).",
+   "img": {
+    "src": "t4/11_mirror.png",
+    "crop": [
+     44,
+     70,
+     880,
+     700
+    ],
+    "marks": [
+     [
+      326,
+      557,
+      "1"
+     ],
+     [
+      130,
+      217,
+      "2"
+     ],
+     [
+      269,
+      430,
+      "3"
+     ],
+     [
+      546,
+      488,
+      "4"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "**◫ Mirror** copies only the picked point, **⧉ Copy / 📋 Paste** copy a point onto any other, **≈ Average** mixes the points above and below, **✕ Clear** makes a point an in-between again."
+  },
+  {
+   "t": "Check the whole turn",
+   "text": "Click the points one by one (or drag in the pad). Untick **Onion** to see the head clean. Click **⟲ Front** at the end. To animate the turn, **◆ Key head turn** keys the head as it is now at the playhead (Tutorial 6 shows easier ways).",
+   "img": {
+    "src": "t4/12_turn.png",
+    "crop": [
+     0,
+     70,
+     2000,
+     450
+    ],
+    "w": 95,
+    "cap": "Left, Up, Front, Down, Right - the far eye narrow, the side nose at Left and Right, the hair wrapped round the head."
+   }
+  }
+ ],
+ "try": [
+  "Click **25** and fix a half-turn point (Right ½) that looks wrong - only that point changes.",
+  "Click **Full 360**: ±1 is the profile and ±2 the back. Give the back point Hide here on the eyes and mouth.",
+  "At Up, use Transform to move the brows a little under the fringe.",
+  "Open ▶ Examples › 18 · Head from your own layers to see a finished 360 head turning, blinking and talking."
+ ],
+ "fix": [
+  [
+   "An eye floats outside the face when the head turns",
+   "Its ✂ is grey: click ✂ on its row in the Layer Manager, or **✂ Auto mask (eyes, brows)**."
+  ],
+  [
+   "A feature is listed without a feature name (no Eye L / Mouth tag)",
+   "Rename the layer (double-click the name) with a name that is found: eye_l, mouth, brow_r..."
+  ],
+  [
+   "The far ear shows over the face at Right",
+   "Pick Right, **Layer order** tab, drag the ear's row below the face row in the Layer Manager."
+  ],
+  [
+   "The side nose switches too late / too early",
+   "Sprite tab › **⚖ Weight** higher (earlier) or lower (later) on that point."
+  ],
+  [
+   "Ben only: after Discard 360, a hair-coloured patch slides over the far cheek",
+   "Ben has two extra layers (back_cover_l / back_cover_r) made for his own full turn; with bigger angles than 40° they slide onto the face. Keep the Max angles at 40°, or use Ctrl+Z to get Ben's own setup back."
+  ],
+  [
+   "Something went wrong",
+   "Ctrl+Z, or **Cancel** while the Quick setup is open, or **Discard 360** and start again."
+  ]
+ ],
+ "more": [
+  "📖 on the Layer Manager's title: Head from your own layers guide (every column with examples).",
+  "📖 on the 360 Head Creator's title: every option of the pad, Transform, Deform, Sprite, Weight, Mirror.",
+  "Next: Tutorial 5 - make Ben's expressions (blink, smile, raise the brows)."
+ ]
+}

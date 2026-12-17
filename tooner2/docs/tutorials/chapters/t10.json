@@ -1,0 +1,464 @@
+{
+ "n": "10",
+ "t": "Motion clips: edit, join, save and reuse",
+ "intro": "Every 3D motion you apply is ONE clip on the character's 🎥 Motion row. You can move it, loop it, speed it up, join it smoothly to the next clip, add your own changes on top, turn the character during it, collect several clips into one, save it and put it on another character - without one key. This is Cartoon Animator's motion clip track.",
+ "make": "Ben walks three steps, turns to the camera and waves with both arms. The whole thing is saved as \"Ben walks and waves\" and put on the stick person.",
+ "uses": [
+  "Timeline › 🎥 Motion and ✎ Fixes rows",
+  "🎞 Motion clip window",
+  "Pose › Animation 3D › ★ My 3D motions",
+  "🧊 3D View"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Do Tutorial 9 first: Ben with a **Walk · 45° · ×2** clip and a **Wave** clip from frame 30. (▶ Examples › 28 · Motion clips is a ready start too.)",
+  "Close the Import 3D Motion window (✕ on its title). The timeline stays open."
+ ],
+ "steps": [
+  {
+   "t": "The clips on the timeline",
+   "text": "Ben's **🎥 Motion** row (1) holds his clips: Walk and Wave. Under it, **✎ Fixes (on top)** (2) holds your own changes (step 5). When a character has clips, the timeline shows the clip tools (3): **✂ Break**, **↻ Loop** / **⏩ Speed**, **⇩ Flatten**, **⇥ Align**, **[ in** / **out ]**, **⧉ Collect**, and **🎞** (4) = the Motion clip window.",
+   "img": {
+    "src": "t10/01_row.png",
+    "crop": [
+     300,
+     625,
+     1320,
+     830
+    ],
+    "marks": [
+     [
+      960,
+      781,
+      "1"
+     ],
+     [
+      960,
+      803,
+      "2"
+     ],
+     [
+      680,
+      644,
+      "3"
+     ],
+     [
+      941,
+      644,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Move a clip and loop the walk",
+   "text": "Drag the **Wave** bar (1) to frame **72**. With **↻ Loop** on (4), drag the right edge of the **Walk** (2) to 72: \"×3\" = three loops; the dashed lines show where each loop starts. Drag the right edge of the Wave (3) to the left: one wave. With **⏩ Speed** on, the right edge changes the speed instead (**Ctrl** while dragging = the other one). The left edge trims the start.",
+   "img": {
+    "src": "t10/02_move.png",
+    "crop": [
+     300,
+     625,
+     1320,
+     830
+    ],
+    "marks": [
+     [
+      1099,
+      781,
+      "1"
+     ],
+     [
+      1025,
+      781,
+      "2"
+     ],
+     [
+      1163,
+      781,
+      "3"
+     ],
+     [
+      500,
+      644,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Every setting: the 🎞 Motion clip window",
+   "text": "Click the Wave, then **🎞**. **Speed %** (1) (50 = slow motion) and **Loops** (2) are here, with Starts at and Trim in / out above them. Under **Join with the clip before**: **Blend in** (3) = the frames the clip fades in from the pose before it. Set **8**: the arm rises smoothly out of the walk. **Curve** (4) = how it fades: Smooth, Linear, Accelerate, Decelerate, Pause and Move, Damping, End in a Bounce, Elastic End, Step...",
+   "img": {
+    "src": "t10/03_win.png",
+    "crop": [
+     1268,
+     58,
+     1600,
+     470
+    ],
+    "marks": [
+     [
+      1359,
+      284,
+      "1"
+     ],
+     [
+      1481,
+      319,
+      "2"
+     ],
+     [
+      1359,
+      384,
+      "3"
+     ],
+     [
+      1357,
+      417,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Start where the walk stopped: Align",
+   "text": "**Align** (1): **Feet** = the foot that stands at the end of the walk stays on its spot, and the wave starts right there - no slide. **Hip** = the body carries on from where it was. **Off** = the clip starts back where Ben stood at first. **Planted foot** (2): Auto, Left or Right. On the bar, the gold dot (3) is the Blend in: drag it to change the blend.",
+   "img": {
+    "src": "t10/04_align.png",
+    "crop": [
+     860,
+     100,
+     1600,
+     810
+    ],
+    "marks": [
+     [
+      1357,
+      484,
+      "1"
+     ],
+     [
+      1357,
+      519,
+      "2"
+     ],
+     [
+      1078,
+      781,
+      "3"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Add your own change on top (a fix)",
+   "text": "Put the playhead at **84**, inside the Wave. In **🦴 Pose** mode, drag Ben's left hand out to the side (2). The clip itself does not change: your change is a red key on the **✎ Fixes** row (1), and it is ADDED to the clip from there on - he now waves with his other arm open. **Back to the clip at 84** (3) (or ↺ on the Fixes row) puts a grey key: from there the clip plays as it is again.",
+   "img": {
+    "src": "t10/05_fix.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      1099,
+      802,
+      "1"
+     ],
+     [
+      948,
+      149,
+      "2"
+     ],
+     [
+      1425,
+      640,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Drag a fix key to move it; right-click it to go there, go back to the clip, or delete it."
+  },
+  {
+   "t": "Turn him during a clip (projection keys)",
+   "text": "With the Wave picked, put the playhead at **72** and click **◆ Projection key** (2): 45° is keyed. Go to **86**, drag the angle slider (1) to **0** and click **◆ Projection key** again. Now Ben turns from 3/4 to the front while he waves. The keys are gold diamonds on the bar (3) and a list in the window (4). **✕ Remove key** and **Clear all** take them away.",
+   "img": {
+    "src": "t10/06_proj.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      1359,
+      715,
+      "1"
+     ],
+     [
+      1275,
+      743,
+      "2"
+     ],
+     [
+      1112,
+      781,
+      "3"
+     ],
+     [
+      1275,
+      775,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "The clip menu: Break, Flatten, Multi-angle copies",
+   "text": "Right-click a clip. **✂ Break at playhead** (1) (or **B**) cuts it in two; nothing is lost - drag an edge back out to get it again. **⇩ Flatten to keys** (2) turns the clip into plain keys on the bone rows, for frame-by-frame work. **⧉ Multi-angle copies…** (3) makes copies of Ben side by side, each doing the same clip from its own angle (tick -45, 45, a flipped copy...). **★ Save to My 3D motions…** (4) comes in step 9. Press **Esc** to close the menu.",
+   "img": {
+    "src": "t10/07_menu.png",
+    "crop": [
+     700,
+     515,
+     1010,
+     960
+    ],
+    "marks": [
+     [
+      987,
+      616,
+      "1"
+     ],
+     [
+      987,
+      642,
+      "2"
+     ],
+     [
+      987,
+      904,
+      "3"
+     ],
+     [
+      987,
+      878,
+      "4"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Collect the clips into one",
+   "text": "Put the playhead at **0** and click **[ in** (1). Go to **95** and click **out ]** (2). Click **⧉ Collect** (3): every whole clip between the marks, with its fixes and blends, is now ONE clip, \"Walk + Wave (collected)\" (4). Move it, loop it or copy it as one.",
+   "img": {
+    "src": "t10/08_collect.png",
+    "crop": [
+     300,
+     625,
+     1320,
+     830
+    ],
+    "marks": [
+     [
+      790,
+      644,
+      "1"
+     ],
+     [
+      828,
+      644,
+      "2"
+     ],
+     [
+      884,
+      644,
+      "3"
+     ],
+     [
+      891,
+      781,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Save it to ★ My 3D motions",
+   "text": "Right-click the collected clip › **★ Save to My 3D motions…**. The 🎞 window opens at its **★ Save** part. Type a **Name** (1): Ben walks and waves. The ticks (2) choose what is saved: Body, Head turn + face keys, Hands, Layer keys + locks, Its 🎥 camera turn. Click **★ Save** (3). **⬇ Export file…** (4) saves a copy anywhere, to send it or keep it with the project.",
+   "img": {
+    "src": "t10/09_save.png",
+    "crop": [
+     1268,
+     520,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      1364,
+      717,
+      "1"
+     ],
+     [
+      1295,
+      743,
+      "2"
+     ],
+     [
+      1315,
+      854,
+      "3"
+     ],
+     [
+      1395,
+      854,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Put it on another character",
+   "text": "Add the **Stick person** (Character › ⬚ Object › READY-MADE). Go to **🦴 Pose** › **Animation 3D** › **★ My 3D motions** (1) and click the tile **Ben walks and waves** (2). It is a clip on the stick person's 🎥 Motion row at the playhead (3). It is retargeted: his legs are shorter, so his steps are shorter and his hips lower; the message at the bottom (4) says by how much. You can also drag the tile onto any character.",
+   "img": {
+    "src": "t10/10_other.png",
+    "crop": [
+     44,
+     100,
+     1600,
+     995
+    ],
+    "marks": [
+     [
+      244,
+      279,
+      "1"
+     ],
+     [
+      98,
+      377,
+      "2"
+     ],
+     [
+      891,
+      761,
+      "3"
+     ],
+     [
+      1450,
+      981,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Use a motion file (FBX / BVH)",
+   "text": "Got a motion from Mixamo, ActorCore, Blender or a mocap site? Go to Pose › Animation 3D › **Imported (BVH / FBX)** (1) and click **📂 FBX / BVH file** (2). Pick the file: it shows here as a tile and works like a library motion (click it = the Import 3D Motion window). Finger motion in an FBX goes to Ben's bone hands.",
+   "img": {
+    "src": "t10/11_fbx.png",
+    "crop": [
+     44,
+     230,
+     300,
+     600
+    ],
+    "marks": [
+     [
+      172,
+      279,
+      "1"
+     ],
+     [
+      284,
+      515,
+      "2"
+     ]
+    ],
+    "w": 40
+   }
+  },
+  {
+   "t": "Set depth in the 🧊 3D View",
+   "text": "For characters standing in a 3D world (a street), open **🧊 3D View** (the 🧊 button on the tool rail, or **Alt+V**). You see the stage from above, with each character as a dot (1). Drag a dot to move him on the ground. Drag the blue arrow (2), or turn the mouse wheel over the dot, to move him toward or away from the camera (3): on the canvas he gets bigger or smaller and goes in front of or behind the houses.",
+   "img": {
+    "src": "t10/12_v3d.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     800
+    ],
+    "marks": [
+     [
+      1170,
+      252,
+      "1"
+     ],
+     [
+      1164,
+      234,
+      "2"
+     ],
+     [
+      1163,
+      289,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Try it in ▶ Examples › 6 · In the 3D world (this picture). With Auto-key on, a move is a key at the playhead."
+  }
+ ],
+ "try": [
+  "Speed **50** % on the walk: slow motion.",
+  "Set the Wave's Align to **Off** and play, then **Feet** again: see the difference at the join.",
+  "Right-click the Walk › **⧉ Multi-angle copies…**, tick **-45** and **45**, **Make copies**: three Bens walk side by side at three angles (Ctrl+Z takes them away).",
+  "Open ▶ Examples › 28 (clips joined by Blend in + Align, one fix) and 33 (projection keys, a saved kneel on a short kid)."
+ ],
+ "fix": [
+  [
+   "The next clip jumps at its start",
+   "Give it **Blend in** 6-8 frames (or drag the gold dot)."
+  ],
+  [
+   "The character slides back at the start of a clip",
+   "Align with previous: **Feet**."
+  ],
+  [
+   "A fix changes the rest of the clip too",
+   "Put **Back to the clip** (↺ on the ✎ Fixes row) where the fix should stop."
+  ],
+  [
+   "◆ Projection key is greyed out",
+   "The playhead must be inside the clip. A saved or collected clip keeps the turns it was made with."
+  ],
+  [
+   "⧉ Multi-angle copies… is greyed out",
+   "It needs a clip made from a 3D motion (not a saved or collected one)."
+  ],
+  [
+   "A bone of a saved motion goes to the wrong place on another character",
+   "Pose › Animation 3D › Bones tab: change that bone's slot."
+  ]
+ ],
+ "more": [
+  "📖 guides: Motion clips (on the 🎞 window's Time section), ★ My 3D motions (★ Save section), Multi-angle (◆ Projection section), 3D View (its title).",
+  "▶ Examples › 28 · Motion clips, 33 · Save + retarget, multi-angle."
+ ]
+}

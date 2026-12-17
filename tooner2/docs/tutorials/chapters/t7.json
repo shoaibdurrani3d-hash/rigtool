@@ -1,0 +1,377 @@
+{
+ "n": "7",
+ "t": "Voice and lips",
+ "intro": "Give Ben a voice and make his mouth move with it - like Cartoon Animator's Create Script. Record your own voice with the microphone, or let the computer say the words (text to speech). Tooner keys the mouth shapes (lip-sync) on the 👄 Lips row for you. Then you fix single shapes by hand and make them softer or stronger.",
+ "make": "Ben says \"Hi! I'm Ben. Do you want to play a game?\" with his mouth moving in time, then \"Bye bye!\" - with one wide O set by hand.",
+ "uses": [
+  "Character › Face",
+  "👄 Voice & Lips window",
+  "Timeline › 🗣 Voice and 👄 Lips rows"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Character** tab at the top.",
+  "You need a character whose head is made of your own layers (a face rig). **Ben · 360 rig** has one, ready to talk. This tutorial uses him."
+ ],
+ "steps": [
+  {
+   "t": "Put Ben on the canvas and open Voice & Lips",
+   "text": "In **⬚ Object** mode, under READY-MADE, click **Ben · 360 rig**. Then click **🙂 Face** (1). In the card **Head from your own layers**, click **👄 Voice & Lips** (2). Tooner goes to **Animate** and opens the Voice & Lips window on the right.",
+   "img": {
+    "src": "t7/01_face.png",
+    "crop": [
+     44,
+     95,
+     300,
+     660
+    ],
+    "marks": [
+     [
+      119,
+      156,
+      "1"
+     ],
+     [
+      286,
+      585,
+      "2"
+     ]
+    ],
+    "w": 40
+   },
+   "tip": "Later you can open it with the 👄 button on the tool rail (Animate), or by double-clicking the 👄 Lips row on the timeline."
+  },
+  {
+   "t": "Record your own voice",
+   "text": "Put the playhead where Ben starts talking. Click **● Record at frame 0** (1) and say the line into your microphone. The bar (2) shows how loud you are: keep it in the yellow, red = too loud. Click **■ Stop** (or press **Esc**) when you are done: the recording becomes Ben's voice and his lips are keyed at once. **✕ Cancel** throws it away. **Play the timeline while I talk** (3) plays the animation while you record, so you can act to it. **Trim the quiet start and end** (4) cuts the silence before and after your words.",
+   "img": {
+    "src": "t7/02_record.png",
+    "crop": [
+     1268,
+     58,
+     1600,
+     360
+    ],
+    "marks": [
+     [
+      1429,
+      248,
+      "1"
+     ],
+     [
+      1433,
+      276,
+      "2"
+     ],
+     [
+      1296,
+      306,
+      "3"
+     ],
+     [
+      1296,
+      339,
+      "4"
+     ]
+    ],
+    "w": 50
+   },
+   "tip": "The first time, Windows asks if Tooner 2 may use the microphone: allow it (Settings › Privacy & security › Microphone). No microphone? Use text to speech (next step) - the result is the same."
+  },
+  {
+   "t": "Or let the computer say it (text to speech)",
+   "text": "Under **🗣 Text to speech**, type what Ben says (1): Hi! I'm Ben. Do you want to play a game? Pick a **Voice** (2): **Built-in: man**, **woman**, **kid** or **robot**. In the desktop app on Windows you also get the Windows voices (Microsoft David, Zira...). **Speed** (3) goes from -5 (slow) to +5 (fast); **Volume** is under it. Click **▶ Listen** (4) to hear it first - nothing changes yet.",
+   "img": {
+    "src": "t7/03_tts.png",
+    "crop": [
+     1268,
+     355,
+     1600,
+     560
+    ],
+    "marks": [
+     [
+      1283,
+      406,
+      "1"
+     ],
+     [
+      1549,
+      443,
+      "2"
+     ],
+     [
+      1393,
+      473,
+      "3"
+     ],
+     [
+      1283,
+      538,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Say it: the voice and the lips are made",
+   "text": "Put the playhead at frame **10** and click **🗣 Say it at frame 10** (1). The voice is now a clip on Ben's **🗣 Voice** row (2) - you can see its wave. The **👄 Lips** row (3) is full of mouth-shape keys, timed to the words. **Voice clip** (4) shows the new clip: it is Ben's voice now.",
+   "img": {
+    "src": "t7/04_said.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      1492,
+      538,
+      "1"
+     ],
+     [
+      969,
+      823,
+      "2"
+     ],
+     [
+      1006,
+      842,
+      "3"
+     ],
+     [
+      1391,
+      159,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space** (or ▶ at the top). Ben says his line and his mouth changes shape with each sound:",
+   "img": {
+    "src": "t7/frames.png",
+    "w": 95,
+    "cap": "Frames 10 (rest), 13 (AEI), 26 (BMP: lips closed), 43 (O), 47 (EE), 58 (N)."
+   }
+  },
+  {
+   "t": "Lip-sync a voice file",
+   "text": "Do you have a voice recorded somewhere else (wav, mp3 or ogg)? Click **📂 Import voice…** (2): the file goes on the voice track at the playhead and becomes Ben's voice in **Voice clip** (1). Then click **🗣 Lip-sync from the voice** (3): Tooner listens to the sound and keys the mouth shapes. The keys that were there in the clip's time are replaced.",
+   "img": {
+    "src": "t7/06_voice.png",
+    "crop": [
+     1268,
+     58,
+     1600,
+     205
+    ],
+    "marks": [
+     [
+      1391,
+      159,
+      "1"
+     ],
+     [
+      1283,
+      187,
+      "2"
+     ],
+     [
+      1563,
+      187,
+      "3"
+     ]
+    ],
+    "w": 50
+   },
+   "tip": "Lip-sync from the voice is a guess from the sound, not speech recognition: fix the few shapes that look wrong (step 8). Text to speech is more exact, because it knows the words."
+  },
+  {
+   "t": "Lips from typed words (no voice yet)",
+   "text": "To plan the timing before you have a voice, type the words. Put the playhead at **92**, type **Bye bye!** under **✍ Lips from text** (1) and set **Frames per sound** (2): 2 = fast talk, 5 = slow talk. Click **👄 Lips from text (from the playhead)** (3). The new keys start at frame 92 (4).",
+   "img": {
+    "src": "t7/07_text.png",
+    "crop": [
+     300,
+     555,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      1283,
+      607,
+      "1"
+     ],
+     [
+      1393,
+      649,
+      "2"
+     ],
+     [
+      1283,
+      681,
+      "3"
+     ],
+     [
+      1180,
+      840,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Fix one mouth shape by hand",
+   "text": "Go to the key you want to change (frame 23 here). Under **👄 Mouth shapes**, click a shape - **O** (1): it replaces the key at the playhead, and Ben's mouth shows it at once (2). The shapes are None (the mouth as drawn) and AEI, L, QW, TH, N, CDGK…, BMP, FV, EE, O, U, CHJSH. **◀ key** / **key ▶** (3) jump to the previous / next Lips key. **✕ Delete key** (4) removes the key at the playhead (the shape before it holds on). **Clear the voice's lips** removes every key of the voice.",
+   "img": {
+    "src": "t7/08_fix.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      1283,
+      675,
+      "1"
+     ],
+     [
+      872,
+      298,
+      "2"
+     ],
+     [
+      1283,
+      848,
+      "3"
+     ],
+     [
+      1490,
+      848,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Make a shape softer or stronger",
+   "text": "Each Lips key has a **Strength** from 0 to 200 %. With the playhead on the O key, drag **Strength** (1) or click a preset (2): **150** makes the O wider. **All the voice's keys → 150 %** (3) gives every key of the voice this strength: 45 % = a whisper, 170 % = a shout. **🔊 From the voice's loudness** (4) sets each key from how loud the voice is there (quiet 55 % … loud 140 %). The 👄 Lips row shows \"O 150%\" when a key is not 100 %.",
+   "img": {
+    "src": "t7/09_strength.png",
+    "crop": [
+     1268,
+     700,
+     1600,
+     880
+    ],
+    "marks": [
+     [
+      1393,
+      744,
+      "1"
+     ],
+     [
+      1439,
+      753,
+      "2"
+     ],
+     [
+      1475,
+      793,
+      "3"
+     ],
+     [
+      1480,
+      817,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Edit the lips on the timeline",
+   "text": "The 👄 Lips row works like any other key row. **Ctrl + mouse wheel** zooms the timeline (2), so you can read the shape names (1). Drag keys to move them, copy and paste them, **Delete** removes them. The value column (3) shows the shape at the playhead. Double-click the row = the Voice & Lips window at that frame. If you drag the voice clip on the Audio rows, its lips move with it (4 = the voice's wave).",
+   "img": {
+    "src": "t7/10_row.png",
+    "crop": [
+     300,
+     700,
+     1270,
+     920
+    ],
+    "marks": [
+     [
+      775,
+      858,
+      "1"
+     ],
+     [
+      810,
+      711,
+      "2"
+     ],
+     [
+      634,
+      862,
+      "3"
+     ],
+     [
+      1201,
+      844,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Box-select the Lips keys of a word and drag them 1-2 frames earlier: the mouth a little ahead of the sound often looks better."
+  }
+ ],
+ "try": [
+  "Pick **Built-in: kid**, Speed **+2**, and Say it at frame 100: Ben's little brother answers.",
+  "Whisper the whole line: put the playhead on a key, Strength **50**, then **All the voice's keys → 50 %**.",
+  "Click **🔊 From the voice's loudness** and play: loud words open the mouth wider.",
+  "Open ▶ Examples › 22 · Text to speech (two characters talk) and 23 · Lip key strength."
+ ],
+ "fix": [
+  [
+   "The window says \"Select a character whose head is made of your own layers\"",
+   "Select the character first. Its head must be a face rig made of layers (Ben · 360 rig has one)."
+  ],
+  [
+   "The window says \"The face has no expressions yet\"",
+   "Character › 🙂 Face › **🙂 Facial Animation Setup** (one click), then open Voice & Lips again."
+  ],
+  [
+   "The message says the microphone could not be opened",
+   "Allow the microphone for Tooner 2 (Windows Settings › Privacy & security › Microphone) or plug one in. Or use Text to speech."
+  ],
+  [
+   "The mouth is a little early or late",
+   "Box-select the Lips keys and drag them 1-2 frames."
+  ],
+  [
+   "One shape flickers",
+   "Go to it with **◀ key** / **key ▶** and click **✕ Delete key**."
+  ],
+  [
+   "The mouth opens too much / too little",
+   "💪 Strength: **All the voice's keys** at a lower / higher %."
+  ]
+ ],
+ "more": [
+  "📖 on the Voice & Lips window title: the Voice & Lips guide (every option with examples).",
+  "▶ Examples › 20 · Voice & Lips, 22 · Text to speech, 23 · Lip key strength.",
+  "Next: Tutorial 8 - facial clips: the head and the eyes move while he talks."
+ ]
+}

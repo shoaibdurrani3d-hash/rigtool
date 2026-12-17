@@ -1,0 +1,387 @@
+{
+ "n": "5",
+ "t": "Facial Animation Setup: Ben's expressions",
+ "intro": "In Cartoon Animator every face feature has a list of expressions: Blink, Smile, Raise, Look Left... The Facial Animation Setup is where you make them. Each expression bends (Deform), moves (Transform) or switches the drawing (Element) of your own layers. Tooner makes all of them for you with one click; then you fix the ones you want. Later (Tutorial 6) you mix and key them on the timeline.",
+ "make": "Ben's smile is wider, his angry brow is angrier, his eyes blink with the lid (Smooth Mode), and the left eye's blink is copied to the right eye.",
+ "uses": [
+  "Character › 🙂 Face",
+  "🙂 Facial Animation Setup (face parts, Sprite / Smooth Mode, Deform, Transform, Element, Mirror Options)"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Open Tooner 2, click the **Character** tab, and in **⬚ Object** mode click **Ben · 360 rig** under READY-MADE.",
+  "Ben's expressions are already made. For your own head (Tutorial 4) the window first shows one button, **🙂 Make the expressions**: click it and every expression is made from a default, so the face works at once."
+ ],
+ "steps": [
+  {
+   "t": "Open the Facial Animation Setup",
+   "text": "Click **🙂 Face**, then **🙂 Facial Animation Setup** on the card Head from your own layers (1). The window **Facial Animation Setup · Ben** opens (2) and the canvas tool becomes 🙂 Face Setup.",
+   "img": {
+    "src": "t5/01_open.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     800
+    ],
+    "marks": [
+     [
+      172,
+      529,
+      "1"
+     ],
+     [
+      483,
+      84,
+      "2"
+     ]
+    ],
+    "w": 82
+   }
+  },
+  {
+   "t": "Pick a face part",
+   "text": "The buttons at the top are the face parts (1): Brow L / R, Eye L / R, Iris L / R, Nose, Mouth - found by the layers' names (grey = no layer found). Click **Eye L**. Eyes and the mouth have two modes (2): **Sprite Mode** (more expressions, an expression can switch to another drawing) and **Smooth Mode** (the feature and its layers bend and move). Below is the list of expressions (3); a pink edge = made.",
+   "img": {
+    "src": "t5/02_parts.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      559,
+      147,
+      "1"
+     ],
+     [
+      402,
+      205,
+      "2"
+     ],
+     [
+      418,
+      274,
+      "3"
+     ]
+    ],
+    "w": 68
+   }
+  },
+  {
+   "t": "Pick an expression",
+   "text": "Click **Blink** (1). It shows on Ben at full strength: the eye on your left (eye_l) closes (2). The line at the top (3) says what the expression should look like: \"Blink - the eye shut: the top lid down to the bottom\". The pink dots round the eye are the expression's box - the next step.",
+   "img": {
+    "src": "t5/03_blink.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      420,
+      236,
+      "1"
+     ],
+     [
+      894,
+      476,
+      "2"
+     ],
+     [
+      599,
+      123,
+      "3"
+     ]
+    ],
+    "w": 68
+   }
+  },
+  {
+   "t": "Deform: bend it with the 12-point box",
+   "text": "Click **Mouth**, then **Smile**. On the **Deform** tab (1) the mouth has a box with 12 handles. Drag the top-left handle a little up (2): with **Mirror points** ticked (3) the top-right handle moves the same way, so both corners of the smile go up. **Control Area** (4) makes the box bigger or smaller round the layer (outside it the bend fades out).",
+   "img": {
+    "src": "t5/04_deform.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      379,
+      453,
+      "1"
+     ],
+     [
+      878,
+      394,
+      "2"
+     ],
+     [
+      333,
+      533,
+      "3"
+     ],
+     [
+      522,
+      555,
+      "4"
+     ]
+    ],
+    "w": 68
+   },
+   "tip": "The canvas tool must be 🙂 Face Setup to drag the handles (it is, while the window is open)."
+  },
+  {
+   "t": "Make it stronger (or flip it, or copy it)",
+   "text": "Click **＋ Strength** (1): every move of the expression gets 1.2 times bigger - a wider smile. **－ Strength** (2) makes it smaller. **⇄ Flip** (3) mirrors the box left-right (a Sneer made on the wrong side). **⧉ Copy box** (4), then **📋 Paste box** on another expression gives it the same shape.",
+   "img": {
+    "src": "t5/05_strength.png",
+    "crop": [
+     305,
+     430,
+     665,
+     670
+    ],
+    "marks": [
+     [
+      397,
+      571,
+      "1"
+     ],
+     [
+      479,
+      571,
+      "2"
+     ],
+     [
+      533,
+      571,
+      "3"
+     ],
+     [
+      615,
+      571,
+      "4"
+     ]
+    ],
+    "w": 55
+   }
+  },
+  {
+   "t": "Transform: move or turn a feature",
+   "text": "Click **Brow L**, then **Angry**, then the **Transform** tab (1). Brows are made by moving and turning. Type **25** in **Turn** (2) and press Enter: the brow's inner end goes further down (3) - an angrier brow. Move X / Y, Width and Height work the same way. Or drag the brow on the canvas: drag = move, Shift = turn, Alt = size.",
+   "img": {
+    "src": "t5/06_transform.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      458,
+      324,
+      "1"
+     ],
+     [
+      468,
+      395,
+      "2"
+     ],
+     [
+      895,
+      421,
+      "3"
+     ]
+    ],
+    "w": 68
+   },
+   "tip": "Ben's brows sit just under his fringe: a big Raise slides them under the hair. Raise them less (Move Y), or put the brows above the hair in the 🗂 Layer Manager."
+  },
+  {
+   "t": "Element: switch to another drawing (Sprite Mode)",
+   "text": "Click **Mouth**, **Surprise**, then the **Element** tab (1). Ben's mouth layer holds 13 drawings: the smile and the 12 lip-sync mouths. Surprise shows the round **O** drawing (2) while it is on (more than half strength), so Ben's mouth is an O (4). Click another drawing to change it, or **No switch** (3) to keep the drawing as it is.",
+   "img": {
+    "src": "t5/07_element.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      527,
+      453,
+      "1"
+     ],
+     [
+      530,
+      627,
+      "2"
+     ],
+     [
+      464,
+      692,
+      "3"
+     ],
+     [
+      1031,
+      539,
+      "4"
+     ]
+    ],
+    "w": 68
+   },
+   "tip": "Name your mouth drawings like the lip-sync shapes (AEI, BMP, O, U...) and Sprite Mode picks them by itself."
+  },
+  {
+   "t": "Smooth Mode: the eye closes with its lid",
+   "text": "Click **Eye L**, then **Smooth Mode** (1) and say OK (the eyes' expressions are made again, now 12). Click **Blink**. In Smooth Mode an expression can change every layer of the feature: the **Layer** buttons (2) are eye_l, white_l and lid_l. Ben's eye now closes smoothly, like a lid coming down (3).",
+   "img": {
+    "src": "t5/08_smooth.png",
+    "crop": [
+     300,
+     65,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      499,
+      205,
+      "1"
+     ],
+     [
+      524,
+      361,
+      "2"
+     ],
+     [
+      894,
+      476,
+      "3"
+     ]
+    ],
+    "w": 68
+   },
+   "tip": "The mode is for both eyes together (and one for the mouth). Switching clears your own changes to that feature's expressions - choose the mode first, then fix the expressions."
+  },
+  {
+   "t": "Mirror to the other side",
+   "text": "**◫ Mirror Options** copies Eye L's work onto Eye R, flipped. **Current expression** (1) = only Blink; **All expressions** (2) = every expression of Eye L. Click **Apply → Eye R** (3). The same works for the brows (Brow L → Brow R) and the irises.",
+   "img": {
+    "src": "t5/09_mirror.png",
+    "crop": [
+     300,
+     65,
+     700,
+     700
+    ],
+    "marks": [
+     [
+      472,
+      594,
+      "1"
+     ],
+     [
+      310,
+      609,
+      "2"
+     ],
+     [
+      436,
+      629,
+      "3"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Preview, Reset, Clear, Neutral",
+   "text": "**▶ Preview** (1) plays the expression in and out on Ben. **↺ Reset** (2) puts it back to the made default (after a bad edit). **✕ Clear** (3) makes it neutral - it changes nothing (an expression you never use). **Neutral** (4) shows Ben with no expression. Close the window when you are done: the expressions are kept in Ben.",
+   "img": {
+    "src": "t5/10_buttons.png",
+    "crop": [
+     300,
+     65,
+     700,
+     700
+    ],
+    "marks": [
+     [
+      361,
+      682,
+      "1"
+     ],
+     [
+      432,
+      682,
+      "2"
+     ],
+     [
+      495,
+      682,
+      "3"
+     ],
+     [
+      555,
+      682,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Ben's expressions",
+   "text": "Click through the lists to see them all. The window shows one expression at a time; on the timeline you mix them (Tutorial 6). Expressions also ride the 360 head turn: a blink still blinks at Right or Up.",
+   "img": {
+    "src": "t5/11_faces.png",
+    "w": 95,
+    "cap": "Neutral · Eye L › Blink (Smooth Mode) · Brow L › Angry (Turn 25) · Mouth › Smile Open · Mouth › Surprise (the O drawing) · Mouth › Open."
+   }
+  }
+ ],
+ "try": [
+  "Nose › **Wrinkle**: Transform it a little up and narrower (Width 90 %).",
+  "Iris L › **Look Left**: drag the iris on the canvas further left, then Mirror Options › Apply → Iris R.",
+  "Mouth › **Sneer L**: deform one corner up, then ⧉ Copy box and 📋 Paste box onto Sneer R and ⇄ Flip it.",
+  "Open ▶ Examples › 18 to see the expressions keyed: blinks, talking, a happy smile."
+ ],
+ "fix": [
+  [
+   "A face part button is grey",
+   "No layer was found for it: rename the layer in the 🗂 Layer Manager (brow_l, eye_r, iris_l, nose, mouth...)."
+  ],
+  [
+   "Dragging on the canvas does nothing",
+   "Pick an expression first, and check the tab: Deform = drag the pink handles, Transform = drag the feature."
+  ],
+  [
+   "The expression bends too much of the face",
+   "**Control Area** lower (0.7): the bend stays near the feature."
+  ],
+  [
+   "The mouth shows the wrong drawing",
+   "Element tab: click the right drawing, or **No switch**."
+  ],
+  [
+   "An expression went wrong",
+   "**↺ Reset** (the made default) or Ctrl+Z."
+  ]
+ ],
+ "more": [
+  "📖 on the window's title: Facial Animation Setup guide (every option with three examples).",
+  "Next: Tutorial 6 - key the expressions and head turns on the timeline, and puppet the face with the mouse."
+ ]
+}

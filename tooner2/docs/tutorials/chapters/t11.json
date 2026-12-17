@@ -1,0 +1,492 @@
+{
+ "n": "11",
+ "t": "Fine-tune: Motion Key Editor, sprites, hands and layers",
+ "intro": "After a 3D motion or a pose, you often want to fix small things by hand: keep the feet on the floor, switch a hand drawing to a fist, show the palm, bend the fingers, or put a hand behind the body. These are Cartoon Animator's fine-tune editors: the 2D Motion Key Editor, the Sprite Editor, the Hand Pose Editor, bone hands and the Layer Editor. Every change you make in them is a key at the playhead.",
+ "make": "Ben squats with his feet locked to the floor. Then a Ben who reaches forward gets a fist, a palm, bone hands that point, and one arm behind his body.",
+ "uses": [
+  "2D Motion Key Editor (Shift+K)",
+  "Sprite Editor (Alt+S)",
+  "Hand Pose Editor (Alt+H)",
+  "Import 3D Motion › Hand tab",
+  "Pose › Hands & feet › Hands (bone hands)",
+  "Layer Editor (Alt+L)"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Character** tab at the top.",
+  "In **⬚ Object** mode, under READY-MADE, click **Ben · 360 rig**. He appears in the middle of the frame, selected.",
+  "Click **⏱ Timeline** at the top so you can see the keys."
+ ],
+ "steps": [
+  {
+   "t": "Open the 2D Motion Key Editor",
+   "text": "Click **🦴 Pose**, then **🤸 Motion Key Editor** (1) (or press **Shift+K**). The window shows Ben from the front with a dot on every joint (2): click a dot = pick that bone. The padlock buttons at the bottom lock a hand or a foot (3). **Constraints** (4) must be on for the locks to work. While this window is open, every bone you drag on the canvas is a key at the playhead.",
+   "img": {
+    "src": "t11/01_mke.png",
+    "crop": [
+     44,
+     60,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      172,
+      240,
+      "1"
+     ],
+     [
+      1262,
+      470,
+      "2"
+     ],
+     [
+      1252,
+      793,
+      "3"
+     ],
+     [
+      1493,
+      175,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "The window opens over the canvas. Drag it by its title bar to the right side so you can see Ben."
+  },
+  {
+   "t": "Turn Ben to 3/4 and lock his feet",
+   "text": "At frame 0, type **45** in the **View (turn)** box on the timeline (1) and press Enter: Ben turns to a 3/4 view. Then click **🔓 Foot R** (2) and **🔓 Foot L** (3). The buttons turn red, and each foot shows a red crossed circle on the canvas (4): the foot is LOCKED. It stays exactly on this spot, whatever the rest of the body does.",
+   "img": {
+    "src": "t11/02_lockfeet.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      541,
+      776,
+      "1"
+     ],
+     [
+      1252,
+      793,
+      "2"
+     ],
+     [
+      1408,
+      793,
+      "3"
+     ],
+     [
+      771,
+      578,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "On the canvas: **Ctrl + click** a hand or a foot locks it too."
+  },
+  {
+   "t": "Squat: drag the hips down",
+   "text": "Go to frame **12**. Tick **Keep End Effector Angle** (3): the shoes stay flat on the floor. Now drag the small square on the hips (1) down. The knees bend and the feet stay on their locks (2). A new diamond appears on the **🤸 Pose keys** row (4).",
+   "img": {
+    "src": "t11/03_squat.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      744,
+      386,
+      "1"
+     ],
+     [
+      771,
+      590,
+      "2"
+     ],
+     [
+      1493,
+      225,
+      "3"
+     ],
+     [
+      455,
+      754,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "The options have number keys while the window is open: 1 End Effector Rotation, 2 Keep End Effector Angle, 3 Stretch Bone, 4 Keep Bend Direction, 5 Reverse Joint Angle."
+  },
+  {
+   "t": "Lock the hands too: red keys",
+   "text": "Still at frame 12, click **🔓 Hand R** (1) and **🔓 Hand L** (2). Go to frame 0 and click them again. Now the **🤸 Pose keys** are RED (3) with a red arrow between them: every hand and foot is locked there, so the hands go to the next key in a STRAIGHT line (a grey key means something is not locked: the hand swings in an arc). The line at the bottom says it (4): \"every hand / foot locked (a red key)\".",
+   "img": {
+    "src": "t11/04_red.png",
+    "crop": [
+     300,
+     60,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      1173,
+      793,
+      "1"
+     ],
+     [
+      1330,
+      793,
+      "2"
+     ],
+     [
+      682,
+      753,
+      "3"
+     ],
+     [
+      1360,
+      819,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "On the Pose keys row: click a diamond = go there, drag = move the whole pose key, right-click = delete it."
+  },
+  {
+   "t": "Pick a bone: Reverse Joint, Flip Hip, Set Key",
+   "text": "Click a dot in the picture, for example the right shin (1). Its values show below the buttons (Side turn, Move, Stretch %): type a number = a key. **Reverse Joint Angle** (2) makes the picked arm or leg bend the other way, with the hand or foot staying where it is. **⇋ Flip Hip** (3) mirrors the body from the playhead on (left and right swap). **◆ Set Key** (4) keys the Full Body (or only the Selected Part); **↺ Reset** puts the picked bone back to rest, **↺ Reset All** every bone.",
+   "img": {
+    "src": "t11/05_bone.png",
+    "crop": [
+     1125,
+     60,
+     1600,
+     830
+    ],
+    "marks": [
+     [
+      1224,
+      580,
+      "1"
+     ],
+     [
+      1430,
+      301,
+      "2"
+     ],
+     [
+      1550,
+      330,
+      "3"
+     ],
+     [
+      1439,
+      453,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "Hold **E** and drag a bone = move that one bone on its own (its children go along) instead of turning it."
+  },
+  {
+   "t": "A Ben with his sheet hands: the Sprite Editor",
+   "text": "For the hands we use the Ben of **Character › ▶ Examples › 29 · Motion Key Editor**: he squats and reaches with every hand and foot locked, like the Ben you just made, and his hands hold all of his sheet drawings. It opens in a new tab with the left Ben selected. Go to frame **24** (arms out in front). Click **🖐** on the left rail (1) (or **Alt+S**), then **Hand R** (2). Dashed tiles with ＋ are drawings from Ben's sheet that are not in this hand yet: click **Fist** (3) to add it.",
+   "img": {
+    "src": "t11/06a_spr.png",
+    "crop": [
+     0,
+     88,
+     1600,
+     720
+    ],
+    "marks": [
+     [
+      22,
+      315,
+      "1"
+     ],
+     [
+      1164,
+      135,
+      "2"
+     ],
+     [
+      1177,
+      403,
+      "3"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Make a fist with a sprite key",
+   "text": "Click the **Fist** tile (1): it is a sprite key at the playhead, and his right hand shows the fist (2). The top line now says **◆ Hold: Fist** (3); **● Auto (by angle)** puts a key back to the normal drawing. The timeline gets a **🖐 Sprites** row (4) with the key's name on it. Keys switch, they never blend.",
+   "img": {
+    "src": "t11/06_fist.png",
+    "crop": [
+     560,
+     88,
+     1600,
+     930
+    ],
+    "marks": [
+     [
+      1177,
+      403,
+      "1"
+     ],
+     [
+      812,
+      258,
+      "2"
+     ],
+     [
+      1247,
+      191,
+      "3"
+     ],
+     [
+      873,
+      895,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "Hover a tile = see it on the canvas without a key. **③ Auto by angle** sets which drawing each angle shows without keys: click an angle, then a drawing."
+  },
+  {
+   "t": "Show the palm: the Hand Pose Editor",
+   "text": "Close the Sprite Editor and click **✋** on the left rail (or **Alt+H**). Under **Apply To**, click **L Hand** (1). Under **Hands Facing**, click **Up** (2): his left hand shows the palm drawing (3). It is a key on the **✋ Hand facing** row (4). Down = the back of the hand, Flip = mirrored (thumb on the other side). Click the lit button again = off.",
+   "img": {
+    "src": "t11/07_hpose.png",
+    "crop": [
+     560,
+     88,
+     1600,
+     930
+    ],
+    "marks": [
+     [
+      1335,
+      568,
+      "1"
+     ],
+     [
+      1185,
+      158,
+      "2"
+     ],
+     [
+      897,
+      247,
+      "3"
+     ],
+     [
+      872,
+      917,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "The Gestures (Natural, Number, Sign, Hold, Reach, Open) are the 54 library hands: click = a sprite key. They are drawn in another style; for Ben's own look use **Ben (locked)'s own hands** below them."
+  },
+  {
+   "t": "Auto Hand Flip in 3D motions (Hand tab)",
+   "text": "Close the Hand Pose Editor. Click **🎥** on the left rail: the Import 3D Motion window opens for the selected Ben. Click the **Hand** tab (1). **Auto Hand Flip** (2) is on by default: in a 3D motion the hand shows its Palm drawing when the palm turns to the camera and its Back drawing when the back of the hand does - with no keys. For each hand (3), **Palm Facing Back** swaps the two drawings and **Fingers up** mirrors the hand, for art drawn the other way.",
+   "img": {
+    "src": "t11/08_handtab.png",
+    "crop": [
+     1240,
+     88,
+     1580,
+     860
+    ],
+    "marks": [
+     [
+      1448,
+      438,
+      "1"
+     ],
+     [
+      1260,
+      501,
+      "2"
+     ],
+     [
+      1408,
+      624,
+      "3"
+     ]
+    ],
+    "w": 45
+   },
+   "tip": "A sprite key wins over Hands Facing, and Hands Facing wins over Auto Hand Flip."
+  },
+  {
+   "t": "Bone hands: 22 bones",
+   "text": "Close the window. In the side panel, under **Hands & feet › Hands**, click **✋ Make bone hands from Ben (locked)'s hand**. Both hands switch to **Bone hand** (1): a hand with 2 bones in the palm and 4 in each finger, in Ben's skin colours (3). **Size** (2) makes them bigger or smaller. His right hand is a fist because its sprite key is named Fist. **Sprite hand** switches back and keeps every key.",
+   "img": {
+    "src": "t11/09_bonehands.png",
+    "crop": [
+     44,
+     88,
+     1320,
+     930
+    ],
+    "marks": [
+     [
+      235,
+      778,
+      "1"
+     ],
+     [
+      183,
+      844,
+      "2"
+     ],
+     [
+      625,
+      355,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "The yellow lines on the hands are the 22 bones (🦴 Show Bone). A bone hand is a new, simpler drawing by Tooner, not Ben's sheet art."
+  },
+  {
+   "t": "Pose the fingers",
+   "text": "Press **Alt+H** again: for bone hands the Hand Pose Editor shows finger tools. With **R Hand** under Apply To, click the gesture **Point** (1): all five fingers are keyed and the hand points. Each slider (2) curls one finger (0 = straight, 100 = closed); Spread fans them out. **🦴 Show Bone** (3) shows or hides the bones (off here, so you see the hand). The keys are on the **✋ Fingers** row (4), named by gesture. Finger keys BLEND, so a hand closes smoothly from one gesture into the next.",
+   "img": {
+    "src": "t11/10_fingers.png",
+    "crop": [
+     330,
+     88,
+     1600,
+     930
+    ],
+    "marks": [
+     [
+      1487,
+      239,
+      "1"
+     ],
+     [
+      1384,
+      434,
+      "2"
+     ],
+     [
+      1200,
+      663,
+      "3"
+     ],
+     [
+      877,
+      917,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "With 🦴 Show Bone on and the Pose tool: drag a fingertip toward its knuckle = curl that finger; Ctrl + drag a joint = bend only that joint."
+  },
+  {
+   "t": "A hand behind the body: the Layer Editor",
+   "text": "Close the Hand Pose Editor and go to frame **12**: his near hand is in front of his belly. In 2D a pose cannot say whether a hand is in front of the body or behind it - the Layer Editor says it. Click **⧉** on the left rail (or **Alt+L**). The list shows the parts as they are drawn, front at the top. Click the **arm_L** row (1), then **⤓ Move to Bottom** (2): his arm and hand go behind his body (4). The row says ⤓ Bottom, and the timeline gets a **⧉ Layer keys** row with a key that says what it does (3).",
+   "img": {
+    "src": "t11/11_behind.png",
+    "crop": [
+     560,
+     88,
+     1600,
+     930
+    ],
+    "marks": [
+     [
+      1315,
+      418,
+      "1"
+     ],
+     [
+      1407,
+      479,
+      "2"
+     ],
+     [
+      800,
+      917,
+      "3"
+     ],
+     [
+      720,
+      330,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "**Move the whole limb** (on) moves an arm together with its hand. **↺ Release** = back to auto (Tooner's own order); **↺ Release All** = every part."
+  }
+ ],
+ "try": [
+  "Drag a 🤸 Pose key diamond to another frame: the whole pose (bones and locks) moves.",
+  "Turn **Constraints** off: the locks do nothing (they stay saved and come back when it is on).",
+  "In the Sprite Editor, click **● Auto (by angle)** a few frames after the Fist key: the hand opens again.",
+  "Key **Open** at one frame and **Fist** 12 frames later on a bone hand: scrub between them and see the fingers close joint by joint.",
+  "Open ▶ Examples › 30 (sprites), 31 (layers) and 32 (bone hands) to see these editors in longer animations."
+ ],
+ "fix": [
+  [
+   "A locked foot slides away when the hips go down",
+   "Make sure **Constraints** is ticked and the foot's button is red (🔒)."
+  ],
+  [
+   "The shoes tip forward in a squat",
+   "Tick **Keep End Effector Angle** (key 2)."
+  ],
+  [
+   "A knee or elbow suddenly bends the wrong way",
+   "Keep **Keep Bend Direction** on; to bend it the other way on purpose, pick the bone and click **Reverse Joint Angle**."
+  ],
+  [
+   "The hand reaches too far and leaves its lock",
+   "Tick **Stretch Bone**: the limb stretches to keep the hand on its spot."
+  ],
+  [
+   "The Sprite Editor shows only ＋ Add and the Hand library",
+   "The hand has no sheet drawings. Use a Ben from ▶ Examples (27-32), or add drawings with ＋ Add (an SVG file) or the 📚 Hand library."
+  ],
+  [
+   "The hand drawing does not change in a 3D motion",
+   "Hand tab › **Auto Hand Flip** on, and no sprite or Hands Facing key at that frame (they win)."
+  ],
+  [
+   "A hand stays behind the body for the rest of the clip",
+   "A layer key holds until the next one: at the frame where it should come back, click **↺ Release** (or Release All)."
+  ]
+ ],
+ "more": [
+  "📖 on each window's title: 2D Motion Key Editor, Sprite Editor, Hand Pose Editor, Bone hands and Layer Editor guides (every option with examples).",
+  "▶ Examples › 29 Motion Key Editor, 30 Sprite Editor + Hand Pose, 31 Layer Editor, 32 Bone hands.",
+  "Next: Tutorial 12 - the 360 Angle Creator: every part right from every angle."
+ ]
+}

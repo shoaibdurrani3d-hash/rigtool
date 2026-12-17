@@ -1,0 +1,481 @@
+{
+ "n": "1",
+ "t": "Rig your own art with free bones",
+ "intro": "Free bones are Cartoon Animator's bones for your own art: put bones on a drawing or a picture, join them, and bend the art with them - no ready-made rig needed. A bone character is made of LAYERS (its parts), and each layer bends only by its own bones.",
+ "make": "Ben's layered drawing becomes a bone character with 15 bones joined into one body. Then a single picture of Ben gets bones, pins, a mirrored arm and an arm cut out into its own layer.",
+ "uses": [
+  "Animate › 🦴 Bone Editor",
+  "🗂 Layer Manager",
+  "🎭 Mask Editor"
+ ],
+ "time": "20 minutes",
+ "before": [
+  "Open Tooner 2 and click **▶ Animate** at the top.",
+  "Have your art ready: a layered SVG (one group per part: head, body, arm_L, leg_R...) or one PNG / JPEG picture. The pictures here use Ben's drawing."
+ ],
+ "steps": [
+  {
+   "t": "Drop your layered art on the canvas",
+   "text": "Drag your SVG file (here Ben.svg) onto the canvas. It becomes a bone character at once (1): every group of the file is a LAYER with one bone in its middle, named after the layer. The **🦴 Bone Editor** opens: its info line says \"Character Ben · 10 layers · 10 bones\" (2). The **🗂 Layer Manager** opens on the right with the layers, front at the top (3). **Add Bone** is already on (4).",
+   "img": {
+    "src": "t1/01_drop.png",
+    "crop": [
+     44,
+     60,
+     1125,
+     740
+    ],
+    "marks": [
+     [
+      560,
+      339,
+      "1"
+     ],
+     [
+      302,
+      130,
+      "2"
+     ],
+     [
+      962,
+      395,
+      "3"
+     ],
+     [
+      302,
+      202,
+      "4"
+     ]
+    ],
+    "w": 94
+   },
+   "tip": "Top bar › **Import** does the same as dropping. A plain group that is not a bone character yet shows a **Make Bone Character** button in the Bone Editor."
+  },
+  {
+   "t": "Put each bone on its joint (Transform Bone)",
+   "text": "Click **Transform Bone (3)** (1). Drag the body bone's tip (3) up to the neck, then drag the bone itself (2) down onto the hip. Only the bone moves, never the art: you are setting where the layer turns from. Do the same for every layer: the head's bone from the neck up, each arm from the shoulder, each leg from the hip down to the ankle, the hands from the wrist, the feet from the ankle.",
+   "img": {
+    "src": "t1/02_transform.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      302,
+      230,
+      "1"
+     ],
+     [
+      560,
+      357,
+      "2"
+     ],
+     [
+      561,
+      225,
+      "3"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "Alt + drag a bone = Transform Bone for that one drag. The small toolbar over a selected bone can cover the tip of a short bone - drag the tip first, as here."
+  },
+  {
+   "t": "Add a bone from a bone (Add Bone)",
+   "text": "The right arm's bone now runs from the shoulder to the elbow (2). Select it, click **Add Bone** (1), then click once at the wrist: a new bone, Bone_1, runs from the elbow to the wrist (3) in the same layer. Right-click ends the chain (Add Bone stays on); right-click again turns Add Bone off.",
+   "img": {
+    "src": "t1/03_addbone.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      302,
+      202,
+      "1"
+     ],
+     [
+      629,
+      312,
+      "2"
+     ],
+     [
+      639,
+      402,
+      "3"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "With no bone selected: click, click, click = a chain of bones. A joint under the pointer lights green - click it to start a branch there."
+  },
+  {
+   "t": "Cut a bone in two (Insert…)",
+   "text": "The left arm has one long bone from the shoulder to the wrist (4). Select it and click **Insert…** (1): type how many new bones (2) and click **OK** (3). The bone is cut at its middle: upper arm + forearm. Do the same for both legs (the knee) and the body (hip + chest).",
+   "img": {
+    "src": "t1/04_insert.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      302,
+      258,
+      "1"
+     ],
+     [
+      158,
+      375,
+      "2"
+     ],
+     [
+      205,
+      375,
+      "3"
+     ],
+     [
+      482,
+      394,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "**Reduce** does the opposite (the bone and its only child become one bone). **Duplicate** copies a bone with the bones below it. **Remove** deletes it with its children; **Reset** removes every bone and pin. Right-click a bone for the same commands."
+  },
+  {
+   "t": "Join the layers (Connect)",
+   "text": "The layers' bones still stand alone. Select the chest bone (2) (Bone_5, made by Insert), click **Connect** (1), then click the left arm's first bone (3): it now hangs from the chest. A dashed line (4) shows a link between bones that do not touch. Right-click = done. In the same way hang the head and the right arm from the chest, both legs from the hip bone, each hand from its forearm and each foot from its shin.",
+   "img": {
+    "src": "t1/05_connect.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      169,
+      258,
+      "1"
+     ],
+     [
+      560,
+      262,
+      "2"
+     ],
+     [
+      491,
+      311,
+      "3"
+     ],
+     [
+      582,
+      364,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "After a Connect, Add Bone goes on from the bone you clicked (to add bones down that limb). Right-click if you do not need it."
+  },
+  {
+   "t": "Try the rig (Preview)",
+   "text": "Click **Preview** (1) and pick **FK** (2): drag a bone to turn it, the bones below it follow. Here the upper arm is turned out and the forearm up (4): only the arm layer bends, the hoodie does not stretch. With **IK** you drag a bone's tip and the chain reaches for it. Nothing is keyed: right-click (or **Preview** again) puts the pose back. **● Record my drag** (3) keys your next drag (Tutorial 3).",
+   "img": {
+    "src": "t1/06_preview.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      302,
+      399,
+      "1"
+     ],
+     [
+      184,
+      427,
+      "2"
+     ],
+     [
+      302,
+      455,
+      "3"
+     ],
+     [
+      720,
+      221,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "Quicker: hold **Space** and drag a bone - let go = back as it was."
+  },
+  {
+   "t": "Active bones and Stretch Bind (Layer Manager)",
+   "text": "In the Layer Manager each bone has a circle (3): ◉ active = it bends its layer's picture, ○ inactive = it still turns and carries the bones below it, but does not bend the art. The layer's own circle (4) turns all its bones on or off (◐ = some are off). Click **◇** on the hand layer (1): it turns red, Stretch Bind is on. Now, in Preview, Alt + drag the hand away: the wrist stretches back to the forearm like rubber (2) instead of coming apart.",
+   "img": {
+    "src": "t1/07_stretch.png",
+    "crop": [
+     400,
+     60,
+     1125,
+     740
+    ],
+    "marks": [
+     [
+      1096,
+      214,
+      "1"
+     ],
+     [
+      648,
+      471,
+      "2"
+     ],
+     [
+      1074,
+      338,
+      "3"
+     ],
+     [
+      1072,
+      279,
+      "4"
+     ]
+    ],
+    "w": 55
+   },
+   "tip": "☑ Auto Active Bone (▾ menu, on by default) makes a bone that is not on its layer's art inactive by itself."
+  },
+  {
+   "t": "The mesh the art bends on (Subdivision)",
+   "text": "Under **Subdivision** tick **Show Wireframe** (1): the mesh of every layer shows, the selected layer's brighter (4). **Density** (2) Low / Medium / High: more = smoother bends, no cracks (High here). **Area** (3): Mask = the mesh hugs the drawing, Full Image = the layer's whole box. **Expand** pushes the mesh's edge out, **Alignment** makes it follow the outline closer. **Affect All Layers** off = only the selected layer changes.",
+   "img": {
+    "src": "t1/08_subdiv.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      72,
+      368,
+      "1"
+     ],
+     [
+      252,
+      418,
+      "2"
+     ],
+     [
+      171,
+      391,
+      "3"
+     ],
+     [
+      483,
+      376,
+      "4"
+     ]
+    ],
+    "w": 55
+   }
+  },
+  {
+   "t": "One picture: a chain and Mirror",
+   "text": "Now a single PNG of Ben (no layers). Drop it: it becomes ONE layer called Root (4) and Add Bone is on. Click the hip, chest, neck and top of the head, right-click. Click the green neck joint, then the shoulder, elbow, wrist and fingertips: the right arm (2); right-click twice. Select the arm's first bone and click **Mirror…** (1) › **Horizontal** › **OK**: the left arm is a mirrored copy (3).",
+   "img": {
+    "src": "t1/09_mirror.png",
+    "crop": [
+     44,
+     60,
+     1125,
+     740
+    ],
+    "marks": [
+     [
+      302,
+      286,
+      "1"
+     ],
+     [
+      634,
+      312,
+      "2"
+     ],
+     [
+      485,
+      312,
+      "3"
+     ],
+     [
+      1099,
+      176,
+      "4"
+     ]
+    ],
+    "w": 94
+   }
+  },
+  {
+   "t": "Hold parts still (Add Pin)",
+   "text": "Click **Add Pin** (1): the line under the buttons says New pins hold still (2). Click on the legs and the feet (3): red pins. When the spine bends, the legs now stay where they are. Click a pin again to remove it. If a bone is selected, new pins follow that bone (orange, with a dashed line to it) - **Hold still** switches back.",
+   "img": {
+    "src": "t1/10_pins.png",
+    "crop": [
+     44,
+     60,
+     800,
+     740
+    ],
+    "marks": [
+     [
+      169,
+      214,
+      "1"
+     ],
+     [
+      302,
+      355,
+      "2"
+     ],
+     [
+      604,
+      539,
+      "3"
+     ]
+    ],
+    "w": 55
+   }
+  },
+  {
+   "t": "Cut the arm into its own layer (Mask Editor)",
+   "text": "Select the right upper arm bone and click **⧉** on the small toolbar over it (Duplicate Layer + Mask, key L): a copy of the picture becomes a new layer, Bone_5_Layer, with the arm's bones (2), and the **Mask Editor** opens on it. Click **◌** Lasso (1) and draw round everything except the arm: it is masked. Click **Remove Background ▸ fix parent** (3): the arm is cut out of Root (blue (4)) and the editor goes to Root with the Eraser on - paint where Root should come back (the shoulder). **OK** closes the editor.",
+   "img": {
+    "src": "t1/11_mask.png",
+    "crop": [
+     44,
+     60,
+     1125,
+     740
+    ],
+    "marks": [
+     [
+      181,
+      304,
+      "1"
+     ],
+     [
+      962,
+      176,
+      "2"
+     ],
+     [
+      382,
+      655,
+      "3"
+     ],
+     [
+      646,
+      321,
+      "4"
+     ]
+    ],
+    "w": 94
+   },
+   "tip": "🖌 Brush hides, ⌫ Eraser brings back, ✶ Magic Wand masks by colour (Tolerance). Feather softens the cut edge."
+  },
+  {
+   "t": "Add a picture to a bone, edit a layer outside (Add Image, Launch)",
+   "text": "Select a bone (here the right hand) and click **＋** at the bottom of the Layer Manager (or 🖼 on the bone's toolbar). **Keep Parent Transform** (1): a PNG drawn on the parent's canvas lands exactly in place. **Image file… (PNG / JPEG / SVG)** (2) adds a file as a new layer on the bone; **Pick an object on the canvas** (3) puts a drawing that is already in the scene on the bone. **🖼** Launch (4): select a picture layer and click it - its picture opens in your picture app, and every save there updates the layer here. Right-click 🖼 to pick the app (Photoshop, Krita, GIMP).",
+   "img": {
+    "src": "t1/12_addimg.png",
+    "crop": [
+     300,
+     60,
+     1125,
+     740
+    ],
+    "marks": [
+     [
+      652,
+      413,
+      "1"
+     ],
+     [
+      954,
+      512,
+      "2"
+     ],
+     [
+      954,
+      545,
+      "3"
+     ],
+     [
+      847,
+      653,
+      "4"
+     ]
+    ],
+    "w": 63
+   },
+   "tip": "Quicker: drop a PNG / SVG file straight onto a bone. In a browser 🖼 downloads the picture and turns into ⟳: ⟳ brings the saved file back."
+  }
+ ],
+ "try": [
+  "Hold **Space** and drag the picture's chest bone: the hoodie bends, the pinned legs stay.",
+  "Drag a layer row up or down in the Layer Manager: the far arm goes behind the body.",
+  "Click 🔒 on a layer: its art and bones can no longer be picked by mistake.",
+  "Put 🌀 springs on the bones you made (Tutorial 2), then animate them (Tutorial 3)."
+ ],
+ "fix": [
+  [
+   "Add Bone says \"pick a layer first\"",
+   "Click the part's art (or its row in the Layer Manager): bones always go on a layer."
+  ],
+  [
+   "A layer does not bend",
+   "It has no bones of its own, or they are all ○ inactive. Each layer bends only by its own bones."
+  ],
+  [
+   "A part floats away from the body when it moves",
+   "Connect its first bone to the bone it belongs to; for a rubbery joint turn on ◇ Stretch Bind."
+  ],
+  [
+   "An edge looks cut or cracks when it bends",
+   "Subdivision: raise **Expand**, set **Density** to High."
+  ],
+  [
+   "Remove Background cut too much from Root",
+   "Root is selected with the Eraser on: paint there to bring it back."
+  ],
+  [
+   "Esc does not close the Bone Editor",
+   "On purpose: right-click ends a chain or Preview; ✕ on the window closes it."
+  ]
+ ],
+ "more": [
+  "📖 on each window's title: Bone Editor, Layer Manager and Mask Editor guides (every option with examples).",
+  "📖 on the Subdivision bar: the mesh settings.",
+  "Next: Tutorial 2 - springs on these bones."
+ ]
+}

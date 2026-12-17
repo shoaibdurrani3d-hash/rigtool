@@ -1,0 +1,432 @@
+{
+ "n": "12",
+ "t": "The 360 Angle Creator: every part right from every angle",
+ "intro": "In a 3D motion, every part of the character (hips, legs, feet, arms, hands, head) picks its drawing from where ITS OWN bone points, seen from the camera - not from the whole body's view. A kneeling foot seen from the front points away from you; an arm reaching toward you points at you. The 360 Angle Creator is Cartoon Animator's 360 system for every part: each part has an angle pad, and each point on the pad says how the part looks there. Here you look at Ben's setup, learn every tool on a real point, and check all the poses.",
+ "make": "You open Ben's kneeling foot at its point, see how it is fixed (moved, upright, a weight), try the lattice and the pen, and check 35 test pictures (7 poses x 5 angles).",
+ "uses": [
+  "Pose › Animation 3D › 🔄 360 Angle Creator",
+  "Test pose · Camera",
+  "The angle pad and the point card",
+  "⤢ Transform · ▦ Deform · ✒ Pen · ✎ Draw",
+  "▶ Pose check"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Open Tooner 2 and click the **Character** tab at the top.",
+  "In **⬚ Object** mode, under READY-MADE, click **Ben · 360 rig**. Ready-made Ben comes with his 360 setup already made (Ben's setup): his hips, feet, arms and hands are set for every angle."
+ ],
+ "steps": [
+  {
+   "t": "Open the 360 Angle Creator",
+   "text": "Click **🦴 Pose**, then the **Animation 3D** tab (1). Under the 3D Motions library, click **🔄 360 Angle Creator** (2). The window opens on the left; its canvas tool is the 🔄 360 Angle tool.",
+   "img": {
+    "src": "t12/01_open.png",
+    "crop": [
+     44,
+     60,
+     320,
+     900
+    ],
+    "marks": [
+     [
+      232,
+      198,
+      "1"
+     ],
+     [
+      137,
+      865,
+      "2"
+     ]
+    ],
+    "w": 40
+   }
+  },
+  {
+   "t": "The parts and ⚡ Generate",
+   "text": "The **Parts** list shows every part with its state: **auto** = no pad (it shows the character's own turn), **gen** = made by ⚡ Generate (2), **✎ n edited** = n points fixed by hand (1). Ben's feet and hands have 15 edited points each - that is Ben's setup. For YOUR own character, click **⚡ Generate all angle points** first (3): every point gets its first drawing from the art; points you edited are kept. When the right side is done, **⇋ Mirror right → left** (4) copies every right part's pad onto its left twin.",
+   "img": {
+    "src": "t12/02_parts.png",
+    "crop": [
+     44,
+     60,
+     420,
+     620
+    ],
+    "marks": [
+     [
+      178,
+      229,
+      "1"
+     ],
+     [
+      196,
+      332,
+      "2"
+     ],
+     [
+      136,
+      476,
+      "3"
+     ],
+     [
+      136,
+      511,
+      "4"
+     ]
+    ],
+    "w": 45
+   },
+   "tip": "A part's name shows its layer and its bone, for example \"foot_R · Foot L\": the layer foot_R on the bone Foot L."
+  },
+  {
+   "t": "Choose a test pose and a camera",
+   "text": "Open **Test pose** (1) and pick **Kneel**; leave **Camera** (2) at **0°**. The canvas shows Ben kneeling, seen from the front (next picture): you fix a drawing in the pose where it shows. The test poses are frames of the 3D library: Standing, Walk contact, Walk passing, Kneel, Reach, Sit, Arms up. **↩ Own pose** (3) (or closing the window) puts Ben's own pose back.",
+   "img": {
+    "src": "t12/03_test.png",
+    "crop": [
+     44,
+     60,
+     700,
+     520
+    ],
+    "marks": [
+     [
+      215,
+      113,
+      "1"
+     ],
+     [
+      100,
+      132,
+      "2"
+     ],
+     [
+      240,
+      153,
+      "3"
+     ]
+    ],
+    "w": 60
+   }
+  },
+  {
+   "t": "Pick a part: its angle pad",
+   "text": "Click **foot_R · Foot L** (1) - the foot he kneels on (or click it on the canvas with the 🔄 tool). Its pad (2) has columns for the side of the part that faces the camera (0° front, 45°, 90° side, 135°, 180° back; the left side is these mirrored) and rows for where the bone points: **▲ toward** the camera, **● level**, **▼ away**. The yellow ring (3) is the point the test pose uses now: ▼ away · 0° front. The layout buttons (4) choose how many points: Quick 5, 5 × 3, 9 × 3 or Full 360.",
+   "img": {
+    "src": "t12/04_pad.png",
+    "crop": [
+     44,
+     60,
+     1100,
+     970
+    ],
+    "marks": [
+     [
+      136,
+      229,
+      "1"
+     ],
+     [
+      380,
+      402,
+      "2"
+     ],
+     [
+      297,
+      469,
+      "3"
+     ],
+     [
+      356,
+      286,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Click the point: the point card",
+   "text": "Click the ringed point (1). The canvas shows the foot exactly at this point, and the card below the pad shows what the point holds (2): **▼ away · 0° front**, 🃏 Sprite, ✎ edited. With **⤢ Transform**, drag the part on the canvas to move it here (Shift = turn, Alt = size) or type **Move X / Y, Turn, Width, Height** (3); **Hide here** hides it at this point. In Ben's setup this foot is moved 42 to the side and **Upright, from the joint above** (4): it stands on its toes beside the knee, on the screen, whatever way the shin turns.",
+   "img": {
+    "src": "t12/05_point.png",
+    "crop": [
+     44,
+     60,
+     1100,
+     970
+    ],
+    "marks": [
+     [
+      297,
+      469,
+      "1"
+     ],
+     [
+      443,
+      599,
+      "2"
+     ],
+     [
+      381,
+      680,
+      "3"
+     ],
+     [
+      381,
+      779,
+      "4"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "**Used by these test poses** (at the bottom of the card) lists every test pose and camera that uses this point: one fix repairs all of them."
+  },
+  {
+   "t": "▦ Deform: bend the part with a lattice",
+   "text": "Click **▦ Deform** (1) and choose a lattice: **3×3** (2) (or 2×2, 4×4, Perspective). Pink handles appear over the part on the canvas (3): drag them to bend the part at this point. The lattices blend between points. **↺** (4) on the card removes this point's lattice.",
+   "img": {
+    "src": "t12/06_ffd.png",
+    "crop": [
+     44,
+     60,
+     1100,
+     970
+    ],
+    "marks": [
+     [
+      346,
+      237,
+      "1"
+     ],
+     [
+      280,
+      286,
+      "2"
+     ],
+     [
+      1000,
+      732,
+      "3"
+     ],
+     [
+      557,
+      707,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "✒ Pen and ✎ Draw",
+   "text": "Click **✒ Pen** (1): Tooner switches to Edit mode with the Edit points tool, the other parts fade, and the foot's paths show their points (3). Drag points, add or delete them: the change goes into THIS point only (Cartoon Animator's path morph). **✎ Draw** (2) adds new strokes (Pen / Brush) to the part that show only at this point - for example a sole seen from behind. Click **⤢ Transform** to go back.",
+   "img": {
+    "src": "t12/07_pen.png",
+    "crop": [
+     0,
+     60,
+     1100,
+     970
+    ],
+    "marks": [
+     [
+      410,
+      237,
+      "1"
+     ],
+     [
+      467,
+      237,
+      "2"
+     ],
+     [
+      1000,
+      780,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "**⟲ Back** on the card puts the paths back to what ⚡ Generate made."
+  },
+  {
+   "t": "Sprite or Smooth, Weight, layouts and point tools",
+   "text": "**Method** (1): **🃏 Sprite (swap)** = the point's drawing is swapped in; **〰 Smooth (path morph)** = the paths morph point by point between points. **⚖ Weight** (2) sets where a Sprite point switches in: Ben's kneeling foot has 25 %, so it shows only close to this point. **Full 360** (3) gives 9 columns × 5 rows for parts that need more. The point tools (4): **⧉ Copy**, **📋 Paste**, **⇋ Mirror** (this part onto its twin), **≈ Average** (the mix of its neighbours), **✕ Clear** (back to auto), **⏏ Follow pose**, **Discard pad**.",
+   "img": {
+    "src": "t12/08_method.png",
+    "crop": [
+     44,
+     60,
+     700,
+     900
+    ],
+    "marks": [
+     [
+      322,
+      206,
+      "1"
+     ],
+     [
+      480,
+      817,
+      "2"
+     ],
+     [
+      510,
+      286,
+      "3"
+     ],
+     [
+      249,
+      541,
+      "4"
+     ]
+    ],
+    "w": 70
+   },
+   "tip": "**Method here** on the card gives one point its own method: a part can mix both (Cartoon Animator's hybrid)."
+  },
+  {
+   "t": "▶ Pose check: every pose from every angle",
+   "text": "Click **▶ Pose check…** (1). The window shows all 7 test poses at 0°, 45°, 90°, 135° and 180° as pictures. Mark each one: **✓** (2) when it looks right, **✗** (3) when something is wrong. The marks are kept in the character. **⟳ Again** (4) makes the pictures again after a fix.",
+   "img": {
+    "src": "t12/09_check.png",
+    "crop": [
+     44,
+     60,
+     700,
+     870
+    ],
+    "marks": [
+     [
+      136,
+      538,
+      "1"
+     ],
+     [
+      327,
+      296,
+      "2"
+     ],
+     [
+      564,
+      378,
+      "3"
+     ],
+     [
+      489,
+      191,
+      "4"
+     ]
+    ],
+    "w": 70
+   }
+  },
+  {
+   "t": "Fix a pose from its picture",
+   "text": "Click a picture, for example **Kneel at 90°** (1): the Test pose (2) and the Camera (3) change to it and the canvas shows Ben kneeling from the side (4). Now pick the wrong part, click its ringed point on the pad and fix it as in steps 5-7: every pose that uses that point is fixed at once.",
+   "img": {
+    "src": "t12/10_cell.png",
+    "crop": [
+     44,
+     60,
+     1200,
+     970
+    ],
+    "marks": [
+     [
+      481,
+      502,
+      "1"
+     ],
+     [
+      215,
+      113,
+      "2"
+     ],
+     [
+      150,
+      132,
+      "3"
+     ],
+     [
+      766,
+      768,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Preview the turn, then back to his own pose",
+   "text": "Pick a test pose (here Walk passing) and click **⏵ Preview turn** (1): Ben turns round once in that pose (4), so you see every angle blend; nothing is stored. When you are done, click **↩ Own pose** (2) or close the window: Ben's own pose and view come back. **⤓ Save profile** (3) saves every pad and point drawing to a file; **⤒ Load** puts it on the same character (or a copy of it).",
+   "img": {
+    "src": "t12/11_turn.png",
+    "crop": [
+     44,
+     60,
+     1100,
+     970
+    ],
+    "marks": [
+     [
+      110,
+      153,
+      "1"
+     ],
+     [
+      206,
+      153,
+      "2"
+     ],
+     [
+      110,
+      566,
+      "3"
+     ],
+     [
+      1000,
+      500,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  }
+ ],
+ "try": [
+  "Test pose **Reach**, Camera 0°: pick the forearm - the ring is on the **▲ toward** row, because the arm points at you.",
+  "Test pose **Arms up**, Camera 90°: the arms go behind the head by themselves, so they never cover the face.",
+  "Open ▶ Examples › 27 · 360 Angle Creator: two Bens kneel - left without a pad, right with the foot point fixed."
+ ],
+ "fix": [
+  [
+   "Nothing changes when I drag the part",
+   "Pick a point on the pad first (the ringed one is the pose's), and use **⤢ Transform**."
+  ],
+  [
+   "My change shows in one pose but not in another",
+   "The other pose uses another point: look at **Used by these test poses**, or click that pose's picture and fix its ringed point."
+  ],
+  [
+   "Smooth points jump half way instead of morphing",
+   "Two neighbouring points have a different number of path points (Pen added or deleted one). Add the same points on the neighbours, or use 🃏 Sprite."
+  ],
+  [
+   "A part should simply follow the character's own turn again",
+   "**✕ Clear** the point, or **Discard pad** for the whole part."
+  ],
+  [
+   "Ben stays in the test pose",
+   "Click **↩ Own pose** or close the window."
+  ]
+ ],
+ "more": [
+  "📖 on the window's title: the 360 Angle Creator guide (every option with three examples).",
+  "Tutorial 4: the 360 Head Creator turns the face's features; this creator gives every part (the head part too) its drawing per angle.",
+  "Next: Tutorial 13 - 3D motion on a free-bone character + dummies."
+ ]
+}

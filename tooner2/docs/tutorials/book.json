@@ -1,7 +1,7 @@
 {
  "title": "Tooner 2 tutorials: character animation the Cartoon Animator way",
  "sub": "Step-by-step tutorials for every feature built from your Cartoon Animator material: free bones, springs and the Motion Key Editor; the face rig (360 head, expressions, face keys, puppet, voice and lips, facial clips); and 3D motion (import, clips, fine-tune editors, 360 angles, free-bone characters). Every picture is the real app with Ben.",
- "date": "2026-12-17",
+ "date": "2026-12-17 · all 13 tutorials",
  "cover": "t9/cover_ben.png",
  "contents": [
   {
@@ -9,56 +9,56 @@
    "t": "Rig your own art with free bones",
    "d": "Drop a picture or layered art, make a bone character, add bones and pins, connect them, fix layers.",
    "covers": "Bone Editor (Add Bone, Add Pin, Connect, Transform Bone, Insert, Reduce, Mirror, Duplicate), Layer Manager, Mask Editor, Add Image, Stretch Bind, active bones, Subdivision, Launch external editor",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "2",
    "t": "Springs: hair, tails and plants that move by themselves",
    "d": "Drag spring presets onto bones, make groups, switch springs off and on with keys, bake them.",
    "covers": "Spring Editor, 10 presets, groups, limits, on / off keys, Preview by dragging, Record, Bake / Unbake, Spring Library (14 templates + samples), Null",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "3",
    "t": "Animate bones: the Motion Key Editor for free bones",
    "d": "Pose with FK / IK, lock a foot, key the layer order, record a live drag, copy keys between bones.",
    "covers": "Motion Key Editor (P), IK constraints, Lock, Reset, layer order keys, live drag + Record, timeline bone keys copy / paste, parent / child link",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "4",
    "t": "A head from your own layers + the 360 Head Creator",
    "d": "Find the face parts by name, mask them, then make the head turn left / right / up / down.",
    "covers": "Layer Manager for heads, masks, 360 Head Creator (Quick / 9 / 25 / Full 360, Transform, Deform, Sprite, Weight), hair in the turn, Quick Head Turn Setup",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "5",
    "t": "Facial Animation Setup: Ben's expressions",
    "d": "Make each feature's expressions (eyes, brows, mouth) by deform, transform or drawing.",
    "covers": "Facial Animation Setup, Smooth / Sprite mode, mirror",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "6",
    "t": "Face keys, Face Puppet and the head gizmo",
    "d": "Key expressions and head turns, puppet the face live with the mouse.",
    "covers": "Face Key Editor (Ctrl+K), templates, Detail Settings, Default Key, Face Puppet + record, head-turn gizmo, Head / Face / Eye rows",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "7",
    "t": "Voice and lips",
    "d": "Record your voice or use text to speech, lip-sync it, fix lip keys and their strength.",
    "covers": "Voice & Lips window, microphone, text to speech, lip-sync from voice / text, Lips row, lip key strength",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "8",
    "t": "Facial clips",
    "d": "Turn puppet takes into clips, blend one into the next, copy them, use the clip library.",
    "covers": "Facial Clip row, blend in / out, copy / paste to other characters, Facial Clip Library",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "9",
@@ -72,28 +72,28 @@
    "t": "Motion clips: edit, join, save and reuse",
    "d": "Move, loop, align and collect clips, add fixes on top, save a motion and put it on another character.",
    "covers": "🎥 Motion row, Align, Break, Flatten, Collect, fixes on top, ★ My 3D motions + retarget, multi-angle, 🧊 3D View, FBX import",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "11",
    "t": "Fine-tune: Motion Key Editor, sprites, hands and layers",
    "d": "Lock feet, fix a pose, switch hand and foot drawings, bone hands, hand behind the body.",
    "covers": "Motion Key Editor (Shift+K) for rigs, Sprite Editor, Hand tab, Hand Pose Editor, bone hands, Layer Editor",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "12",
    "t": "The 360 Angle Creator: every part right from every angle",
    "d": "Set up how hips, feet, arms and hands look at each angle, then check every pose.",
    "covers": "360 Angle Creator (points, Transform, Deform, Sprite, pen), Generate, Pose check, Ben's setup",
-   "status": "to write"
+   "status": "done"
   },
   {
    "n": "13",
    "t": "3D motion on a free-bone character + dummies",
    "d": "Give layered art a human skeleton, end effectors and a Rig GUI, then walk and kneel from 3D motions.",
    "covers": "🧍 Human body, end effectors, skeleton map, Custom Rig GUI, 🎥 3D Motion (free bones), 3D Motion dummies",
-   "status": "to write"
+   "status": "done"
   }
  ],
  "chapterFiles": [

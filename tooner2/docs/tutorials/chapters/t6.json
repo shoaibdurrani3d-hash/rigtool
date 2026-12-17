@@ -1,0 +1,385 @@
+{
+ "n": "6",
+ "t": "Face keys, Face Puppet and the head gizmo",
+ "intro": "Now Ben's face moves in time. Like Cartoon Animator's Face Key Editor, everything you do in the 😀 Face Key Editor is a KEY at the playhead: change the face, move the playhead, change it again - the face animates between the keys. The 🎯 head gizmo turns and tilts the head right on the canvas, and the 🎎 Face Puppet records the face live while you move the mouse.",
+ "make": "A 4-second face animation: Ben smiles with his mouth open and looks right, then he is surprised, winks happily, looks up-left with a tilt, and finally talks and looks around (a puppet take).",
+ "uses": [
+  "Animate › 😀 Face Key Editor (Ctrl+K): Morph, Head Orientation, Template, Detail Settings, Default Key",
+  "🎯 Head Turn gizmo (H)",
+  "🎎 Face Puppet + ● Record",
+  "Timeline › Head / Face / Eye rows, 🎬 Facial Clip row"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Open Tooner 2, click the **Character** tab, and in **⬚ Object** mode click **Ben · 360 rig** under READY-MADE.",
+  "Ben already has what the face keys need: a 360 head (Tutorial 4) and expressions (Tutorial 5). Your own head needs both first."
+ ],
+ "steps": [
+  {
+   "t": "Open the Face Key Editor",
+   "text": "Click **🙂 Face**, then **😀 Face Key Editor** on the card Head from your own layers. Tooner switches to **Animate** (1) and opens the **Face Key Editor** (2) with the timeline. **Keys at frame 0** (3) says where the next key goes. Next time, in Animate, select Ben and press **Ctrl+K**.",
+   "img": {
+    "src": "t6/01_open.png",
+    "crop": [
+     0,
+     0,
+     900,
+     660
+    ],
+    "marks": [
+     [
+      424,
+      16,
+      "1"
+     ],
+     [
+      178,
+      86,
+      "2"
+     ],
+     [
+      53,
+      127,
+      "3"
+     ]
+    ],
+    "w": 70
+   }
+  },
+  {
+   "t": "Default Key: a neutral start",
+   "text": "At frame 0, click **⊙ Default Key** (1): the face is keyed neutral - every expression 0, the head to the front and straight. The keys show on the timeline at frame 0 (2), on Ben's Head rows and Face rows.",
+   "img": {
+    "src": "t6/02_default.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     900
+    ],
+    "marks": [
+     [
+      267,
+      583,
+      "1"
+     ],
+     [
+      613,
+      865,
+      "2"
+     ]
+    ],
+    "w": 84
+   }
+  },
+  {
+   "t": "Morph: pick a feature on the dummy and drag",
+   "text": "Type **12** in the timeline's **frame** box (the playhead moves to 12). On the **Morph** tab, click the mouth on the face dummy (1): it turns blue. Now press anywhere in the pane and drag right and down (2): right = smile, down = open. Ben's mouth opens in a big smile (3) and a key is set at frame 12.",
+   "img": {
+    "src": "t6/03_morph.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      209,
+      416,
+      "1"
+     ],
+     [
+      249,
+      381,
+      "2"
+     ],
+     [
+      881,
+      444,
+      "3"
+     ]
+    ]
+   },
+   "tip": "Click more features to change them together (Solo Feature Selection); click again to drop one. Brows: up = raised, toward the nose = angry. Eyes: down = closing, up = wide. Eyes (the irises) = they look where you drag."
+  },
+  {
+   "t": "Head Orientation: turn the head",
+   "text": "Still at frame 12, click **⟲ Head Orientation** (1) and drag a little to the right in the pane (2): Ben's head turns right (3) - the 360 head from Tutorial 4. The Head · turn row gets a key at 12 (4). **↻ Head Tilting** works the same way (drag left / right = tilt). Click **✕ Clear Selection** when you are done.",
+   "img": {
+    "src": "t6/04_head.png",
+    "crop": [
+     44,
+     60,
+     1000,
+     900
+    ],
+    "marks": [
+     [
+      178,
+      485,
+      "1"
+     ],
+     [
+      237,
+      280,
+      "2"
+     ],
+     [
+      832,
+      274,
+      "3"
+     ],
+     [
+      682,
+      865,
+      "4"
+     ]
+    ],
+    "w": 84
+   }
+  },
+  {
+   "t": "Template: a whole expression in one click",
+   "text": "Go to frame **24** and click the **Template** tab (1). **Expression Style** (2) is Comic (Happy, Sad, Angry, Surprise, Evil, Scared, Smug, Blink) or Basic (Neutral, Smile, Laugh, Cry...). Click **😮 Surprise** (3): the whole face takes it at this frame. **Expression** (4) is how strong it is (80 here); moving it keys the template again.",
+   "img": {
+    "src": "t6/05_template.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      187,
+      153,
+      "1"
+     ],
+     [
+      246,
+      192,
+      "2"
+     ],
+     [
+      351,
+      213,
+      "3"
+     ],
+     [
+      249,
+      330,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Detail Settings: fine-tune one slider",
+   "text": "Go to frame **36**, click **😄 Happy**, then **☰ Detail Settings** (1). Every expression of every feature has a slider here (a template is just a set of these values). Under **Eye L**, drag **Blink** to 100 (2): Ben winks while he smiles (3). **↺ Reset** sets every slider to 0 at this frame.",
+   "img": {
+    "src": "t6/06_detail.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      166,
+      353,
+      "1"
+     ],
+     [
+      242,
+      494,
+      "2"
+     ],
+     [
+      819,
+      412,
+      "3"
+     ]
+    ],
+    "w": 85
+   }
+  },
+  {
+   "t": "The head gizmo on the canvas (H)",
+   "text": "Close the Face Key Editor, go to frame **48** and press **H** (the 🎯 Head Turn tool). A dashed ring sits round Ben's head. Drag the **blue dot** (1) up and to the left: he looks up-left. Drag the **orange handle** (2) along the ring: the head tilts. The Head Turn window shows the values (3): Turn %, Up %, Tilt ° - type one to key it. **⟲ Front** (4) keys the front again.",
+   "img": {
+    "src": "t6/07_gizmo.png",
+    "crop": [
+     44,
+     60,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      765,
+      314,
+      "1"
+     ],
+     [
+      912,
+      202,
+      "2"
+     ],
+     [
+      201,
+      297,
+      "3"
+     ],
+     [
+      169,
+      348,
+      "4"
+     ]
+    ]
+   },
+   "tip": "Shift while dragging the dot = one direction only (a clean turn or a clean nod). Double-click inside the ring = the front. The inner dotted ring is the full turn."
+  },
+  {
+   "t": "The Head, Face and Eye rows",
+   "text": "Every key you made is on Ben's rows of the timeline. **Head** (1): Head · turn (left / right) and Head · up / down. **Face** (2): one row per expression that has keys - Brow L · Angry, Brow L · Drop... Scroll down for the **Eye** rows (Iris L / R: looking, size). The keys (3) are ordinary keys: drag them in time, select and delete them, copy and paste them.",
+   "img": {
+    "src": "t6/08_rows.png",
+    "crop": [
+     300,
+     640,
+     1320,
+     975
+    ],
+    "marks": [
+     [
+      323,
+      736,
+      "1"
+     ],
+     [
+      323,
+      780,
+      "2"
+     ],
+     [
+      891,
+      757,
+      "3"
+     ]
+    ]
+   },
+   "tip": "The head tilt is the Head bone's row (with the other bones, further down)."
+  },
+  {
+   "t": "The Face Puppet",
+   "text": "Go to frame **60** and pick the **🎎 Face Puppet** tool (on the Face card: Character › 🙂 Face › 🎎 Face Puppet; or the 🎎 tool on the left rail). **Profile** (1) is a set of presets: Comic or Basic. Under **Full Face Control**, **Talk** (2) is picked. **Solo Feature Selection** (3) shows what the mouse drives: 🗣 Puppet Head, Eyes (look), Blink, Brows, Mouth (talk), Nose - click to switch one on or off. Press **Space** to try it: the face follows the mouse; Space again stops. **● Record (Ctrl+Enter)** (4) records - the next step.",
+   "img": {
+    "src": "t6/09_puppet.png",
+    "crop": [
+     60,
+     95,
+     410,
+     720
+    ],
+    "marks": [
+     [
+      272,
+      147,
+      "1"
+     ],
+     [
+      152,
+      196,
+      "2"
+     ],
+     [
+      374,
+      333,
+      "3"
+     ],
+     [
+      343,
+      455,
+      "4"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Record a take",
+   "text": "Put the mouse over the canvas and press **Ctrl+Enter** (or click **● Record** and then Space). The timeline plays from frame 60 and the face follows the mouse: move it left and right, up and down, quickly for talking. Press **Space** to stop. The take is ONE clip on Ben's **🎬 Facial Clip** row (2): \"Puppet take 1\" (1). It is also in the window's clip list (3) - Tutorial 8 shows how to move, loop and blend clips.",
+   "img": {
+    "src": "t6/10_take.png",
+    "crop": [
+     44,
+     60,
+     1200,
+     900
+    ],
+    "marks": [
+     [
+      1044,
+      778,
+      "1"
+     ],
+     [
+      315,
+      778,
+      "2"
+     ],
+     [
+      368,
+      560,
+      "3"
+     ]
+    ],
+    "w": 90
+   },
+   "tip": "Untick **Record as a clip** to get plain keys on the Head / Face / Eye rows instead. **Blend data on next recording** adds a new take on top of the keys there (head first, then eyes)."
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space** with the Select tool (or ▶ at the top). Ben's face animates between all the keys, then the puppet take plays:",
+   "img": {
+    "src": "t6/11_play.png",
+    "w": 95,
+    "cap": "Frames 0 (Default Key), 12 (Morph: open smile, head turned right), 24 (Surprise), 36 (Happy + wink), 48 (gizmo: up-left, tilted), then two frames of the puppet take."
+   }
+  }
+ ],
+ "try": [
+  "Face Key Editor › **Transform** tab: pick Mouth, type H 130 % at frame 24 - a bigger surprised mouth for one moment.",
+  "**Deform** tab: pick Mouth and drag its corner handles down at frame 30 - a frown no template has.",
+  "Face Puppet: pick **Look Around**, untick Mouth (talk), record 2 seconds over the keyed head turns with **Blend data on next recording** on.",
+  "Open ▶ Examples › 19 · Face Key Editor + Face Puppet to see templates, head keys and a puppet take together."
+ ],
+ "fix": [
+  [
+   "Dragging in the Morph pane does nothing",
+   "Pick a feature on the dummy (it turns blue) or a head button first."
+  ],
+  [
+   "⟲ Head Orientation and 🎯 On the canvas are grey",
+   "The character has no 360 head: Character › 🙂 Face › 🔄 360 Head Creator › ⚡ Quick Head Turn Setup (Tutorial 4)."
+  ],
+  [
+   "The face keeps an expression after the key where it should stop",
+   "Key it back: **⊙ Default Key** at the frame where it should be neutral again."
+  ],
+  [
+   "The head turns too far and the face looks squashed",
+   "Head Turn window: type a smaller **Turn →** (30 %), or drag the dot nearer the centre."
+  ],
+  [
+   "The puppet take is not where I wanted it",
+   "Move its bar on the 🎬 Facial Clip row, or **⇥ To playhead** in the clip list; Ctrl+Z removes the whole take."
+  ]
+ ],
+ "more": [
+  "📖 on each window's title: Face Key Editor, Head Turn gizmo and Face Puppet guides (every option with three examples).",
+  "Next: Tutorial 7 - voice and lips; Tutorial 8 - facial clips."
+ ]
+}

@@ -46,7 +46,7 @@ function fig(i) {
     .box table { border-collapse: collapse; width: 100%; font-size: 9.5pt; } .box td { border-top: 1px solid #ddd; padding: 4px; vertical-align: top; } .box td:first-child { width: 42%; color: #a33; }
     .step { margin: 12px 0 6px; break-inside: avoid; page-break-inside: avoid; } .sh { display: flex; align-items: center; gap: 8px; break-after: avoid; } .sn { background: #5b3a8c; color: #fff; border-radius: 50%; width: 22px; height: 22px; text-align: center; line-height: 22px; font-weight: 700; flex: none; }
     .step h3 { margin: 0; font-size: 12pt; color: #3d2463; } .step p { margin: 4px 0 4px 30px; } .step ul { margin: 2px 0 4px 30px; }
-    figure { margin: 6px 0 4px 30px; break-inside: avoid; } .crop { position: relative; overflow: hidden; border: 1px solid #ccc; border-radius: 4px; max-height: 150mm; }
+    figure { margin: 6px 0 4px 30px; max-width: calc(100% - 30px); break-inside: avoid; } .crop { position: relative; overflow: hidden; border: 1px solid #ccc; border-radius: 4px; max-height: 150mm; }
     .crop img { position: absolute; display: block; max-width: none; }
     .mk { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: #e0302a; color: #fff; font: 700 11px/20px Arial; text-align: center; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0,0,0,.5); }
     figcaption { font-size: 8.5pt; color: #666; margin-top: 2px; }

@@ -1,0 +1,369 @@
+{
+ "n": "8",
+ "t": "Facial clips",
+ "intro": "A facial clip is one take of the face - the head turning, the eyes, the brows, the mouth - as ONE bar on the timeline, like Cartoon Animator's Facial Clip track. You record it with the Face Puppet by moving the mouse. Then you move it, loop it, blend it into the next take, copy it to another character, or take a ready-made one from the 📚 Facial Clip Library.",
+ "make": "Ben talks and looks around while he says his line. Sam (a second Ben) gets the same take, and Ben nods while Sam talks.",
+ "uses": [
+  "🎎 Face Puppet window",
+  "Timeline › 🎬 Facial Clip row",
+  "📚 Facial Clip Library"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Do Tutorial 7 first: **Ben · 360 rig** with his voice line at frame 10 (Text to speech).",
+  "Any character with a face rig made from layers works the same way."
+ ],
+ "steps": [
+  {
+   "t": "Open the Face Puppet",
+   "text": "Click **Character** › **🙂 Face**, select Ben and click **🎎 Face Puppet** (1). Tooner goes to **Animate** and opens the Face Puppet window.",
+   "img": {
+    "src": "t8/01_open.png",
+    "crop": [
+     44,
+     95,
+     300,
+     660
+    ],
+    "marks": [
+     [
+      286,
+      613,
+      "1"
+     ]
+    ],
+    "w": 40
+   }
+  },
+  {
+   "t": "Choose what the mouse moves",
+   "text": "**Profile** (1): **Comic** has presets for the whole face (2): Talk, Laugh, Shout, Look Around, Happy, Sad, Angry, Scared. Pick **Talk**. Keep **Record as a clip** (3) on: a take becomes ONE clip. Click **▶ Preview (Space)** and move the mouse anywhere on the screen: left / right turns the head, up / down tilts it, moving fast = talking. Space stops. (4) is the record button.",
+   "img": {
+    "src": "t8/02_window.png",
+    "crop": [
+     1268,
+     58,
+     1600,
+     480
+    ],
+    "marks": [
+     [
+      1391,
+      107,
+      "1"
+     ],
+     [
+      1283,
+      173,
+      "2"
+     ],
+     [
+      1296,
+      390,
+      "3"
+     ],
+     [
+      1563,
+      425,
+      "4"
+     ]
+    ],
+    "w": 50
+   },
+   "tip": "**Solo Feature Selection** picks the parts yourself (Puppet Head, Eyes, Blink, Brows, Mouth, Nose); **Advanced (weights)** sets how much each one follows the mouse."
+  },
+  {
+   "t": "Record a take",
+   "text": "Put the playhead at **10**, where his voice starts. Press **Ctrl+Enter**: the timeline plays and every frame of the face is kept. Move the mouse while he talks, then press **Space** or **Esc** to stop. The take is ONE clip, \"Puppet take 1\", on Ben's **🎬 Facial Clip** row (1), and in the window's **🎬 Facial clips** list (2).",
+   "img": {
+    "src": "t8/03_take.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      866,
+      864,
+      "1"
+     ],
+     [
+      1283,
+      582,
+      "2"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "His lips still come from the 👄 Lips row (Tutorial 7); the take adds the head, eyes and brows."
+  },
+  {
+   "t": "Move, loop and speed up a clip",
+   "text": "On the timeline: drag the clip bar to move it, drag its right edge for more loops, **Ctrl** + drag the edge to change its speed. Double-click it to come back to this window. In the list: **Speed** (1) in % (200 = twice as fast), **Loops** (2), **⇥ To playhead** (3) moves the clip to the playhead, **✂ Break** (4) cuts it in two at the playhead. **⇣ Flatten to keys** turns it into normal keys, **✕ Delete** removes it.",
+   "img": {
+    "src": "t8/04_edit.png",
+    "crop": [
+     1268,
+     470,
+     1600,
+     700
+    ],
+    "marks": [
+     [
+      1360,
+      518,
+      "1"
+     ],
+     [
+      1466,
+      518,
+      "2"
+     ],
+     [
+      1397,
+      618,
+      "3"
+     ],
+     [
+      1461,
+      618,
+      "4"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Blend one take into the next",
+   "text": "Pick **Look Around**, put the playhead at **40** and record a second take. It starts before take 1 ends, so the bars overlap (1): the new take crossfades from the old one by itself (the list says \"crossfades … f (overlap)\"). **Blend in** (2) and **Blend out** (3) fade a clip in / out over that many frames - type **6** in Blend out, so the face eases back at the end. **Curve** (4): Ease (soft) or Linear (even). **↔ Blend into the next** pulls the next clip up to this one and fades it in.",
+   "img": {
+    "src": "t8/05_blend.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      978,
+      864,
+      "1"
+     ],
+     [
+      1369,
+      755,
+      "2"
+     ],
+     [
+      1482,
+      755,
+      "3"
+     ],
+     [
+      1574,
+      755,
+      "4"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Add a second character",
+   "text": "Go to **Character** › **⬚ Object** and click **Ben · 360 rig** again (1): a second Ben appears. Double-click his name in the Scene list (2) and call him **Sam**.",
+   "img": {
+    "src": "t8/06_sam.png",
+    "crop": [
+     44,
+     60,
+     1600,
+     640
+    ],
+    "marks": [
+     [
+      247,
+      415,
+      "1"
+     ],
+     [
+      1461,
+      98,
+      "2"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Copy a take onto Sam",
+   "text": "Back in Animate, select Ben and click **⧉ Copy** under his take in the 🎬 Facial clips list. Select Sam, put the playhead at **60** and click **📋 Paste** (1). Sam gets the same take (2): the same head moves, eyes and talking, on his own 🎬 Facial Clip row (3).",
+   "img": {
+    "src": "t8/06_paste.png",
+    "crop": [
+     300,
+     58,
+     1600,
+     990
+    ],
+    "marks": [
+     [
+      1391,
+      462,
+      "1"
+     ],
+     [
+      1283,
+      582,
+      "2"
+     ],
+     [
+      1116,
+      822,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "On the timeline: click a clip bar, **Ctrl+C**, select the other character, **Ctrl+V** (click an empty spot of the timeline first, so it has the focus)."
+  },
+  {
+   "t": "Take a ready-made clip from the library",
+   "text": "Click **📚 Library** in the Face Puppet window (or 🎬 on the tool rail). **Ready-made** (1) has 13 clips: Talk, Laugh, Look around, Nod yes, Shake no, Happy, Sad... The small picture shows the head turn (blue) and the mouth (pink). Select Ben, put the playhead at **66**, click **▶** (2) on **Nod yes** to watch it first, then **＋** (3) (or double-click it): Ben nods while Sam talks. The search box (4) finds a clip by name.",
+   "img": {
+    "src": "t8/07_lib.png",
+    "crop": [
+     1268,
+     58,
+     1600,
+     700
+    ],
+    "marks": [
+     [
+      1419,
+      196,
+      "1"
+     ],
+     [
+      1513,
+      427,
+      "2"
+     ],
+     [
+      1548,
+      427,
+      "3"
+     ],
+     [
+      1489,
+      145,
+      "4"
+     ]
+    ],
+    "w": 50
+   },
+   "tip": "You can also drag a clip onto a character's 🎬 Facial Clip row (= at that frame) or onto the character on the canvas."
+  },
+  {
+   "t": "The clip menu",
+   "text": "Right-click a clip bar on the timeline: **⧉ Copy** (1), **✂ Cut**, **📋 Paste … at frame** (2), **⧉ Duplicate after it** (3) (to repeat a nod), **★ Add to the library** (4), **📚 Open the Facial Clip Library** and **✕ Delete**. Right-click an empty 🎬 row = Paste there.",
+   "img": {
+    "src": "t8/09_menu.png",
+    "crop": [
+     600,
+     700,
+     1270,
+     930
+    ],
+    "marks": [
+     [
+      1070,
+      736,
+      "1"
+     ],
+     [
+      1070,
+      789,
+      "2"
+     ],
+     [
+      1070,
+      815,
+      "3"
+     ],
+     [
+      1070,
+      841,
+      "4"
+     ]
+    ],
+    "w": 60
+   }
+  },
+  {
+   "t": "Keep your best take for every project",
+   "text": "Click **★ Add to the library** (or **★ To library** in the clip list). The take is saved under **USER CREATED** (1) in the 📚 Facial Clip Library, for every project and every character. Rename it first, so you find it again. **⬇** exports a clip as a file; **📂 Import…** reads clip files back.",
+   "img": {
+    "src": "t8/10_user.png",
+    "crop": [
+     1268,
+     400,
+     1600,
+     860
+    ],
+    "marks": [
+     [
+      1275,
+      735,
+      "1"
+     ]
+    ],
+    "w": 50
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space**. Ben talks with his head and eyes moving and looks around; then he nods while Sam answers with the copied take:",
+   "img": {
+    "src": "t8/frames.png",
+    "w": 95,
+    "cap": "Frames 16 and 30 (take 1: Talk), 46 (the crossfade), 58 (take 2: Look Around), 72 and 86 (Ben: Nod yes · Sam: the copied take)."
+   }
+  }
+ ],
+ "try": [
+  "Put **Loops** 3 on Nod yes: a long nod.",
+  "Tick **Blend data on next recording** and record **Eyes (look)** only: the eyes are added on top of the take that is there.",
+  "Speed **150** % on Sam's take: he answers fast and nervous.",
+  "Open ▶ Examples › 19 (Face Puppet takes and a crossfade) and 21 (copy / paste and the library)."
+ ],
+ "fix": [
+  [
+   "Ctrl+V does nothing",
+   "Click an empty spot of the timeline first (it needs the focus), then Ctrl+V. Or use 📋 Paste in the window."
+  ],
+  [
+   "The face jumps at the start of a take",
+   "Give it **Blend in** 4-6 frames."
+  ],
+  [
+   "The take became keys, not a clip",
+   "Ctrl+Z, tick **Record as a clip** and record again."
+  ],
+  [
+   "A pasted clip shows less on the other character",
+   "Its face cannot show everything (an expression it has no drawing for); the message says how many values were left out."
+  ],
+  [
+   "A key you made inside a take changes the take there",
+   "That is on purpose: keys on top of a take win. Delete the key to see the take again."
+  ]
+ ],
+ "more": [
+  "📖 on the windows: the Face Puppet guide and the Facial Clip Library guide.",
+  "▶ Examples › 19 · Face Key Editor + Face Puppet, 21 · Facial clips: copy / paste + the library.",
+  "Next: Tutorial 9 - put a 3D motion on Ben."
+ ]
+}
