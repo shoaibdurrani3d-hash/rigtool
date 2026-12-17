@@ -1,0 +1,246 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>ORG-1 one place for every character feature</title>
+<style>
+:root { --bg:#16181d; --pan:#1f2229; --pan2:#262a33; --line:#343946; --tx:#e6e9ef; --dim:#9aa3b2; --acc:#4d8dff; --red:#ff5a5a; --grn:#3ccf91; --gold:#ffd27a; }
+* { box-sizing: border-box; }
+body { margin:0; background:#0f1115; color:var(--tx); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+.sheet { width:1600px; margin:0 auto 28px; background:var(--bg); border:1px solid var(--line); padding:22px 26px; }
+h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:21px; margin:0 0 10px; } h3 { font-size:15px; margin:12px 0 6px; color:var(--gold); }
+.sub { color:var(--dim); margin:0 0 14px; font-size:15px; }
+.shots { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.shot { position:relative; border:1px solid var(--line); }
+.shot img { width:100%; display:block; }
+.shot b.cap { display:block; padding:6px 8px; background:var(--pan); font-size:13px; }
+.mk { position:absolute; width:26px; height:26px; border-radius:50%; background:var(--red); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:14px; box-shadow:0 0 0 2px #000; }
+.ring { position:absolute; border:3px solid var(--red); border-radius:6px; }
+ol.prob { columns:2; column-gap:34px; margin:14px 0 0; padding-left:22px; font-size:14.5px; }
+ol.prob li { margin:0 0 8px; break-inside:avoid; } ol.prob b { color:#ffb0b0; }
+.wrong { background:#2a1d20; border:1px solid #5a3036; border-radius:8px; padding:12px 16px; margin-top:14px; font-size:14.5px; }
+/* app mock */
+.app { display:grid; grid-template-columns:86px 230px 1fr 340px; grid-template-rows:34px 1fr 190px; height:820px; border:1px solid var(--line); background:#101217; }
+.top { grid-column:1/5; background:var(--pan); border-bottom:1px solid var(--line); display:flex; gap:6px; align-items:center; padding:0 10px; font-size:13px; }
+.top .md { padding:4px 10px; border-radius:5px; background:var(--pan2); } .top .md.on { background:var(--acc); }
+.col { grid-column:1; grid-row:2/4; overflow:hidden; background:var(--pan); border-right:1px solid var(--line); padding:8px 6px; display:flex; flex-direction:column; gap:6px; }
+.grp { border-radius:8px; padding:7px 2px 6px; text-align:center; font-size:11.5px; color:var(--dim); border:1px solid transparent; }
+.grp i { display:block; font-style:normal; font-size:24px; line-height:30px; } .grp.on { background:#2b3550; color:#fff; border-color:var(--acc); }
+.grp.sep { margin-top:auto; }
+.fly { grid-column:2; grid-row:2/4; overflow:hidden; background:#1a1d24; border-right:1px solid var(--line); padding:10px; }
+.fly h4 { margin:0 0 8px; font-size:14px; color:#fff; display:flex; justify-content:space-between; }
+.fi { display:flex; gap:9px; align-items:flex-start; padding:7px 8px; border-radius:6px; margin-bottom:4px; font-size:13px; background:var(--pan2); }
+.fi i { font-style:normal; font-size:17px; width:22px; text-align:center; } .fi small { display:block; color:var(--dim); font-size:11.5px; line-height:1.3; }
+.fi.on { background:#2b3550; outline:2px solid var(--acc); } .fi .new { background:var(--grn); color:#000; font-size:10px; padding:0 5px; border-radius:7px; margin-left:4px; font-weight:700; }
+.canvas { grid-column:3; grid-row:2; overflow:hidden; background:#2a2d35; display:flex; align-items:center; justify-content:center; position:relative; }
+.canvas .paper { width:88%; height:88%; background:#ece4d6; display:flex; align-items:center; justify-content:center; position:relative; }
+.canvas img { height:96%; }
+.dock { grid-column:4; grid-row:2/4; overflow:hidden; background:var(--pan); border-left:1px solid var(--line); display:flex; flex-direction:column; }
+.dock .hd { padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; display:flex; justify-content:space-between; align-items:center; background:#232733; }
+.dock .hd b { font-size:14px; } .crumb { color:var(--dim); }
+.dock .bd { padding:10px; font-size:12.5px; overflow:hidden; flex:1; }
+.row { display:flex; gap:6px; align-items:center; margin:0 0 7px; flex-wrap:wrap; }
+.btn { background:var(--pan2); border:1px solid var(--line); border-radius:5px; padding:3px 8px; font-size:12px; } .btn.pri { background:var(--acc); border-color:var(--acc); } .btn.on { outline:2px solid var(--gold); }
+.lab { color:var(--dim); width:96px; font-size:12px; } .sl { flex:1; height:5px; background:#3b4252; border-radius:3px; position:relative; } .sl::after { content:""; position:absolute; left:var(--v,50%); top:-5px; width:13px; height:13px; border-radius:50%; background:#cfd6e4; }
+.secT { font-weight:700; margin:10px 0 6px; color:#fff; font-size:12.5px; border-top:1px solid var(--line); padding-top:8px; }
+.tl { grid-column:3; grid-row:3; overflow:hidden; background:#1b1e25; border-top:1px solid var(--line); font-size:12px; padding:6px 10px; }
+.tl .tr { display:grid; grid-template-columns:150px 1fr; align-items:center; height:24px; border-bottom:1px solid #262a33; }
+.bar { height:16px; border-radius:4px; background:linear-gradient(#35598a,#284670); border:1px solid #6aa8ff; font-size:10.5px; padding:0 6px; line-height:14px; white-space:nowrap; overflow:hidden; position:relative; }
+.bar.pilot { background:linear-gradient(#6a4a9a,#4d3478); border-color:#b38cff; }
+.outl { border-bottom:1px solid var(--line); padding:8px 10px; font-size:12.5px; background:#1b1e25; }
+.outl div { padding:2px 0; } .outl .dimr { color:var(--dim); }
+.note { position:absolute; background:#fffbe6; color:#222; border:2px solid #e0a800; border-radius:8px; padding:7px 10px; font-size:12.5px; width:250px; box-shadow:0 4px 12px #0008; }
+.note b { color:#7a4b00; }
+.arrow { position:absolute; height:3px; background:#e0a800; transform-origin:left center; }
+table.map { width:100%; border-collapse:collapse; font-size:13.5px; }
+table.map th, table.map td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+table.map th { background:var(--pan2); } table.map td.g { background:#1d2433; font-weight:700; white-space:nowrap; }
+table.map .now { color:#ffb0b0; } table.map .both { color:var(--red); font-weight:700; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+ul.rules { margin:6px 0 0; padding-left:20px; font-size:14.5px; } ul.rules li { margin-bottom:7px; }
+.steps { counter-reset:s; } .steps div { counter-increment:s; margin-bottom:8px; font-size:14.5px; } .steps div::before { content:counter(s); display:inline-block; width:24px; height:24px; border-radius:50%; background:var(--acc); text-align:center; margin-right:8px; font-weight:700; }
+</style></head><body>
+
+<!-- SHEET 1: what is wrong now -->
+<div class="sheet" id="s1">
+<h1>ORG-1 · One place for every character feature</h1>
+<p class="sub">Your instruction (2026-11-28): <i>"make the UI better like Blender, main feature as icon then its child features in it; show only the panel we are working with; when deselecting the object the settings panel needs to hide."</i> Below: Tooner 2 today, with Ben (taken from the app just now). Since then I kept adding each character / face / motion feature as another loose icon or window, so it has not followed that instruction.</p>
+<div class="shots">
+  <div class="shot"><img src="mockorg/01-character.jpg"><b class="cap">Character mode today</b>
+    <span class="ring" style="left:0.3%;top:9.5%;width:3.3%;height:41%"></span><span class="mk" style="left:4%;top:20%">1</span>
+    <span class="ring" style="left:3.5%;top:12.5%;width:15%;height:7%"></span><span class="mk" style="left:16%;top:13%">5</span>
+    <span class="ring" style="left:83%;top:17%;width:16.6%;height:25%"></span><span class="mk" style="left:80%;top:28%">7</span>
+    <span class="ring" style="left:84%;top:56%;width:16%;height:14%"></span><span class="mk" style="left:81%;top:60%">8</span></div>
+  <div class="shot"><img src="mockorg/02-animate.jpg"><b class="cap">Animate mode today</b>
+    <span class="ring" style="left:0.3%;top:9.5%;width:3.3%;height:87%"></span><span class="mk" style="left:4%;top:72%">2</span>
+    <span class="ring" style="left:3.5%;top:16%;width:15%;height:28%"></span><span class="mk" style="left:16%;top:30%">4</span></div>
+  <div class="shot"><img src="mockorg/03-animate-windows.jpg"><b class="cap">Animate: five of its windows opened (2D Motion Key Editor, Voice &amp; Lips, Layer Manager, Sprite Editor, Motion clip)</b>
+    <span class="ring" style="left:60%;top:8%;width:39.5%;height:86%"></span><span class="mk" style="left:57%;top:40%">6</span>
+    <span class="ring" style="left:0.3%;top:53%;width:3.3%;height:44%"></span><span class="mk" style="left:4%;top:60%">3</span></div>
+</div>
+<ol class="prob">
+  <li><b>Icons with no names.</b> Character mode has 7 tool icons + 8 window icons in one strip, none labelled. Many tools hide behind right-click on an icon.</li>
+  <li><b>Animate has about 30 icons in one strip</b> (drawing tools, editors, windows), so it scrolls off the screen.</li>
+  <li><b>The same window is in both modes.</b> 7 windows are on BOTH rails: Layer Manager, 2D Motion Key Editor, Sprite Editor, Hand Pose Editor, Layer Editor, Motion clip, 3D View.</li>
+  <li><b>Setup is split from setup.</b> Facial Animation Setup and 360 Head are in Character, but Bone Editor, Spring Editor and Mask Editor (also setup) are in Animate.</li>
+  <li><b>Face work is in two modes.</b> Face Setup and 360 Head are in Character; Face Key Editor, Face Puppet, Head Turn, Voice &amp; Lips and Facial Clips are in Animate.</li>
+  <li><b>Windows pile on top of the canvas,</b> each at its own place and size. You have to move and close them by hand. Nothing hides when you click away from the character.</li>
+  <li><b>The Scene list shows Ben's internal drawings</b> ("Sheet Palm 3", "Sheet Back 2", ...: 21 rows for one hand) instead of his parts.</li>
+  <li><b>The right panel shows the wrong things for a character</b> (Light &amp; Shadow, Maps) and not its character settings.</li>
+  <li><b>Two "Motion Key Editors"</b> (2D for rigs, another for free bones) and <b>two "3D Motion" windows</b> (Import 3D Motion, 3D Motion free bones). You have to know which one fits your character.</li>
+</ol>
+<div class="wrong"><b>What I did wrong:</b> each time you asked for a Cartoon Animator feature, I added it as a new icon or window wherever it was quickest. I never went back to keep everything in the one layout you asked for on 28 Nov. I also checked features one at a time with scripts, so I never saw the whole screen the way you do.<br>
+<b>How I will do better:</b> every feature gets ONE place in one layout (below). New features (Motion Pilot first) go into a group, never a new loose icon. Before I send a build, I open every entry of every group in the app by clicking, and send you the pictures.</div>
+</div>
+
+<!-- SHEET 2: Character mode after -->
+<div class="sheet" id="s2">
+<h2>After · Character mode = BUILD the character (Cartoon Animator's Composer)</h2>
+<p class="sub">Left column: 5 main features, each an icon WITH its name (as Blender). Click one: its child features open beside it, each with one line saying what it does. Pick a child: its panel opens docked on the right, and only that one. Click away from the character: the panel hides.</p>
+<div class="app">
+  <div class="top"><b>Tooner 2</b><span class="md">Environment</span><span class="md">Look &amp; Light</span><span class="md on">Character</span><span class="md">Animate</span><span class="md">VFX</span><span class="md">Camera</span><span class="md">Export</span></div>
+  <div class="col">
+    <div class="grp"><i>🧱</i>Build</div>
+    <div class="grp"><i>🦴</i>Bones</div>
+    <div class="grp"><i>🔄</i>Angles</div>
+    <div class="grp on"><i>🙂</i>Face setup</div>
+    <div class="grp"><i>🌀</i>Springs</div>
+    <div class="grp sep"><i>✏️</i>Draw</div>
+  </div>
+  <div class="fly"><h4>🙂 Face setup <span style="color:var(--dim)">📖</span></h4>
+    <div class="fi"><i>🗂</i><div>Head layers<small>which layers make the head, mask by the Face</small></div></div>
+    <div class="fi on"><i>🔄</i><div>360 Head Creator<small>the head turns: features slide, squash, hide</small></div></div>
+    <div class="fi"><i>🙂</i><div>Facial Animation Setup<small>blink, smile, raise... from your own layers</small></div></div>
+    <div class="fi"><i>👄</i><div>Lip shapes<small>the 12 mouth shapes for talking</small></div></div>
+    <p style="color:var(--dim);font-size:12px;margin-top:14px">Animating the face (keys, puppet, voice) is in <b>Animate › 😀 Face</b>, not here.</p>
+  </div>
+  <div class="canvas"><div class="paper"><img src="mockorg/ben8.png" style="height:92%"></div>
+    <div class="note" style="left:16px;top:16px">① <b>Main features</b> with names. One group open at a time.</div>
+    <div class="note" style="right:16px;bottom:16px;width:230px">③ <b>Only one panel</b>, docked. Picking another feature replaces it. Deselect Ben → the panel closes.</div>
+  </div>
+  <div class="dock">
+    <div class="outl"><b>Scene</b><div>▾ Ben</div><div style="padding-left:16px">Head · Body · Arm L · Arm R · Leg L · Leg R</div><div style="padding-left:16px" class="dimr">▸ 84 drawings (hand / foot sheets) - hidden</div><div class="dimr">Background</div></div>
+    <div class="hd"><span><span class="crumb">Face setup ›</span> <b>360 Head Creator</b></span><span>📖 ✕</span></div>
+    <div class="bd">
+      <div class="row"><span class="lab">Character</span><b>Ben</b></div>
+      <div class="row"><span class="btn pri">◀ Left</span><span class="btn">Front</span><span class="btn">Right ▶</span><span class="btn">▲ Up</span><span class="btn">▼ Down</span></div>
+      <div class="row"><span class="lab">Turn</span><div class="sl" style="--v:62%"></div><span>+30°</span></div>
+      <div class="row"><span class="lab">Up / down</span><div class="sl" style="--v:50%"></div><span>0°</span></div>
+      <div class="secT">Angle points</div>
+      <div class="row"><span class="btn on">Front</span><span class="btn">45° L</span><span class="btn">45° R</span><span class="btn">90° L</span><span class="btn">90° R</span></div>
+      <div class="secT">Selected feature: Eye L</div>
+      <div class="row"><span class="lab">Move</span><span class="btn">✥ drag on canvas</span></div>
+      <div class="row"><span class="lab">Squash</span><div class="sl" style="--v:40%"></div></div>
+      <div class="row"><span class="lab">Hide behind</span><span class="btn">Face ▾</span></div>
+      <div class="secT">Tools</div>
+      <div class="row"><span class="btn">⧉ Copy angle</span><span class="btn">⇄ Mirror</span><span class="btn">↺ Reset</span></div>
+    </div>
+    <div class="note" style="position:relative;margin:8px;width:auto">② <b>Scene list = the parts.</b> Internal drawings are folded into one row.</div>
+  </div>
+  <div class="tl"><div class="tr"><b>Timeline</b><span style="color:var(--dim)">in Character mode: only for checking a turn / pose</span></div></div>
+</div>
+<h3>Character mode · the 5 groups and their children</h3>
+<table class="map"><tr><th>Group</th><th>Children (each opens one docked panel)</th></tr>
+<tr><td class="g">🧱 Build</td><td>Characters (ready-made / mine) · Character Editor (create, import SVG / PSD, stick person) · Layer Manager · Mask Editor</td></tr>
+<tr><td class="g">🦴 Bones</td><td>Bone Editor (free bones, pins, Human bones, End effectors) · Rig bones (Character Editor › Bones step) · Link to another object</td></tr>
+<tr><td class="g">🔄 Angles</td><td>360 Angle Creator · Body views (turn) · Sprite Editor (hand / foot drawings) · Hands (sprite / bone hands) · Reshape per view (FFD)</td></tr>
+<tr><td class="g">🙂 Face setup</td><td>Head layers · 360 Head Creator · Facial Animation Setup · Lip shapes</td></tr>
+<tr><td class="g">🌀 Springs</td><td>Spring Editor · Spring Library (templates + samples)</td></tr>
+<tr><td class="g">✏️ Draw</td><td>the Draw / Paint / Deform tool strip you asked for in K4 (one icon, opens the strip)</td></tr></table>
+</div>
+
+<!-- SHEET 3: Animate mode after -->
+<div class="sheet" id="s3">
+<h2>After · Animate mode = MAKE IT MOVE (Cartoon Animator's Stage)</h2>
+<p class="sub">Same look as Character mode, with its own 5 groups. Nothing here is in Character mode, and nothing in Character mode is here. Motion Pilot (MP-1) goes into 🎥 Motion, not onto a new loose icon.</p>
+<div class="app">
+  <div class="top"><b>Tooner 2</b><span class="md">Environment</span><span class="md">Look &amp; Light</span><span class="md">Character</span><span class="md on">Animate</span><span class="md">VFX</span><span class="md">Camera</span><span class="md">Export</span></div>
+  <div class="col">
+    <div class="grp"><i>🤸</i>Pose</div>
+    <div class="grp on"><i>🎥</i>Motion</div>
+    <div class="grp"><i>😀</i>Face</div>
+    <div class="grp"><i>▦</i>Deform</div>
+    <div class="grp"><i>🎬</i>Stage</div>
+    <div class="grp sep"><i>✏️</i>Draw</div>
+  </div>
+  <div class="fly"><h4>🎥 Motion <span style="color:var(--dim)">📖</span></h4>
+    <div class="fi"><i>🎥</i><div>3D Motion<small>library / BVH / FBX on the character (rig or free bones: it picks the right one)</small></div></div>
+    <div class="fi"><i>🎞</i><div>Motion clips<small>the picked clip: speed, loop, blend, align, flatten</small></div></div>
+    <div class="fi on"><i>🕹</i><div>Motion Pilot<span class="new">NEW</span><small>puppet any character or object with the mouse</small></div></div>
+    <div class="fi"><i>📚</i><div>Pose &amp; motion library<small>poses, 2D animations, ★ my motions</small></div></div>
+    <div class="fi"><i>🧊</i><div>3D View<small>the stage from above: who is in front</small></div></div>
+  </div>
+  <div class="canvas"><div class="paper"><img src="mockorg/ben40.png" style="height:92%"></div>
+    <div class="note" style="left:16px;top:16px">Space = start / stop piloting. The take lands as ONE clip on the 🎥 Motion row.</div></div>
+  <div class="dock">
+    <div class="outl"><b>Scene</b><div>▾ Ben</div><div style="padding-left:16px" class="dimr">▸ parts · ▸ 84 drawings</div><div class="dimr">Background</div></div>
+    <div class="hd"><span><span class="crumb">Motion ›</span> <b>Motion Pilot</b></span><span>📖 ✕</span></div>
+    <div class="bd">
+      <div class="row"><span class="btn">👁 Preview</span><span class="btn pri">● Record</span><span class="btn">⚙ Settings</span></div>
+      <div class="row"><span class="lab">Template</span><span class="btn" style="flex:1">Walk under the cursor ▾</span><span class="btn">💾</span></div>
+      <div class="secT">① Transform</div>
+      <div class="row"><span class="btn on">Move X</span><span class="btn">Move Y</span><span class="btn">Move Z</span></div>
+      <div class="row"><span class="lab">Face direction</span><span class="btn">Off</span><span class="btn on">Flip</span><span class="btn">Turn</span></div>
+      <div class="secT">② Wave ▸ &nbsp; ③ Motion ▾</div>
+      <div class="row"><span class="lab">Motion</span><span class="btn" style="flex:1">🎥 Walk</span></div>
+      <div class="row"><span class="lab">Trigger</span><span class="btn on">Mouse movement</span><span class="btn">Click</span></div>
+      <div class="secT">④ Flock ▸</div>
+    </div>
+  </div>
+  <div class="tl">
+    <div class="tr"><b>▾ Ben</b><span></span></div>
+    <div class="tr"><span>🎥 Motion</span><div style="position:relative;height:16px"><div class="bar" style="position:absolute;left:0;width:30%">Walk · 45° ×2</div><div class="bar pilot" style="position:absolute;left:33%;width:40%">🕹 Pilot take 1</div></div></div>
+    <div class="tr"><span>✎ Fixes</span><span></span></div>
+    <div class="tr"><span>🙂 Face</span><span></span></div>
+  </div>
+</div>
+<h3>Animate mode · the 5 groups and their children</h3>
+<table class="map"><tr><th>Group</th><th>Children (each opens one docked panel)</th></tr>
+<tr><td class="g">🤸 Pose</td><td>Pose tool (drag bones, IK) · Motion Key Editor (ONE: rig or free bones, it opens the right one) · Hand Pose Editor · Layer Editor (layer keys)</td></tr>
+<tr><td class="g">🎥 Motion</td><td>3D Motion (ONE window for rigs and free bones) · Motion clips · 🕹 Motion Pilot · Pose &amp; motion library · 3D View</td></tr>
+<tr><td class="g">😀 Face</td><td>Face Key Editor · Head Turn · Face Puppet · Voice &amp; Lips · Facial Clip Library</td></tr>
+<tr><td class="g">▦ Deform</td><td>FFD Editor (+ FFD clip library) · Springs on / off keys</td></tr>
+<tr><td class="g">🎬 Stage</td><td>Stage tool (place / turn on the ground) · camera keys</td></tr>
+<tr><td class="g">✏️ Draw</td><td>Draw / Paint / Deform strip (folded into one icon)</td></tr></table>
+</div>
+
+<!-- SHEET 4: where every feature goes + rules -->
+<div class="sheet" id="s4">
+<h2>Where every feature is now → its one place after</h2>
+<table class="map">
+<tr><th>Feature</th><th>Now</th><th>After</th></tr>
+<tr><td>Layer Manager</td><td class="both">Character rail AND Animate rail</td><td>Character › 🧱 Build</td></tr>
+<tr><td>Mask Editor</td><td class="now">Animate tool (Shift+M)</td><td>Character › 🧱 Build</td></tr>
+<tr><td>Bone Editor (free bones, Human bones, End effectors)</td><td class="now">Animate tool (Shift+B)</td><td>Character › 🦴 Bones</td></tr>
+<tr><td>Spring Editor + Spring Library</td><td class="now">Animate tool + Animate rail</td><td>Character › 🌀 Springs (on / off keys stay in Animate › ▦ Deform)</td></tr>
+<tr><td>360 Angle Creator, Reshape (FFD) per view</td><td>Character tools</td><td>Character › 🔄 Angles</td></tr>
+<tr><td>Sprite Editor</td><td class="both">Character rail AND Animate rail</td><td>Character › 🔄 Angles (its sprite keys show on the timeline in Animate)</td></tr>
+<tr><td>Hand Pose Editor</td><td class="both">Character rail AND Animate rail</td><td>Animate › 🤸 Pose</td></tr>
+<tr><td>Layer Editor (layer keys)</td><td class="both">Character rail AND Animate rail</td><td>Animate › 🤸 Pose</td></tr>
+<tr><td>2D Motion Key Editor + Motion Key Editor (free bones)</td><td class="both">2 windows, in both modes</td><td>ONE: Animate › 🤸 Pose › Motion Key Editor</td></tr>
+<tr><td>Import 3D Motion + 3D Motion (free bones)</td><td class="both">2 windows, Character rail / Animate rail</td><td>ONE: Animate › 🎥 Motion › 3D Motion</td></tr>
+<tr><td>Motion clip, 3D View</td><td class="both">Character rail AND Animate rail</td><td>Animate › 🎥 Motion</td></tr>
+<tr><td>Pose &amp; animation library</td><td class="now">Character left panel (always open)</td><td>Animate › 🎥 Motion (opens when picked)</td></tr>
+<tr><td>Facial Animation Setup, 360 Head Creator, head layers</td><td>Character tools + Face card</td><td>Character › 🙂 Face setup</td></tr>
+<tr><td>Face Key Editor, Head Turn, Face Puppet, Voice &amp; Lips, Facial Clip Library</td><td class="now">Animate tools + Animate rail</td><td>Animate › 😀 Face</td></tr>
+<tr><td>FFD Editor</td><td>Animate tool</td><td>Animate › ▦ Deform</td></tr>
+<tr><td>Stage tool</td><td class="now">Character tool</td><td>Animate › 🎬 Stage</td></tr>
+<tr><td>Motion Pilot (MP-1)</td><td>-</td><td>Animate › 🎥 Motion</td></tr>
+</table>
+<div class="two" style="margin-top:18px">
+<div><h3>The rules I keep from now on</h3><ul class="rules">
+<li>Every feature has <b>one</b> place. Nothing appears in both modes.</li>
+<li>Character mode = build it. Animate mode = make it move (Cartoon Animator's Composer / Stage).</li>
+<li>Left column = main features as icon + name. Click = its children with one line each. One group open at a time.</li>
+<li><b>One panel at a time</b>, docked on the right, titled "Group › Feature" with 📖. No windows piling up on the canvas (📌 Pin keeps a second one beside it when you really want two).</li>
+<li>Nothing selected → the panel hides ("Select a character").</li>
+<li>Scene list shows parts; internal drawings fold into one row.</li>
+<li>Shortcuts stay the same (Ctrl+K, Shift+B, Alt+S ...): they open the feature in its one place.</li>
+<li>New features go into a group, never onto a new loose icon.</li></ul></div>
+<div><h3>Build order after your OK (each step checked by clicking in the app, with pictures)</h3><div class="steps">
+<div>Left column with groups + names, the children list, ONE docked panel, hide on deselect (both modes).</div>
+<div>Move every feature to its one place (table above); remove the doubles from the rails.</div>
+<div>Merge the two Motion Key Editors and the two 3D Motion windows into one each (picks rig / free bones by itself).</div>
+<div>Scene list: parts only, drawings folded; right panel shows the character's own settings.</div>
+<div>Guides, tutorials book and notes updated to the new places; every entry opened in the app, pictures in the build notes.</div>
+<div>Then MP-1 Motion Pilot is finished inside Animate › 🎥 Motion (its core is written and tested, kept aside).</div></div></div>
+</div>
+</div>
+</body></html>
