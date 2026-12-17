@@ -6,7 +6,7 @@ name: Tooner 2 - Windows build
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["tooner2/**", ".github/workflows/tooner2-windows.yml"]
+    paths: ["tooner2/**", "!tooner2/tests/**", "!tooner2/docs/**", ".github/workflows/tooner2-windows.yml"]      # mockups, tests, tutorials and notes do not build the installer (saves Actions minutes)
   workflow_dispatch:
 
 permissions:
