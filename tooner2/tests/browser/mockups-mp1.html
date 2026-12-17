@@ -1,0 +1,165 @@
+<!doctype html><html><head><meta charset="utf-8"><title>MP-1 Motion Pilot mockups</title><style>
+:root{--bg:#1e1e24;--pan:#26262e;--pan2:#2c2c35;--line:#3d3d4a;--tx:#e6e6ee;--dim:#9a9aad;--acc:#4da3ff;--yel:#ffcf4a;--red:#ff5a4f;--grn:#3ddc84;--org:#ff9a3c;--mag:#e04ad8}
+*{box-sizing:border-box}body{margin:0;background:#15151a;color:var(--tx);font:13px system-ui,Segoe UI,sans-serif;width:1600px}
+section{padding:14px 18px 18px;border-bottom:3px solid #000}
+h1{font-size:19px;margin:0 0 3px}.sub{color:var(--dim);margin:0 0 12px;max-width:1500px}
+.g3{display:grid;grid-template-columns:300px 1fr 360px;gap:14px}.g2{display:grid;grid-template-columns:1fr 420px;gap:14px}.g4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px}
+.win{background:var(--pan);border:1px solid #4a6fb0;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bar{background:#2f6fd0;padding:6px 10px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.bar span{font-weight:400;opacity:.85}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px}
+.body{padding:10px}.tabs{display:flex;gap:4px;margin:6px 0 8px}.tab{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}.seg b{flex:1;text-align:center;padding:4px;font-weight:400;background:var(--pan2);border-right:1px solid var(--line)}.seg b:last-child{border-right:0}.seg b.on{background:var(--acc);color:#fff}
+.sec{background:#30303a;border-radius:4px;padding:4px 8px;margin:8px 0 6px;font-weight:700}.sec i{font-weight:400;color:var(--dim);font-style:normal}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row label{color:var(--dim);width:96px}.in{background:#191920;border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+.sl{flex:1;height:4px;background:#45455a;border-radius:2px;position:relative}.sl::after{content:"";position:absolute;left:var(--v,50%);top:-5px;width:12px;height:12px;border-radius:50%;background:#dfe6f3;transform:translateX(-6px)}
+.btn{flex:1;text-align:center;padding:5px;border:1px solid var(--line);border-radius:5px;background:var(--pan2)}.btn.pri{background:#2a4d80;border-color:#3f6db0}.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.ck{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.ck::before{content:"";width:12px;height:12px;border:1px solid #777;border-radius:2px;background:#191920}.ck.on::before{background:var(--acc);border-color:var(--acc)}
+.presets{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:2px 0 6px}.presets b{font-weight:400;padding:1px 3px;border-radius:3px}.presets b.on{background:var(--acc);color:#fff}
+.note{color:var(--dim);font-size:11.5px;margin:6px 0 0}.new{color:var(--grn);font-size:11px;font-weight:700}
+.n{display:inline-block;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;text-align:center;font-weight:700;font-size:11px;line-height:18px;margin-right:4px;flex:none}
+.canvas{background:#e9e3d6;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+.v3d{background:linear-gradient(#bfc3c9,#9aa0a8);height:170px;border-radius:5px;position:relative;overflow:hidden}
+.v3d .floor{position:absolute;left:0;right:0;bottom:0;height:60px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,255,255,.45) 22px 23px),repeating-linear-gradient(0deg,transparent 0 10px,rgba(255,255,255,.45) 10px 11px);transform:perspective(160px) rotateX(48deg);transform-origin:bottom}
+.v3d .tb{position:absolute;left:5px;top:6px;display:flex;flex-direction:column;gap:3px}.v3d .tb b{width:22px;height:22px;background:#eef0f3;border-radius:3px;color:#333;font-size:12px;text-align:center;line-height:22px;font-weight:400}.v3d .tb b.on{outline:2px solid var(--red)}
+.link{position:absolute;right:6px;bottom:6px;background:#fff;color:var(--red);border:1px solid var(--red);border-radius:3px;padding:3px 8px;font-size:12px}
+.play{display:flex;gap:6px;align-items:center;margin:6px 0;font-size:13px;color:#cfd3dc}.play .in{width:44px;text-align:center}
+.grid{display:grid;gap:6px}.thumb{background:#33333f;border:1px solid var(--line);border-radius:6px;height:72px;position:relative;font-size:10.5px;display:flex;align-items:flex-end;justify-content:center;padding:3px}.thumb .b3{position:absolute;left:4px;top:3px;background:#555;border-radius:3px;padding:0 4px;font-size:10px}.thumb.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.tl{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+.tr{display:grid;grid-template-columns:200px 1fr;align-items:center;height:24px;border-top:1px solid #30303a;font-size:12px}.tr .lane{position:relative;height:100%;background:#1b1b22}
+.clip{position:absolute;top:3px;bottom:3px;background:#2f6a3f;border:1px solid #5bd27f;border-radius:4px;padding:1px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.kf{position:absolute;top:7px;width:9px;height:9px;background:#c8d0dc;transform:rotate(45deg)}.kf.r{background:var(--red)}.kf.o{transform:none;background:var(--org)}.kf.g{transform:none;background:var(--grn)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red)}
+/* angle creator */
+.ap{background:#fff;border-radius:5px;position:relative;height:250px;border:1px solid #888}
+.ap .h{position:absolute;left:0;right:0;border-top:1px solid #ddd}.ap .v{position:absolute;top:0;bottom:0;border-left:1px solid #ddd}
+.pt{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--yel);border:1px solid #b89400;transform:translate(-8px,-8px)}.pt.sel{background:#1f4fff;border-color:#13319c}.pt.add{background:#fff;border:1px dashed #999;color:#999;font-size:12px;line-height:13px;text-align:center}.pt.set::after{content:"";position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--grn)}
+.wl{position:absolute;top:0;bottom:0;border-left:2px dashed var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:11.5px;background:var(--pan2)}.chip.on{border-color:var(--acc);background:#203a66}
+.sp{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.sp div{background:#f3efe6;color:#333;border-radius:4px;height:52px;font-size:10px;display:flex;align-items:flex-end;justify-content:center;padding:2px;border:2px solid transparent;position:relative}.sp div.on{border-color:var(--acc)}.sp div i{position:absolute;top:2px;right:3px;font-style:normal;color:#2a7;font-weight:700}
+.lst{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lst div{padding:3px 8px;border-bottom:1px solid #2a2a33;display:flex;gap:6px}.lst div.on{background:#203a66}.lst div span:last-child{margin-left:auto;color:var(--dim)}
+.dum{background:#bfbfbf;border-radius:5px;height:220px;position:relative}
+.jt{position:absolute;width:11px;height:11px;border-radius:50%;background:var(--yel);transform:translate(-5px,-5px);border:1px solid #806a00}.jt.ee{background:var(--mag)}.jt.s{background:#2050ff}
+.lk{position:absolute;font-size:13px;transform:translate(-6px,-7px)}
+.cap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cap div{flex:1;min-width:240px;background:#202028;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:#cfd3dc}
+
+body{width:1640px}
+.pic{background:#f4f1ea;border-radius:8px;padding:8px;color:#222;display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap}.pic figure{margin:0;text-align:center;font-size:12px}.pic img{display:block;margin:0 auto 4px}
+.tag2{display:inline-block;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px}.today{background:#ffe0dd;color:#b3261e}.new{background:#dcf5e5;color:#17703d}
+ol.nl{margin:4px 0 0 18px;padding:0;font-size:12.5px;line-height:1.45}ol.nl li{margin:3px 0}
+.g3x{display:grid;grid-template-columns:1fr 380px;gap:14px}
+.lib{background:#1b1b22;border:1px solid var(--line);border-radius:5px;font-size:12.5px}.lib div{display:flex;gap:8px;padding:5px 8px;border-bottom:1px solid #2a2a33;align-items:center}.lib div.on{background:#203a66}.lib i{font-style:normal;margin-left:auto;color:var(--dim);font-size:11px}
+.map{border-collapse:collapse;font-size:12px;width:100%}.map td,.map th{border-bottom:1px solid #2a2a33;padding:3px 6px;text-align:left}.map th{color:var(--dim);font-weight:600}.ok{color:#5fd38a}.warn{color:#ffcf4a}
+
+.bt{display:flex;gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--pan2);margin:4px 0}.bt.pri{background:#2a4d80;border-color:#3f6db0}
+table.map{width:100%;border-collapse:collapse;font-size:12px}table.map td{border-bottom:1px solid #30303a;padding:3px 6px}table.map td.ok{color:var(--grn)}table.map td.no{color:var(--org)}
+.msg{background:#3a1f22;border:1px solid #8a3b3b;border-radius:5px;padding:5px 8px;font-size:12px;margin:4px 0}
+.big{font-size:14px}.cap{color:var(--dim);font-size:11.5px;margin-top:4px}
+
+.cur{position:absolute;width:0;height:0;border-left:9px solid #111;border-right:9px solid transparent;border-bottom:18px solid transparent;filter:drop-shadow(0 0 2px #fff)}
+.ground{position:absolute;left:0;right:0;bottom:0;height:42px;background:#d7cdb6;border-top:2px solid #bfb294}
+.tag{position:absolute;background:#15151acc;color:#fff;font-size:11.5px;padding:3px 7px;border-radius:5px}
+.mpwin .body{max-height:none}
+.tl{background:#1d1d23;border:1px solid var(--line);border-radius:6px;font-size:12px}.tl .r{display:flex;border-bottom:1px solid #2c2c35;height:26px;align-items:center}.tl .h{width:200px;padding-left:8px;color:var(--dim)}.tl .t{flex:1;position:relative;height:100%}
+.clip{position:absolute;top:3px;bottom:3px;border-radius:4px;background:#3b5f9a;border:1px solid #6a93d8;color:#fff;padding:2px 6px;font-size:11px;white-space:nowrap;overflow:hidden}
+.clip.pt{background:#6a3f99;border-color:#a77be0}
+</style></head><body>
+<section><h1>MP-1 · 🕹 Motion Pilot - puppet any character or object with the mouse (Cartoon Animator 5.2 Motion Pilot)</h1>
+<p class="sub">CTA's Motion Pilot panel, section by section: <b>Transform</b>, <b>Wave</b>, <b>Motion</b>, <b>Flock</b>, <b>Puppet Settings</b>, <b>Preview / Record</b> (Space starts and stops). Each recorded take becomes ONE clip on the 🎥 Motion row (CTA: "each puppetry take is a separate clip on the Motion track"). Works on rigged characters (Ben), free-bone characters and any object (shapes, groups, pictures, springs). Below: Ben piloted by the mouse - he walks under the cursor (Walk blended by mouse movement), flips when the cursor turns back, and stays on the ground.</p>
+<div class="g2">
+ <div class="canvas" style="height:640px">
+  <div class="ground"></div>
+  <svg style="position:absolute;inset:0" width="100%" height="640"><path d="M60 300 C 180 200, 260 340, 380 250 S 600 160, 740 230 S 760 330, 690 300" stroke="#4da3ff" stroke-width="3" stroke-dasharray="8 6" fill="none"/><path d="M690 300 L 670 288 M690 300 L 676 312" stroke="#4da3ff" stroke-width="3"/>
+   <line x1="676" y1="300" x2="672" y2="400" stroke="#ff5a4f" stroke-width="2" stroke-dasharray="3 4"/></svg>
+  <div class="cur" style="left:676px;top:292px"></div>
+  <img src="mockmp1/benR0.png" style="position:absolute;left:30px;bottom:40px;height:200px;opacity:0.25;"><img src="mockmp1/benR6.png" style="position:absolute;left:140px;bottom:40px;height:200px;opacity:0.35;"><img src="mockmp1/benR12.png" style="position:absolute;left:250px;bottom:40px;height:200px;opacity:0.45;"><img src="mockmp1/benR18.png" style="position:absolute;left:360px;bottom:40px;height:200px;opacity:0.6;"><img src="mockmp1/benR3.png" style="position:absolute;left:470px;bottom:40px;height:200px;opacity:0.75;"><img src="mockmp1/benL9.png" style="position:absolute;left:600px;bottom:40px;height:200px;opacity:1;">
+  <div class="tag" style="left:40px;top:250px">the cursor's path (blue) - Ben follows it in X only: <b>Move Y off</b>, so he stays on the floor</div>
+  <div class="tag" style="left:420px;top:80px">walk frames advance with the mouse (<b>Motion › Use Mouse Movement</b>, Move in Place)</div>
+  <div class="tag" style="left:520px;top:420px">cursor turned back → <b>Face direction: Flip</b> (Ben mirrors)</div>
+  <div class="tag" style="left:700px;top:360px;background:#ff5a4fdd">Lazy Mouse gap</div>
+  <div class="tag" style="left:20px;top:18px;background:#2f6fd0">● REC 00:02.4 · Space = stop · take 1</div>
+ </div>
+ <div class="win mpwin"><div class="bar">🕹 Motion Pilot <span>Ben · 📖 · ✕</span></div><div class="body">
+  <div class="row"><div class="btn">👁 Preview</div><div class="btn" style="background:#7a2a2a;border-color:#b04a4a">● Record</div><div class="btn">⚙ Puppet Settings</div></div>
+  <p class="note" style="margin-top:2px">Click Preview or Record, then <b>Space</b> starts; Space again stops. Esc / right-click = cancel.</p>
+  <div class="row"><label>Template</label><div class="in" style="flex:1">Walk under the cursor ▾</div><div class="btn" style="flex:none;padding:4px 8px">💾</div></div>
+  <div class="sec">① Transform <i>pilot device: mouse / pen</i></div>
+  <div class="row"><span class="ck on">Move X</span><span class="ck">Move Y</span><span class="ck">Move Z (wheel)</span></div>
+  <div class="row"><label>Move strength</label><div class="sl" style="--v:100%"></div><span class="dim">100 %</span></div>
+  <div class="row"><span class="ck">Rotate: follow the cursor's direction</span></div>
+  <div class="row"><label>Angle limit</label><div class="sl" style="--v:25%"></div><span class="dim">45°</span></div>
+  <div class="row"><span class="ck">Scale by cursor speed</span><label style="width:auto">min</label><div class="in">90 %</div><label style="width:auto">max</label><div class="in">120 %</div></div>
+  <div class="row"><label>Face direction</label><div class="seg" style="flex:1"><b>Off</b><b class="on">Flip</b><b>Turn <span class="new">new</span></b></div></div>
+  <p class="note">Flip = mirrored when the cursor goes the other way (CTA). Turn = a 360 character turns its view (0 → 90 / -90) over a few frames.</p>
+  <div class="sec">② Wave <i>on top of the pilot moves</i></div>
+  <div class="row"><span class="ck">Move Y</span><label style="width:auto">range</label><div class="in">-20</div><div class="in">20 px</div></div>
+  <div class="row"><span class="ck">Rotate</span><label style="width:auto">range</label><div class="in">-8</div><div class="in">8°</div></div>
+  <div class="row"><span class="ck">Scale</span><label style="width:auto">range</label><div class="in">95</div><div class="in">105 %</div></div>
+  <div class="row"><label>Wave length</label><div class="in">24 f</div><span class="ck on">Speed follows the mouse</span></div>
+  <div class="sec">③ Motion <i>blend a library motion in</i></div>
+  <div class="row"><span class="ck on">Blend Motion</span><span class="ck on">Move in Place</span></div>
+  <div class="row"><div class="in" style="flex:1">🎥 Walk (Our 3D library)</div><div class="btn" style="flex:none;padding:4px 8px">📂</div><div class="btn" style="flex:none;padding:4px 8px">🗑</div></div>
+  <div class="row"><label>Trigger</label><div class="seg" style="flex:1"><b class="on">Use Mouse Movement</b><b>Use Mouse Click</b></div></div>
+  <div class="row"><label>Speed</label><div class="sl" style="--v:30%"></div><span class="dim">3</span><span class="ck">Reverse</span></div>
+  <p class="note">Mouse Click: Click to Play (once) / Click to Loop (until clicked again). Objects take FFD clips (🎞 FFD library) the same way.</p>
+  <div class="sec">④ Flock</div>
+  <div class="row"><span class="ck">Flock</span><label style="width:auto">Leader</label><div class="in" style="flex:1">Ben ▾</div><div class="btn" style="flex:none;padding:4px 8px">＋ Add selected</div></div>
+  <div class="row"><label>Follow delay</label><div class="seg" style="flex:1"><b>None</b><b class="on">Uniform</b><b>Random</b></div><div class="in">6 f</div></div>
+ </div></div>
+</div></section>
+
+<section><h1>Flock + Wave: five butterflies follow the leader (the Spring Library's butterfly, its wings flap on springs while it flies)</h1>
+<p class="sub">Select the butterflies, ④ Flock on, pick the leader, then pilot only the leader: the others follow its path with the delay type. ① Rotate follows the cursor's direction (they bank into the curves); ② Wave Move Y adds a flutter on top.</p>
+<div class="g2"><div class="canvas" style="height:440px;background:linear-gradient(#cfe6f5,#eef6ea)">
+  <svg style="position:absolute;inset:0" width="100%" height="440"><path d="M60 360 C 160 200, 260 260, 360 200 S 560 230, 680 140" stroke="#4da3ff" stroke-width="3" stroke-dasharray="8 6" fill="none"/></svg>
+  <img src="mockmp1/bfly.png" style="position:absolute;left:90px;top:270px;width:110px;transform:rotate(-35deg);opacity:0.45"><img src="mockmp1/bfly.png" style="position:absolute;left:210px;top:190px;width:110px;transform:rotate(-20deg);opacity:0.55"><img src="mockmp1/bfly.png" style="position:absolute;left:330px;top:155px;width:110px;transform:rotate(5deg);opacity:0.7"><img src="mockmp1/bfly.png" style="position:absolute;left:450px;top:180px;width:110px;transform:rotate(25deg);opacity:0.85"><img src="mockmp1/bfly.png" style="position:absolute;left:580px;top:130px;width:110px;transform:rotate(-10deg);opacity:1"><div class="cur" style="left:700px;top:120px"></div>
+  <div class="tag" style="left:600px;top:250px">leader (piloted)</div><div class="tag" style="left:40px;top:395px">followers: Uniform delay 6 frames each (Random: 3 - 12 frames)</div>
+ </div>
+ <div class="panel"><div class="sec">What each part of the panel does here</div>
+  <p class="note"><span class="n">1</span><b>Transform</b>: Move X + Y on (they fly anywhere); Rotate: follow direction, angle limit 45°; Face direction Off (a butterfly seen from above needs no flip).</p>
+  <p class="note"><span class="n">2</span><b>Wave</b>: Move Y -12 … 12 px, wave length 10 f = the flutter; Speed follows the mouse = faster flutter when flying fast.</p>
+  <p class="note"><span class="n">3</span><b>Motion</b>: off - the wings already flap on their springs (Spring Editor), they react to the piloted motion by themselves.</p>
+  <p class="note"><span class="n">4</span><b>Flock</b>: Leader = Butterfly 1; ＋ Add selected puts more in the flock later; each one gets its own take clip when recorded.</p>
+ </div></div>
+<div class="g3" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px">
+ <div><div class="canvas" style="height:190px"><img src="mockmp1/bfly.png" style="position:absolute;left:250px;top:20px;width:58px;transform:rotate(0deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:262px;top:34px;width:58px;transform:rotate(0deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:274px;top:48px;width:58px;transform:rotate(0deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:286px;top:62px;width:58px;transform:rotate(0deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:298px;top:76px;width:58px;transform:rotate(0deg)"><svg style="position:absolute;inset:0" width="100%" height="190"><path d="M10 170 C 80 40, 170 160, 260 60 S 340 20, 370 40" stroke="#4da3ff" stroke-width="2" stroke-dasharray="6 5" fill="none"/></svg></div><div class="sec">Follow delay: None</div><p class="note">All move with the leader at once (a tight swarm, keeps its shape).</p></div>
+ <div><div class="canvas" style="height:190px"><img src="mockmp1/bfly.png" style="position:absolute;left:10px;top:120px;width:58px;transform:rotate(-30deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:80px;top:70px;width:58px;transform:rotate(-10deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:160px;top:90px;width:58px;transform:rotate(10deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:230px;top:50px;width:58px;transform:rotate(-15deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:300px;top:20px;width:58px;transform:rotate(0deg)"><svg style="position:absolute;inset:0" width="100%" height="190"><path d="M10 170 C 80 40, 170 160, 260 60 S 340 20, 370 40" stroke="#4da3ff" stroke-width="2" stroke-dasharray="6 5" fill="none"/></svg></div><div class="sec">Follow delay: Uniform</div><p class="note">Each one the same number of frames behind the one before (a line, like ducklings).</p></div>
+ <div><div class="canvas" style="height:190px"><img src="mockmp1/bfly.png" style="position:absolute;left:40px;top:110px;width:58px;transform:rotate(-25deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:120px;top:95px;width:58px;transform:rotate(15deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:150px;top:60px;width:58px;transform:rotate(-5deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:250px;top:70px;width:58px;transform:rotate(20deg)"><img src="mockmp1/bfly.png" style="position:absolute;left:300px;top:20px;width:58px;transform:rotate(0deg)"><svg style="position:absolute;inset:0" width="100%" height="190"><path d="M10 170 C 80 40, 170 160, 260 60 S 340 20, 370 40" stroke="#4da3ff" stroke-width="2" stroke-dasharray="6 5" fill="none"/></svg></div><div class="sec">Follow delay: Random</div><p class="note">Each its own delay between min and max (a loose, natural flock).</p></div>
+</div></section>
+
+<section><h1>Puppet Settings + what Record makes</h1>
+<p class="sub">⚙ Puppet Settings (CTA's window). Record: every take = ONE clip on the object's 🎥 Motion row, named "🕹 Pilot take N"; move / trim / loop / blend / Flatten it like any 3D-4 clip; keys on its rows inside it add on top.</p>
+<div class="g3" style="grid-template-columns:360px 1fr 330px">
+ <div class="win"><div class="bar">⚙ Puppet Settings <span>✕</span></div><div class="body">
+  <div class="row"><label>Lazy Mouse</label><div class="sl" style="--v:35%"></div><span class="dim">35</span></div>
+  <p class="note">The delay between the cursor and the object (0 = glued to the cursor; 100 = slow, floaty follow). Examples: 10 for a quick fly, 60 for a heavy balloon.</p>
+  <div class="row"><label>Cursor start</label><div class="seg" style="flex:1"><b class="on">Object</b><b>Viewport center</b></div></div>
+  <p class="note">Where the pilot starts: from the object (no jump) or from the middle of the view.</p>
+  <div class="row"><span class="ck on">Blend with current motion</span></div>
+  <p class="note">On: the take blends into the animation already there (a walk clip keeps playing, the pilot adds the travel). Off: the take replaces it.</p>
+  <div class="row"><label>Key optimization</label><div class="seg" style="flex:1"><b>Off</b><b class="on">Smooth</b><b>Strong</b></div></div>
+  <p class="note">Thins the recorded transform keys and smooths the hand shake (Off = a key every frame).</p>
+  <div class="row"><label>Record</label><div class="seg" style="flex:1"><b class="on">Real time</b><b>½ speed</b></div><span class="new">new</span></div>
+  <p class="note">½ speed: the timeline plays at half speed while you pilot (easier fine moves); the take plays at full speed.</p>
+ </div></div>
+ <div class="panel"><div class="sec">Timeline after two takes (Ben) and one take (the flock)</div>
+  <div class="tl">
+   <div class="r"><div class="h" style="color:var(--tx)">▾ Ben</div><div class="t"></div></div>
+   <div class="r"><div class="h">🎥 Motion</div><div class="t"><div class="clip pt" style="left:2%;width:38%">🕹 Pilot take 1 · 0 - 58</div><div class="clip pt" style="left:44%;width:30%">🕹 Pilot take 2 · 64 - 110</div></div></div>
+   <div class="r"><div class="h">✎ Fixes (on top)</div><div class="t"><span style="position:absolute;left:30%;top:6px;color:#ff5a4f">◆</span></div></div>
+   <div class="r"><div class="h" style="color:var(--tx)">▾ Butterfly 1 (leader)</div><div class="t"></div></div>
+   <div class="r"><div class="h">🎥 Motion</div><div class="t"><div class="clip pt" style="left:2%;width:46%">🕹 Pilot take 1 · 0 - 72</div></div></div>
+   <div class="r"><div class="h">Butterfly 2 … 5</div><div class="t"><div class="clip pt" style="left:6%;width:46%;opacity:.8">🕹 take 1 (+6 f)</div></div></div>
+  </div>
+  <p class="note">Ben's takes hold the travel (X), the flip, the Walk frames driven by the mouse, the Wave - all in one clip. Flatten = ordinary keys.</p>
+  <div class="sec">How it is used (steps)</div>
+  <p class="note"><span class="n">1</span>Select Ben (or any object) · <span class="n">2</span>Animate › 🕹 Motion Pilot (rail button, or Ctrl+M) · <span class="n">3</span>pick a template or set the sections · <span class="n">4</span>👁 Preview, Space, move the mouse, Space · <span class="n">5</span>● Record, Space, perform, Space = the take clip · <span class="n">6</span>play it; move / loop / Flatten on the 🎥 Motion row.</p>
+ </div>
+ <div class="panel"><div class="sec">Templates (one click fills the sections)</div>
+  <p class="note">• Walk under the cursor (X, Flip, Walk by mouse movement)<br>• Run under the cursor (Run, speed 5)<br>• Fly anywhere (X + Y, rotate to direction, Wave flutter)<br>• Float like a balloon (X + Y, Lazy 60, Wave rotate)<br>• Hop (X, Jump on click)<br>• Swim (X + Y, Wave rotate, rotate to direction)<br>• Shake / nervous (Wave move small + fast)<br>• Follow the leader (Flock Uniform)</p>
+  <img src="mockmp1/benF.png" style="height:150px;display:block;margin:8px auto 0">
+  <p class="note" style="text-align:center">Face direction: <b>Turn</b> (new) - Ben at Front 0 turns to Side 90 as the cursor starts moving, instead of a flat flip.</p>
+  <div class="sec">Later (not in MP-1)</div>
+  <p class="note">MP-2: click actions + characters by mouse (head looks at the cursor, hand reaches it by IK). MP-3: path scrub, scenery by mouse (wind gust swipe, shake, light).</p>
+ </div>
+</div></section>
+</body></html>
