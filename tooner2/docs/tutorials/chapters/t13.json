@@ -408,7 +408,7 @@
   ],
   [
    "All 5 dummies just stand",
-   "Select a RIGGED character with a 3D motion clip before you click All 5 (a free-bone character's clip is not copied to the dummies)."
+   "Select the character that has the 3D motion clip (rigged or free-bone) before you click All 5."
   ]
  ],
  "more": [

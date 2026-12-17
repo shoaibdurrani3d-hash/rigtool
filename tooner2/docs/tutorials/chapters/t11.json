@@ -472,10 +472,6 @@
    "Tick **Stretch Bone**: the limb stretches to keep the hand on its spot."
   ],
   [
-   "The Sprite Editor shows only ＋ Add and the Hand library",
-   "The hand has no sheet drawings. Use a Ben from ▶ Examples (27-32), or add drawings with ＋ Add (an SVG file) or the 📚 Hand library."
-  ],
-  [
    "The hand drawing does not change in a 3D motion",
    "Hand tab › **Auto Hand Flip** on, and no sprite or Hands Facing key at that frame (they win)."
   ],

@@ -109,7 +109,7 @@ export function Fb3dPanel() {
   if (!target || !m) return <div className="fb3d"><p className="ced-p">Select a free-bone character (Animate › 🦴 Bone Editor › Make Bone Character).</p></div>;
   if (!motionReady(map)) return <div className="fb3d"><p className="ced-p">{sc.nodes[target]?.name}: 3D motion needs the hip and both legs mapped to the 3D skeleton.</p><button className="pri" data-fb3="human" onClick={() => { const r = humanBones(S().doc.scene, target); if (r.made) S().setScene(r.scene, "Human bones"); else S().say("No layer name says what it is: rename the layers (arm_L, leg_R, body, head…)"); }}>🧍 Human bones from layer names</button></div>;
   const setO = (p: Partial<M3Opts>) => { useFb3.setState({ o: { ...F3().o, ...p } }); if (F3().clip) later(target); };
-  const pickIt = (p: Pick) => { useFb3.setState({ pick: p }); relink(target); };
+  const pickIt = (p: Pick) => { useFb3.setState({ pick: p, o: { ...F3().o, loops: 1 } }); relink(target); };      // a new motion starts at 1 loop (the last one's Loops was kept)
   const q = st.q.trim().toLowerCase(), mine = loadMine(), shown = st.tab === "lib" ? lib.filter((a) => !q || (a.n + " " + a.cat).toLowerCase().includes(q)).slice(0, 80) : [];
   const o = st.o;
   return <div className="fb3d" data-fb3d={target}>

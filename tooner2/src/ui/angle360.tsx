@@ -48,6 +48,14 @@ function poseOf(test: string): Parameters<typeof libPoseRig>[1] | null {
 }
 // the rig in a test pose at a camera angle (Standing = no pose)
 export function posedRig(r: Rig, test: string, cam: number): Rig { const p = poseOf(test), base = { ...r, pose: {}, fw: {}, z: {}, root: undefined }; return { ...(p ? libPoseRig(base, p) : base), view: cam }; }
+// where a part points in a test pose at a camera - the posing is slow (hands on knees: an IK search), and the point card asked for every test pose x
+// camera on each redraw (30+ s after a click); it only changes with the skeleton, so it is kept per bones list
+const poseCache = new WeakMap<object, Map<string, Rig>>();
+function testPlace(r: Rig, test: string, cam: number, part: Id) {
+  let m = poseCache.get(r.bones); if (!m) { m = new Map(); poseCache.set(r.bones, m); }
+  const key = test + "|" + r.view; let q = m.get(key); if (!q) { q = posedRig(r, test, cam); m.set(key, q); }      // the pose does not depend on the camera (posedRig sets the view after posing)
+  return placeOf({ ...q, parts: r.parts, view: cam }, part);
+}
 function showTest(charId: Id, test: string, cam: number) {
   const st = U(), s0 = S().doc.scene, r = rigOf(s0.nodes[charId]); if (!r) return;
   if (!st.backup || st.backup.char !== charId) U().set({ backup: { char: charId, rig: { pose: r.pose, fw: r.fw, z: r.z, view: r.view, root: r.root, pitch: r.pitch } } });
@@ -104,11 +112,25 @@ function Num({ label, v, set, suffix }: { label: string; v: number; set: (v: num
 }
 
 // ---- the point card (what this point holds) ----
+// the test poses that use this point - worked out one test pose at a time after the card shows (the first time takes a few seconds: the
+// sit / kneel poses fit the hands on the knees), so a click on a point never freezes the window
+type Used = { t: typeof TESTS[number]; c: number }[];
+function useUsed(r: Rig, pad: NonNullable<ReturnType<typeof padOf>>, part: Id, k: string): Used | null {
+  const [v, setV] = useState<Used | null>(null);
+  useEffect(() => {
+    let alive = true, i = 0; const out: Used = []; setV(null);
+    const step = () => { if (!alive) return; const t = TESTS[i++]; if (!t) { setV(out); return; }
+      for (const c of CAMS) { const pl = testPlace(r, t.id, c, part); if (pl && nearestPoint(pad, pl[0], pl[1]) === k) out.push({ t, c }); }
+      setTimeout(step, 0); };
+    const h = setTimeout(step, 30); return () => { alive = false; clearTimeout(h); };
+  }, [r.bones, r.parts, r.view, pad, part, k]);      // eslint-disable-line react-hooks/exhaustive-deps
+  return v;
+}
 function PointCard({ charId, part, k }: { charId: Id; part: Id; k: string }) {
   const sc = useApp((s) => s.doc.scene), tool = useA360((q) => q.tool), pad = padOf(sc, charId, part); if (!pad) return null;
   const r = rigOf(sc.nodes[charId])!, pt = pad.pts[k] ?? {}, st = pointState(sc, charId, part, k), o = xfPoint(pad, k), others = r.parts.filter((p) => p.node !== part && sc.nodes[p.node]);
   const up = pt.xf?.u ?? 0, setV = (patch: Record<string, number>) => edit((s) => setXf(s, charId, part, k, { x: o.x, y: o.y, r: o.r, sx: o.sx, sy: o.sy, h: o.h, ...(up ? { u: up } : {}), ...patch }), "360 Transform");
-  const used = TESTS.flatMap((t) => CAMS.map((c) => { const pl = placeOf(posedRig(r, t.id, c), part); return pl && nearestPoint(pad, pl[0], pl[1]) === k ? { t, c } : null; })).filter(Boolean) as { t: typeof TESTS[number]; c: number }[];
+  const used = useUsed(r, pad, part, k);
   return <div className="a3-card" data-a3card={k}>
     <div className="a3-card-h"><b>{pointName(k)}</b> <span className={"a3-tag " + st}>{(pt.m ?? pad.method) === "sprite" ? "🃏 Sprite" : "〰 Smooth"} · {STATE_TAG[st]}</span></div>
     <label className="a3-row"><span>Method here</span><select data-a3="pmethod" value={pt.m ?? ""} onChange={(e) => edit((s) => setMethod(s, charId, part, (e.target.value || pad.method) as AMethod, k), "360 method here")}><option value="">as the part ({pad.method === "sprite" ? "Sprite" : "Smooth"})</option><option value="smooth">〰 Smooth (path morph)</option><option value="sprite">🃏 Sprite (swap)</option></select></label>
@@ -126,7 +148,7 @@ function PointCard({ charId, part, k }: { charId: Id; part: Id; k: string }) {
     {tool === "mask" ? <label className="a3-row"><span>Mask</span><select data-a3="mask" value={pad.mask?.by ?? ""} onChange={(e) => edit((s) => setMask(s, charId, part, e.target.value ? { by: e.target.value, out: pad.mask?.out } : null), "360 mask")}><option value="">off</option>{others.map((p) => <option key={p.node} value={p.node}>clipped by {sc.nodes[p.node]?.name}</option>)}</select>
       {pad.mask ? <label className="h3-chk"><input type="checkbox" checked={!!pad.mask.out} onChange={(e) => edit((s) => setMask(s, charId, part, { by: pad.mask!.by, out: e.target.checked }), "360 mask")} /> outside</label> : null}</label> : null}
     {(pt.m ?? pad.method) === "sprite" ? <label className="h3-q h3-weight"><span>⚖ Weight</span><input type="range" min={20} max={400} step={5} value={Math.round((pt.w ?? 1) * 100)} data-a3="weight" onChange={(e) => edit((s) => setWeight(s, charId, part, k, +e.target.value / 100), "360 weight")} /><b>{Math.round((pt.w ?? 1) * 100)}%</b></label> : null}
-    <div className="a3-used"><span>Used by these test poses</span>{used.length ? used.slice(0, 12).map((u) => <button key={u.t.id + u.c} className="mini" data-a3used={u.t.id + "@" + u.c} onClick={() => showTest(charId, u.t.id, u.c)}>{u.t.n} {u.c}°</button>) : <i className="dim"> none of them</i>}</div>
+    <div className="a3-used"><span>Used by these test poses</span>{used === null ? <i className="dim"> working it out…</i> : used.length ? used.slice(0, 12).map((u) => <button key={u.t.id + u.c} className="mini" data-a3used={u.t.id + "@" + u.c} onClick={() => showTest(charId, u.t.id, u.c)}>{u.t.n} {u.c}°</button>) : <i className="dim"> none of them</i>}</div>
   </div>;
 }
 
@@ -159,7 +181,7 @@ export function Angle360Panel() {
     U().set({ tool: t });
     if (t === "pen") { if (!part || !k) { S().say("Pick a part and a point first"); return; } const sh = shapesOf(S().doc.scene, part)[0]; if (sh) S().select([sh.id]); setCharMode("edit"); S().setTool("direct"); S().say("✒ Edit the part's points (Edit points / Pen / Curvature): the change goes into " + pointName(k) + " only"); }
     else if (t === "draw") { if (!part || !k) { S().say("Pick a part and a point first"); return; } setCharMode("edit"); S().setTool("pen"); S().say("✎ Draw with the Pen / Brush: new strokes go into " + (sc.nodes[part]?.name ?? "the part") + ", shown only at " + pointName(k)); }
-    else { setCharMode("pose"); S().setTool("a360"); }
+    else { setCharMode("pose"); S().setTool("a360"); if (S().selection.some((q) => S().doc.scene.nodes[q]?.kind === "shape")) S().select([charId]); }      // back from ✒ Pen: the part's path was left selected (a blue box on the canvas)
   }}>{label}</button>;
   const preview = () => { const base = setEd(S().doc.scene, charId, null), t0 = performance.now(); U().set({ key: null }); const tick = (t: number) => { const u = (t - t0) / 3600; if (u >= 1) { S().preview(base); return; } S().preview(setRig(base, charId, (q) => ({ ...q, view: (u * 360) % 360 }))); requestAnimationFrame(tick); }; requestAnimationFrame(tick); };
   const save = () => { const blob = new Blob([JSON.stringify(exportProfile(S().doc.scene, charId))], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = (sc.nodes[charId]?.name ?? "character") + "-360-profile.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };

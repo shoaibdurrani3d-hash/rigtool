@@ -11,7 +11,7 @@ import { valueAt, type Key } from "./anim";
 // blendIn / blendOut = frames it fades in from / out to what is under it (an older clip, the keys, neutral); curve = how (ease = slow-fast-slow)
 export interface FClip { id: string; char: Id; name: string; at: number; len: number; speed?: number; loop?: number; keys: Record<string, Key[]>; blendIn?: number; blendOut?: number; curve?: "ease" | "linear" }
 export const fclipsOf = (s: Scene, char?: Id): FClip[] => ((s.anim as { fclips?: FClip[] } | undefined)?.fclips ?? []).filter((c) => !char || c.char === char);
-const put = (s: Scene, list: FClip[]): Scene => ({ ...s, anim: { ...s.anim!, fclips: list } as typeof s.anim });
+const put = (s: Scene, list: FClip[]): Scene => ({ ...s, anim: { ...(s.anim ?? { fps: 24, frames: 120, tracks: {} }), fclips: list } as typeof s.anim });      // a scene with no animation yet: a fresh one (it went blank: anim without tracks)
 export const durOf = (c: FClip) => Math.max(1, Math.round((c.len * (c.loop ?? 1)) / (c.speed ?? 1)));      // timeline frames it covers
 export const endOf = (c: FClip) => c.at + durOf(c);
 let seq = 0; export const newFClipId = () => "fc" + Date.now().toString(36) + (seq++).toString(36);

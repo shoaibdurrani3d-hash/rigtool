@@ -8,7 +8,7 @@
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 import { setKey } from "./anim";
 import { elOfShape, elTag, partBind, rigOf, setRig, type HandOpts, type Rig } from "./rig";
-import { handLibrary, setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
+import { handLibrary, isSheetShape, setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
 import { akey } from "./angle360";
 import { SHEET_NAMES, addSheetDrawing } from "./benSetup";
 import { affInv } from "./geom";
@@ -38,7 +38,7 @@ export function elementsOf(s: Scene, part: Id): El[] {
 export const roleOf = (r: Rig, part: Id): "hand" | "foot" | null => { const b = r.bones.find((q) => q.id === r.parts.find((p) => p.node === part)?.bone); return b?.role === "hand" || b?.role === "foot" ? b.role : null; };
 // Ben's sheet drawings not in this part yet (one click adds them); only for parts that already hold sheet drawings
 export function sheetMissing(s: Scene, char: Id, part: Id): string[] {
-  const r = rigOf(s.nodes[char]), role = r ? roleOf(r, part) : null; if (!role || !shapeKids(s, part).some((n) => /_sheet_/.test(n.id))) return [];
+  const r = rigOf(s.nodes[char]), role = r ? roleOf(r, part) : null; if (!role || !shapeKids(s, part).some(isSheetShape)) return [];
   const have = new Set(elementsOf(s, part).map((e) => e.tag)); return SHEET_NAMES[role === "hand" ? "hands" : "feet"].filter((n) => !have.has(elTag(n)));
 }
 export const addSheetEl = (s: Scene, char: Id, part: Id, name: string): Scene => addSheetDrawing(s, char, part, name);

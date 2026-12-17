@@ -9,6 +9,7 @@ import { generate, partsOf, setLay, setMethod, setRowBy, setWeight, setXf, shape
 import { akey, aparse } from "./angle360";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 import SHEET from "../data/benSheet.json";
+import { elOfShape } from "./sprites";
 
 type Ex = { a3d?: Record<string, string>; a3e?: Record<string, 1> };
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -154,7 +155,7 @@ export const sheetItems = (kind: "hands" | "feet", name: string): { d: string; f
 export function addSheetDrawing(s: Scene, id: Id, part: Id, name: string): Scene {
   const R = rigOf(s.nodes[id]), p = R?.parts.find((q) => q.node === part), g = s.nodes[part], B = boxOf(s, part, true); if (!R || !p || !g || g.kind !== "group" || !B) return s;
   const hand = /^ha/.test(p.bone) || R.bones.find((b) => b.id === p.bone)?.role === "hand", kind = hand ? "hands" : "feet", sp = (SHEET as Record<string, { name: string; items: { d: string; fill: string }[] }[]>)[kind].find((q) => q.name === name); if (!sp) return s;
-  const tag = name.replace(/\W+/g, "").toLowerCase(); if (g.children.some((c) => c.startsWith(part + "_sheet_" + tag + "_"))) return s;
+  const tag = name.replace(/\W+/g, "").toLowerCase(); if (g.children.some((c) => c.startsWith(part + "_sheet_" + tag + "_") || elOfShape(s.nodes[c]) === tag)) return s;
   const isL = /_L$/.test(g.name ?? ""), mirror = isL && (hand || name === "Front" || name === "Back" || name === "Sole"), jx = affInv(partBind(R, p))[4], O = ORIG[kind], k = (B.x1 - B.x0) / (O.x1 - O.x0), bx0 = isL && !mirror ? 2 * jx - B.x1 : B.x0;
   const f = (x: number, y: number): [number, number] => [bx0 + ((mirror ? O.x0 + O.x1 - x : x) - O.x0) * k, B.y0 + (y - O.y0) * k], nodes = { ...s.nodes }, kids = [...g.children];
   sp.items.forEach((it, i) => { const sid = part + "_sheet_" + tag + "_" + i;

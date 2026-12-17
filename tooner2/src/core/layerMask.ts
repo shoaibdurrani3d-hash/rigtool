@@ -6,7 +6,7 @@
 import type { GroupNode, Id, Scene, ShapeNode, Texture } from "./types";
 import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { uid } from "./doc";
-import { fbDef, isBoneChar, type FBone, type FPin } from "./freeBones";
+import { fbDef, isBoneChar, rideOf, type FBone, type FPin } from "./freeBones";
 import { charMod } from "./boneChar";
 import { canvas, toDataURL } from "./charMask";
 
@@ -105,7 +105,9 @@ export function objectToBone(s: Scene, charId: Id, boneId: string, objId: Id, wo
   if (oldPar && nodes[oldPar]?.kind === "group") nodes[oldPar] = { ...(nodes[oldPar] as GroupNode), children: (nodes[oldPar] as GroupNode).children.filter((c) => c !== objId) };
   nodes[objId] = { ...o, parent: charId, t: tOfAff(local) }; nodes[charId] = { ...(nodes[charId] as GroupNode), children: [...(nodes[charId] as GroupNode).children.filter((c) => c !== objId), objId] };
   out = { ...out, nodes, root: oldPar ? out.root : out.root.filter((r) => r !== objId) };
-  return { scene: takeBones(out, charId, boneId, objId), layer: objId };
+  const m = charMod(out, charId); if (!m) return null;      // the prop rides the bone; the bone stays in its layer (it moved into the prop: the hand then stood still while the arm moved)
+  out = { ...out, mods: (out.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, ride: JSON.stringify({ ...rideOf(q.p), [objId]: boneId }) } } : q)) };
+  return { scene: out, layer: objId };
 }
 // P3 Launch (Layer Manager 🖼): the picture came back from an outside app (saved there) - it replaces what the layer shows. Same size =
 // the same box; another size = the same pixel size, the picture's middle stays put (Photoshop's Canvas Size keeps the middle). What was

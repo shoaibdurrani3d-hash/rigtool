@@ -31,6 +31,8 @@ export function fbDef(p: Modifier["p"]): FbDef {
 // P3 (CTA Layer Manager ◇ Stretch Bind): stored on the bones modifier as a JSON list of layer ids; Auto Active Bone: p.autoAct (on unless false)
 export const sbOf = (p: Modifier["p"]): string[] => parsed<string[]>(p.sb, []).filter((v) => typeof v === "string");
 export const autoActOn = (p: Modifier["p"]) => p.autoAct !== false;
+// 🔗 Link to › a bone (a prop in a hand): the prop layer rides that bone (it bends with it) - the bone stays in its own layer: { prop layer: bone }
+export const rideOf = (p: Modifier["p"]): Record<string, string> => parsed<Record<string, string>>(p.ride, {});
 const SB_ONLY = "\u0001sb";      // a skin entry kept only for a Stretch Bind (an inactive bone: it bends no layer of its own)
 // parents before children (a bone whose parent is missing is a root)
 export function boneOrder(bones: FBone[]): FBone[] {
@@ -135,7 +137,8 @@ export function layerOf(s: Scene, charId: Id, id: Id | null | undefined): Id | n
 // how a shape inside a bones target is bound: a bone character's layer = only its own bones; else a Character Mask part's binding
 export function skinBindFor(s: Scene, target: Id, id: Id, extra: unknown, sk: FbSkin | null | undefined): SkinBind | undefined {
   if (sk?.lay?.some(Boolean) && isBoneChar(s.nodes[target])) { const L = layerOf(s, target, id); if (L) { const m = (s.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === target), d = m ? wfOwn(m.p, L)?.d : undefined;
-    const also = m && sbOf(m.p).includes(L) ? sbParents(sk, L) : []; return { layer: L, ...(d ? { q: d } : {}), ...(also.length ? { also } : {}) }; } }
+    const also = m && sbOf(m.p).includes(L) ? sbParents(sk, L) : [], rb = m ? rideOf(m.p)[L] : undefined; if (rb) also.push(rb);
+    return { layer: L, ...(d ? { q: d } : {}), ...(also.length ? { also } : {}) }; } }
   return (extra as { fbBind?: SkinBind } | undefined)?.fbBind;
 }
 // the bones (in other layers) that layer L's top bones hang from - the ones a Stretch Bind holds on to

@@ -97,7 +97,7 @@ export function SpriteEditorPanel() {
     <p className="dim spr-note">Click a drawing = a sprite key at the playhead (it holds until the next key). Hover = see it on the canvas.</p>
     <h5>② Elements</h5>
     <div className="spr-els">
-      {els.map((e) => tile("e" + e.tag, elThumb(sc, e.ids), e.name, isNow({ sheet: e.name }), { tag: e.tag }, <>{e.angles.length ? <b className="spr-ang">{e.angles.join(" ")}°</b> : null}{tr.some((k) => k.f === S().frame) && isNow({ sheet: e.name }) ? <b className="spr-key">◆</b> : null}</>, { sheet: e.name }))}
+      {els.map((e) => tile("e" + e.tag, elThumb(sc, e.ids), e.name, isNow({ sheet: e.name }), { tag: e.tag }, <>{e.angles.length ? <b className="spr-ang">{e.angles.join(" ")}°</b> : null}{tr.some((k) => k.f === S().frame) && isNow({ sheet: e.name }) ? <b className="spr-kbadge">◆</b> : null}</>, { sheet: e.name }))}
       {missing.map((n) => <button key={"m" + n} className="spr-el add" data-sprmiss={n} style={{ justifyContent: "flex-end" }} title={`${n}: on Ben's sheet, not in this ${pname} yet - click = add it`} onClick={() => { settle(); commit(E.addSheetEl(S().doc.scene, char, part, n), "Add " + n); }}><Pic t={sheetThumb(parts.find((p) => p.node === part)?.role === "foot" ? "feet" : "hands", n)} /><b className="spr-ang">＋</b><span>{n}</span></button>)}
       {list.map((ref, i) => ("sheet" in ref ? null : tile("l" + i, spThumb(spriteOf(ref)), E.refName(ref), isNow(ref), { idx: i + 1 }, null, ref)))}
       <button className="spr-el add" data-sprb="add" onClick={() => useSPR.setState({ add: !st.add })}>＋ Add ▾</button>

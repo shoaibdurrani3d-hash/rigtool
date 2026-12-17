@@ -204,7 +204,7 @@
     ],
     "w": 68
    },
-   "tip": "Ben's brows sit just under his fringe: a big Raise slides them under the hair. Raise them less (Move Y), or put the brows above the hair in the 🗂 Layer Manager."
+   "tip": "Ben's brows are drawn over his fringe, so a big Raise stays visible. Want them under the hair? Move them below hair_front in the 🗂 Layer Manager."
   },
   {
    "t": "Element: switch to another drawing (Sprite Mode)",

@@ -434,10 +434,6 @@
    "Sprite tab › **⚖ Weight** higher (earlier) or lower (later) on that point."
   ],
   [
-   "Ben only: after Discard 360, a hair-coloured patch slides over the far cheek",
-   "Ben has two extra layers (back_cover_l / back_cover_r) made for his own full turn; with bigger angles than 40° they slide onto the face. Keep the Max angles at 40°, or use Ctrl+Z to get Ben's own setup back."
-  ],
-  [
    "Something went wrong",
    "Ctrl+Z, or **Cancel** while the Quick setup is open, or **Discard 360** and start again."
   ]

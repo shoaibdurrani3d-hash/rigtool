@@ -44,4 +44,8 @@ describe("F6 facial clips", () => {
     const fl = flattenFClip(base, c.id); expect(fclipsOf(fl).length).toBe(0); expect(fl.anim!.tracks[id]["rig.hx"].length).toBe(11);
     for (const f of [10, 15, 20]) expect(R(applyPose(fl, f), id).hx).toBeCloseTo(R(applyPose(base, f), id).hx!);
   });
+  it("a take recorded in a scene with no animation yet: the scene still plays (it went blank)", () => {
+    const m = make(), s0: Scene = { ...m.s, anim: undefined }, s = addFClip(s0, clipFromFrames(m.id, "Take 1", 0, take(6)));
+    expect(s.anim!.tracks).toEqual({}); expect(() => applyPose(s, 3)).not.toThrow(); expect(fclipsOf(s).length).toBe(1);
+  });
 });

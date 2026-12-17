@@ -2497,6 +2497,31 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### TUTORIAL BOOK + FIX ROUND 2026-12-17 (owner: "create complete tutorials on all the features ... from Cartoon Animator" -> "Write all tutorials" -> "Fix tutorial bugs")
+- Tutorial book: tooner2/docs/tutorials (book.json + chapters/t1..t13.json + tN/shots.cjs screenshot scripts + pictures; shared helper
+  docs/tutorials/lib.cjs puts the red marks on real buttons). Build: node scripts/tutorial-book.cjs docs/tutorials/book.json out.pdf
+  (needs the dev server on :5200 only to retake pictures: node docs/tutorials/tN/shots.cjs). 13 tutorials, 129 pages, real app pictures.
+- Bugs the tutorials found, fixed:
+  1. Recording a Face Puppet take in a scene with no animation went blank (faceClips put(): anim made without tracks).
+  2. 360 Angle Creator froze ~30 s after a point click: the point card re-posed every test pose x camera on each redraw. The pose is
+     cached per bones list and test (it does not depend on the camera); "Used by these test poses" is worked out after the card shows.
+  3. Ben + Discard 360 + Quick Head Turn Setup: his back covers (extra.h3only 1) were turned like features onto the face; skipped now.
+  4. A placed Ben (Ready-made, My characters: new ids) lost his sheet hands in the Sprite Editor: sheet drawings are also known by name
+     ("Sheet Fist 2"): sprites.elOfShape / isSheetShape.
+  5. Free-bone turn drag: the angle jumped by 360 past "pointing left" (-258 keyed for +102): small steps are added up.
+  6. 🔗 Link to › Ben › Hand R moved the bone into the prop, so the hand stood still: the prop layer now rides the bone (bones modifier
+     p.ride {layer: bone} -> skinBindFor also-bone). Add Image to a bone still takes the bones (CTA's LArm_Layer).
+  7. Spring Editor ◆ Off / ◆ On buttons and the 📚 Spring Library button took Sprite Editor styles (.spr-key / .spr-lib): renamed.
+  8. All 5 dummies ignored a free-bone character's 3D clip: they take it now (made again on each dummy at its angle).
+  9. Facial Animation Setup Smooth Mode: no 12-point box for layers inside the eye (white_l, lid_l): latticeFrame walks up any groups.
+  10. Top-bar Import of Ben's layered SVG gave one layer for the body (an unnamed wrapper <g>): looked through now (10 layers).
+  11. Ben's fringe went half transparent while the head turned: a hide (xf.h) switches at half way instead of fading.
+  12. Ben's raised brows hid under his fringe: his brows are drawn over the front hair now (addLayeredCharacter).
+  13. Small: 3D Motion (free bones) starts a new motion at 1 loop; back from ✒ Pen the part's path is no longer left selected; window
+      titles stay on one line. Not changed: the selected bone's name label (it is the selection), the Motion Key Editor hint place.
+- Tests: faceClips (+1), spriteEls (+1), new importArt.test.ts; head360 / head360b / angle360 / fbHuman pass (41 tests). The Angle Creator
+  speed, the head pictures, the link, the dummies checked in the app (headless). Not tested: the fixes on the owner's PC.
+
 ### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup tests/browser/mockups-3db.html)
 - 3D-B = the plan's unbuilt CTA Stage A items 5 (End Effectors, map to the 3D skeleton, Custom Rig GUI, 3D motion on free-bone / G3
   characters) and 2 (3D Motion dummies).

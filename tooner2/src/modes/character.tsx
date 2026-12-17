@@ -799,7 +799,7 @@ function greyDummy(s: Scene, id: Id, view: number, name: string): Scene {
 export function addDummies(angles: [number, string][]): Id[] {
   const s0 = S().doc.scene, r = importCharacter({ ...s0, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (!r.id) return [];
   const c = packCharacter(addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), r.id, "Dummy", "dummy"); if (!c) return [];
-  const sel = S().selection.map((q) => s0.nodes[q]).find((n) => n && rigOf(n)), clip = sel ? mclipsOf(s0, sel.id).find((q) => (q.src.kind === "lib" || q.src.kind === "bvh") && q.o && !q.fb) : undefined;
+  const sel = S().selection.map((q) => s0.nodes[q]).find((n) => n && mclipsOf(s0, n.id).length), clip = sel ? mclipsOf(s0, sel.id).find((q) => (q.src.kind === "lib" || q.src.kind === "bvh") && q.o) : undefined;      // a rigged or a free-bone character's 3D clip (a free-bone one is made again on each dummy from its 3D motion)
   let s = s0; const made: Id[] = [], [x0, y] = charSpot(), w = Math.abs(c.box.x1 - c.box.x0) * 1.25 || 260;
   angles.forEach(([v, nm], i) => { const p = placeCharacter(s, c, x0 + (i - (angles.length - 1) / 2) * w * (angles.length > 1 ? 1 : 0), y); s = greyDummy(p.scene, p.id, v, "Dummy · " + nm); made.push(p.id); });
   S().setScene(applyPose(s, S().frame), angles.length > 1 ? "Add 5 dummies" : "Add dummy " + angles[0][1]); S().select(made);

@@ -7,6 +7,7 @@ import { applyRigs, elOfShape, rigOf, setRig, type Rig } from "../../src/core/ri
 import { addLayeredCharacter } from "../../src/modes/charExamples";
 import * as E from "../../src/core/spriteEls";
 import { spriteSetOf } from "../../src/core/sprites";
+import { packCharacter, placeCharacter } from "../../src/core/myChars";
 import { skinMode } from "../../src/core/skin";
 import type { Scene } from "../../src/core/types";
 
@@ -26,6 +27,11 @@ describe("3D-7 sprites on Ben", () => {
     expect(E.sheetMissing(b.s, b.id, h)).toEqual(["Fist", "Fist side", "On knee"]);
     const s1 = E.addSheetEl(b.s, b.id, h, "Fist"); expect(E.elementsOf(s1, h).map((e) => e.name)).toContain("Fist"); expect(E.sheetMissing(s1, b.id, h)).toEqual(["Fist side", "On knee"]);
     expect(E.angleTable(b.s, h)).toEqual({ 0: "relaxed", 45: "34", 90: "side", 135: "back", 180: "back" });
+  });
+  it("a placed copy of Ben (Ready-made, My characters: new ids) still has his sheet hands", () => {
+    const b = ben(), c = packCharacter(b.s, b.id, "Ben", "ben")!, pl = placeCharacter({ ...emptyScene(), anim: newAnim() }, c, 500, 900), s = applyRigs(pl.scene), h = partOf(s, pl.id, "haR");
+    expect(E.elementsOf(s, h).map((e) => e.name)).toEqual(["Relaxed", "3/4", "Side", "Back", "Palm"]); expect(E.sheetMissing(s, pl.id, h)).toEqual(["Fist", "Fist side", "On knee"]);
+    const s1 = E.addSheetEl(s, pl.id, h, "Palm"); expect(E.elementsOf(s1, h).length).toBe(5);      // already there: not added twice
   });
   it("a sprite key forces an element at every angle; Auto (0) goes back to the angle's drawing; keys hold", () => {
     const b = ben(), h = partOf(b.s, b.id, "haR"); let s = E.addSheetEl(b.s, b.id, h, "Fist");

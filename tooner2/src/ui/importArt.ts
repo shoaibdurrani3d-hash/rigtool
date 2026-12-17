@@ -19,10 +19,13 @@ export function artFromSvg(s: Scene, src: string, name: string): { scene: Scene;
   // P2 (owner: "SVG groups become layers"): the drawing's own groups (<g>) become groups inside it - a layered SVG = one part per group,
   // which the Bone Editor's Make Bone Character turns into one layer each. Groups that hold everything (a file's "Layer 1") are skipped.
   let lv = 0; while (chains.length && chains.every((c) => c.length > lv && c[lv] === chains[0][lv])) lv++;
-  const keyOf = (i: number) => (chains[i]?.[lv] !== undefined ? "g" + chains[i][lv] : "p" + i), count = new Map<string, number>(); parts.forEach((_, i) => count.set(keyOf(i), (count.get(keyOf(i)) ?? 0) + 1));
+  // an unnamed group that only wraps named groups (Ben's file: the body parts in one plain <g>, the face layers beside it) is looked through:
+  // its named groups are the layers (it gave one "Group 1" layer for the whole body)
+  const lvOf = (i: number) => { const c = chains[i] ?? []; let j = lv; while (j + 1 < c.length && !groupNames[c[j]] && c.slice(j + 1).some((g) => groupNames[g])) j++; return j; };
+  const keyOf = (i: number) => (chains[i]?.[lvOf(i)] !== undefined ? "g" + chains[i][lvOf(i)] : "p" + i), count = new Map<string, number>(); parts.forEach((_, i) => count.set(keyOf(i), (count.get(keyOf(i)) ?? 0) + 1));
   const subs = new Map<string, Id>();
   parts.forEach((q, i) => {
-    const key = keyOf(i), gn = key[0] === "g" ? groupNames[chains[i][lv]] : undefined, many = (count.get(key) ?? 0) > 1;
+    const key = keyOf(i), gn = key[0] === "g" ? groupNames[chains[i][lvOf(i)]] : undefined, many = (count.get(key) ?? 0) > 1;
     let par = gid; if (many) { let sg = subs.get(key); if (!sg) { sg = uid("g"); subs.set(key, sg); kids.push(sg); nodes[sg] = { ...base(sg, gn || "Group " + subs.size, gid), kind: "group", t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [] } as SceneNode; } par = sg; }
     const id = uid("s"); if (par === gid) kids.push(id); else (nodes[par] as { children: Id[] }).children.push(id);
     nodes[id] = { ...base(id, (!many && gn) || q.name || name, par), opacity: q.opacity ?? 1, kind: "shape", t: { x: -cx, y: -cy, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: q.d, ...((q as { evenodd?: boolean }).evenodd ? { evenodd: true } : {}) }, fill: q.fill, stroke: q.stroke } as SceneNode;

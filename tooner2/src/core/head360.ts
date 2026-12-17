@@ -255,7 +255,7 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     const b = boxInParent(get, n, base); if (!b) continue;
     const [px, py] = affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);      // the pivot: the layer's centre (in the head's space)
     const O = affMul(xfAff(o, px, py), xfAff(oe, px, py));
-    const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = baseO * (1 - Math.max(0, Math.min(1, o.h)));
+    const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = o.h >= 0.5 ? 0 : baseO;      // hide switches (half way between the points), never a see-through fade (Ben's fringe was half transparent at 3/4)
     if (sameT(t, n.t) && near(op, n.opacity) && e3?.h3) continue;
     put({ ...n, t, opacity: op, extra: { ...(e3 ?? {}), h3: { t: base, at: t, o: baseO } } as never });
   }
@@ -279,7 +279,10 @@ export function refillOrder(list: Id[], want: Id[]): Id[] { const set = new Set(
 export function latticeFrame(get: (id: Id) => SceneNode | undefined, charId: Id, h: Head360, id: Id, hx: number, hy: number): { x0: number; y0: number; w: number; h: number; T: Aff } | null {
   const H = get(h.frame), L = get(id); if (!H || !L) return null;
   const Ai = affInv(affOf(H.t)), P = L.parent ? get(L.parent) : undefined;
-  const F: Aff | null = L.parent === h.frame ? [1, 0, 0, 1, 0, 0] : L.parent === charId ? Ai : P && P.parent === charId ? affMul(Ai, affOf(P.t)) : null; if (!F) return null;
+  // the layer's parent space -> the head frame's: up through any groups (a lid / white inside the eye group had no box: Smooth Mode could not deform it)
+  let F: Aff = [1, 0, 0, 1, 0, 0], q = P, d = 0; void P;
+  while (q && q.id !== h.frame && q.id !== charId && d++ < 50) { F = affMul(affOf(q.t), F); q = q.parent ? get(q.parent) : undefined; }
+  if (!q || d >= 50) return null; if (q.id === charId) F = affMul(Ai, F);
   const ex = L.extra as { h3?: H3 } | undefined, lt = L.parent === charId ? L.t : ex?.h3 && sameT(L.t, ex.h3.at) ? ex.h3.t : L.t;
   const b = boxInParent(get, L, lt); if (!b) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }

@@ -137,6 +137,7 @@ export function quickDirection(s: Scene, charId: Id, dir: "r" | "l" | "u" | "d",
   const cx = (fb.x0 + fb.x1) / 2, cy = (fb.y0 + fb.y1) / 2, R = (fb.x1 - fb.x0) / 2 || 1, Ry = (fb.y1 - fb.y0) / 2 || 1, th = ((dir === "r" ? a : dir === "l" ? -a : dir === "u" ? a : -a) * Math.PI) / 180, yaw = dir === "r" || dir === "l";
   for (const q of rows) {
     if (q.id === face || q.kids || q.id === h.frame || !q.bound) continue;      // (a part on another bone: put it on the Head first)
+    if ((s.nodes[q.id]?.extra as { h3only?: number } | undefined)?.h3only === 1) continue;      // a layer only for a hand-made full turn (Ben's back covers, off the face, clipped by it): turning it like a feature slid it onto the face
     const c = centreIn(s, charId, h.frame, q.id); if (!c) continue;
     const u = (c[0] - cx) / R, v = (c[1] - cy) / Ry, z = depthOf(q, u, v); if (z === null) continue;
     const front = z > 0.05 && q.feature !== "nose", o: HXf = {};

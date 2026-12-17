@@ -826,6 +826,7 @@ input.view-wide { width: 100%; margin: 2px 0 6px; }
 .ew-win.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 10px 30px rgba(0,0,0,.55); }
 .ew-tb { flex: 0 0 auto; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 4px 0 8px; background: #34343e; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; cursor: move; user-select: none; }
 .ew-win.active .ew-tb { background: #2f6fd0; color: #fff; } .ew-win.collapsed .ew-tb { border-bottom: 0; border-radius: 6px; }
+.ew-tb > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }      /* a long title + subtitle: one line, cut with … (it wrapped: "Motion Key / Editor") */
 .ew-tb .ew-sub { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .ew-tb .ew-sp { flex: 1; }
 .ew-btn { padding: 0; width: 20px; height: 18px; line-height: 16px; font-size: 11px; background: rgba(255,255,255,.08); border: 0; border-radius: 3px; color: inherit; }
 .ew-btn:hover { background: rgba(255,255,255,.2); } .ew-close:hover { background: #d0453a; color: #fff; }
@@ -899,7 +900,7 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 [data-drop].drop-hot { outline: 2px solid #4da3ff !important; background: #4da3ff33 !important; }
 .spr-dropzone { margin: 6px 0 2px; padding: 6px; border: 1px dashed rgba(255,255,255,0.25); border-radius: 5px; text-align: center; font-size: 11px; color: var(--dim); }
 .spr-bone, .lm-row.bone { touch-action: none; } .spr-presets button, .spr-tpl button { touch-action: none; }
-.spr-lib { margin-top: 8px; width: 100%; }
+.spr-libbtn { margin-top: 8px; width: 100%; }
 .slib-tabs { gap: 4px; margin: 4px 0; } .slib-tabs button { flex: 1; font-size: 11px; } .slib-tabs button.on { background: var(--accent, #4da3ff); color: #fff; }
 .slib-how { font-size: 11px; margin: 2px 0 6px; }
 .slib .spr-tpl { grid-template-columns: repeat(3, minmax(0, 1fr)); } .slib .spr-tpl button { cursor: grab; }
@@ -1195,7 +1196,7 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .spr-el svg { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); } .spr-el span { position: relative; z-index: 1; }
 .spr-el.on { border-color: #4da3ff; box-shadow: 0 0 0 1px #4da3ff; } .spr-el.sel { outline: 2px dashed #ff9a3c; outline-offset: 1px; } .spr-el.now { border-color: #ffcf4a; }
 .spr-el.add { opacity: .75; border: 2px dashed #999; justify-content: center; } .spr-el.add.on { opacity: 1; border-color: #4da3ff; }
-.spr-ang { position: absolute; top: 2px; right: 3px; font-size: 10px; color: #17703d; z-index: 1; } .spr-key { position: absolute; top: 2px; left: 3px; font-size: 10px; color: #b3261e; z-index: 1; }
+.spr-ang { position: absolute; top: 2px; right: 3px; font-size: 10px; color: #17703d; z-index: 1; } .spr-kbadge { position: absolute; top: 2px; left: 3px; font-size: 10px; color: #b3261e; z-index: 1; }
 .spr-deg { position: absolute; top: 2px; left: 4px; font-size: 10px; color: #555; z-index: 1; } .spr-now { color: #ffcf4a; }
 .spr-menu { display: flex; flex-direction: column; gap: 2px; background: #23262e; border: 1px solid #3d4250; border-radius: 5px; padding: 3px; } .spr-menu button { text-align: left; background: none; border: 0; padding: 4px 8px; } .spr-menu button:hover { background: #203a66; }
 .spr-lib, .hp-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; } .spr-lib { max-height: 230px; overflow: auto; }

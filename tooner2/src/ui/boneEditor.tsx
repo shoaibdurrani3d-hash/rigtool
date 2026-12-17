@@ -324,7 +324,10 @@ export function bonePoseTool(keyed = true): ToolHandler {
         for (const id of ids) touched.add("r_" + id);
       };
       const touched = new Set<string>();
-      if (d.kind === "turn") { const a0 = Math.atan2(d.p0.wy - H[1], d.p0.wx - H[0]), a1 = Math.atan2(p.wy - H[1], p.wx - H[0]); key("r_" + b.id, d.v0["r_" + b.id] + ((a1 - a0) * 180) / Math.PI * Math.sign(W[0] * W[3] - W[1] * W[2] || 1)); }
+      if (d.kind === "turn") {      // the turn adds up the pointer's small steps round the joint (atan2 jumps by 360 past "pointing left": the key went -258 instead of +102 and the in-betweens spun the long way)
+        const dd = d as typeof d & { aLast?: number; acc?: number }, a1 = Math.atan2(p.wy - H[1], p.wx - H[0]); if (dd.aLast === undefined) { dd.aLast = Math.atan2(d.p0.wy - H[1], d.p0.wx - H[0]); dd.acc = 0; }
+        let st = a1 - dd.aLast; st -= Math.round(st / (2 * Math.PI)) * 2 * Math.PI; dd.acc = (dd.acc ?? 0) + st; dd.aLast = a1;
+        key("r_" + b.id, d.v0["r_" + b.id] + (dd.acc * 180) / Math.PI * Math.sign(W[0] * W[3] - W[1] * W[2] || 1)); }
       else if (d.kind === "move") { const a = affApply(Wi, d.p0.wx, d.p0.wy), c = affApply(Wi, p.wx, p.wy); key("x_" + b.id, d.v0["x_" + b.id] + c[0] - a[0]); key("y_" + b.id, d.v0["y_" + b.id] + c[1] - a[1]); }
       else if (d.kind === "stretch") { const L0 = Math.hypot(d.p0.wx - H[0], d.p0.wy - H[1]) || 1, L1 = Math.hypot(p.wx - H[0], p.wy - H[1]); key("s_" + b.id, Math.max(0.1, d.v0["s_" + b.id] * (L1 / L0))); }
       else {      // IK (CCD): the bone + its parents (Chain: 2 / 3 / 4 / all) turn so its tip reaches the pointer

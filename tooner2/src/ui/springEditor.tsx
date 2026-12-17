@@ -360,6 +360,6 @@ export function SpringPanel() {
       {keys.length ? <div className="spr-keys" title="The spring on / off keys (the timeline row 🌀 Spring on / off shows them too): click = go there">{keys.map((k) => <span key={k.f} className={"spr-k" + (k.on ? " on" : " off") + (k.f === frame ? " now" : "")} data-f={k.f}><button onClick={() => S().setFrame(k.f)}>{k.on ? "on" : "off"} · {k.f}</button><button className="x" title="Delete this key" onClick={() => springOps.delKey(k.f)}>×</button></span>)}</div> : null}
       <div className="row"><button className="spr-null" disabled={se.preview} title="An empty Null object holding this one: drag the Null (Preview) and the object goes along, its springs swinging" onClick={springOps.addNull}>＋ Null</button></div>
     </> : null}
-    <button className="cta-wide spr-lib" title="The 14 spring templates and 14 samples: drag one onto the canvas (or onto your drawing)" onClick={() => wm.open("slib")}>📚 Spring Library: templates + samples to drag in</button>
+    <button className="cta-wide spr-libbtn" title="The 14 spring templates and 14 samples: drag one onto the canvas (or onto your drawing)" onClick={() => wm.open("slib")}>📚 Spring Library: templates + samples to drag in</button>
   </div>;
 }

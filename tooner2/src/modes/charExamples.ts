@@ -108,6 +108,9 @@ export function addLayeredCharacter(s: Scene, opt: { raw?: boolean } = {}): { sc
   const r = importCharacter(s, LAYERED_CHARACTER_SVG, "biped"), id = r.id!; let out = attachRest(autoFitPerson(r.scene, id), id).scene;
   const nodes = { ...out.nodes }, mine = subtree(out, id).map((q) => nodes[q]).filter(Boolean);      // (its own layers: a scene may hold two of them, F8 example 21)
   for (const nm of ["mouth", "nose"]) { const g = mine.find((n) => n.name === nm && n.kind === "group"); if (g && g.kind === "group") g.children.slice(1).forEach((c) => { nodes[c] = { ...nodes[c], visible: false }; }); }
+  // the brows over the front hair (as cartoon heads draw them): raised, they slid under his fringe and could not be seen
+  const brows = mine.filter((n) => /^brow_[lr]$/.test(n.name ?? "")), hf = mine.find((n) => n.name === "hair_front"), hd = hf?.parent ? nodes[hf.parent] : undefined;
+  if (hf && hd?.kind === "group" && brows.length && brows.every((b) => b.parent === hd.id)) { const rest = hd.children.filter((c) => !brows.some((b) => b.id === c)), at = rest.indexOf(hf.id) + 1; nodes[hd.id] = { ...hd, children: [...rest.slice(0, at), ...brows.map((b) => b.id), ...rest.slice(at)] }; }
   out = { ...out, nodes };
   return { scene: opt.raw ? out : benSetup(head360(out, id), id), id };      // Ben: his 360 head (turns the face in every view) + his 360 setup
 }

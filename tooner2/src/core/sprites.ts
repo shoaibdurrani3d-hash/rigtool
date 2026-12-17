@@ -38,7 +38,9 @@ export const spriteName = (ref: SpriteRef | undefined) => (ref && "sheet" in ref
 // 3D-7 the hand / foot drawings (elements): a part's point-only drawings named by element - Ben's sheet drawings (ids <part>_sheet_<tag>_<i>)
 // or extra.el (made in the Sprite Editor)
 export const elTag = (name: string) => name.replace(/\W+/g, "").toLowerCase();
-export function elOfShape(n: SceneNode | undefined): string | null { if (!n || n.kind !== "shape") return null; const e = (n.extra as { el?: string } | undefined)?.el; if (e) return elTag(e); const m = /_sheet_([a-z0-9]+)_\d+$/.exec(n.id); return m ? m[1] : null; }
+export function elOfShape(n: SceneNode | undefined): string | null { if (!n || n.kind !== "shape") return null; const e = (n.extra as { el?: string } | undefined)?.el; if (e) return elTag(e); const m = /_sheet_([a-z0-9]+)_\d+$/.exec(n.id); if (m) return m[1];
+  const k = /^Sheet (.+?)(?: \d+)?$/.exec(n.name ?? ""); return k ? elTag(k[1]) : null; }      // a placed copy of Ben (ready-made, My characters) has new ids: his sheet drawings are known by their names ("Sheet Fist 2")
+export const isSheetShape = (n: SceneNode | undefined) => !!n && n.kind === "shape" && (/_sheet_/.test(n.id) || /^Sheet /.test(n.name ?? ""));
 // the size of a list's library / sheet sprites (their median diagonal): every sprite of the list gets the same scale
 const MED = new WeakMap<object, number>();
 function medianDiag(list: SpriteRef[]): number {
