@@ -17,6 +17,8 @@ import { bonesOf, targetBox } from "../core/deform";
 import { LIVE_SPRING, autoActOn, sbOf, sprOnV, springGroups, springStepper, boneOrder, charOf, connected, fbDef, type BonePose, isBoneChar, layerOf, poseFb, pruneBoneKeys, springAt, wfOf, wfPatch, type FBone, type FPin, type WfSet } from "../core/freeBones";
 import { autoActive, drawLayerWire } from "./layerMesh";
 import { layerBox, layersOf, makeBoneChar, nextBoneName } from "../core/boneChar";
+import { eeChain, eeOf, toggleEE } from "../core/fbHuman";
+import { HumanBody } from "./fbHumanUI";
 import { isLocked } from "../core/doc";
 import { layerPicture } from "../core/layerMask";
 import { wm } from "./editorWindows";
@@ -26,7 +28,7 @@ import { useApp } from "./store";
 import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 
-type BMode = "add" | "pin" | "edit" | "xform" | "connect";      // P2: xform = Transform Bone, connect = click the bone the selected chain hangs from
+type BMode = "add" | "pin" | "edit" | "xform" | "connect" | "ee";      // 3D-B ee = ✋ Edit End Effector (click bones)      // P2: xform = Transform Bone, connect = click the bone the selected chain hangs from
 interface BoneEd { mode: BMode; sel: string | null; ik: boolean; color: string; size: number; opacity: number; preview: boolean; pvIk: boolean; rec: boolean; mkTab: "pose" | "layer"; dragKind: "turn" | "move" | "stretch"; ikChain: number; ikStretch: boolean; ikKeep: boolean; locks: string[]; pvSnap: { modId: string; vals: Record<string, unknown> } | null; wire: boolean; wfAll: boolean; mirrorDir: "h" | "v"; showMirror: boolean; showInsert: boolean; insertN: number; set: (p: Partial<BoneEd>) => void }
 export const useBoneEd = create<BoneEd>((set) => ({ mode: "add", sel: null, ik: true, color: "#ffcf4a", size: 1, opacity: 0.9, preview: false, pvIk: true, rec: false, mkTab: "pose", dragKind: "turn", ikChain: 4, ikStretch: false, ikKeep: false, locks: [], pvSnap: null, wire: false, wfAll: true, mirrorDir: "h", showMirror: false, showInsert: false, insertN: 1, set: (p) => { set(p); repaint(); } }));
 const S = () => useApp.getState(), BE = () => useBoneEd.getState();
@@ -92,6 +94,7 @@ export function drawBones(x: CanvasRenderingContext2D, px: number, sc: Scene, m:
     x.beginPath(); x.arc(T[0], T[1], 3 * px * sz, 0, Math.PI * 2); x.fillStyle = on ? "#2f6fd0" : bc; x.fill();
   }
   x.globalAlpha = st.opacity;
+  { const ee = eeOf(m.p); if (ee.length) for (const b of def.bones) { if (!ee.includes(b.id) || hid(b)) continue; const { T } = wp(b); x.beginPath(); x.arc(T[0], T[1], 9 * px * sz, 0, Math.PI * 2); x.lineWidth = 2.5 * px; x.strokeStyle = "#ff3b30"; x.stroke(); } }      // 3D-B ✋ end effectors: a red ring at the tip
   const P0 = posedWorld(sc, m).P; for (const [a, b, bid] of def.pins) { const D = !rest && bid ? P0.get(bid)?.D : undefined, r = D ? affApply(D, a, b) : [a, b], q = affApply(W, r[0], r[1]), bone = bid ? def.bones.find((o) => o.id === bid) : undefined;
     if (bone) { const bw = rest ? { H: affApply(W, bone.h[0], bone.h[1]), T: affApply(W, bone.t[0], bone.t[1]) } : w(bone), mx = (bw.H[0] + bw.T[0]) / 2, my = (bw.H[1] + bw.T[1]) / 2; x.save(); x.setLineDash([3 * px, 3 * px]); x.strokeStyle = "rgba(255,159,10,0.8)"; x.lineWidth = px; x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(mx, my); x.stroke(); x.restore(); }      // a pin that follows a bone: orange, a dashed line to its bone
     x.beginPath(); x.arc(q[0], q[1], 5 * px * sz, 0, Math.PI * 2); x.fillStyle = bone ? "#ff9f0a" : "#ff3344"; x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 1.2 * px; x.stroke(); }
@@ -154,6 +157,11 @@ export function boneEditTool(): ToolHandler {
         press = { p, snap: chain ? { pt: chain.pt, par: chain.par } : fromSel ? { pt: [...sb!.t] as [number, number], par: sb!.id } : snapAt(sc, m, p, Wi), fromSel }; return; }      // a selected bone: the new bone branches from its tip
       if (!m) return;      // edit: a joint, else a bone's body
       const { def } = posedWorld(sc, m), rest = (b: FBone, which: "h" | "t") => affApply(W, b[which][0], b[which][1]), ok = def.bones.filter((b) => boneOk(sc, b));
+      if (mode === "ee") {      // 3D-B ✋ Edit End Effector (CTA): click a bone = it is / is not an end effector (red ring); CTA's rules refuse some
+        let best: FBone | null = null, bd = 10 / p.zoom; for (const b of ok) { const d = Math.min(segD(p, rest(b, "h"), rest(b, "t")), Math.hypot(rest(b, "t")[0] - p.wx, rest(b, "t")[1] - p.wy)); if (d < bd) { bd = d; best = b; } }
+        if (!best) { S().say("✋ Edit End Effector: click a bone (hands, feet, head) - right-click = done"); return; }
+        const r = toggleEE(sc, target, best.id); if (r.scene !== sc) S().setScene(r.scene, "End effector"); S().say(r.msg); return;
+      }
       if (mode === "connect") {      // P3 Connect (Cartoon Animator): the bone clicked (a bone of another layer: the arm's first bone) hangs from the selected one (the chest); then keep clicking = bones down that limb, right-click = done
         const par = def.bones.find((b) => b.id === BE().sel); if (!par) { BE().set({ mode: "edit" }); return; }
         const anc = new Set<string>(); for (let q: FBone | undefined = par, d = 0; q && d < 300; q = q.par ? def.bones.find((b) => b.id === q!.par) : undefined, d++) anc.add(q.id);      // not one of its own parents (a loop)
@@ -206,7 +214,7 @@ export function boneEditTool(): ToolHandler {
       const k = e.key.toLowerCase();
       // Esc ends the chain and drops the selection: the next click starts a new chain (not a branch of the last bone)
       if (k === "enter" && chain) { endChain(); return true; }      // P1: Enter (or right-click) finishes the chain
-      if ((k === "enter" || k === "escape") && BE().mode === "connect") { BE().set({ mode: "edit" }); return true; }      // P2: Connect done / cancelled
+      if ((k === "enter" || k === "escape") && (BE().mode === "connect" || BE().mode === "ee")) { BE().set({ mode: "edit" }); return true; }      // P2: Connect done / cancelled
       if (k === "escape") { if (chain) { chain = null; if (BE().mode === "add") BE().set({ sel: null }); repaint(); return true; } if (drag) { S().preview(drag.base); drag = null; return true; } return false; }
       if (k === "delete" || k === "backspace") { if (BE().sel) { boneOps.remove(); return true; } return false; }
       if (k === "b" && !e.ctrlKey) { BE().set({ mode: "add" }); return true; }
@@ -229,14 +237,14 @@ export function boneEditTool(): ToolHandler {
         const from = chain?.pt ?? press?.snap.pt; if (from) { const a = affApply(W, from[0], from[1]); x.save(); x.strokeStyle = "#ffcf4a"; x.lineWidth = 2 * px; x.setLineDash([6 * px, 4 * px]); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(hover.wx, hover.wy); x.stroke(); x.restore(); }
       }
       const q0 = c[0]; x.save(); x.font = `${12 * px}px system-ui, sans-serif`; x.fillStyle = "#ffcf4a";
-      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - ${BE().rec ? "● your drag is keyed from frame " + S().frame : "nothing is keyed"}` : `Bones · ${BE().mode === "add" ? "Add Bone: click the joints · right-click ends a chain (Add Bone stays on) · right-click again = off" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : BE().mode === "xform" ? "Transform Bone: drag a bone = move it, its tip = turn / size it (the art stays)" : BE().mode === "connect" ? "Connect: click the bone this chain hangs from" : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
+      x.fillText(BE().preview ? `Preview (${BE().pvIk ? "IK" : "FK"}) · drag a bone - ${BE().rec ? "● your drag is keyed from frame " + S().frame : "nothing is keyed"}` : `Bones · ${BE().mode === "add" ? "Add Bone: click the joints · right-click ends a chain (Add Bone stays on) · right-click again = off" : BE().mode === "pin" ? (BE().sel ? "Add pin: click = a pin that follows the selected bone (a pin again = remove)" : "Add pin: click = a pin that holds still (a pin again = remove)") : BE().mode === "xform" ? "Transform Bone: drag a bone = move it, its tip = turn / size it (the art stays)" : BE().mode === "connect" ? "Connect: click the bone this chain hangs from" : BE().mode === "ee" ? "✋ Edit End Effector: click a bone = end effector on / off (red ring) · right-click = done" : "Edit: drag a joint or a bone; Delete removes"}`, q0[0], q0[1] - 26 * px); x.restore();
     },
     busy: () => true,
     cancel() { if (drag) S().preview(drag.base); drag = null; chain = null; press = null; },
     finish: () => { live(); if (boneHooks.picking?.()) { boneHooks.cancelPick?.(); return true; }
       if (BE().preview) { holdPv = null; exitBonePreview(); S().say("Preview off"); repaint(); return true; }      // owner 2026-12-10: right-click ends Preview
       if (chain) { endChain(); return true; }      // P3: the chain ends, Add Bone stays on (CTA)
-      const md = BE().mode; if (md === "add" || md === "pin" || md === "xform" || md === "connect") { BE().set({ mode: "edit" }); repaint(); return true; }      // right-click again = the tool is done (no Esc)
+      const md = BE().mode; if (md === "add" || md === "pin" || md === "xform" || md === "connect" || md === "ee") { BE().set({ mode: "edit" }); repaint(); return true; }      // right-click again = the tool is done (no Esc)
       return false; },
     // P3: Space + drag a bone = try it live (Preview while you hold it; let go = back as it was); Space + drag elsewhere still pans
     spaceDown(p) {
@@ -320,8 +328,8 @@ export function bonePoseTool(keyed = true): ToolHandler {
       else if (d.kind === "move") { const a = affApply(Wi, d.p0.wx, d.p0.wy), c = affApply(Wi, p.wx, p.wy); key("x_" + b.id, d.v0["x_" + b.id] + c[0] - a[0]); key("y_" + b.id, d.v0["y_" + b.id] + c[1] - a[1]); }
       else if (d.kind === "stretch") { const L0 = Math.hypot(d.p0.wx - H[0], d.p0.wy - H[1]) || 1, L1 = Math.hypot(p.wx - H[0], p.wy - H[1]); key("s_" + b.id, Math.max(0.1, d.v0["s_" + b.id] * (L1 / L0))); }
       else {      // IK (CCD): the bone + its parents (Chain: 2 / 3 / 4 / all) turn so its tip reaches the pointer
-        const chainIds: string[] = [], maxN = keyed ? E0.ikChain : 4; let c: FBone | undefined = b; while (c && chainIds.length < maxN) { chainIds.push(c.id); c = c.par ? by.get(c.par) : undefined; }
-        solve(chainIds, (Q) => Q.get(b.id)!.T, affApply(Wi, p.wx, p.wy) as [number, number], touched);
+        const eeIds = eeOf(d.m.p), chainIds: string[] = [], maxN = eeIds.includes(b.id) ? eeChain([...by.values()], b.id) : keyed ? E0.ikChain : 4; let c: FBone | undefined = b; while (c && chainIds.length < maxN) { chainIds.push(c.id); c = c.par ? by.get(c.par) : undefined; }
+        solve(chainIds, (Q) => Q.get(b.id)!.T, affApply(Wi, p.wx, p.wy) as [number, number], touched);      // 3D-B: an end effector pulls its limb up to the branch
       }
       // P6 Lock Selected Bone: a locked bone stays where it was when the drag began (its joint and its direction) - the bones between it
       // and what you move follow by IK (a planted foot while the hip moves)
@@ -540,6 +548,7 @@ export function BonePanel({ pose = false }: { pose?: boolean }) {
         {be.preview ? <div className="cta-wide seg be-pvmode"><button className={!be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: false })}>FK</button><button className={be.pvIk ? "on" : ""} onClick={() => BE().set({ pvIk: true })}>IK</button></div> : null}
         {be.preview ? <label className="cta-wide prop chk be-recwrap" title="While on, your next drag of a bone is keyed from the playhead, frame by frame as you move (turn, IK reach, Alt = move, Shift = stretch) - play the timeline to see it. One drag = one take (Ctrl+Z undoes it)"><input className="be-rec" type="checkbox" checked={be.rec} onChange={(e) => BE().set({ rec: e.target.checked })} /><span>● Record my drag</span></label> : null}
       </div> : null}
+      {isChar ? <HumanBody target={target} /> : null}
       <div className="cta-barwrap"><button className="cta-bar" onClick={() => setOpen({ ...open, sub: !open.sub })}><span>{open.sub ? "−" : "+"}</span>Subdivision</button><GuideButton id="fb-subdiv" /></div>
       {open.sub ? <div className="cta-sub">
         <label className="prop chk"><input className="be-wire" type="checkbox" checked={be.wire} onChange={(e) => BE().set({ wire: e.target.checked })} /><span>Show Wireframe</span></label>

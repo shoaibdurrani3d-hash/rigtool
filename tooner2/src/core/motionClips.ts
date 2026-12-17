@@ -26,6 +26,7 @@ export interface MClip {
   blendIn?: number; curve?: MCurve; strength?: number;      // join with the clip before
   align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
   cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
+  fb?: 1;      // 3D-B: on a free-bone character (its bones' props "@mod:<modifier>|p.r_<bone>", core/fbMotion.ts)
 }
 export const FIX = "mfix.";
 export const ADD = new Set(["t.x", "t.y"]), MUL = new Set(["t.sx", "t.sy"]), ACC = new Set(["t.x", "t.y", "rig.view"]);      // added to a base / size factor / adds up pass after pass

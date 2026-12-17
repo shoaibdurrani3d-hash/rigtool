@@ -84,11 +84,12 @@ const dropFixes = (s: Scene, charId: Id, f0: number, f1: number): Scene => { con
 export function flattenMClip(s: Scene, id: string): Scene {
   const c = mclipsOf(s).find((q) => q.id === id); if (!c) return s;
   const e = mend(c), props = Object.keys(c.keys), rows: Record<string, number>[] = []; for (let f = c.at; f < e; f++) rows.push(valsAt(s, c.char, f));
+  const where = (p: string): [Id, string] => { if (p[0] !== "@") return [c.char, p]; const i = p.indexOf("|"); return [p.slice(1, i), p.slice(i + 1)]; };      // 3D-B: a free-bone clip's props are its bones' rows
   let out = s;
-  { const sel: { id: Id; p: string; f: number }[] = []; for (const p of props) for (const k of out.anim?.tracks[c.char]?.[p] ?? []) if (k.f >= c.at && k.f < e) sel.push({ id: c.char, p, f: k.f }); if (sel.length) out = removeKeys(out, sel); }
-  rows.forEach((v, i) => { for (const p of props) if (v[p] !== undefined) out = setKey(out, c.char, p, c.at + i, Math.round(v[p] * 1e4) / 1e4); });
+  { const sel: { id: Id; p: string; f: number }[] = []; for (const p0 of props) { const [tid, p] = where(p0); for (const k of out.anim?.tracks[tid]?.[p] ?? []) if (k.f >= c.at && k.f < e) sel.push({ id: tid, p, f: k.f }); } if (sel.length) out = removeKeys(out, sel); }
+  rows.forEach((v, i) => { for (const p of props) if (v[p] !== undefined) { const [tid, pp] = where(p); out = setKey(out, tid, pp, c.at + i, Math.round(v[p] * 1e4) / 1e4); } });
   out = dropFixes(removeMClip(out, id), c.char, c.at, e - 1);
-  out = reduceKeys(out, c.char, props, c.at, e - 1, 0.02);
+  { const by = new Map<Id, string[]>(); for (const p of props) { const [tid, pp] = where(p); by.set(tid, [...(by.get(tid) ?? []), pp]); } for (const [tid, ps] of by) out = reduceKeys(out, tid, ps, c.at, e - 1, 0.02); }
   return settleClips(out, c.char);
 }
 // ---- Collect: every clip of the character inside [f0, f1] (with its fixes and blends) becomes ONE clip ----
@@ -98,7 +99,7 @@ export function collectMClips(s: Scene, charId: Id, f0: number, f1: number): Sce
   for (let f = at; f <= e; f++) { const v = valsAt(s, charId, Math.min(f, e - 1));
     for (const p of props) { if (v[p] === undefined) continue; const own = tr[p]?.length ? Number(valueAt(tr[p], f)) : undefined, base = own ?? (p === "t.x" ? first.t0?.x ?? 0 : p === "t.y" ? first.t0?.y ?? 0 : p === "t.sx" ? first.t0?.sx ?? 1 : p === "t.sy" ? first.t0?.sy ?? 1 : 0);
       const val = ADD.has(p) ? v[p] - base : MUL.has(p) ? v[p] / (Math.abs(base) > 1e-9 ? base : 1) : v[p]; (keys[p] ??= []).push({ f: f - at, v: Math.round(val * 1e4) / 1e4, i: "linear", o: "linear" }); } }
-  const len = e - at, c: MClip = { id: newMClipId(), char: charId, name: inside.map((q) => q.name).join(" + ") + " (collected)", at, off: 0, len, full: len, keys, pre: inside[0].pre, t0: first.t0, src: { kind: "collect" }, o: inside[0].o ? { ...inside[0].o, track: false } : undefined, align: "off" };
+  const len = e - at, c: MClip = { id: newMClipId(), char: charId, name: inside.map((q) => q.name).join(" + ") + " (collected)", at, off: 0, len, full: len, keys, pre: inside[0].pre, t0: first.t0, src: { kind: "collect" }, o: inside[0].o ? { ...inside[0].o, track: false } : undefined, align: "off", ...(inside.some((q) => q.fb) ? { fb: 1 as const } : {}) };
   let out = putMClips(s, [...mclipsOf(s).filter((q) => !inside.includes(q)), c]);
   out = dropFixes(out, charId, at, e - 1);
   out = reduceClipKeys(out, c.id);

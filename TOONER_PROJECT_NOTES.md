@@ -2497,6 +2497,40 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
+### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup tests/browser/mockups-3db.html)
+- 3D-B = the plan's unbuilt CTA Stage A items 5 (End Effectors, map to the 3D skeleton, Custom Rig GUI, 3D motion on free-bone / G3
+  characters) and 2 (3D Motion dummies).
+- core/fbHuman.ts: 16 slots (HSLOTS: hips chest neck head, ua/fa/ha L/R, th/sh/ft L/R). humanBones(s, charId): layer name -> kind +
+  side (kindOf / sideOf), bones placed from each layer's box (arm -> upper arm + forearm, leg -> thigh + shin, body -> Hip + Chest,
+  head -> Neck + Head, hand / foot one), one chain from the Hip; layers it does not know keep their bones (root bones hang from the head
+  when the name is hair / hat / ear..., else the top bone). Stores p.hmap (slot -> bone) and p.ee (end effectors, autoEE = hands, feet,
+  head). eeRefusal (root, branch, first after a branch, middle of a short chain), eeChain (IK chain of an end effector = up to the branch).
+- core/fbMotion.ts: fbMotionKeys runs the 3D motion once on a hidden stick person (bakeMClip, loop 1, speed 1); per frame each mapped
+  bone's on-screen angle vs the rest pose at the same view -> abs turn (an unmapped bone turns with its parent) -> r_ = abs - parent;
+  LIMB bones (ua / fa / th / sh) also get s_ = on-screen length ratio (0.12 .. 1.3: a kneeling shin seen from the front is a dot - with a
+  0.3 floor its direction flipped up and lifted the foot); hip y_ and t.x scaled by leg length (free leg / proxy leg), t.x made monotone
+  (the proxy's foot contact steps back a little at foot changes = Ben drifted). bakeFbClip -> one MClip with fb: 1, props
+  "@mod:<modId>|p.r_<bone>" (fbProp), pre = the other clips' pre, else the bone rows' keys, else rest; t0 from the first clip.
+- anim.ts applyPose: fb clips write the "@" props from their at0 on; keys on the bone's own row add on top (+ track(f) - track(at0)).
+  motionClipOps flattenMClip maps "@" props to their mod track. Paste of a clip onto a free-bone character = bakeFbClip again.
+  Projection keys / Multi-angle copies refuse fb clips (a message).
+- UI (ui/fbHumanUI.tsx): 🦴 Bone Editor › 🧍 Human body (Human bones, ✋ Edit End Effector mode "ee" + Auto, state line, 3D skeleton
+  map table, 📷 Custom Rig GUI, 🎥 3D Motion…); red rings at end effector tips; Custom Rig GUI = charThumb picture + dots (p.gui) in the
+  🤸 Motion Key Editor (click = select, Ctrl+click an end effector = lock); window "fb3d" 3D Motion (free bones) in Animate (library /
+  imported tabs, drawn-at buttons + projection, Flip, Root, Foot, Ground offset, Body lean, Speed, Loops, Done / Remove / Apply);
+  double-click an fb clip = this window linked to it. Timeline: 🎥 Motion row on bone characters with clips.
+- 3D Motion dummies (modes/character.tsx): Character › Ready-made › 🧍 3D Motion dummies -> one per angle (0, -45, -90, -135, 180) or
+  All 5; grey by luminance, faceless (head shapes but the largest: no paint - a view drawing shows a hidden shape again, in colour);
+  All 5 with a selected character's 3D clip = that clip on each dummy at its angle.
+- Guides fb-human, fb-3d, ch-char (new: the Characters card). Example 34 (fbben).
+- Checked in the app (Playwright, pictures in the build notes): Human bones on free-bone Ben (16 / 16, 5 end effectors), Rig GUI 16 dots,
+  walk at 0 / 90, kneel at 0 next to a stick person doing the same motion (follows it; feet on the floor), dummies walking at 5 angles,
+  example 34. Tests: tests/unit/fbHuman.test.ts (5, incl. example 34 feet on the floor - fails with the old 0.3 floor); 9 related unit
+  files pass (42 tests). Not tested: drags by hand (✋ end effector clicks on the canvas, Ctrl+click locks on the Rig GUI, IK drag of an
+  end effector), BVH / FBX files on a free-bone character, browser / Electron suites (rule).
+- Known limits: a free-bone character is one flat drawing (from the side / back only the bones move); no bone hands on free bones;
+  a front walk mostly steps in place (true to the projection).
+
 ### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup tests/browser/mockups-3d9.html, built in its order)
 - ★ My 3D motions (core/myMotions.ts): a clip -> a preset of the new kind "m3" (User Created, a JSON file per motion; Export / Import as
   other presets). Saved = the clip collected alone (fixes, trims, loops, speed, joins baked in: myMotionOf in ui/motionClipUI.tsx runs

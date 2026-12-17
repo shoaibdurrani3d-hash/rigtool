@@ -253,6 +253,15 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
     const fi = fOf(cid), n = clipPose(A, cid, cl, n0, fi);
     if (n !== n0) { nodes ??= { ...out.nodes }; nodes[cid] = n; }
     const rn = rigOf(n); if (rn) { const k = Math.max(1, rigOf(charOf(s, cid) ?? undefined)?.step ?? 1), at = (g: number) => rigOf(clipPose(A, cid, cl, tracksPose(A, orig, g), g))!; depthNeighbours.set(rn, [at(fi - k), at(fi + k)]); } }
+  // 3D-B: a free-bone character's clips turn its bones (props "@mod:<modifier>|p.<setting>"); keys on those bone rows add on top while a
+  // clip plays (fixes: their change since the first clip began); before the first clip / after the last one the rows' own keys rule
+  for (const [cid, cl] of mcl) { if (!cl.some((c) => c.fb)) continue; if (keep && !keep.has(rootOf(out, cid))) continue;
+    const fi = fOf(cid), at0 = Math.min(...cl.map((c) => c.at)), end = Math.max(...cl.map(mend)); if (fi < at0) continue;
+    const v = mclipVals(cl, fi, A.tracks[cid]); if (nodes) { out = { ...out, nodes }; nodes = null; }
+    for (const p in v) { if (p[0] !== "@") continue; const i = p.indexOf("|"), tid = p.slice(1, i), pp = p.slice(i + 1), tr = A.tracks[tid]?.[pp];
+      if (fi >= end && tr?.some((k) => k.f >= end)) continue;      // after the clips: its own keys, if it has some there
+      let val = v[p]; if (tr?.length) val += Number(valueAt(tr, fi) ?? 0) - Number(valueAt(tr, at0) ?? 0);
+      if (readVal(out, tid, pp) !== val) out = writeVal(out, tid, pp, val); } }
   // F6: facial clips (Face Puppet takes) drive their face values while they play (a value keyed inside a clip's range keeps its keys)
   if (A.fclips?.length) { const by = new Map<Id, FClip[]>(); for (const c of A.fclips) by.set(c.char, [...(by.get(c.char) ?? []), c]);
     for (const [cid, cl] of by) { const n0 = (nodes ?? out.nodes)[cid]; if (!n0 || (keep && !keep.has(rootOf(out, cid)))) continue; let n = n0;

@@ -1235,3 +1235,11 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .v3d-char circle { fill: #ff9e3d; stroke: #3a1c00; stroke-width: 1.5; cursor: move; } .v3d-char.on circle { fill: #ffd34d; }
 .v3d-head { stroke: #ffd34d; stroke-width: 2; } .v3d-name { fill: #fff; font-size: 10px; pointer-events: none; }
 .v3d-z line { stroke: #4aa3ff; stroke-width: 2.5; } .v3d-z polygon { fill: #4aa3ff; } .v3d-z { cursor: ns-resize; } .v3d-z line { pointer-events: stroke; stroke-width: 4; }
+/* 3D-B: 🧍 Human body (Bone Editor), 🎥 3D Motion for free bones, 📷 Rig GUI (Motion Key Editor), 🧍 dummies */
+.fbh .fbh-state .ok, .fb3d .ok { color: #3ddc84; } .fbh-map .prop { display: grid; grid-template-columns: 92px 1fr 14px; gap: 4px; align-items: center; margin: 2px 0; } .fbh-map select { min-width: 0; } .fbh-map i.ok { color: #3ddc84; font-style: normal; } .fbh-map i.no { color: #ff9a3c; font-style: normal; }
+.fb3d { padding: 6px 8px; } .fb3-list { max-height: 210px; overflow: auto; border: 1px solid var(--line, #3d3d4a); border-radius: 6px; margin: 6px 0; }
+.fb3-list button { display: flex; justify-content: space-between; width: 100%; text-align: left; padding: 3px 8px; border: 0; border-bottom: 1px solid rgba(255,255,255,.05); background: transparent; } .fb3-list button.on { background: #203a66; } .fb3-list em { font-style: normal; opacity: .6; font-size: 11px; }
+.fb3-drawn { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 4px 0; } .fb3-drawn button.on { background: #2f6fd0; color: #fff; }
+.mk-gui { margin: 4px 0 8px; } .mk-gui.none { font-size: 12px; } .mk-guipic { position: relative; width: 220px; height: 220px; margin: 0 auto 4px; background: #f3efe6; border-radius: 6px; } .mk-guipic img { width: 100%; height: 100%; display: block; }
+.mk-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; padding: 0; border-radius: 50%; background: #4da3ff; border: 2px solid #fff; cursor: pointer; } .mk-dot.ee { background: #ff3b30; } .mk-dot.on { box-shadow: 0 0 0 3px #ffcf4a; } .mk-dot.lk::after { content: "🔒"; position: absolute; left: 10px; top: -8px; font-size: 10px; }
+.char-dummies { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }

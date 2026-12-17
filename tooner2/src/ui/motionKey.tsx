@@ -15,6 +15,7 @@ import { boneOrder, fbDef, isBoneChar, type FBone } from "../core/freeBones";
 import { useApp } from "./store";
 import { GuideButton } from "./guideView";
 import { boneOps, fbMod, selectBone, targetOf, useBoneEd } from "./boneEditor";
+import { RigGuiView } from "./fbHumanUI";
 import { thumbOf } from "./layerManager";
 import { wm } from "./editorWindows";
 
@@ -62,6 +63,7 @@ export function MotionKeyPanel() {
         <div className="seg mk-fkik" title="FK: drag a bone = it turns. IK: drag a bone's tip = the chain above it turns so the tip reaches the pointer"><button className={!be.ik ? "on" : ""} data-mk="fk" onClick={() => BE().set({ ik: false })}>FK</button><button className={be.ik ? "on" : ""} data-mk="ik" onClick={() => BE().set({ ik: true })}>IK</button></div>
         <div className="seg mk-drag" title="What a drag on a bone does (Alt = Move and Shift = Stretch for one drag, whatever is picked here)">{(["turn", "move", "stretch"] as const).map((k) => <button key={k} className={be.dragKind === k ? "on" : ""} data-mkdrag={k} onClick={() => BE().set({ dragKind: k })}>{k === "turn" ? "Turn" : k === "move" ? "Move" : "Stretch"}</button>)}</div>
       </div>
+      {isBoneChar(tn) ? <RigGuiView target={target} /> : null}
       <div className="mk-sec">Bones <span className="dim">click = select · ◆ keyed here · 🔒 locked</span></div>
       <div className="mk-tree">{boneOrder(bones).map((b) => { const k = keyedHere(b.id), lk = be.locks.includes(b.id);
         return <div key={b.id} className={"mk-bone" + (be.sel === b.id ? " on" : "") + (lk ? " locked" : "")} data-mkbone={b.id} style={{ paddingLeft: 8 + depth(b) * 12 }} onClick={() => selectBone(S().doc.scene, target, b.id)}>

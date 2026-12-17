@@ -31,6 +31,8 @@ import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
 import { MotionClipPanel } from "../ui/motionClipUI";
+import { mclipsOf, putMClips } from "../core/motionClips";
+import { bakeMClip, settleClips } from "../core/motionClipOps";
 import { LayerEditorPanel } from "../ui/layerEditor";
 import { SpriteEditorPanel, HandPosePanel, openSprite, openHandPose } from "../ui/spriteEditor";
 import * as SE from "../core/spriteEls";
@@ -707,7 +709,7 @@ const CHAR_EXAMPLES = [
   { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
   { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
   { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
-  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },  { id: "mymotions", title: "33 · 3D-9: Ben walks and turns from front to side (projection keys); Ben's kneel saved and put on a short kid (retargeted)" },
+  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },  { id: "mymotions", title: "33 · 3D-9: Ben walks and turns from front to side (projection keys); Ben's kneel saved and put on a short kid (retargeted)" },  { id: "fbben", title: "34 · 3D-B: free-bone Ben (layers + bones, no rig) walks, waves and kneels from 3D motions - Human bones, end effectors, Custom Rig GUI" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
@@ -779,6 +781,33 @@ export function addBaseCharacter(): Id | null {
   const s1 = addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), c = packCharacter(s1, r.id, "Base character", "base")!      /* 3D-2: our starting characters come with toe bones */, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
   S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Base character" } } }, "Add base character"); S().select([p.id]); return p.id;
 }
+// 3D-B 🧍 3D Motion dummies (Cartoon Animator's "Dummy for 3D Motion"): the base character in plain greys, its face hidden (a plain head),
+// standing at one of the 5 angles; "All 5" = a row of the 5 (each with the selected character's 3D motion clip at its angle, if it has one)
+export const DUMMY_ANGLES: [number, string][] = [[0, "Front 0"], [-45, "Front Side -45"], [-90, "Side -90"], [-135, "Back Side -135"], [180, "Back 180"]];
+function greyDummy(s: Scene, id: Id, view: number, name: string): Scene {
+  const nodes = { ...s.nodes }, lum = (c: string) => { const m = /^#?([0-9a-f]{6})/i.exec(c); if (!m) return 0.6; const v = parseInt(m[1], 16); return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; };
+  const grey = (c: string) => { const g = Math.round(150 + lum(c) * 70), h = g.toString(16).padStart(2, "0"); return "#" + h + h + h; };
+  const head = (nodes[id] as { children?: Id[] }).children?.map((c) => nodes[c]).find((n) => n?.name?.toLowerCase() === "head");
+  const headShapes = head ? subtree(s, head.id, []).map((q) => nodes[q]).filter((n): n is ShapeNode => n?.kind === "shape") : [], area = (n: ShapeNode) => { const b = geomBox(n.geom); return (b.x1 - b.x0) * (b.y1 - b.y0); };
+  const keep = headShapes.length ? headShapes.reduce((a, q) => (area(q) > area(a) ? q : a), headShapes[0]).id : null;
+  for (const q of subtree(s, id, [])) { const n = nodes[q]; if (!n || n.kind !== "shape") continue;
+    if (headShapes.some((h) => h.id === q) && q !== keep) { nodes[q] = { ...n, visible: false, fill: null, stroke: null }; continue; }      // no paint (a view drawing shows a hidden shape again)
+    nodes[q] = { ...n, fill: n.fill?.type === "solid" ? { type: "solid", color: grey(n.fill.color) } : n.fill ? { type: "solid", color: "#b8b8b8" } : null, stroke: n.stroke ? { ...n.stroke, color: "#5e5e66" } : null }; }
+  nodes[id] = { ...nodes[id], name, extra: { ...nodes[id].extra, dummy: view } as never };
+  return setRig({ ...s, nodes }, id, (r) => ({ ...r, view }));
+}
+export function addDummies(angles: [number, string][]): Id[] {
+  const s0 = S().doc.scene, r = importCharacter({ ...s0, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (!r.id) return [];
+  const c = packCharacter(addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), r.id, "Dummy", "dummy"); if (!c) return [];
+  const sel = S().selection.map((q) => s0.nodes[q]).find((n) => n && rigOf(n)), clip = sel ? mclipsOf(s0, sel.id).find((q) => (q.src.kind === "lib" || q.src.kind === "bvh") && q.o && !q.fb) : undefined;
+  let s = s0; const made: Id[] = [], [x0, y] = charSpot(), w = Math.abs(c.box.x1 - c.box.x0) * 1.25 || 260;
+  angles.forEach(([v, nm], i) => { const p = placeCharacter(s, c, x0 + (i - (angles.length - 1) / 2) * w * (angles.length > 1 ? 1 : 0), y); s = greyDummy(p.scene, p.id, v, "Dummy · " + nm); made.push(p.id); });
+  S().setScene(applyPose(s, S().frame), angles.length > 1 ? "Add 5 dummies" : "Add dummy " + angles[0][1]); S().select(made);
+  if (clip && angles.length > 1) void import("../ui/motion3dPanel").then(async ({ clipSource }) => { const src = await clipSource(clip); if (!src) return; let s2 = S().doc.scene;
+    for (const [i, id] of made.entries()) { const n = bakeMClip(s2, id, src, clip.src, { ...clip.o!, proj: angles[i][0], pk: undefined }, clip.at, `${clip.name} ${angles[i][1]}`); if (n) s2 = settleClips(putMClips(s2, [...mclipsOf(s2), { ...n, loop: clip.loop, speed: clip.speed }]), id); }
+    S().setScene(applyPose(s2, S().frame), `"${clip.name}" on the 5 dummies`); S().say(`🧍 5 dummies, each doing "${clip.name}" at its angle`); });
+  return made;
+}
 // Ben, the 360 starting rig: his 360 head (the face turns with every view), his 360 angle setup (hips, feet, arms, hands) and expressions
 export async function addBenRig(): Promise<Id | null> {
   const { addLayeredHead360 } = await import("./charExamples"), b = addLayeredHead360({ ...S().doc.scene, nodes: {}, root: [] }), c = packCharacter(b.scene, b.id, "Ben (360 starting rig)", "ben");
@@ -788,8 +817,9 @@ export async function addBenRig(): Promise<Id | null> {
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
 let basePic = "", benPic = "";
+const DUMMY_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="11" r="8" fill="#c8c8c8" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 21 H39 L41 46 H19 Z" fill="#bdbdbd" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 23 L13 44 M39 23 L47 44 M24 46 L22 75 M36 46 L38 75" stroke="#a9a9a9" stroke-width="6" stroke-linecap="round"/></svg>';
 function CharLibrary() {
-  const list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState(""), [pic, setPic] = useState(basePic);
+  const [dum, setDum] = useState(false), list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState(""), [pic, setPic] = useState(basePic);
   useEffect(() => { if (!loaded) void loadMyChars(); }, [loaded]);
   useEffect(() => { if (!basePic) { const r = importCharacter({ ...S().doc.scene, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (r.id) { const c = packCharacter(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id, "Base character", "base"); basePic = c?.thumb ?? ""; setPic(basePic); } } }, []);
   const [bpic, setBpic] = useState(benPic);
@@ -802,8 +832,11 @@ function CharLibrary() {
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className="char-lib-item" data-ready="base" title="The base character (hoodie, jeans): rigged, hand sprites" onClick={() => { if (addBaseCharacter()) S().say("Base character added"); }}>{pic ? <img src={svgUrl(pic)} alt="" /> : <i />}<span>Base character</span></button>
       <button className="char-lib-item" data-ready="ben" title="Ben, the 360 starting rig: his face turns with every view (360 head), his hips, feet, arms and hands set for every angle, expressions made - ready for 3D motion" onClick={() => { void addBenRig().then((id) => id && S().say("Ben (360 starting rig) added")); }}>{bpic ? <img src={svgUrl(bpic)} alt="" /> : <i />}<span>Ben · 360 rig</span></button>
+      <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>
       <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
     </div>
+    {dum ? <div className="char-dummies" data-dummies>{DUMMY_ANGLES.map(([v, nm]) => <button key={v} className="mini" data-dummy={v} onClick={() => { const ids = addDummies([[v, nm]]); if (ids.length) S().say(`🧍 Dummy at ${nm} added`); }}>🧍 {nm}</button>)}
+      <button className="mini pri" data-dummy="all" title="A row of the 5 dummies; with a character selected that has a 3D motion clip, each dummy does it at its own angle" onClick={() => { if (addDummies(DUMMY_ANGLES).length) S().say("🧍 5 dummies added (select a character with a 3D motion clip first to give them its motion)"); }}>🧍🧍🧍🧍🧍 All 5</button></div> : null}
     <div className="char-lib-hd">My characters <button className="mini char-lib-import" title="Read a saved character (.t2char.json) back into My characters" onClick={() => { void importMyChar().then((c) => c && S().say(`"${c.name}" is in My characters`)).catch(err); }}>Import…</button></div>
     {list.length ? <div className="char-lib-grid">{list.map((c) => <div key={c.id} className="char-lib-item mine" data-mine={c.id} title={c.name + " - click = add it to the stage"} onClick={() => void use(c.id)}>
       <img src={svgUrl(c.thumb)} alt="" width={100} height={100} />{ren?.id === c.id ? <input className="char-lib-name" autoFocus value={ren.name} onClick={(e) => e.stopPropagation()} onChange={(e) => setRen({ id: c.id, name: e.target.value })} onBlur={() => { void renameMyChar(c.id, ren.name).catch(err); setRen(null); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRen(null); }} /> : <span>{c.name}</span>}

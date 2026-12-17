@@ -13,6 +13,9 @@ import { clipFromMotion, MINC_ALL, motionFromClip, type MInc, type MyMotion } fr
 import { exportPreset, savePreset } from "./presetStore";
 import { duplicateNodes } from "../core/doc";
 import { targetBox } from "../core/deform";
+import { rigOf } from "../core/rig";
+import { charMod } from "../core/boneChar";
+import { bakeFbClip } from "../core/fbMotion";
 import { bakeMClip, collectMClips, dropMClip, flattenMClip, settleClips } from "../core/motionClipOps";
 import { editBand, clipSource, rebakeClip } from "./motion3dPanel";
 import { wm } from "./editorWindows";
@@ -42,10 +45,10 @@ export function collectClips(char?: Id) {
   useMC.setState({ sel: mclipsOf(next, ch).find((c) => c.src.kind === "collect" && c.at >= f0)?.id ?? null }); S().say(`⧉ ${n} clip(s) and their fixes are one clip now (frames ${f0} - ${f1})`);
 }
 export const copyClip = (c: MClip | null = pickedClip(), cut = false) => { if (!c) return; useMC.setState({ clip: c, clipAt: Date.now() }); if (cut) removeClip(c); S().say(`${cut ? "Cut" : "Copied"} "${c.name}" - Ctrl+V (or right-click the 🎥 row) pastes it at the playhead, also on another character`); };
-export async function pasteClip(char?: Id, f = S().frame) {
+export async function pasteClip(char?: Id, f = S().frame) {      // 3D-B: onto a free-bone character = made again for its bones
   const c = MC().clip, s = S().doc.scene, to = char ?? S().selection.find((id) => !!s.nodes[id]) ?? c?.char; if (!c || !to) { S().say("Copy a motion clip first"); return; }
   let n: MClip = { ...c, id: newMClipId(), char: to, at: f, cam: undefined, ax: undefined, av: undefined };
-  if (to !== c.char) { const src = await clipSource(c); const b = src && c.o ? bakeMClip(s, to, src, c.src, c.o, f, c.name) : null; if (b) n = { ...b, off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed, blendIn: c.blendIn, curve: c.curve, strength: c.strength, align: c.align, foot: c.foot, name: c.name };
+  if (to !== c.char) { const src = await clipSource(c), fbTo = !rigOf(s.nodes[to]) && !!charMod(s, to); const b = src && c.o ? (fbTo ? bakeFbClip(s, to, src, c.src, c.o, f, c.name) : bakeMClip(s, to, src, c.src, c.o, f, c.name)) : null; if (b) n = { ...b, off: c.off, len: c.len, u0: c.u0, loop: c.loop, speed: c.speed, blendIn: c.blendIn, curve: c.curve, strength: c.strength, align: c.align, foot: c.foot, name: c.name };
     else if (!baked(c) && s.nodes[c.char]) { const r = clipFromMotion(s, to, myMotionOf(s, c, MINC_ALL).m, { id: c.src.kind === "my" ? c.src.id : c.id, name: c.name }, f); if (r.clip) { n = { ...r.clip, blendIn: c.blendIn, curve: c.curve, strength: c.strength }; if (r.skipped.length) S().say(`Pasted "${c.name}" retargeted - skipped (not on this character): ${r.skipped.join(", ")}`); } } }      // 3D-9: a saved / collected clip is retargeted
   commitClips(putMClips(s, [...mclipsOf(s), n]), to, `Paste "${c.name}"`); useMC.setState({ sel: n.id });
 }
@@ -70,7 +73,7 @@ export function applyMyMotion(char: Id, id: string, name: string, m: MyMotion, f
 // ---- 3D-9 multi-angle A: projection keys inside a clip (the clip is made again from its 3D motion; the motion itself is not changed) ----
 export const projAtClip = (c: MClip, f: number): number => { const o = ownAt(c, Math.max(c.at, Math.min(mend(c) - 1, f))), pk = c.o?.pk; return pk?.length && o ? Number(valueAt(pk, o[0])) : c.o?.proj ?? 0; };
 export async function setProjKey(c: MClip, f: number, v: number | null, key = true) {
-  if (!baked(c) || !c.o) { S().say(`"${c.name}" is not made from a 3D motion (saved / collected): its turns stay as they are`); return; }
+  if (!baked(c) || !c.o || c.fb) { S().say(c.fb ? `"${c.name}" is on a free-bone character (drawn from one angle): set its projection in its 🎥 3D Motion window` : `"${c.name}" is not made from a 3D motion (saved / collected): its turns stay as they are`); return; }
   const o0 = ownAt(c, f); if (!o0) { S().say(`Put the playhead inside "${c.name}" (frames ${c.at} - ${mend(c) - 1})`); return; }
   const lf = (c.loop ?? 1) > 1.001 && !c.o.pk?.length ? Math.round(c.off + (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1)) : Math.round(o0[0]); let pk = [...(c.o.pk ?? [])], proj = c.o.proj;
   if (v === null) pk = pk.filter((q) => q.f !== lf);
@@ -83,7 +86,7 @@ export async function setProjKey(c: MClip, f: number, v: number | null, key = tr
 }
 // ---- 3D-9 multi-angle B (Cartoon Animator's way): copies of the character side by side, the same clip at their own projections ----
 export async function multiAngleCopies(c: MClip, angles: number[], flip: boolean) {
-  if (!baked(c) || !c.o) { S().say("Multi-angle copies need a clip made from a 3D motion"); return; }
+  if (!baked(c) || !c.o || c.fb) { S().say(c.fb ? "Multi-angle copies are for Character-mode rigs (a free-bone character is drawn from one angle)" : "Multi-angle copies need a clip made from a 3D motion"); return; }
   const src = await clipSource(c); if (!src) return; let s = S().doc.scene; const node = s.nodes[c.char]; if (!node) return;
   const b = targetBox(s, c.char), w = Math.max(40, (b.x1 - b.x0) * Math.abs(node.t.sx || 1) * 1.6), made: Id[] = [], list = [...angles.map((a) => ({ a, fl: false })), ...(flip ? [{ a: c.o.proj, fl: true }] : [])];
   list.forEach(({ a, fl }, i) => {

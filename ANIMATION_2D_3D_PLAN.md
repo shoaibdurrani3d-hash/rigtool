@@ -265,6 +265,7 @@ Mockups: `tooner2/tests/browser/mockups-a3d.html` (4 sheets).
 | **3D-8** Layer Editor (L) | Keyable layer order on rigged characters (Send to Front / Back, Top / Bottom, Release) | **done** 2026-12-15 (⧉ Layer Editor Alt+L - L is taken; ⧉ Layer keys row; example 31) |
 | **3D-5** Bone hands | Optional 22-bone hands (palm front / up / down) for smooth finger motion | **done** 2026-12-16 (Pose › Hands & feet › Hands: Sprite / Bone hand; ✋ Hand Pose Editor gestures + finger curls; ✋ Fingers row; example 32) |
 | **3D-9** Save, retarget, multi-angle, 3D View, FBX | Save a clip as "my 3D animation", retarget to any character, multi-angle helper, 3D View button for depth, FBX import (BVH works today) | **done** 2026-12-17 (★ Save to My 3D motions + retarget by leg / arm length; ◆ projection keys in a clip + ⧉ Multi-angle copies; 🧊 3D View Alt+V; FBX binary / text with fingers -> bone hands; example 33) |
+| **3D-B** 3D motion on free-bone characters + dummies | CTA Stage A items 5 and 2: End Effectors, map a free-bone character to the 3D skeleton, Custom Rig GUI, 3D motion on G3 / free-bone characters; 3D Motion dummies at 5 angles | **done** 2026-12-17 (🧍 Human body in the Bone Editor: Human bones from layer names, ✋ end effectors, map, 📷 Rig GUI; 🎥 3D Motion window -> one clip on the bone rows; Ready-made › 🧍 3D Motion dummies; example 34) |
 
 ---
 

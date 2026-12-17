@@ -34,6 +34,11 @@ import * as MC from "../core/motionClips";
 import * as MCO from "../core/motionClipOps";
 import * as MM from "../core/myMotions";
 import { toLib3D } from "../core/lib3d";
+import { svgPartGroups } from "../core/charImport";
+import { groupNodes } from "../core/doc";
+import { makeBoneChar } from "../core/boneChar";
+import { humanBones } from "../core/fbHuman";
+import { bakeFbClip } from "../core/fbMotion";
 import * as A3 from "../core/angle360Edit";
 import { benSetup } from "../core/benSetup";
 import { pointName as A3pointName } from "../core/angle360";
@@ -611,6 +616,17 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "3D-9 - BEN: one Walk clip with ◆ projection keys (🎞 Motion clip window › ◆ Projection): 0° at its frame 0, 90° at 20 - he turns from the front to the side as he walks (diamonds on the clip bar).\nKID: Ben's Kneel Down saved (right-click a clip › ★ Save to My 3D motions) and put on the kid at 30: bone turns copied, the hip drop scaled by leg length (x0.27) - he kneels on the floor.\nTry: right-click Ben's clip › ⧉ Multi-angle copies… · Pose › Animation 3D › ★ My 3D motions · 📂 FBX file (Mixamo, with fingers) · 🧊 3D View (Alt+V) with example 6.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 14), select: id }; } },
+  { id: "fbben", title: "34 · 3D-B: free-bone Ben (layers + bones, no rig) walks, waves and kneels from 3D motions - Human bones, end effectors, Custom Rig GUI", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 100 } };
+    // Ben's layers (head, body, arms, legs, hands, feet) as a free-bone character: 🧍 Human bones from the layer names, then 3D motions as clips on the bone rows
+    const r = svgPartGroups(s, LAYERED_CHARACTER_SVG, s.frame.w * 0.5, s.frame.h * 0.95, s.frame.h * 0.7); s = r.scene;
+    const g = groupNodes(s, r.ids, "Ben (free bones)"); s = humanBones(makeBoneChar(g.scene, g.id!), g.id!).scene; const id = g.id!;
+    const L3 = toLib3D(LIB as unknown as MotionLib), src = (anim: string): M3.M3Source => ({ kind: "lib", anim: L3.anims.find((q) => q.id === anim)! }), o = (p: Partial<M3.M3Opts>): M3.M3Opts => ({ ...M3.M3_DEFAULT, proj: 0, blend: 0, loops: 1, start: 0, turnWith: false, zOn: false, ...p });
+    const put = (anim: string, at: number, name: string, p: Partial<M3.M3Opts>, cid: string) => { const c = bakeFbClip(s, id, src(anim), { kind: "lib", id: anim, d3: true }, o(p), at, name); if (c) s = MCO.settleClips(MC.putMClips(s, [...MC.mclipsOf(s), { ...c, id: cid }]), id); };
+    put("walk", 0, "Walk", { loops: 2 }, "mc34walk"); put("wave", 48, "Wave", {}, "mc34wave"); put("t3_kneeldown", 74, "Kneel Down", {}, "mc34kneel");
+    s = note(s, "3D-B - FREE-BONE BEN: his layers with bones (Animate › 🦴 Bone Editor › 🧍 Human body › Human bones from layer names: 16 bones in one body, red rings = end effectors).\nThree 3D motions put on him as clips (🎥 3D Motion…, drawn at Front 0): Walk x2 at 0, Wave at 48, Kneel Down at 74 - each bone turns as the 3D skeleton does on screen,\nlimbs toward the camera look shorter, the hip drops. Double-click a clip on the 🎥 Motion row to change it; 📷 Custom Rig GUI = the dummy in the 🤸 Motion Key Editor.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
+    return { scene: applyPose(s, 10), select: id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

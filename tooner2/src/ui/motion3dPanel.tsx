@@ -35,6 +35,7 @@ import { mclipsOf, mend, putMClips, type MClip, type MSrc } from "../core/motion
 import { bakeMClip, dropMClip, settleClips } from "../core/motionClipOps";
 import { deletePreset, exportPreset, importPresets, presetsOf, usePresetList } from "./presetStore";
 import { applyMyMotion } from "./motionClipUI";
+import { openFb3d } from "./fbHumanUI";
 import { motionInfo, type MyMotion } from "../core/myMotions";
 import { USER_CAT, type Preset } from "../core/presets";
 
@@ -51,7 +52,7 @@ export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o:
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 export const loadLib = async () => { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; };
 const MINE = "t2.m3mine";
-const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem(MINE) || "[]") as BvhClip[]; } catch { return []; } };
+export const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem(MINE) || "[]") as BvhClip[]; } catch { return []; } };
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
 // 3D-9 a motion file: BVH (text) or FBX (binary / text: Mixamo, ActorCore, Unreal, Blender) -> a clip + what was found
 async function readMotionFile(f: File): Promise<{ clip: BvhClip; missing: string[]; note: string }> {
@@ -104,6 +105,7 @@ export function pickSource(src: M3Source) { useM3.setState({ src }); startSessio
 export async function editBand(charId: Id, bandId: string) {
   await loadLib(); if (useM3.getState().sess) cancelSession();
   const c = clipOf(S().doc.scene, bandId);
+  if (c?.fb) { openFb3d(charId, c.id); return; }      // 3D-B: a free-bone character's clip: its own 🎥 3D Motion window, linked
   if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "my" ? `"${c.name}" is a ★ My 3D motion (saved, retargeted): change it on the timeline (speed, loops, blend, align, Break, Flatten) or in the 🎞 Motion clip window` : c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
     useM3.setState({ open: true, ids: [charId], src, o: { ...c.o, start: c.at, loops: Math.max(1, Math.round(c.loop ?? 1)), speed: c.speed ?? 1, blend: c.blendIn ?? 0 }, tab: "proj" }); if (S().mode === "character") wm.open("m3d"); if (S().tool !== "bones") S().setTool("bones");
     startSession(bandId); schedule(); return; }
