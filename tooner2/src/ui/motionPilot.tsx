@@ -127,8 +127,11 @@ export function motionPilotTool(): ToolHandler {
         if (t) { const o = U().o; setO({ leader: t.id, members: [...o.members, ...(o.leader ? [o.leader] : [])].filter((m, i, a) => m !== t.id && a.indexOf(m) === i) }); S().say(`🕹 Leader Object: ${s.nodes[t.id].name}`); } else S().say("🖉 Nothing there - click the object that leads");
         U().put({ pick: false }); return; }
       if (U().state) return;
-      const tg = pilotTarget(s, S().selection[0]), m = tg ? pathModOf(s, tg.id) : undefined;      // Path Properties › Drag mode: drag the object along its path / off it
-      if (m) pdrag = { mid: m.id, base: s, x: p.wx, y: p.wy, ox: Number(m.p.ox ?? 0), oy: Number(m.p.oy ?? 0) };
+      // not piloting: a click selects as the Select tool does (Shift adds / takes out; empty canvas = nothing selected), so the leader and
+      // its followers can be picked with the window open. A press ON the selected object that follows a path drags it (Drag mode).
+      const hit = hitTest(s, p.wx, p.wy, 6 / p.zoom), top = hit ? clickTarget(s, hit)[0] ?? hit : null, tg = pilotTarget(s, S().selection[0]), m = tg ? pathModOf(s, tg.id) : undefined;
+      if (m && tg && top && pilotTarget(s, top)?.id === tg.id && !p.shift) { pdrag = { mid: m.id, base: s, x: p.wx, y: p.wy, ox: Number(m.p.ox ?? 0), oy: Number(m.p.oy ?? 0) }; return; }
+      if (top) S().select([top], p.shift ? "toggle" : "set"); else if (!p.shift) S().select([]);
     },
     move(p: Ptr) {
       if (!pdrag || !p.buttons) return; const m = (pdrag.base.mods ?? []).find((q) => q.id === pdrag!.mid); if (!m) return;

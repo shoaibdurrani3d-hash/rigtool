@@ -2596,8 +2596,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Examples 35 (Ben keys + Puppet Clip, butterflies Turn + Wave + Flock) and 36 "pilot2" (bubbles Fade In on a click + Flock, a flame
   of 4 fire pictures, a jellyfish on a converted path). Guide "an-pilot" rewritten. Tests: pilot.test.ts 22, pilotRun.test.ts 16.
 - CLICKED in the app before the build (Playwright, real mouse + keys; scratchpad mp2c/clickA.cjs 68 checks on Ben, clickB.cjs 28 on
-  the flock / objects). Found + fixed by clicking: the leader picker took the wing under the pointer; Convert to Path lost the far end
-  of a there-and-back walk; my scripts' own mistakes (a second module copy, frame timing) were not app faults.
+  the flock / objects; 70 + 29 checks at the end). Found + fixed by clicking: the leader picker took the wing under the pointer;
+  Convert to Path lost the far end of a there-and-back walk; with the 🕹 tool on a canvas click did not select (now it selects like
+  the Select tool, Shift adds, a press ON a path object drags it); my scripts' own mistakes (a second module copy, frame timing)
+  were not app faults. Two server builds ran (fd568c6, then the selection fix); ONE installer was sent.
 - SAID PLAINLY / NOT DONE: Move Z = size only (not the drawing order, not in the 🧊 3D View); a Puppet Profile is picked from the
   list (no drag onto an object); the Wave / Motion / Flock profile names are mine; a real walk take has many Position X keys even
   with Key Optimization (the planted foot needs them); no car sample (no car art). Not tested: a real mouse / tablet on the owner's
