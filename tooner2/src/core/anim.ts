@@ -9,7 +9,7 @@ import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow, calloutOf } from "./callout";
-import { PHYS } from "./mods";
+import { PHYS, posePaths } from "./mods";
 import { parseD, toD } from "./paths";
 import { clipVals, type FClip } from "./faceClips";
 import { camTurn, clipBase, FIX, mclipVals, mend, type MClip } from "./motionClips";
@@ -27,8 +27,22 @@ export const PROPS: { id: string; label: string; kind: "num" | "color" | "path";
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
   { id: "t.sx", label: "Scale X", kind: "num", step: 0.01 }, { id: "t.sy", label: "Scale Y", kind: "num", step: 0.01 },
   { id: "opacity", label: "Opacity", kind: "num", step: 0.01 }, { id: "depth", label: "Depth", kind: "num", step: 0.01 }, { id: "fill", label: "Fill colour", kind: "color" },
-  { id: "geom.d", label: "Shape (outline)", kind: "path" },
+  { id: "geom.d", label: "Shape (outline)", kind: "path" }, { id: "seq", label: "Picture (sequence)", kind: "num", step: 1 },
 ];
+// MP-2 picture sequence: a group that shows ONE of its layers at a time (extra.seq = which, 0 = the bottom layer; hold keys: it switches).
+// The layers' visibility follows the value wherever the scene is posed (seqApply).
+export const seqOf = (n: SceneNode | undefined): number | undefined => { const q = n?.kind === "group" ? (n.extra as { seq?: unknown } | undefined)?.seq : undefined; return typeof q === "number" ? q : undefined; };
+export function seqApply(s: Scene, id: Id, nodes?: Record<Id, SceneNode>): Record<Id, SceneNode> | null {
+  const N = nodes ?? s.nodes, g = N[id], k = seqOf(g); if (!g || g.kind !== "group" || k === undefined) return null; let out: Record<Id, SceneNode> | null = null;
+  g.children.forEach((c, i) => { const ch = (out ?? N)[c]; if (ch && ch.visible !== (i === k)) { out ??= nodes ?? { ...N }; out[c] = { ...ch, visible: i === k }; } });
+  return out;
+}
+export function setSeq(s: Scene, id: Id, k: number | null): Scene {
+  const g = s.nodes[id]; if (!g || g.kind !== "group") return s;
+  if (k === null) { const { seq: _q, ...rest } = (g.extra ?? {}) as Record<string, unknown>; void _q; return { ...s, nodes: { ...s.nodes, [id]: { ...g, extra: rest } } }; }
+  const s1 = { ...s, nodes: { ...s.nodes, [id]: setProp(g.extra && typeof (g.extra as { seq?: unknown }).seq === "number" ? g : { ...g, extra: { ...(g.extra ?? {}), seq: -1 } }, "seq", k) } }, nn = seqApply(s1, id);
+  return nn ? { ...s1, nodes: nn } : s1;
+}
 export const newAnim = (): Anim => ({ fps: 24, frames: 120, tracks: {} });
 
 // ---- property access ----
@@ -40,6 +54,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
+  if (p === "seq") return seqOf(n);
   if (p === "fill") return n.kind === "shape" && n.fill?.type === "solid" ? n.fill.color : undefined;
   if (p === "geom.d") return n.kind === "shape" && n.geom.type === "path" ? n.geom.d : undefined;
   if (p === ORDER) return n.kind === "group" ? n.children.join(",") : undefined;      // P6 layer order keys: the children back -> front
@@ -60,6 +75,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   if (p.startsWith("t.")) return { ...n, t: { ...n.t, [p.slice(2)]: v as number } };
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
   if (p === "depth") return { ...n, depth: v as number };
+  if (p === "seq") { if (n.kind !== "group" || typeof v !== "number" || seqOf(n) === undefined) return n; const k = Math.max(0, Math.min(n.children.length - 1, Math.round(v))); return seqOf(n) === k ? n : { ...n, extra: { ...(n.extra ?? {}), seq: k } }; }
   if (p === "fill" && n.kind === "shape" && typeof v === "string") return { ...n, fill: { type: "solid", color: v } };
   if (p === "geom.d" && n.kind === "shape" && n.geom.type === "path" && typeof v === "string") return n.geom.d === v ? n : { ...n, geom: { ...n.geom, d: v } };
   if (p === ORDER && n.kind === "group" && typeof v === "string" && v) { const ch = orderedChildren(n.children, v); return ch === n.children ? n : { ...n, children: ch }; }
@@ -267,7 +283,10 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
     for (const [cid, cl] of by) { const n0 = (nodes ?? out.nodes)[cid]; if (!n0 || (keep && !keep.has(rootOf(out, cid)))) continue; let n = n0;
       for (const [p, v] of Object.entries(clipVals(cl, fOf(cid), A.tracks[cid]))) if (getProp(n, p) !== v) n = setProp(n, p, v);
       if (n !== n0) { nodes ??= { ...out.nodes }; nodes[cid] = n; } } }
-  return applyRigs(applyFollow(nodes ? { ...out, nodes } : out), keep);      // callout labels that follow a moving target; characters posed by their rigs
+  // MP-2 picture sequences: the group's layers follow its keyed / clip-driven "seq"
+  { const sq = new Set<Id>(); for (const id in A.tracks) if (A.tracks[id].seq) sq.add(id); for (const c of A.mclips ?? []) if (c.keys.seq) sq.add(c.char);
+    for (const id of sq) { const nn = seqApply(out, id, nodes ?? undefined); if (nn) nodes = nn; } }
+  return applyRigs(applyFollow(posePaths(nodes ? { ...out, nodes } : out, f)), keep);      // objects on a converted path sit on it (MP-2); callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {
@@ -288,7 +307,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip" || p === "seq";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   const tr = { ...(s.anim?.tracks[id] ?? {}) };
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holdProp(p) ? "hold" : "linear" }]; }

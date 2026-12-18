@@ -28,6 +28,7 @@ import { pcmFor, preview } from "./audioPlayer";
 import { decodeAsset } from "../render/audioDecode";
 import { FX_FIELDS, FX_ICON, fxOf } from "../core/layerfx";
 import { useApp } from "./store";
+import { convertToPath } from "./motionPilot";
 import { rigOf, twoAngles } from "../core/rig";
 import { useBones } from "./boneTool";
 import { editBand, useM3 } from "./motion3dPanel";
@@ -154,7 +155,11 @@ export function Timeline() {
     window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k); }; }, [cm]);
   useEffect(() => { if (!bm) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-bonemenu")) setBm(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setBm(null); };
     window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [bm]);
-  const boneMenu = (e: React.MouseEvent, track: string, p: string) => { const b = boneOfKey(p); if (!b || !track.startsWith(MODK)) return; e.preventDefault(); e.stopPropagation(); setBm({ x: e.clientX, y: e.clientY, track, bone: b.bone }); };
+  // MP-2: right-click a position key (Position X / Y) > Convert to Path (the selected keys' frames, else every position key)
+  const [pathM, setPathM] = useState<{ x: number; y: number; id: Id } | null>(null);
+  useEffect(() => { if (!pathM) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-bonemenu")) setPathM(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setPathM(null); };
+    window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [pathM]);
+  const boneMenu = (e: React.MouseEvent, track: string, p: string) => { if ((p === "t.x" || p === "t.y") && S().doc.scene.nodes[track]) { e.preventDefault(); e.stopPropagation(); setPathM({ x: e.clientX, y: e.clientY, id: track }); return; } const b = boneOfKey(p); if (!b || !track.startsWith(MODK)) return; e.preventDefault(); e.stopPropagation(); setBm({ x: e.clientX, y: e.clientY, track, bone: b.bone }); };
   tl.clear = () => setKsel([]);
   tl.selectAll = () => { const A0 = S().doc.scene.anim; if (!A0) return; const all: KSel[] = []; for (const id in A0.tracks) for (const p in A0.tracks[id]) for (const k of A0.tracks[id][p]) all.push({ id, p, f: k.f }); setKsel(all); S().say(`${all.length} keys selected - Ctrl+C copies, Delete removes them`); };
   // a whole row (horizontal) / a whole frame column (vertical) of keys with one click
@@ -512,6 +517,11 @@ export function Timeline() {
             <button data-tcm="save" title="Keep it in the 📚 Facial Clip Library (User Created)" onClick={go(() => saveFClip(c.id))}>★ Add to the library</button></> : null}
           <button data-tcm="lib" onClick={go(openFClipLib)}>📚 Open the Facial Clip Library</button>
           {c ? <button data-tcm="del" onClick={go(() => { commit(removeFClip(sc0, c.id), `Delete facial clip "${c.name}"`); useFP.getState().set({ sel: null }); })}>✕ Delete</button> : null}
+        </div>; })() : null}
+      {pathM ? (() => { const mine = ksel.filter((q) => q.id === pathM.id && (q.p === "t.x" || q.p === "t.y")).map((q) => q.f), a = mine.length > 1 ? Math.min(...mine) : undefined, b = mine.length > 1 ? Math.max(...mine) : undefined;
+        return <div className="tl-bonemenu" role="menu" style={{ left: pathM.x, top: Math.max(8, pathM.y - 70) }}>
+          <b>{S().doc.scene.nodes[pathM.id]?.name}: position keys</b>
+          <button data-tpm="topath" onClick={() => { const id = pathM.id; setPathM(null); if (convertToPath(id, a, b)) setKsel([]); }}>⤳ Convert to Path<span>{a !== undefined ? `frames ${a} - ${b}` : "all its position keys"}</span></button>
         </div>; })() : null}
       {bm ? (() => { const sc0 = S().doc.scene, modId = bm.track.slice(MODK.length), nm = boneName(sc0, bm.track, bm.bone), all = boneKeySel(sc0, modId, [bm.bone]), mine = ksel.filter((q) => q.id === bm.track && boneOfKey(q.p)?.bone === bm.bone), use = mine.length ? mine : all, f = S().frame;
         const go = (fn: () => void) => () => { fn(); setBm(null); }, clip = isBoneClip(keyClip) ? clipBones(sc0, keyClip) : [];

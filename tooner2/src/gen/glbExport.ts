@@ -363,7 +363,7 @@ export async function sceneToGlb(scene0: Scene, opt: GlbOpts = GLB_DEF): Promise
         const fz = ml?.find((x) => x.m.type === "freeze"); if (fz) tm = freezeTime(tm, fz.m.p, fps);
         const e = ml ? effectOf(St, q0.id, ml, tm) : null; df += e?.df ?? 0;
         const q = (df || Math.abs(tm - t) > 1e-9) && St.anim?.tracks[q0.id] ? poseNode(St, q0, tm * fps + df) : q0, p = phAt(tm)?.get(q0.id);
-        let a = affOf(e || p ? { ...q.t, x: q.t.x + (e?.dx ?? 0) + (p?.dx ?? 0), y: q.t.y + (e?.dy ?? 0) + (p?.dy ?? 0), rot: q.t.rot + (e?.drot ?? 0) + (p?.drot ?? 0), sx: q.t.sx * (1 + (e?.ds ?? 0)), sy: q.t.sy * (1 + (e?.ds ?? 0)) } : q.t);
+        let a = affOf(e || p ? { ...q.t, x: q.t.x + (e?.dx ?? 0) + (p?.dx ?? 0), y: q.t.y + (e?.dy ?? 0) + (p?.dy ?? 0), rot: q.t.rot + (e?.drot ?? 0) + (p?.drot ?? 0), sx: q.t.sx * (1 + (e?.ds ?? 0)) * (e?.sx ?? 1), sy: q.t.sy * (1 + (e?.ds ?? 0)) * (e?.sy ?? 1) } : q.t);
         if (pre && q0 === n) a = affMul(pre, a);
         if (cp?.pre && cp.pre.id === q0.id) a = affMul(cp.pre.M, a);      // a Repeater copy: its step
         m = affMul(m, a);

@@ -5,7 +5,7 @@
 import type { Id, Scene, Wind } from "./types";
 import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
-import { affApply, worldAff } from "./geom";
+import { affApply, affInv, worldAff } from "./geom";
 
 export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | "freeze" | "shatter" | PhysType | DeformType | StyleType | MapModType;
 // lighting maps (round 9e): turn on an object's normal map / light (rim + highlight) map, with a painter for each (ui/MapPainter.tsx)
@@ -37,8 +37,9 @@ export const MOD_TYPES: { type: ModType; label: string; icon: string; note: stri
     params: [{ k: "prop", label: "Property", options: [["y", "Up / down"], ["x", "Left / right"], ["rot", "Rotation"], ["scale", "Scale"], ["opacity", "Opacity"]] }, { k: "shape", label: "Wave", options: [["sine", "Sine"], ["triangle", "Triangle"], ["square", "Square"], ["saw", "Saw"]] }, { k: "amp", label: "Amount", min: 0, max: 300 }, { k: "freq", label: "Speed (Hz)", min: 0.02, max: 8, step: 0.01 }, { k: "phase", label: "Phase", min: 0, max: 1, step: 0.01 }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }] },
   { type: "orbit", label: "Orbit", icon: "◎", note: "Circles around where it is: planets, flies, magic sparks", defaults: { rx: 80, ry: 40, speed: 0.25, dir: 1, spread: 0.2, turn: false },
     params: [{ k: "rx", label: "Radius X", min: 0, max: 1000 }, { k: "ry", label: "Radius Y", min: 0, max: 1000 }, { k: "speed", label: "Turns / s", min: 0, max: 4, step: 0.01 }, { k: "dir", label: "Direction", options: [["1", "Clockwise"], ["-1", "Counter-clockwise"]] }, { k: "spread", label: "Offset per object", min: 0, max: 1, step: 0.01 }, { k: "turn", label: "Turn with it", bool: true }] },
-  { type: "path", label: "Path follow", icon: "⤳", note: "Moves along a drawn path (pick any shape / pen path): cars, birds, boats", defaults: { path: "", progress: 0, speed: 0.1, auto: true, orient: true, spread: 0.1 },
-    params: [{ k: "path", label: "Path", node: true }, { k: "auto", label: "Loop by itself", bool: true }, { k: "speed", label: "Loops / s", min: -2, max: 2, step: 0.01 }, { k: "progress", label: "Progress %", min: 0, max: 100, step: 0.1 }, { k: "orient", label: "Turn along the path", bool: true }, { k: "spread", label: "Gap per object", min: 0, max: 1, step: 0.01 }] },
+  { type: "path", label: "Path follow", icon: "⤳", note: "Moves along a drawn path (pick any shape / pen path): cars, birds, boats", defaults: { path: "", progress: 0, speed: 0.1, auto: true, orient: true, spread: 0.1, ox: 0, oy: 0, oz: 0, orot: 0, osw: 100, osh: 100 },
+    params: [{ k: "path", label: "Path", node: true }, { k: "auto", label: "Loop by itself", bool: true }, { k: "speed", label: "Loops / s", min: -2, max: 2, step: 0.01 }, { k: "progress", label: "Progress %", min: 0, max: 100, step: 0.1 }, { k: "orient", label: "Turn along the path", bool: true }, { k: "spread", label: "Gap per object", min: 0, max: 1, step: 0.01 },
+      { k: "ox", label: "Offset X", min: -2000, max: 2000, step: 1 }, { k: "oy", label: "Offset Y", min: -2000, max: 2000, step: 1 }, { k: "oz", label: "Offset Z (near +)", min: -200, max: 200, step: 1 }, { k: "orot", label: "Offset rotate°", min: -360, max: 360, step: 1 }, { k: "osw", label: "Offset W %", min: 1, max: 1000, step: 1 }, { k: "osh", label: "Offset H %", min: 1, max: 1000, step: 1 }] },
   { type: "stagger", label: "Stagger (time offset)", icon: "⋯", note: "The same keyframes, each object a little later: crowds, waves of birds, cascading text", defaults: { step: 4, random: 0 },
     params: [{ k: "step", label: "Frames per object", min: -60, max: 60, step: 1 }, { k: "random", label: "Random frames", min: 0, max: 60, step: 1 }] },
   { type: "flicker", label: "Flicker", icon: "🔥", note: "Nervous brightness: candles, torches, broken neon", defaults: { amount: 0.5, speed: 6 },
@@ -117,7 +118,7 @@ export const modMeta = (t: ModType) => MOD_TYPES.find((m) => m.type === t)!;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 
 // the effect of the stack on one object at time t (seconds): a transform offset and an opacity factor
-export interface Eff { dx: number; dy: number; drot: number; ds: number; op: number; df: number; wind?: WindMod }
+export interface Eff { dx: number; dy: number; drot: number; ds: number; op: number; df: number; wind?: WindMod; sx?: number; sy?: number }      // sx / sy = size factors (MP-2 path offset: width / height apart)
 export interface WindMod { w: Wind; turb: number; heightResp: number; objBend: number; objStiff: number }
 const waveOf = (shape: string, u: number) => { const f = ((u % 1) + 1) % 1; return shape === "triangle" ? 1 - 4 * Math.abs(f - 0.5) : shape === "square" ? (f < 0.5 ? 1 : -1) : shape === "saw" ? 2 * f - 1 : Math.sin(f * Math.PI * 2); };
 const fbm = (x: number, oct: number, seed: number) => { let s = 0, a = 1, n = 0; for (let o = 0; o < Math.max(1, Math.round(oct)); o++) { s += (noise1(x * (1 << o) + seed * 31.7 + o * 13) * 2 - 1) * a; n += a; a *= 0.5; } return s / n; };
@@ -145,6 +146,25 @@ function pathAt(P: { pts: [number, number][]; cum: number[]; closed: boolean }, 
   const a = P.pts[i - 1], b = P.pts[i], seg = P.cum[i] - P.cum[i - 1] || 1, t = (f - P.cum[i - 1]) / seg;
   return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, ang: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI };
 }
+// MP-2 (Path Properties): a point on a Path follow path at progress 0..1, and the progress nearest to a world point
+export function pathPoint(s: Scene, pathId: string, u: number): { x: number; y: number; ang: number } | null { const P = pathOf(s, pathId); return P ? pathAt(P, u) : null; }
+export function pathProgress(s: Scene, pathId: string, x: number, y: number): number | null {
+  const P = pathOf(s, pathId); if (!P) return null; let best = Infinity, at = 0; const L = P.cum[P.cum.length - 1] || 1;
+  for (let i = 1; i < P.pts.length; i++) { const a = P.pts[i - 1], b = P.pts[i], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / l2)), d = Math.hypot(x - a[0] - vx * t, y - a[1] - vy * t); if (d < best) { best = d; at = P.cum[i - 1] + (P.cum[i] - P.cum[i - 1]) * t; } }
+  return at / L;
+}
+// MP-2 Convert to Path: a Path follow modifier marked "pose" puts its object ON the path in the scene itself wherever the scene is posed
+// (frame f; part = only inside its own frames f0..f1, the object's other keys rule outside)
+export function posePaths(s: Scene, f: number): Scene {
+  const list = (s.mods ?? []).filter((m) => m.on && m.type === "path" && m.p.pose && m.p.path); if (!list.length) return s; let out = s;
+  for (const m of list) {
+    if (m.p.part && (f < num(m.p.f0) || f > num(m.p.f1))) continue; const P = pathOf(out, String(m.p.path)); if (!P) continue;
+    m.targets.forEach((id, i) => { const n = out.nodes[id]; if (!n) return; const q = pathAt(P, num(m.p.progress) / 100 - i * num(m.p.spread)); let qx = q.x, qy = q.y;
+      const par = n.parent ? out.nodes[n.parent] : null; if (par) [qx, qy] = affApply(affInv(worldAff(out, par, false)), qx, qy);
+      const x = qx + num(m.p.ox), y = qy + num(m.p.oy); if (Math.abs(x - n.t.x) > 1e-9 || Math.abs(y - n.t.y) > 1e-9) out = { ...out, nodes: { ...out.nodes, [id]: { ...n, t: { ...n.t, x, y } } } }; });
+  }
+  return out;
+}
 // which modifiers act on which objects (a group in the list moves everything in it)
 export function modIndex(s: Scene): Map<Id, { m: Modifier; i: number }[]> {
   const out = new Map<Id, { m: Modifier; i: number }[]>();
@@ -160,7 +180,11 @@ export function effectOf(s: Scene, id: Id, list: { m: Modifier; i: number }[], t
       case "wave": { const v = waveOf(String(p.shape ?? "sine"), t * num(p.freq, 0.5) + num(p.phase) + i * num(p.spread)) * num(p.amp), pr = String(p.prop ?? "y");
         if (pr === "x") e.dx += v; else if (pr === "y") e.dy += v; else if (pr === "rot") e.drot += v; else if (pr === "scale") e.ds += v / 100; else { const w = v / Math.max(1e-6, num(p.amp)); e.op *= Math.max(0, Math.min(1, 1 - (num(p.amp) / 100) * (0.5 - 0.5 * w))); } break; }      // opacity: Amount % = how far it fades
       case "orbit": { const a = (t * num(p.speed, 0.25) * num(p.dir, 1) + i * num(p.spread)) * Math.PI * 2; e.dx += Math.cos(a) * num(p.rx) - num(p.rx); e.dy += Math.sin(a) * num(p.ry); if (p.turn) e.drot += (a * 180) / Math.PI; break; }
-      case "path": { const P = p.path ? pathOf(s, String(p.path)) : null; if (!P || !n) break; const u = (p.auto !== false ? t * num(p.speed, 0.1) : 0) + num(p.progress) / 100 - i * num(p.spread); const q = pathAt(P, u); e.dx += q.x - n.t.x; e.dy += q.y - n.t.y; if (p.orient !== false) e.drot += q.ang; break; }
+      case "path": { const P = p.path ? pathOf(s, String(p.path)) : null; if (!P || !n) break; const u = (p.auto !== false ? t * num(p.speed, 0.1) : 0) + num(p.progress) / 100 - i * num(p.spread); const q = pathAt(P, u);
+        let qx = q.x, qy = q.y; const par = n.parent ? s.nodes[n.parent] : null; if (par) [qx, qy] = affApply(affInv(worldAff(s, par, false)), qx, qy);      // the path is in the world; the object moves in its parent
+        if (!p.pose) { e.dx += qx - n.t.x + num(p.ox); e.dy += qy - n.t.y + num(p.oy); }      // pose = its place is written into the scene itself (posePaths: the selection box, handles and hit test follow it)
+        if (p.orient !== false && p.orient !== 0) e.drot += q.ang + (p.oax === "-x" ? 180 : p.oax === "y" ? 90 : p.oax === "-y" ? -90 : 0);
+        e.drot += num(p.orot); { const z = Math.pow(2, num(p.oz) / 50), w = (num(p.osw, 100) / 100) * z, h = (num(p.osh, 100) / 100) * z; if (w !== 1 || h !== 1) { e.sx = (e.sx ?? 1) * w; e.sy = (e.sy ?? 1) * h; } } break; }
       case "stagger": e.df -= i * num(p.step, 4) + Math.floor(seedOf(id + m.id) * num(p.random)); break;
       case "flicker": e.op *= 1 - num(p.amount, 0.5) * noise1(t * num(p.speed, 6) + sd * 50); break;
       case "blink": { const f = ((t * num(p.rate, 0.5) + i * num(p.spread)) % 1 + 1) % 1; if (f > num(p.duty, 0.85)) e.op = 0; break; }

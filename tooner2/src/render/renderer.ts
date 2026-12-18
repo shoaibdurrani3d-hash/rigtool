@@ -609,7 +609,7 @@ export class Renderer {
         const df = dfr + (eff?.df ?? 0);
         if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time
         const ph = phAt(tm)?.get(id);
-        const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) } : nd.t;
+        const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)) * (eff?.sx ?? 1), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) * (eff?.sy ?? 1) } : nd.t;
         let local = affMul(parent, affOf(t));
         if (dl?.some((x) => x.m.type === "ffd" || x.m.type === "bones")) ffdW.set(id, local);
         let o = op * nd.opacity * (eff?.op ?? 1);

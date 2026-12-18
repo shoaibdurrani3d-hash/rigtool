@@ -1,71 +1,79 @@
-// MP-1 🕹 Motion Pilot window (Cartoon Animator 5.2's Motion Pilot; owner 2026-12-17 "Build MP-1", mockup tests/browser/mockups-mp1.html):
-// puppet the selected character or object with the mouse. ① Transform ② Wave ③ Motion ④ Flock + ⚙ Puppet Settings, 8 templates + 💾 your
-// own. 👁 Preview / ● Record arm it, Space starts and stops, Esc / right-click cancels. A recorded take = ONE "🕹 Pilot take N" clip on each
-// piloted object's 🎥 Motion row (core/pilot.ts + core/pilotRun.ts).
+// 🕹 Motion Pilot window (Cartoon Animator 5.2's Motion Pilot; MP-1 2026-12-17, MP-2 2026-12-18: owner "Build MP-2", the panel control
+// for control as in his CTA videos - mockup tests/browser/mockups-mp2.html): puppet the selected character or object with the mouse.
+// Sections Transform / Wave / Motion / Flock Settings add up; ⚙ = the Puppet Settings popup; 👁 Preview / ● Record arm it, Space starts
+// and stops, Esc / right-click cancels. A recorded take = transform KEYS on the object's own rows + ONE "🕹 Puppet Clip" for the blended
+// motion (core/pilot.ts + core/pilotRun.ts). Path Properties show here once the take's keys were converted to a path (core/takePath.ts).
 import { create } from "zustand";
 import { useEffect, useState } from "react";
 import type { Id, Scene } from "../core/types";
 import { useApp } from "./store";
-import { applyPose, newAnim } from "../core/anim";
-import { PILOT_DEFAULT, PILOT_TEMPLATES, PUPPET_DEFAULT, type PilotOpts, type PIn, type PuppetSet } from "../core/pilot";
+import { applyPose, MODK, newAnim, setKey } from "../core/anim";
+import { PAXES, PFOLDERS, PILOT_DEFAULT, PILOT_PROFILES, PTWEENS, PUPPET_DEFAULT, sectionOf, upOpts, upSet, type PAx, type PilotOpts, type PIn, type PMKind, type PProfile, type PTween, type PuppetSet } from "../core/pilot";
 import { finishSession, pilotTarget, showSession, startSession, stepSession, type PKind, type PSession, type PSource } from "../core/pilotRun";
+import { detachPath, followPathKeys, pathModOf, resetPathOffset, setPathOf, takeRange, takeToPath } from "../core/takePath";
+import { pathProgress, type Modifier } from "../core/mods";
+import { captureOAnim, ELASTIC, type OAnim } from "../core/objAnims";
 import { toLib3D } from "../core/lib3d";
 import type { LibAnim } from "../core/motionLib";
 import { CLIPS } from "../core/ffdLib";
 import { loadLib } from "./motion3dPanel";
-import { savePreset, usePresetList, deletePreset } from "./presetStore";
+import { savePreset, usePresetList, deletePreset, presetsOf } from "./presetStore";
 import { GuideButton } from "./guideView";
-import type { ToolHandler } from "./tools";
+import { hitTest } from "./hit";
+import { clickTarget } from "../core/doc";
+import type { Ptr, ToolHandler } from "./tools";
 
 type MPState = "" | "armP" | "armR" | "preview" | "rec";
-interface MPUI { o: PilotOpts; set: PuppetSet; tpl: string; state: MPState; showSet: boolean; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
-export const useMP = create<MPUI>((set) => ({ o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, tpl: "", state: "", showSet: false, lib: [], frames: 0, put: (p) => set(p) }));
+interface MPUI { o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showFwd: boolean; pick: boolean; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
+export const useMP = create<MPUI>((set) => ({ o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showFwd: false, pick: false, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useMP.getState();
-const setO = (p: Partial<PilotOpts>) => U().put({ o: { ...U().o, ...p }, tpl: "" });
+const setO = (p: Partial<PilotOpts>) => U().put({ o: { ...U().o, ...p }, prof: "" });
 const setS = (p: Partial<PuppetSet>) => U().put({ set: { ...U().set, ...p } });
 let libP: Promise<LibAnim[]> | null = null;
 const libReady = () => (libP ??= loadLib().then((c) => { const a = toLib3D(c.lib).anims; U().put({ lib: a }); return a; }));
 
-// the cursor anywhere over the canvas (world units), the wheel notches while piloting, a click on the canvas
+// the cursor anywhere over the canvas (world units), a click on the canvas
 const cur = { x: 0, y: 0, ok: false };
-let wheel = 0, click = false;
+let click = false;
 const toWorld = (cx: number, cy: number): [number, number] | null => { const el = document.querySelector(".t2-viewport"); if (!el) return null; const r = el.getBoundingClientRect(), v = S().view; return [v.cx + (cx - r.left - r.width / 2) / v.zoom, v.cy + (cy - r.top - r.height / 2) / v.zoom]; };
 const running = () => U().state === "preview" || U().state === "rec";
-if (typeof window !== "undefined") {
-  window.addEventListener("pointermove", (e) => { const w = toWorld(e.clientX, e.clientY); if (w) { cur.x = w[0]; cur.y = w[1]; cur.ok = true; } }, { passive: true });
-  window.addEventListener("wheel", (e) => { if (!running() || !U().o.moveZ) return; e.preventDefault(); e.stopPropagation(); wheel += e.deltaY < 0 ? 1 : -1; }, { capture: true, passive: false });      // Move Z: the wheel sizes it (the view does not zoom meanwhile)
-}
+if (typeof window !== "undefined") window.addEventListener("pointermove", (e) => { const w = toWorld(e.clientX, e.clientY); if (w) { cur.x = w[0]; cur.y = w[1]; cur.ok = true; } }, { passive: true });
 
+const selTargets = (s: Scene): Id[] => S().selection.map((id) => pilotTarget(s, id)?.id).filter((x, i, a): x is Id => !!x && a.indexOf(x) === i);
 // what is piloted: the selection's character / object, or the flock (leader first)
 function targetsNow(s: Scene, o: PilotOpts): Id[] {
-  const sel = S().selection.map((id) => pilotTarget(s, id)?.id).filter((x): x is Id => !!x);
-  if (!o.flock) return sel.slice(0, 1);
+  const sel = selTargets(s), mem = o.members.filter((m) => s.nodes[m]);
+  if (!mem.length) return sel.slice(0, 1);
   const lead = o.leader && s.nodes[o.leader] ? o.leader : sel[0]; if (!lead) return [];
-  return [lead, ...o.members.filter((m) => m !== lead && s.nodes[m])];
+  return [lead, ...mem.filter((m) => m !== lead)];
 }
 const kindLabel: Record<PKind, string> = { rig: "character", fb: "free-bone character", obj: "object" };
+const oanims = (): OAnim[] => [...ELASTIC, ...presetsOf<OAnim>("oanim").map((p) => ({ ...p.data, id: p.id, name: p.name, cat: "User Created" }))];
 async function sourceOf(o: PilotOpts): Promise<PSource> {
   if (!o.motion || !o.mId) return null;
   if (o.mKind === "ffd") return { kind: "ffd", id: o.mId };
+  if (o.mKind === "seq") return { kind: "seq" };
+  if (o.mKind === "anim") { const a = oanims().find((q) => q.id === o.mId); return a ? { kind: "anim", anim: a } : null; }
   const a = (await libReady()).find((q) => q.id === o.mId); return a ? { kind: "lib", src: { kind: "lib", anim: a }, id: a.id, name: a.n } : null;
 }
 
 let raf = 0, sess: PSession | null = null, before: Scene | null = null, f0 = 0, at = 0;
-const input = (): PIn => { const c = click; click = false; return { x: cur.x, y: cur.y, wheel, click: c }; };
+const input = (): PIn => { const c = click; click = false; return { x: cur.x, y: cur.y, click: c }; };
 // ▶ start piloting (Preview: nothing is kept; Record: the timeline runs from the playhead and every frame is kept)
 export async function startPilot(rec: boolean) {
   stopPilot(false); const o = U().o, set = U().set, s0 = S().doc.scene, ids = targetsNow(s0, o);
-  if (!ids.length) { S().say("🕹 Select a character or an object to pilot (with ④ Flock: the leader and its followers)"); U().put({ state: "" }); return; }
-  const src = await sourceOf(o); if (o.motion && o.mId && !src) S().say("🕹 The motion in ③ could not be loaded: piloting without it");
+  if (!ids.length) { S().say("🕹 Select a character or an object to pilot (a flock: its leader and followers, then Apply to Selected Objects)"); U().put({ state: "" }); return; }
+  const onPath = ids.find((id) => pathModOf(s0, id)); if (onPath) { S().say(`🕹 ${s0.nodes[onPath].name} follows a path: Path Properties › Detach From Path first, then pilot it again`); U().put({ state: "" }); return; }
+  const src = await sourceOf(o); if (o.motion && o.mId && !src) S().say("🕹 The Blend Motion could not be loaded: piloting without it");
   if (!cur.ok) { const n = s0.nodes[ids[0]]; cur.x = n?.t.x ?? 0; cur.y = n?.t.y ?? 0; }
-  const A = s0.anim ?? newAnim(), fps = A.fps ?? 24; f0 = S().frame; at = f0; wheel = 0; click = false; before = s0;
+  const A = s0.anim ?? newAnim(), fps = A.fps ?? 24; f0 = S().frame; at = f0; click = false; before = s0;
   const ext: Scene = rec ? { ...s0, anim: { ...A, frames: Math.max(A.frames, f0 + fps * 120) } } : s0, v = S().view;
   sess = startSession(ext, ids, o, set, src, [cur.x, cur.y], [v.cx, v.cy]);
-  U().put({ state: rec ? "rec" : "preview", frames: 0 });
+  U().put({ state: rec ? "rec" : "preview", frames: 0, pick: false });
   let last = 0, acc = 0;
   const tick = (now: number) => {
     if (!sess) return; if (!last) last = now; const dt = Math.min(0.25, (now - last) / 1000); last = now;
-    acc += dt * fps * (rec && set.half ? 0.5 : 1); let stepped = false;
+    acc += dt * fps; let stepped = false;
     while (acc >= 1) { acc -= 1; stepSession(sess, input(), rec); stepped = true; if (rec) at++; }
     if (stepped) {
       if (rec) { useApp.setState({ frame: at, time: at / fps }); S().preview(showSession(sess, applyPose(sess.base, at), at)); U().put({ frames: at - f0 }); }
@@ -74,16 +82,17 @@ export async function startPilot(rec: boolean) {
     raf = requestAnimationFrame(tick);
   };
   S().preview(sess.base); raf = requestAnimationFrame(tick);
-  S().say(rec ? `● Recording from frame ${f0}: move the mouse - Space stops (keeps the take), Esc cancels` : "👁 Preview: move the mouse - Space or Esc stops (nothing is kept)");
+  S().say(rec ? `● Recording from frame ${f0}: move the mouse - Space stops (keeps the take), Esc cancels` : "👁 Previewing: move the mouse - Space or Esc stops (nothing is kept)");
 }
-// ■ stop: keep = a recorded take becomes clips (one undo step); otherwise everything goes back as it was
+// ■ stop: keep = a recorded take becomes keys + a Puppet Clip (one undo step); otherwise everything goes back as it was
 export function stopPilot(keep: boolean) {
   if (raf) cancelAnimationFrame(raf); raf = 0; const s = sess, b = before, st = U().state; sess = null; before = null;
-  if (st === "preview" || st === "rec" || st === "armP" || st === "armR") U().put({ state: "" });
+  if (st) U().put({ state: "" });
   if (!s || !b) return;
   if (st === "rec" && keep && s.n > 0) {
-    const r = finishSession(s, b, f0), n = s.n; S().preview(applyPose(r.scene, f0)); S().commitFrom(b, `Motion Pilot: ${r.clips.length} take clip(s), frames ${f0} - ${f0 + n}`); S().setFrame(f0);
-    S().say(`🕹 Recorded frames ${f0} - ${f0 + n}: ${r.clips.length > 1 ? r.clips.length + " take clips (one per object)" : "one take clip"} on the 🎥 Motion row - ▶ play to watch, drag / loop / Flatten it there`); return;
+    const r = finishSession(s, b, f0), n = s.n, cl = r.clips.length + r.ffd.length; useApp.setState({ frame: f0, time: f0 / (r.scene.anim?.fps ?? 24) });      // back at the take's first frame before it is committed (nothing is auto-keyed at its end)
+    S().preview(applyPose(r.scene, f0)); S().commitFrom(b, `Motion Pilot: frames ${f0} - ${f0 + n}`); S().setFrame(f0);
+    S().say(`🕹 Recorded frames ${f0} - ${f0 + n}: transform keys on ${r.keyed.length > 1 ? r.keyed.length + " objects" : "the object"}'s rows${cl ? ` + ${cl > 1 ? cl + " Puppet Clips" : "one 🕹 Puppet Clip"}` : ""} - ▶ play to watch; right-click a position key › Convert to Path`); return;
   }
   S().preview(b); S().setFrame(f0); if (st === "rec") S().say("🕹 Take cancelled - nothing was recorded");
 }
@@ -93,109 +102,243 @@ if (typeof window !== "undefined") window.addEventListener("keydown", (e) => {
   if (t && ((t.tagName === "INPUT" && !["checkbox", "radio", "range", "button"].includes((t as HTMLInputElement).type)) || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
   const st = U().state;
   if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; if (st === "preview" || st === "rec") stopPilot(true); else void startPilot(st === "armR"); return; }
-  if (e.key === "Escape" && st) { e.preventDefault(); e.stopImmediatePropagation(); stopPilot(false); }
+  if (e.key === "Escape" && (st || U().pick)) { e.preventDefault(); e.stopImmediatePropagation(); if (st) stopPilot(false); U().put({ pick: false }); }
 }, true);
+
+// ---- Convert to Path (the timeline's right-click on a position key; the window's Path Properties) ----
+export function convertToPath(id: Id, a?: number, b?: number): boolean {
+  const s = S().doc.scene, t = pilotTarget(s, id)?.id ?? id, r = takeToPath(s, t, a, b);
+  if (!r) { S().say("⤳ Convert to Path needs position keys that move (record a 🕹 Motion Pilot take with Move on, or key Position X / Y)"); return false; }
+  S().setScene(r.scene, "Convert to Path", null, true); S().select([t]);
+  S().say(`⤳ "${r.scene.nodes[r.path].name}": the take's position keys are now a path - move its points with the Direct select tool (A); 🕹 Motion Pilot › Path Properties has Progression, Follow Path and the offsets`); return true;
+}
+const modP = (mid: string, patch: Modifier["p"], label: string, key?: string) => { const s = S().doc.scene; let next: Scene = { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, ...patch } } : m)) };
+  if (key) for (const k of Object.keys(patch)) next = setKey(next, MODK + mid, "p." + k, S().frame, patch[k] as number);      // offsets are keyed where the playhead is (CTA: Path_Offset keys)
+  S().setScene(next, label, "mpp:" + mid + Object.keys(patch).join(), !!key); };
+
+let pdrag: { mid: string; base: Scene; x: number; y: number; ox: number; oy: number } | null = null;
 export function motionPilotTool(): ToolHandler {
-  return { down() { if (running()) click = true; }, move() {}, up() {}, overlay() {}, busy: () => running(),
-    cancel() { if (U().state) stopPilot(false); }, finish() { if (!U().state) return false; stopPilot(false); return true; },
-    hint: () => (U().state === "rec" ? `● Recording (${U().frames} frames): move the mouse · click = ③ Motion click trigger · Space keeps it · Esc cancels` : U().state === "preview" ? "👁 Preview: move the mouse · Space / Esc stops" : U().state === "armR" ? "● Record armed: press Space to start" : "🕹 Motion Pilot: Space = preview · ● Record then Space = record a take") };
+  return {
+    down(p: Ptr) {
+      if (running()) { click = true; return; }
+      const s = S().doc.scene;
+      if (U().pick) {      // 🖉 the leader: what a click selects (the whole butterfly, not the wing under the pointer); the old leader follows now
+        const hit = hitTest(s, p.wx, p.wy, 6 / p.zoom), top = hit ? clickTarget(s, hit)[0] ?? hit : undefined, t = pilotTarget(s, top);
+        if (t) { const o = U().o; setO({ leader: t.id, members: [...o.members, ...(o.leader ? [o.leader] : [])].filter((m, i, a) => m !== t.id && a.indexOf(m) === i) }); S().say(`🕹 Leader Object: ${s.nodes[t.id].name}`); } else S().say("🖉 Nothing there - click the object that leads");
+        U().put({ pick: false }); return; }
+      if (U().state) return;
+      const tg = pilotTarget(s, S().selection[0]), m = tg ? pathModOf(s, tg.id) : undefined;      // Path Properties › Drag mode: drag the object along its path / off it
+      if (m) pdrag = { mid: m.id, base: s, x: p.wx, y: p.wy, ox: Number(m.p.ox ?? 0), oy: Number(m.p.oy ?? 0) };
+    },
+    move(p: Ptr) {
+      if (!pdrag || !p.buttons) return; const m = (pdrag.base.mods ?? []).find((q) => q.id === pdrag!.mid); if (!m) return;
+      const patch: Modifier["p"] = U().drag === "prog" ? { progress: Math.round((pathProgress(pdrag.base, String(m.p.path), p.wx - Number(m.p.ox ?? 0), p.wy - Number(m.p.oy ?? 0)) ?? 0) * 1000) / 10 } : { ox: Math.round(pdrag.ox + p.wx - pdrag.x), oy: Math.round(pdrag.oy + p.wy - pdrag.y) };
+      let next: Scene = { ...pdrag.base, mods: (pdrag.base.mods ?? []).map((q) => (q.id === m.id ? { ...q, p: { ...q.p, ...patch } } : q)) };
+      for (const k of Object.keys(patch)) if (k !== "progress" || pdrag.base.anim?.tracks[MODK + m.id]?.["p.progress"]) next = setKey(next, MODK + m.id, "p." + k, S().frame, patch[k] as number);
+      S().preview(next);
+    },
+    up() { if (!pdrag) return; const b = pdrag.base; pdrag = null; if (S().doc.scene !== b) S().commitFrom(b, U().drag === "prog" ? "Path: progression" : "Path: offset"); },
+    overlay() {}, busy: () => running() || !!pdrag,
+    cancel() { if (pdrag) { S().preview(pdrag.base); pdrag = null; } if (U().state) stopPilot(false); U().put({ pick: false }); },
+    finish() { if (!U().state && !U().pick) return false; if (U().state) stopPilot(false); U().put({ pick: false }); return true; },
+    hint: () => (U().pick ? "🖉 Click the object that leads the flock (Esc = cancel)" : U().state === "rec" ? `● Recording (${U().frames} frames): move the mouse · click = the Motion's click trigger · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing…… Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record" : "🕹 Motion Pilot: Press [SPACE] Key to Preview · ● Record then Space = record a take"),
+  };
 }
 
 // ---------------- the window ----------------
-const Tog = ({ on, set, k, children, title }: { on: boolean; set: (v: boolean) => void; k: string; children: React.ReactNode; title?: string }) => <button className={"mini mp-tog" + (on ? " on" : "")} data-mp={k} title={title} onClick={() => set(!on)}>{children}</button>;
-const Seg = <T extends string>({ v, opts, set, k }: { v: T; opts: [T, string][]; set: (v: T) => void; k: string }) => <span className="ced-seg mp-seg" data-mp={k}>{opts.map(([id, l]) => <button key={id} className={"mini" + (v === id ? " on" : "")} data-v={id} onClick={() => set(id)}>{l}</button>)}</span>;
-const Rng = ({ label, v, min, max, set, k, unit = "" }: { label: string; v: number; min: number; max: number; set: (v: number) => void; k: string; unit?: string }) => <label className="h3-q mp-rng"><span>{label}</span><input type="range" data-mp={k} min={min} max={max} value={v} onChange={(e) => set(+e.target.value)} /><b>{v}{unit}</b></label>;
-const Num = ({ v, set, k, min, max }: { v: number; set: (v: number) => void; k: string; min: number; max: number }) => <input type="number" className="mp-num" data-mp={k} value={v} min={min} max={max} onChange={(e) => set(Math.max(min, Math.min(max, +e.target.value || 0)))} onKeyDown={(e) => e.stopPropagation()} />;
-function Sec({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(id !== "flock");
-  return <div className="mp-sec" data-mpsec={id}><div className="mp-sh" onClick={() => setOpen(!open)}>{open ? "▾" : "▸"} {title}</div>{open ? <div className="mp-sb">{children}</div> : null}</div>;
+const stop = (e: React.KeyboardEvent) => e.stopPropagation();
+const num = (v: string, min: number, max: number) => Math.max(min, Math.min(max, +v || 0));
+const Chk = ({ k, on, set, children, title, dis }: { k: string; on: boolean; set: (v: boolean) => void; children: React.ReactNode; title?: string; dis?: boolean }) => <label className={"mp-chk" + (dis ? " off" : "")} title={title}><input type="checkbox" data-mp={k} checked={on} disabled={dis} onChange={(e) => set(e.target.checked)} /> {children}</label>;
+const Rad = ({ k, on, set, children, dis }: { k: string; on: boolean; set: () => void; children: React.ReactNode; dis?: boolean }) => <label className={"mp-chk" + (dis ? " off" : "")}><input type="radio" data-mp={k} checked={on} disabled={dis} onChange={set} /> {children}</label>;
+const Ax = ({ k, v, set, dis }: { k: string; v: PAx; set: (v: PAx) => void; dis?: boolean }) => <select className="mp-ax" data-mp={k} value={v} disabled={dis} title="The mouse direction that drives it (X = right, -X = left, Y = up, -Y = down)" onChange={(e) => set(e.target.value as PAx)}>{PAXES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>;
+// a slider with its number box (and the mouse-direction list beside it)
+function SN({ k, label, v, min, max, step, set, ax, setAx, dis, wide }: { k: string; label: string; v: number; min: number; max: number; step: number; set: (v: number) => void; ax?: PAx; setAx?: (v: PAx) => void; dis?: boolean; wide?: boolean }) {
+  return <div className={"mp-sn" + (dis ? " off" : "") + (wide ? " wide" : "")}><span>{label}</span><input type="range" data-mp={k + "-s"} min={min} max={max} step={step} value={v} disabled={dis} onChange={(e) => set(+e.target.value)} />
+    <input type="number" className="mp-num" data-mp={k} min={min} max={max} step={step} value={v} disabled={dis} onChange={(e) => set(num(e.target.value, min, max))} onKeyDown={stop} />{ax !== undefined && setAx ? <Ax k={k + "Ax"} v={ax} set={setAx} dis={dis} /> : <i className="mp-axgap" />}</div>;
 }
-function applyTemplate(v: string, kind: PKind | null) {
-  const mine = v.startsWith("u:"), u = U();
-  if (mine) { return; }
-  const t = PILOT_TEMPLATES.find((q) => q.id === v); if (!t) return;
-  const keep = { leader: u.o.leader, members: u.o.members };
-  let o: PilotOpts = { ...PILOT_DEFAULT, ...t.o, ...keep, ...(t.o.flock ? {} : { flock: u.o.flock }) };
-  if (t.motion) { if (kind === "obj") { o = { ...o, motion: false }; S().say(`🕹 "${t.name}": its ${t.motion[1]} motion is for characters - an object takes an FFD clip in ③ Motion`); } else o = { ...o, mKind: "lib", mId: t.motion[0], mName: t.motion[1] }; }
-  U().put({ o: withFlock(o), set: { ...u.set, ...(t.set ?? {}) }, tpl: v });
+// a wave's range: from .. to (🔒 = the same distance both ways)
+function FT({ k, label, a, b, min, max, step, set, lock, setLock, dis }: { k: string; label: string; a: number; b: number; min: number; max: number; step: number; set: (a: number, b: number) => void; lock?: boolean; setLock?: (v: boolean) => void; dis?: boolean }) {
+  return <div className={"mp-ft" + (dis ? " off" : "")}><span>{label}</span>
+    <input type="number" className="mp-num" data-mp={k + "0"} min={min} max={max} step={step} value={a} disabled={dis} onChange={(e) => { const v = num(e.target.value, min, max); set(v, lock ? -v : b); }} onKeyDown={stop} /><i className="mp-bar" />
+    <input type="number" className="mp-num" data-mp={k + "1"} min={min} max={max} step={step} value={b} disabled={dis} onChange={(e) => { const v = num(e.target.value, min, max); set(lock ? -v : a, v); }} onKeyDown={stop} />
+    {setLock ? <button className={"mini mp-lock" + (lock ? " on" : "")} data-mp={k + "L"} disabled={dis} title="Locked: the same distance both ways (-2 .. 2)" onClick={() => setLock(!lock)}>{lock ? "🔒" : "🔓"}</button> : <i className="mp-lockgap" />}</div>;
 }
-// Flock on with nobody in it yet: the selection is the flock (its first = the leader)
-function withFlock(o: PilotOpts): PilotOpts {
-  if (!o.flock || o.members.length) return o;
-  const s0 = S().doc.scene, sl = S().selection.map((id) => pilotTarget(s0, id)?.id).filter((x, i, a): x is Id => !!x && a.indexOf(x) === i);
-  return { ...o, leader: o.leader && s0.nodes[o.leader] ? o.leader : sl[0] ?? null, members: sl.filter((x) => x !== (o.leader ?? sl[0])) };
+const Tw = ({ k, v, set, dis }: { k: string; v: PTween; set: (v: PTween) => void; dis?: boolean }) => <select data-mp={k} value={v} disabled={dis} onChange={(e) => set(e.target.value as PTween)}>{PTWEENS.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>;
+const Int = ({ k, v, min, max, set, dis }: { k: string; v: number; min: number; max: number; set: (v: number) => void; dis?: boolean }) => <input type="number" className="mp-num" data-mp={k} min={min} max={max} value={v} disabled={dis} onChange={(e) => set(Math.round(num(e.target.value, min, max)))} onKeyDown={stop} />;
+function Sec({ id, title, children, shut }: { id: string; title: string; children: React.ReactNode; shut?: boolean }) {
+  const [open, setOpen] = useState(!shut);
+  return <div className="mp-sec" data-mpsec={id}><div className="mp-sh" onClick={() => setOpen(!open)}>{open ? "−" : "+"} {title}</div>{open ? <div className="mp-sb">{children}</div> : null}</div>;
+}
+// Set Forward Angle: where the drawing points (0 = up, 90 = right, 180 = down, 270 = left)
+function FwdDial({ v, set, close }: { v: number; set: (v: number) => void; close: () => void }) {
+  const pickAt = (e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(), a = (Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2)) * 180) / Math.PI; set((Math.round(a / 5) * 5 + 360) % 360); };
+  const a = (v * Math.PI) / 180;
+  return <div className="mp-pop" data-mppop="fwd"><div className="mp-ph">Set Forward Angle <button className="mini" data-mpb="fwdclose" onClick={close}>✕</button></div>
+    <p className="dim">Assign the forward angle for this graphic.</p>
+    <div className="mp-dialrow"><svg className="mp-dial" data-mp="fwdDial" viewBox="-62 -54 124 108" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pickAt(e); }} onPointerMove={(e) => { if (e.buttons) pickAt(e); }}>
+      <circle r="40" /><text x="0" y="-42" textAnchor="middle">0°</text><text x="52" y="3" textAnchor="middle">90°</text><text x="0" y="49" textAnchor="middle">180°</text><text x="-52" y="3" textAnchor="middle">270°</text>
+      <line x1="0" y1="0" x2={Math.sin(a) * 34} y2={-Math.cos(a) * 34} /><circle className="tip" cx={Math.sin(a) * 34} cy={-Math.cos(a) * 34} r="5" /></svg>
+      <div className="mp-dialside"><Int k="fwd" v={v} min={0} max={359} set={set} /><span className="dim">°</span>
+        <div className="row wrap">{[[0, "↑"], [90, "→"], [180, "↓"], [270, "←"]].map(([d, l]) => <button key={d} className={"mini" + (v === d ? " on" : "")} data-mpfwd={d} onClick={() => set(d as number)}>{l}</button>)}</div></div></div>
+    <p className="dim">The way the drawing's nose points: 90° = it is drawn facing right (most side views), 270° = facing left, 0° = pointing up (a plane or a bird seen from above).</p></div>;
+}
+function applyProfile(p: PProfile, kind: PKind | null) {
+  const u = U(); let o: PilotOpts = { ...u.o, ...p.o };
+  if (p.motion) { const m = kind === "obj" && p.motion.objKind ? { kind: p.motion.objKind, id: p.motion.objId!, name: p.motion.objName! } : p.motion;
+    if (kind === "obj" && m.kind === "lib") { o = { ...o, motion: false, mId: null, mName: "" }; S().say(`🕹 "${p.name}": its ${m.name} motion is for characters - pick an FFD clip, an elastic motion or a picture sequence in Motion`); }
+    else o = { ...o, motion: true, mKind: m.kind as PMKind, mId: m.id, mName: m.name }; }
+  U().put({ o, set: { ...u.set, ...(p.set ?? {}) }, prof: p.id });
 }
 export function MotionPilotPanel() {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ui = useMP(), o = ui.o, st = ui.set, [name, setName] = useState<string | null>(null);
-  const mine = usePresetList<{ o: PilotOpts; set: PuppetSet }>("pilot");
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), ui = useMP(), o = ui.o, st = ui.set, [name, setName] = useState<string | null>(null);
+  const mine = usePresetList<{ o: PilotOpts; set: PuppetSet }>("pilot"), myAnims = usePresetList<OAnim>("oanim");
   useEffect(() => { void libReady(); return () => { if (U().state) stopPilot(false); }; }, []);
   const tg = pilotTarget(sc, sel[0]), tn = tg ? sc.nodes[tg.id] : null, ids = targetsNow(sc, o), kind = tg?.kind ?? null, busy = ui.state === "preview" || ui.state === "rec";
-  const pickTpl = (v: string) => { if (v.startsWith("u:")) { const p = mine.find((q) => q.id === v.slice(2)); if (p) U().put({ o: withFlock({ ...PILOT_DEFAULT, ...p.data.o, leader: o.leader, members: o.members }), set: { ...PUPPET_DEFAULT, ...p.data.set }, tpl: v }); } else applyTemplate(v, kind); };
-  const ffdList = kind === "obj" || o.mKind === "ffd", motions = ffdList ? CLIPS.map((c) => ({ id: c.id, n: c.name, cat: c.sub })) : ui.lib.map((a) => ({ id: a.id, n: a.n, cat: a.cat }));
-  const arm = (r: boolean) => { if (busy) { stopPilot(true); return; } U().put({ state: r ? "armR" : "armP" }); S().setTool("pilot"); S().say(r ? "● Record armed: put the mouse where you want to start, press Space" : "👁 Preview armed: press Space, move the mouse"); };
-  return <div className="mp" data-mp-target={tg?.id ?? ""}>
-    <div className="mp-who">{tn ? <>🕹 <b>{tn.name}</b> <span className="dim">({kindLabel[tg!.kind]}{o.flock && ids.length > 1 ? ` · flock of ${ids.length}` : ""})</span></> : <span className="dim">Select a character or any object to pilot.</span>}</div>
-    <div className="row wrap mp-go">
-      <button className={"mini" + (ui.state === "preview" || ui.state === "armP" ? " on" : "")} data-mpb="preview" onClick={() => arm(false)}>{ui.state === "preview" ? "■ Stop" : "👁 Preview"}</button>
-      <button className={"mini mp-rec" + (ui.state === "rec" || ui.state === "armR" ? " on" : "")} data-mpb="record" onClick={() => arm(true)}>{ui.state === "rec" ? `■ Stop (${ui.frames} f)` : "● Record"}</button>
-      <button className={"mini" + (ui.showSet ? " on" : "")} data-mpb="settings" onClick={() => U().put({ showSet: !ui.showSet })}>⚙ Puppet Settings</button>
-    </div>
-    <p className="dim mp-tip">{ui.state === "armR" ? "● Armed: press Space to start recording." : ui.state === "armP" ? "👁 Armed: press Space to start." : busy ? "Space stops · Esc / right-click cancels." : "Click Preview or Record, then Space starts; Space again stops. Esc / right-click = cancel."}</p>
-    {ui.showSet ? <div className="mp-set" data-mpset="1"><div className="mp-sh">⚙ Puppet Settings</div>
-      <Rng label="Lazy Mouse" k="lazy" v={st.lazy} min={0} max={100} set={(v) => setS({ lazy: v })} />
-      <p className="dim">0 = glued to the cursor · 100 = slow, floaty follow (10 for a quick fly, 60 for a heavy balloon).</p>
-      <div className="mp-row"><span>Cursor start</span><Seg k="start" v={st.start} opts={[["object", "Object"], ["center", "Viewport center"]]} set={(v) => setS({ start: v })} /></div>
-      <label className="h3-chk"><input type="checkbox" data-mp="blend" checked={st.blend} onChange={(e) => setS({ blend: e.target.checked })} /> Blend with current motion <span className="dim">(off: the take replaces the clips under it)</span></label>
-      <div className="mp-row"><span>Key optimization</span><Seg k="opt" v={st.opt} opts={[["off", "Off"], ["smooth", "Smooth"], ["strong", "Strong"]]} set={(v) => setS({ opt: v })} /></div>
-      <div className="mp-row"><span>Record</span><Seg k="half" v={st.half ? "half" : "real"} opts={[["real", "Real time"], ["half", "½ speed"]]} set={(v) => setS({ half: v === "half" })} /></div>
-    </div> : null}
-    <div className="mp-row"><span>Template</span><select data-mp="tpl" value={ui.tpl} onChange={(e) => pickTpl(e.target.value)}><option value="">(your settings)</option>
-      {PILOT_TEMPLATES.map((t) => <option key={t.id} value={t.id} title={t.note}>{t.name}</option>)}
+  const pickProf = (v: string) => { if (v.startsWith("u:")) { const p = mine.find((q) => q.id === v.slice(2)); if (p) U().put({ o: { ...upOpts(p.data.o), leader: o.leader, members: o.members }, set: upSet(p.data.set), prof: v }); } else { const p = PILOT_PROFILES.find((q) => q.id === v); if (p) applyProfile(p, kind); else U().put({ prof: "" }); } };
+  const reset = (sec: "transform" | "wave") => { const d = sectionOf(PILOT_DEFAULT, sec); setO(d); S().say(`🕹 ${sec === "transform" ? "Transform" : "Wave"}: Reset All`); };
+  const arm = (r: boolean) => { if (busy) { stopPilot(true); return; } U().put({ state: r ? "armR" : "armP" }); S().setTool("pilot"); S().say(r ? "● Press [SPACE] Key to Record (put the mouse where you want to start)" : "👁 Press [SPACE] Key to Preview"); };
+  // Blend Motion: what can be dropped in for this target
+  const nKids = tn?.kind === "group" && kind === "obj" ? tn.children.length : 0;
+  const groups: [string, { v: string; l: string }[]][] = [];
+  if (kind !== "obj") groups.push(["Character motions", ui.lib.map((a) => ({ v: "lib:" + a.id, l: `${a.n} · ${a.cat}` }))]);
+  groups.push(["FFD clips (deform)", CLIPS.map((c) => ({ v: "ffd:" + c.id, l: `${c.name} · ${c.sub}` }))]);
+  groups.push(["Elastic motions", ELASTIC.map((a) => ({ v: "anim:" + a.id, l: a.name }))]);
+  if (myAnims.length) groups.push(["User Created", myAnims.map((p) => ({ v: "anim:" + p.id, l: "★ " + p.name }))]);
+  if (nKids > 1) groups.push(["Picture sequence", [{ v: "seq:seq", l: `This group's ${nKids} pictures (1 - ${nKids})` }]]);
+  const mVal = o.mId ? o.mKind + ":" + o.mId : "", known = groups.some(([, l]) => l.some((q) => q.v === mVal));
+  const pickMotion = (v: string) => { const i = v.indexOf(":"), k = v.slice(0, i) as PMKind, id = v.slice(i + 1), l = groups.flatMap(([, q]) => q).find((q) => q.v === v)?.l ?? ""; if (!v) setO({ mId: null, mName: "", motion: false }); else setO({ mKind: k, mId: id, mName: l.replace(/^★ /, "").replace(/ · .*$/, ""), motion: true }); };
+  const saveAnim = () => { if (!tg) { S().say("💾 Select the object whose keys to save first"); return; } const a = captureOAnim(sc, tg.id, (tn?.name ?? "Object") + " animation"); if (!a) { S().say("💾 This object has no keys of its own to save (key its opacity, size, turn, position, picture or an FFD layer at two frames or more)"); return; }
+    void savePreset("oanim", a.name, a).then((p) => { setO({ mKind: "anim", mId: p.id, mName: p.name, motion: true }); S().say(`💾 "${p.name}" saved (User Created): any object can blend it now`); }); };
+  const flock = o.members.filter((m) => sc.nodes[m]), lead = o.leader && sc.nodes[o.leader] ? o.leader : flock.length ? ids[0] ?? null : null;
+  const applyFlock = () => { const sl = selTargets(S().doc.scene); if (sl.length < 2) { S().say("🕹 Flock: select the leader and its followers first (Shift+click), then Apply to Selected Objects"); return; } const L = o.leader && sl.includes(o.leader) ? o.leader : sl[0]; setO({ leader: L, members: sl.filter((x) => x !== L) }); S().say(`🕹 Flock of ${sl.length}: ${S().doc.scene.nodes[L].name} leads, ${sl.length - 1} follow - Preview / Record pilots them all`); };
+  // Path Properties
+  const pm = tg ? pathModOf(sc, tg.id) : undefined, canPath = tg && !pm ? takeRange(sc, tg.id) : null, pnum = (k: string, d = 0) => Number(pm?.p[k] ?? d);
+  const paths = pm ? Object.values(sc.nodes).filter((n) => n.kind === "shape" && (n.geom.type === "path" || n.id === pm.p.path) && n.id !== tg?.id) : [];
+  const dis = !o.faceOn, turn = o.faceOn && o.face === "turn";
+  return <div className="mp" data-mp-target={tg?.id ?? ""} data-mp-state={ui.state}>
+    <div className="mp-who">{tn ? <>🕹 <b>{tn.name}</b> <span className="dim">({kindLabel[tg!.kind]}{flock.length && ids.length > 1 ? ` · flock of ${ids.length}` : ""})</span></> : <span className="dim">Select a character or any object to pilot.</span>}</div>
+    <div className="mp-row"><span>Puppet Profile</span><select data-mp="prof" value={ui.prof} onChange={(e) => pickProf(e.target.value)}><option value="">(your settings)</option>
+      {PFOLDERS.map((f) => <optgroup key={f} label={f}>{PILOT_PROFILES.filter((p) => p.folder === f).map((p) => <option key={p.id} value={p.id} title={p.note}>{p.name}</option>)}</optgroup>)}
       {mine.length ? <optgroup label="User Created">{mine.map((p) => <option key={p.id} value={"u:" + p.id}>★ {p.name}</option>)}</optgroup> : null}</select>
-      <button className="mini" data-mpb="save" title="💾 Save these settings as your own template (User Created)" onClick={() => setName("")}>💾</button>
-      {ui.tpl.startsWith("u:") ? <button className="mini" data-mpb="deltpl" title="Delete this template" onClick={() => { void deletePreset("pilot", ui.tpl.slice(2)); U().put({ tpl: "" }); }}>🗑</button> : null}</div>
-    {name !== null ? <div className="mp-row"><input autoFocus className="mp-name" placeholder="Template name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && name.trim()) { const { leader: _l, members: _m, ...rest } = o; void savePreset("pilot", name.trim(), { o: { ...rest, leader: null, members: [] }, set: st }).then((p) => U().put({ tpl: "u:" + p.id })); setName(null); } if (e.key === "Escape") setName(null); }} /><button className="mini" onClick={() => setName(null)}>✕</button></div> : null}
-    <Sec id="tr" title="① Transform">
-      <div className="row wrap"><Tog k="moveX" on={o.moveX} set={(v) => setO({ moveX: v })}>Move X</Tog><Tog k="moveY" on={o.moveY} set={(v) => setO({ moveY: v })}>Move Y</Tog><Tog k="moveZ" on={o.moveZ} set={(v) => setO({ moveZ: v })} title="The mouse wheel makes it bigger / smaller (nearer / further) while piloting">Move Z (wheel)</Tog></div>
-      <Rng label="Move strength" k="strength" v={o.strength} min={0} max={200} unit="%" set={(v) => setO({ strength: v })} />
-      <label className="h3-chk"><input type="checkbox" data-mp="rot" checked={o.rot} onChange={(e) => setO({ rot: e.target.checked })} /> Rotate: follow the cursor's direction</label>
-      {o.rot ? <Rng label="Angle limit" k="rotLimit" v={o.rotLimit} min={0} max={180} unit="°" set={(v) => setO({ rotLimit: v })} /> : null}
-      <label className="h3-chk"><input type="checkbox" data-mp="spd" checked={o.spd} onChange={(e) => setO({ spd: e.target.checked })} /> Scale by cursor speed</label>
-      {o.spd ? <div className="mp-row"><span>min / max %</span><Num k="spdMin" v={o.spdMin} min={10} max={400} set={(v) => setO({ spdMin: v })} /><Num k="spdMax" v={o.spdMax} min={10} max={400} set={(v) => setO({ spdMax: v })} /></div> : null}
-      <div className="mp-row"><span>Face direction</span><Seg k="face" v={o.face} opts={[["off", "Off"], ["flip", "Flip"], ["turn", "Turn"]]} set={(v) => setO({ face: v })} /></div>
-      {kind !== "rig" ? <label className="h3-chk"><input type="checkbox" data-mp="faceLeft" checked={o.faceLeft} onChange={(e) => setO({ faceLeft: e.target.checked })} /> The drawing faces left</label> : null}
-      <p className="dim">Flip = mirrored when the cursor goes the other way. Turn = a character turns through the front to its other side over a few frames (an object flips).</p>
+      <button className="mini" data-mpb="save" title="💾 Save the whole panel as your own Puppet Profile (User Created) - the settings, not the take" onClick={() => setName("")}>💾</button>
+      {ui.prof.startsWith("u:") ? <button className="mini" data-mpb="delprof" title="Delete this profile" onClick={() => { void deletePreset("pilot", ui.prof.slice(2)); U().put({ prof: "" }); }}>🗑</button> : null}</div>
+    {ui.prof && !ui.prof.startsWith("u:") ? <p className="dim mp-tip" data-mp="profnote">{PILOT_PROFILES.find((p) => p.id === ui.prof)?.note} <i>(a ready profile sets its own section; the others stay)</i></p> : null}
+    {name !== null ? <div className="mp-row"><input autoFocus className="mp-name" placeholder="Profile name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && name.trim()) { void savePreset("pilot", name.trim(), { o: { ...o, leader: null, members: [] }, set: st }).then((p) => U().put({ prof: "u:" + p.id })); setName(null); } if (e.key === "Escape") setName(null); }} /><button className="mini" onClick={() => setName(null)}>✕</button></div> : null}
+
+    <Sec id="tr" title="Transform">
+      <Chk k="move" on={o.move} set={(v) => setO({ move: v })}>Move</Chk>
+      <div className="mp-ind">
+        <SN k="mx" label="X" v={o.mx} min={0} max={3} step={0.1} dis={!o.move} set={(v) => setO({ mx: v })} />
+        <SN k="my" label="Y" v={o.my} min={0} max={3} step={0.1} dis={!o.move} set={(v) => setO({ my: v })} />
+        <SN k="mz" label="Z" v={o.mz} min={0} max={3} step={0.1} dis={!o.move} set={(v) => setO({ mz: v })} ax={o.mzAx} setAx={(v) => setO({ mzAx: v })} />
+        <div className={"mp-row2" + (o.move ? "" : " off")}><span>Space:</span><select data-mp="space" value={o.space} disabled={!o.move} onChange={(e) => setO({ space: e.target.value as PilotOpts["space"] })}><option value="world">World</option><option value="local">Local</option></select></div>
+      </div>
+      <Chk k="rot" on={o.rot} set={(v) => setO({ rot: v })} dis={turn} title={turn ? "Turn (Override Rotation) is on: it turns the object itself" : undefined}>Rotate</Chk>
+      <div className="mp-ind"><SN k="rr" label="R" v={o.rr} min={0} max={10} step={0.1} dis={!o.rot || turn} set={(v) => setO({ rr: v })} ax={o.rAx} setAx={(v) => setO({ rAx: v })} /></div>
+      <Chk k="scale" on={o.scale} set={(v) => setO({ scale: v })}>Scale</Chk>
+      <div className="mp-ind">
+        <SN k="sw" label="W" v={o.sw} min={0} max={10} step={0.1} dis={!o.scale} set={(v) => setO({ sw: v })} ax={o.swAx} setAx={(v) => setO({ swAx: v })} />
+        <SN k="sh" label="H" v={o.sh} min={0} max={10} step={0.1} dis={!o.scale || o.uni} set={(v) => setO({ sh: v })} ax={o.shAx} setAx={(v) => setO({ shAx: v })} />
+        <Chk k="uni" on={o.uni} set={(v) => setO({ uni: v })} dis={!o.scale}>Uniform Scale</Chk>
+      </div>
+      <div className="mp-line"><Chk k="faceOn" on={o.faceOn} set={(v) => setO({ faceOn: v })}>Face Cursor</Chk><button className={"mini" + (ui.showFwd ? " on" : "")} data-mpb="fwd" disabled={dis} title="Where the drawing points (0° up, 90° right, 180° down, 270° left)" onClick={() => U().put({ showFwd: !ui.showFwd })}>Set Forward Angle{o.fwd !== 90 ? ` (${o.fwd}°)` : ""}</button></div>
+      {ui.showFwd && !dis ? <FwdDial v={o.fwd} set={(v) => setO({ fwd: v })} close={() => U().put({ showFwd: false })} /> : null}
+      <div className="mp-ind">
+        <Rad k="faceFlip" on={o.face === "flip"} dis={dis} set={() => setO({ face: "flip" })}>Flip</Rad>
+        <Rad k="faceTurn" on={o.face === "turn"} dis={dis} set={() => setO({ face: "turn" })}>Turn (Override Rotation)</Rad>
+        <SN wide k="smooth" label="Smoothness" v={o.smooth} min={0} max={20} step={1} dis={!turn} set={(v) => setO({ smooth: v })} />
+      </div>
+      <button className="mini mp-wide" data-mpb="resetTr" onClick={() => reset("transform")}>Reset All</button>
     </Sec>
-    <Sec id="wave" title="② Wave (on top)">
-      <div className="mp-row"><label className="h3-chk"><input type="checkbox" data-mp="wY" checked={o.wY} onChange={(e) => setO({ wY: e.target.checked })} /> Move Y</label><Num k="wY0" v={o.wY0} min={-400} max={400} set={(v) => setO({ wY0: v })} /><Num k="wY1" v={o.wY1} min={-400} max={400} set={(v) => setO({ wY1: v })} /><span className="dim">px</span></div>
-      <div className="mp-row"><label className="h3-chk"><input type="checkbox" data-mp="wR" checked={o.wR} onChange={(e) => setO({ wR: e.target.checked })} /> Rotate</label><Num k="wR0" v={o.wR0} min={-180} max={180} set={(v) => setO({ wR0: v })} /><Num k="wR1" v={o.wR1} min={-180} max={180} set={(v) => setO({ wR1: v })} /><span className="dim">°</span></div>
-      <div className="mp-row"><label className="h3-chk"><input type="checkbox" data-mp="wS" checked={o.wS} onChange={(e) => setO({ wS: e.target.checked })} /> Scale</label><Num k="wS0" v={o.wS0} min={10} max={400} set={(v) => setO({ wS0: v })} /><Num k="wS1" v={o.wS1} min={10} max={400} set={(v) => setO({ wS1: v })} /><span className="dim">%</span></div>
-      <Rng label="Wave length" k="wLen" v={o.wLen} min={2} max={120} unit=" f" set={(v) => setO({ wLen: v })} />
-      <label className="h3-chk"><input type="checkbox" data-mp="wSpeed" checked={o.wSpeed} onChange={(e) => setO({ wSpeed: e.target.checked })} /> Speed follows the mouse <span className="dim">(faster flutter when it moves fast)</span></label>
+
+    <Sec id="wave" title="Wave">
+      <Chk k="wm" on={o.wm} set={(v) => setO({ wm: v })}>Move Amplitude</Chk>
+      <div className="mp-ind">
+        <FT k="wx" label="X" a={o.wx0} b={o.wx1} min={-100} max={100} step={0.1} dis={!o.wm} lock={o.wlx} setLock={(v) => setO({ wlx: v, ...(v ? { wx0: -Math.abs(o.wx1) } : {}) })} set={(a, b) => setO({ wx0: a, wx1: b })} />
+        <FT k="wy" label="Y" a={o.wy0} b={o.wy1} min={-100} max={100} step={0.1} dis={!o.wm} lock={o.wly} setLock={(v) => setO({ wly: v, ...(v ? { wy0: -Math.abs(o.wy1) } : {}) })} set={(a, b) => setO({ wy0: a, wy1: b })} />
+        <FT k="wz" label="Z" a={o.wz0} b={o.wz1} min={-100} max={100} step={0.1} dis={!o.wm} lock={o.wlz} setLock={(v) => setO({ wlz: v, ...(v ? { wz0: -Math.abs(o.wz1) } : {}) })} set={(a, b) => setO({ wz0: a, wz1: b })} />
+        <div className={"mp-row2" + (o.wm ? "" : " off")}><span>Space:</span><select data-mp="wmSpace" value={o.wmSpace} disabled={!o.wm} onChange={(e) => setO({ wmSpace: e.target.value as PilotOpts["space"] })}><option value="world">World</option><option value="local">Local</option></select></div>
+        <div className={"mp-row2" + (o.wm ? "" : " off")}><span>Tween:</span><Tw k="wmTween" v={o.wmTween} dis={!o.wm} set={(v) => setO({ wmTween: v })} /></div>
+        <div className={"mp-row2" + (o.wm ? "" : " off")}><span className="long">Loop Duration (Frame):</span><Int k="wmLen" v={o.wmLen} min={2} max={600} dis={!o.wm} set={(v) => setO({ wmLen: v })} /></div>
+      </div>
+      <Chk k="wr" on={o.wr} set={(v) => setO({ wr: v })}>Rotate Amplitude</Chk>
+      <div className="mp-ind">
+        <FT k="wr" label="Angle" a={o.wr0} b={o.wr1} min={-360} max={360} step={1} dis={!o.wr} lock={o.wlr} setLock={(v) => setO({ wlr: v, ...(v ? { wr0: -Math.abs(o.wr1) } : {}) })} set={(a, b) => setO({ wr0: a, wr1: b })} />
+        <div className={"mp-row2" + (o.wr ? "" : " off")}><span>Tween:</span><Tw k="wrTween" v={o.wrTween} dis={!o.wr} set={(v) => setO({ wrTween: v })} /><span className="long2">Loop Duration (Frame):</span><Int k="wrLen" v={o.wrLen} min={2} max={600} dis={!o.wr} set={(v) => setO({ wrLen: v })} /></div>
+      </div>
+      <Chk k="ws" on={o.ws} set={(v) => setO({ ws: v })}>Scale Amplitude</Chk>
+      <div className="mp-ind">
+        <FT k="wsw" label="W" a={o.wsw0} b={o.wsw1} min={1} max={1000} step={1} dis={!o.ws} set={(a, b) => setO({ wsw0: a, wsw1: b })} />
+        <FT k="wsh" label="H" a={o.wsLock ? o.wsw0 : o.wsh0} b={o.wsLock ? o.wsw1 : o.wsh1} min={1} max={1000} step={1} dis={!o.ws || o.wsLock} set={(a, b) => setO({ wsh0: a, wsh1: b })} />
+        <div className={"mp-row2" + (o.ws ? "" : " off")}><Chk k="wsLock" on={o.wsLock} dis={!o.ws} set={(v) => setO({ wsLock: v })}>Lock Ratio</Chk></div>
+        <div className={"mp-row2" + (o.ws ? "" : " off")}><span>Tween:</span><Tw k="wsTween" v={o.wsTween} dis={!o.ws} set={(v) => setO({ wsTween: v })} /><span className="long2">Loop Duration (Frame):</span><Int k="wsLen" v={o.wsLen} min={2} max={600} dis={!o.ws} set={(v) => setO({ wsLen: v })} /></div>
+      </div>
+      <Chk k="wMouse" on={o.wMouse} set={(v) => setO({ wMouse: v })}>Use Mouse Movement</Chk>
+      <div className="mp-ind"><p className="dim">Wave motion response is influenced by cursor movement. Faster mouse speed results in more turbulent motion.</p>
+        <SN wide k="wSpeed" label="Speed:" v={o.wSpeed} min={1} max={10} step={1} dis={!o.wMouse} set={(v) => setO({ wSpeed: v })} /></div>
+      <button className="mini mp-wide" data-mpb="resetWave" onClick={() => reset("wave")}>Reset All</button>
     </Sec>
-    <Sec id="motion" title="③ Motion">
-      <div className="row wrap"><label className="h3-chk"><input type="checkbox" data-mp="motion" checked={o.motion} onChange={(e) => setO({ motion: e.target.checked })} /> Blend Motion</label>
-        <label className="h3-chk" title="On: the motion stays where it is and the pilot moves it. Off: a clicked motion carries its own travel too (a leap forward)"><input type="checkbox" data-mp="inPlace" checked={o.inPlace} onChange={(e) => setO({ inPlace: e.target.checked })} /> Move in Place</label></div>
-      <div className="mp-row"><span>{ffdList ? "▦ FFD clip" : "🎥 Motion"}</span><select data-mp="mId" value={o.mId ?? ""} onChange={(e) => { const m = motions.find((q) => q.id === e.target.value); setO({ mId: m?.id ?? null, mName: m?.n ?? "", mKind: kind === "obj" ? "ffd" : "lib", motion: !!m }); }}>
-        <option value="">(none)</option>{motions.map((m) => <option key={m.id} value={m.id}>{m.n} · {m.cat}</option>)}</select>
-        <button className="mini" data-mpb="mclear" title="No motion" onClick={() => setO({ mId: null, mName: "", motion: false })}>🗑</button></div>
-      {kind === "obj" ? <p className="dim">Objects take an FFD clip (the 🎞 FFD library): it lands on a new FFD layer, its frames driven like a motion.</p> : null}
-      <div className="mp-row"><span>Trigger</span><Seg k="trig" v={o.trig} opts={[["move", "Use Mouse Movement"], ["click", "Use Mouse Click"]]} set={(v) => setO({ trig: v })} /></div>
-      {o.trig === "click" ? <div className="mp-row"><span>Click</span><Seg k="click" v={o.click} opts={[["play", "Click to Play"], ["loop", "Click to Loop"]]} set={(v) => setO({ click: v })} /></div> : null}
-      <Rng label="Speed" k="mSpeed" v={o.mSpeed} min={1} max={10} set={(v) => setO({ mSpeed: v })} />
-      <label className="h3-chk"><input type="checkbox" data-mp="reverse" checked={o.reverse} onChange={(e) => setO({ reverse: e.target.checked })} /> Reverse</label>
-      <p className="dim">Mouse Movement: the motion's frames go on while the mouse moves (Speed 3 = the feet keep up with the ground when it walks along X), it eases back when the mouse stops. Mouse Click: a click on the canvas plays it once / starts and stops a loop.</p>
+
+    <Sec id="motion" title="Motion">
+      <Chk k="motion" on={o.motion} set={(v) => setO({ motion: v })}>Blend Motion</Chk>
+      <div className="mp-ind">
+        <div className="mp-file"><select data-mp="mId" value={known ? mVal : ""} onChange={(e) => pickMotion(e.target.value)}><option value="">(none - pick a motion)</option>
+          {groups.map(([g, l]) => <optgroup key={g} label={g}>{l.map((m) => <option key={m.v} value={m.v}>{m.l}</option>)}</optgroup>)}</select>
+          <button className="mini" data-mpb="msave" title="💾 Save the selected object's own keys (opacity, size, turn, position, picture, FFD layer) as an animation any object can blend (User Created)" onClick={saveAnim}>💾</button>
+          <button className="mini" data-mpb="mclear" title="No motion" onClick={() => setO({ mId: null, mName: "", motion: false })}>🗑</button></div>
+        {o.mId && !known ? <p className="dim" data-mp="mwrong">"{o.mName}" is not for this {kind ? kindLabel[kind] : "selection"}: pick one from the list.</p> : null}
+        <div className="mp-right"><Chk k="inPlace" on={o.inPlace} set={(v) => setO({ inPlace: v })} title="On: the motion stays where it is and the pilot alone moves it. Off: a clicked motion (and an object animation) carries its own travel too">Move in Place</Chk></div>
+      </div>
+      <Rad k="trigMove" on={o.trig === "move"} set={() => setO({ trig: "move" })}>Use Mouse Movement</Rad>
+      <div className="mp-ind"><SN wide k="mSpeed" label="Speed:" v={o.mSpeed} min={1} max={10} step={1} dis={o.trig !== "move"} set={(v) => setO({ mSpeed: v })} />
+        <Chk k="reverse" on={o.reverse} dis={o.trig !== "move"} set={(v) => setO({ reverse: v })}>Reverse Animation</Chk></div>
+      <Rad k="trigClick" on={o.trig === "click"} set={() => setO({ trig: "click" })}>Use Mouse Click</Rad>
+      <div className="mp-ind"><Rad k="clickPlay" on={o.click === "play"} dis={o.trig !== "click"} set={() => setO({ click: "play" })}>Click to play</Rad><Rad k="clickLoop" on={o.click === "loop"} dis={o.trig !== "click"} set={() => setO({ click: "loop" })}>Click to loop</Rad></div>
     </Sec>
-    <Sec id="flock" title="④ Flock">
-      <label className="h3-chk"><input type="checkbox" data-mp="flock" checked={o.flock} onChange={(e) => { const on = e.target.checked; U().put({ o: withFlock({ ...o, flock: on }), tpl: "" }); }} /> Flock <span className="dim">(the others follow the leader's path)</span></label>
-      {o.flock ? <>
-        <div className="mp-row"><span>Leader</span><select data-mp="leader" value={o.leader ?? ""} onChange={(e) => setO({ leader: e.target.value || null })}>{[o.leader, ...o.members].filter((x, i, a): x is Id => !!x && !!sc.nodes[x] && a.indexOf(x) === i).map((id) => <option key={id} value={id}>{sc.nodes[id].name}</option>)}</select>
-          <button className="mini" data-mpb="addsel" title="Put the selected objects in the flock" onClick={() => { const s0 = S().doc.scene, add = S().selection.map((id) => pilotTarget(s0, id)?.id).filter((x): x is Id => !!x && x !== o.leader); setO({ leader: o.leader ?? add[0] ?? null, members: [...new Set([...o.members, ...add])].filter((m) => m !== (o.leader ?? add[0])) }); }}>＋ Add selected</button></div>
-        <div className="mp-flock">{o.members.filter((m) => sc.nodes[m]).map((m) => <span key={m} className="mp-mem" data-mpmem={m}>{sc.nodes[m].name}<button className="mini" onClick={() => setO({ members: o.members.filter((q) => q !== m) })}>✕</button></span>)}{!o.members.length ? <span className="dim">No followers yet: select them, ＋ Add selected.</span> : null}</div>
-        <div className="mp-row"><span>Follow delay</span><Seg k="delay" v={o.delay} opts={[["none", "None"], ["uniform", "Uniform"], ["random", "Random"]]} set={(v) => setO({ delay: v })} />{o.delay !== "none" ? <><Num k="delayF" v={o.delayF} min={1} max={60} set={(v) => setO({ delayF: v })} /><span className="dim">f</span></> : null}</div>
-        <p className="dim">Uniform = each one that many frames behind the one before (a line); Random = each its own delay, half to twice that (a loose flock). Each one gets its own take clip.</p>
-      </> : null}
+
+    <Sec id="flock" title="Flock Settings">
+      <div className="mp-row"><span className="long">Leader Object:</span><span className="mp-box" data-mp="leader">{lead ? sc.nodes[lead]?.name : <i className="dim">(none)</i>}</span><button className={"mini" + (ui.pick ? " on" : "")} data-mpb="pick" title="Pick the leader: click it on the canvas" onClick={() => { U().put({ pick: !ui.pick }); S().setTool("pilot"); if (!ui.pick) S().say("🖉 Click the object that leads the flock"); }}>🖉</button></div>
+      <div className="mp-row"><span className="long">Follow delay type</span><select data-mp="delay" value={o.delay} onChange={(e) => setO({ delay: e.target.value as PilotOpts["delay"] })}><option value="none">None</option><option value="uniform">Uniform</option><option value="random">Random</option></select></div>
+      <div className={"mp-row" + (o.delay === "none" ? " off" : "")}><span className="long">Delay Time (Frames):</span>{o.delay === "random" ? <><Int k="delayMin" v={o.delayMin} min={0} max={600} set={(v) => setO({ delayMin: v })} /><span className="mp-tilde">~</span><Int k="delayMax" v={o.delayMax} min={0} max={600} set={(v) => setO({ delayMax: v })} /></> : <Int k="delayF" v={o.delayF} min={0} max={600} dis={o.delay === "none"} set={(v) => setO({ delayF: v })} />}</div>
+      <p className="dim">Applying flock settings causes the subsequent objects to mimic the movement of the leader object.</p>
+      <button className="mini mp-wide" data-mpb="applyFlock" onClick={applyFlock}>Apply to Selected Objects</button>
+      {flock.length ? <div className="mp-flock">{flock.map((m) => <span key={m} className="mp-mem" data-mpmem={m}>{sc.nodes[m].name}<button className="mini" title="Take it out of the flock" onClick={() => setO({ members: o.members.filter((q) => q !== m) })}>✕</button></span>)}<button className="mini" data-mpb="clearFlock" onClick={() => setO({ leader: null, members: [] })}>No flock</button></div> : null}
     </Sec>
-    <div className="mp-foot"><GuideButton id="an-pilot" /> <span className="dim">Each take = one "🕹 Pilot take N" clip on the 🎥 Motion row: move / trim / loop / blend / Flatten it like any motion clip.</span></div>
+
+    {pm || canPath ? <Sec id="path" title="Path Properties">
+      {pm ? <>
+        <div className="mp-row"><span>Object:</span><b>{tn?.name}</b></div>
+        <div className="mp-row"><span>Path:</span><select data-mp="path" value={String(pm.p.path)} onChange={(e) => S().setScene(setPathOf(S().doc.scene, pm.id, e.target.value), "Path: pick another path")}>{paths.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></div>
+        <button className="mini mp-wide" data-mpb="detach" onClick={() => { S().setScene(detachPath(S().doc.scene, pm.id), "Detach From Path", null, true); S().say("⤳ Detached: the object stays where it is; the path stays in the scene (Ctrl+Z puts it back on)"); }}>Detach From Path</button>
+        <Chk k="keysOn" on={pm.p.keysOn !== false} set={(v) => S().setScene(followPathKeys(S().doc.scene, pm.id, v), "Follow path keys", null, true)} title="On: it passes each point of the path at the frame the take did. Off: one even run from the take's first frame to its last">Follow path keys</Chk>
+        <div className="mp-row"><span>Drag mode:</span><select data-mp="drag" value={ui.drag} onChange={(e) => { U().put({ drag: e.target.value as "prog" | "off" }); S().setTool("pilot"); }}><option value="prog">Progression</option><option value="off">Offset</option></select></div>
+        <SN wide k="progress" label="Progression:" v={Math.round(pnum("progress") * 10) / 10} min={0} max={100} step={0.1} set={(v) => modP(pm.id, { progress: v }, "Path: progression")} />
+        <div className="mp-line"><Chk k="orient" on={pm.p.orient !== false && pm.p.orient !== 0} set={(v) => modP(pm.id, { orient: v }, "Follow Path")}>Follow Path</Chk><Ax k="oax" v={(pm.p.oax as PAx) ?? "x"} dis={pm.p.orient === false} set={(v) => modP(pm.id, { oax: v }, "Follow Path: forward axis")} /></div>
+        <div className="mp-sub">Offset</div>
+        <div className="mp-off"><span>Move:</span>{(["ox", "oy", "oz"] as const).map((k, i) => <label key={k}>{"XYZ"[i]}<input type="number" className="mp-num" data-mp={k} value={pnum(k)} onChange={(e) => modP(pm.id, { [k]: +e.target.value || 0 }, "Path offset", "k")} onKeyDown={stop} /></label>)}</div>
+        <div className="mp-off"><span>Rotate:</span><label>R<input type="number" className="mp-num" data-mp="orot" value={pnum("orot")} onChange={(e) => modP(pm.id, { orot: +e.target.value || 0 }, "Path offset", "k")} onKeyDown={stop} /></label></div>
+        <div className="mp-off"><span>Scale:</span>{(["osw", "osh"] as const).map((k, i) => <label key={k}>{"WH"[i]}<input type="number" className="mp-num" data-mp={k} min={1} value={pnum(k, 100)} onChange={(e) => modP(pm.id, { [k]: Math.max(1, +e.target.value || 100) }, "Path offset", "k")} onKeyDown={stop} /></label>)}</div>
+        <button className="mini mp-wide" data-mpb="resetOff" onClick={() => S().setScene(resetPathOffset(S().doc.scene, pm.id), "Path: Reset offset", null, true)}>Reset offset (R)</button>
+        <p className="dim">The path is a pen path: move its points with the Direct select tool (A), add points with the Pen. Its Progression and Offset keys are on the timeline (the object's ⤳ Path follow rows); a change here keys the Offset at the playhead (frame {frame}).</p>
+      </> : <>
+        <p className="dim">This object has position keys (frames {canPath![0]} - {canPath![1]}). Convert them to a path you can reshape: select the keys on the timeline › right-click › Convert to Path, or:</p>
+        <button className="mini mp-wide" data-mpb="toPath" onClick={() => convertToPath(tg!.id)}>⤳ Convert to Path</button></>}
+    </Sec> : null}
+
+    {ui.showSet ? <div className="mp-pop" data-mpset="1"><div className="mp-ph">Puppet Settings <button className="mini" data-mpb="setclose" onClick={() => U().put({ showSet: false })}>✕</button></div>
+      <SN wide k="lazy" label="Lazy Mouse:" v={st.lazy} min={0} max={100} step={1} set={(v) => setS({ lazy: v })} />
+      <p className="dim">0 = glued to the cursor · 100 = a slow, floaty follow (a spider 5, a snail 60).</p>
+      <div className="mp-row"><span className="long">Cursor Start Position:</span></div>
+      <div className="mp-ind"><Rad k="startObject" on={st.start === "object"} set={() => setS({ start: "object" })}>Object Pivot</Rad><Rad k="startCenter" on={st.start === "center"} set={() => setS({ start: "center" })}>Viewport Center</Rad></div>
+      <Chk k="blend" on={st.blend} set={(v) => setS({ blend: v })} title="Off: the take replaces the motion clips under it. On: they stay and the take plays over them">Blend with current motion</Chk>
+      <Chk k="opt" on={st.opt} set={(v) => setS({ opt: v })} title="On: the fewest keys that keep the path. Off: a key on every frame">Transform Key Optimization</Chk>
+    </div> : null}
+    <div className="mp-foot">
+      <p className="dim mp-tip" data-mp="status">{ui.state === "rec" ? `● Recording…… ${ui.frames} frames · Press [SPACE] Key to Stop` : ui.state === "preview" ? "Previewing…… Press [SPACE] Key to Stop" : ui.state === "armR" ? "Press [SPACE] Key to Record" : ui.state === "armP" ? "Press [SPACE] Key to Preview" : "Preview or Record, then Space starts; Space again stops. Esc / right-click = cancel."}</p>
+      <div className="mp-go"><GuideButton id="an-pilot" />
+        <button className={"mini" + (ui.showSet ? " on" : "")} data-mpb="settings" title="Puppet Settings" onClick={() => U().put({ showSet: !ui.showSet })}>⚙</button>
+        <button className={"mini mp-btn" + (ui.state === "preview" || ui.state === "armP" ? " on" : "")} data-mpb="preview" onClick={() => arm(false)}>{ui.state === "preview" ? "■ Stop" : "👁 Preview"}</button>
+        <button className={"mini mp-btn mp-rec" + (ui.state === "rec" || ui.state === "armR" ? " on" : "")} data-mpb="record" onClick={() => arm(true)}>{ui.state === "rec" ? "■ Stop" : "● Record"}</button></div>
+    </div>
   </div>;
 }

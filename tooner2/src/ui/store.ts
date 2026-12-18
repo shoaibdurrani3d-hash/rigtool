@@ -1,5 +1,6 @@
 // App state (Zustand). The document is immutable; every edit goes through setScene (one undo step) or preview + commit (a drag = one step).
 import { applyRigs } from "../core/rig";
+import { posePaths } from "../core/mods";
 import { setFaceSetsListener } from "../core/face";
 import { create } from "zustand";
 import { newDoc } from "../core/doc";
@@ -95,10 +96,10 @@ export const useApp = create<AppState>((set, get) => ({
     if (next0 === s.doc.scene) return;
     const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
     const soloKey = (q: typeof next) => (q.anim?.layers ? q.root.filter((id) => q.anim!.layers![id]?.solo).join(",") : "");
-    const posed = soloKey(next) !== soloKey(s.doc.scene) ? applyPose(next, s.frame, focusRoots(next)) : applyRigs(next);      // solo changed: every layer it now shows is brought to this frame
+    const posed = soloKey(next) !== soloKey(s.doc.scene) ? applyPose(next, s.frame, focusRoots(next)) : applyRigs(posePaths(next, s.frame));      // solo changed: every layer it now shows is brought to this frame
     set({ doc: { ...s.doc, scene: posed }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
   },
-  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyRigs(applyFollow(next, s.doc.scene), focusRoots(next)) } })),      // labels follow a target being dragged (a label being dragged stays put)
+  preview: (next) => set((s) => ({ doc: { ...s.doc, scene: applyRigs(applyFollow(posePaths(next, s.frame), s.doc.scene), focusRoots(next)) } })),      // labels follow a target being dragged (a label being dragged stays put)
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;

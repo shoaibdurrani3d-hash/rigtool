@@ -27,10 +27,12 @@ export interface MClip {
   align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
   cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
   pin?: 1;      // MP-1: a Motion Pilot take - its place (ax / ay) and size are its own (never re-aligned), it does not crossfade over an overlap
+  tk?: 1;      // MP-2: a Motion Pilot "Puppet Clip" - while it plays, the object's own transform keys (the take's keys) rule over every clip
   fb?: 1;      // 3D-B: on a free-bone character (its bones' props "@mod:<modifier>|p.r_<bone>", core/fbMotion.ts)
 }
 export const FIX = "mfix.";
 export const ADD = new Set(["t.x", "t.y"]), MUL = new Set(["t.sx", "t.sy"]), ACC = new Set(["t.x", "t.y", "rig.view"]);      // added to a base / size factor / adds up pass after pass
+const TKP = new Set(["t.x", "t.y", "t.rot", "t.sx", "t.sy", "rig.view"]);
 export const mclipsOf = (s: Scene, char?: Id): MClip[] => ((s.anim as { mclips?: MClip[] } | undefined)?.mclips ?? []).filter((c) => !char || c.char === char);
 export const putMClips = (s: Scene, list: MClip[]): Scene => ({ ...s, anim: { ...(s.anim ?? { fps: 24, frames: 120, tracks: {} }), mclips: list } as typeof s.anim });
 export const mdur = (c: MClip) => Math.max(1, Math.round((c.len * (c.loop ?? 1)) / (c.speed ?? 1)));
@@ -103,6 +105,7 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
       else if (f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }      // holding its last pose / place
       else if (f < c.at && v === undefined) v = clipValue(c, p, c.at, base);
     });
+    if (own && TKP.has(p) && list.some((c) => c.tk && f >= c.at && f < mend(c))) v = kv(own, f);      // MP-2: under a Puppet Clip the take's own transform keys rule
     if (v === undefined) continue;
     if (fixes && inside) { const fx = tracks?.[FIX + p]; if (fx?.length) v += kv(fx, f); }
     out[p] = v;

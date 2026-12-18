@@ -37,8 +37,11 @@ import { toLib3D } from "../core/lib3d";
 import { svgPartGroups } from "../core/charImport";
 import { groupNodes } from "../core/doc";
 import { makeBoneChar } from "../core/boneChar";
-import { PILOT_DEFAULT, PILOT_TEMPLATES, PUPPET_DEFAULT } from "../core/pilot";
+import { PILOT_DEFAULT, PUPPET_DEFAULT } from "../core/pilot";
 import { pilotPath } from "../core/pilotRun";
+import { ELASTIC } from "../core/objAnims";
+import { takeToPath } from "../core/takePath";
+import { addGenerator, defaultSpec } from "../gen/generate";
 import { SPRING_SAMPLES, addSpringSample } from "../core/springSamples";
 import { humanBones } from "../core/fbHuman";
 import { bakeFbClip } from "../core/fbMotion";
@@ -633,23 +636,40 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "3D-B - FREE-BONE BEN: his layers with bones (Animate › 🦴 Bone Editor › 🧍 Human body › Human bones from layer names: 16 bones in one body, red rings = end effectors).\nThree 3D motions put on him as clips (🎥 3D Motion…, drawn at Front 0): Walk x2 at 0, Wave at 48, Kneel Down at 74 - each bone turns as the 3D skeleton does on screen,\nlimbs toward the camera look shorter, the hip drops. Double-click a clip on the 🎥 Motion row to change it; 📷 Custom Rig GUI = the dummy in the 🤸 Motion Key Editor.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 150 } } } }; }
     return { scene: applyPose(s, 10), select: id }; } },
-  { id: "pilot", title: "35 · Motion Pilot: Ben walks under the mouse and back (Walk by mouse movement, Flip), five butterflies follow a leader (Flock)", make: () => {
+  { id: "pilot", title: "35 · Motion Pilot: Ben walks under the mouse and back (Move X, Flip, Walk by mouse movement), five butterflies follow a leader (Turn + Flock)", make: () => {
     let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } };
     // Ben: a take recorded along a drawn mouse path (what 🕹 Motion Pilot › Walk under the cursor + ● Record makes): right, a stop, back
     const a = addLayeredCharacter(s); s = a.scene; const id = a.id;
     s = { ...s, nodes: { ...s.nodes, [id]: { ...s.nodes[id], name: "Ben", t: { ...s.nodes[id].t, x: s.frame.w * 0.2, y: s.frame.h * 0.98, sx: s.nodes[id].t.sx * 0.8, sy: s.nodes[id].t.sy * 0.8 } } } };
     const L3 = toLib3D(LIB as unknown as MotionLib), walk = L3.anims.find((q) => q.id === "walk")!, W = s.frame.w;
-    const tw = PILOT_TEMPLATES.find((q) => q.id === "walk")!, ob = { ...PILOT_DEFAULT, ...tw.o }, sb = { ...PUPPET_DEFAULT, ...tw.set };
+    const ob = { ...PILOT_DEFAULT, mx: 1, my: 0, faceOn: true, face: "flip" as const, motion: true, mKind: "lib" as const, mId: "walk", mName: "Walk", trig: "move" as const, mSpeed: 3 }, sb = { ...PUPPET_DEFAULT, lazy: 35 };      // Transform: Move X only + Face Cursor Flip; Motion: Walk by mouse movement
     const bx = (i: number) => (i < 64 ? i * 9 : i < 76 ? 63 * 9 : (63 - (i - 76)) * 9);
-    s = pilotPath(s, [id], ob, sb, { kind: "lib", src: { kind: "lib", anim: walk }, id: "walk", name: "Walk" }, 0, 140, (i) => ({ x: W * 0.2 + bx(i), y: 300, wheel: 0, click: false })).scene;
+    s = pilotPath(s, [id], ob, sb, { kind: "lib", src: { kind: "lib", anim: walk }, id: "walk", name: "Walk" }, 0, 140, (i) => ({ x: W * 0.2 + bx(i), y: 300, click: false })).scene;
     // five butterflies (Props › Spring Library sample: wings flap on springs), Flock: the leader flies a loop, the others follow it 6 frames apart
     const bf = SPRING_SAMPLES.find((q) => q.id === "butterfly")!, ids: Id[] = [];
     for (let i = 0; i < 5; i++) { const r = addSpringSample(s, bf, W * 0.3 - i * 60, s.frame.h * 0.3 + (i % 2) * 30, 0.42 - i * 0.03); s = r.scene; s = { ...s, nodes: { ...s.nodes, [r.id]: { ...s.nodes[r.id], name: "Butterfly " + (i + 1) } } }; ids.push(r.id); }
-    const tf = PILOT_TEMPLATES.find((q) => q.id === "flock")!, of = { ...PILOT_DEFAULT, ...tf.o, face: "off" as const, leader: ids[0], members: ids.slice(1) }, sf = { ...PUPPET_DEFAULT, ...tf.set };
-    s = pilotPath(s, ids, of, sf, null, 0, 140, (i) => ({ x: W * 0.3 + i * 7, y: s.frame.h * 0.3 - Math.sin(i / 13) * 120, wheel: 0, click: false })).scene;
-    s = note(s, "MOTION PILOT (MP-1) - Animate › 🕹 Motion Pilot (Ctrl+M): the mouse puppets the selected character or object; ● Record + Space = ONE \"🕹 Pilot take\" clip on its 🎥 Motion row.\nBen: Walk under the cursor (Move X, Face Flip, Walk by mouse movement - his body follows the walk's steps, the standing foot stays planted). Butterflies: Flock, the leader flies, the others follow 6 frames apart.\nPlay it; select Ben, open 🕹 Motion Pilot, 👁 Preview, Space, move the mouse - or ● Record a new take further on.");
+    const of = { ...PILOT_DEFAULT, faceOn: true, face: "turn" as const, fwd: 0, smooth: 5, wm: true, wy0: -1.2, wy1: 1.2, wmLen: 10, wMouse: true, leader: ids[0], members: ids.slice(1), delay: "uniform" as const, delayF: 6 }, sf = { ...PUPPET_DEFAULT, lazy: 25 };      // Transform: Move X / Y, Face Cursor Turn (drawn pointing up: Forward Angle 0); Wave: a flutter that runs with the mouse; Flock: Uniform 6
+    s = pilotPath(s, ids, of, sf, null, 0, 140, (i) => ({ x: W * 0.3 + i * 7, y: s.frame.h * 0.3 - Math.sin(i / 13) * 120, click: false })).scene;
+    s = note(s, "MOTION PILOT - Animate › 🕹 Motion Pilot (Ctrl+M): the mouse puppets the selected character or object. ● Record + Space = transform KEYS on its rows + one \"🕹 Puppet Clip\" on its 🎥 Motion row.\nBen: Transform Move X 1.0 / Y 0, Face Cursor Flip; Motion: Walk by Use Mouse Movement (his standing foot stays planted). Butterflies: Face Cursor Turn (Forward Angle 0°: drawn pointing up), Wave Move Amplitude, Flock Uniform 6 - the leader flies, the others follow.\nPlay it; select Ben, 🕹 Motion Pilot, 👁 Preview, Space, move the mouse - or right-click one of his Position X keys › Convert to Path.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }      // the note above the scene (not over Ben)
     return { scene: applyPose(s, 40), select: id }; } },
+  { id: "pilot2", title: "36 · Motion Pilot samples: bubbles fade in on a click one after another (Flock), a flame of 4 pictures, a jellyfish (Scale + Wave) whose take was converted to a path", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } }; const W = s.frame.w, H = s.frame.h;
+    // five bubbles, invisible at first: Motion = the elastic "Fade In" on Use Mouse Click › Click to play; Flock Uniform 8 = they appear one after another
+    const bub = SPRING_SAMPLES.find((q) => q.id === "bubble")!, fade = ELASTIC.find((a) => a.id === "el_fadein")!, ids: Id[] = [];
+    for (let i = 0; i < 5; i++) { const r = addSpringSample(s, bub, W * 0.14 + i * 80, H * 0.42 + (i % 2) * 50, 0.55 - i * 0.04); s = r.scene; s = { ...s, nodes: { ...s.nodes, [r.id]: { ...s.nodes[r.id], name: "Bubble " + (i + 1), opacity: 0 } } }; ids.push(r.id); }
+    s = pilotPath(s, ids, { ...PILOT_DEFAULT, wm: true, wx0: -0.6, wx1: 0.6, wy0: 0, wy1: 0, wmLen: 30, motion: true, mKind: "anim", mId: fade.id, mName: fade.name, trig: "click", click: "play", leader: ids[0], members: ids.slice(1), delay: "uniform", delayF: 8 }, { ...PUPPET_DEFAULT, lazy: 30 }, { kind: "anim", anim: fade }, 0, 140, (i) => ({ x: W * 0.14 + i * 3, y: H * 0.42 - i * 1.6, click: i === 10 })).scene;
+    // a flame of 4 pictures (four fires from the Fire generator in one group): Motion = Picture sequence by Use Mouse Movement - the pictures change while it is carried
+    const fl: Id[] = []; for (let k = 0; k < 4; k++) { const r = addGenerator(s, defaultSpec("fire", "single", undefined, { seed: 500 + k * 91, points: [{ x: W * 0.5, y: H * 0.93, s: 1.7, seed: 100 + k * 37 }] }), "Flame picture " + (k + 1)); s = r.scene; fl.push(r.id); }
+    const fg = groupNodes(s, fl, "Flame (4 pictures)"); s = fg.scene;
+    if (fg.id) s = pilotPath(s, [fg.id], { ...PILOT_DEFAULT, mx: 1, my: 0, motion: true, mKind: "seq", mId: "seq", mName: "Picture sequence", trig: "move", mSpeed: 3 }, { ...PUPPET_DEFAULT, lazy: 20 }, { kind: "seq" }, 0, 140, (i) => ({ x: W * 0.5 + Math.sin(i / 22) * W * 0.11, y: H * 0.9, click: false })).scene;
+    // a jellyfish swims up and away: Scale W 1.2 on -Y (smaller as the mouse goes up = depth), Wave sway; then its position keys › Convert to Path
+    const jl = SPRING_SAMPLES.find((q) => q.id === "jelly")!, jr = addSpringSample(s, jl, W * 0.8, H * 0.8, 0.75); s = { ...jr.scene, nodes: { ...jr.scene.nodes, [jr.id]: { ...jr.scene.nodes[jr.id], name: "Jellyfish" } } };
+    s = pilotPath(s, [jr.id], { ...PILOT_DEFAULT, scale: true, sw: 1.2, swAx: "-y", uni: true, wr: true, wr0: -6, wr1: 6, wrLen: 30 }, { ...PUPPET_DEFAULT, lazy: 45 }, null, 0, 140, (i) => ({ x: W * 0.8 - Math.sin(i / 26) * W * 0.09, y: H * 0.8 - i * 3.2, click: false })).scene;
+    const cp = takeToPath(s, jr.id); if (cp) s = cp.scene;
+    s = note(s, "MOTION PILOT SAMPLES - BUBBLES: Motion › Blend Motion = Fade In (Elastic motions), Use Mouse Click › Click to play, Flock Uniform 8: one click at frame 10, they appear one after another.\nFLAME: a group of 4 fire pictures; Blend Motion = Picture sequence, Use Mouse Movement - the pictures change while it is carried (its Picture row on the timeline).\nJELLYFISH: Scale W 1.2 on -Y (smaller as the mouse goes up), Wave Rotate; its position keys were converted to the green path (right-click a position key › Convert to Path) - select it: 🕹 Motion Pilot › Path Properties.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
+    return { scene: applyPose(s, 70), select: jr.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

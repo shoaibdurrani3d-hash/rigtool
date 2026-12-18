@@ -2562,9 +2562,47 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   CHANGED / NEW badges, sheet 2 = record result, Convert to Path, Puppet Profiles, samples, what is taken out, sheet 3 = the table to
   tick + build order (1 Transform / Face / Wave, 2 keys + Puppet Clip + Flock rest, 3 Blend Motion kinds, 4 Convert to Path,
   5 Profiles + examples + guide, 6 click every control, ONE final build). Old MP-1 takes must keep playing.
-  WAITING for the owner's OK - nothing of MP-2 is built. Scenery by the mouse = the owner's own ask, later, own mockup.
-- Not done / not tested: all of MP-2; a real mouse / tablet on the owner's PC; Move Z with a real wheel; the FFD path in the app
-  (unit-tested only); Turn on a free-bone character (flips).
+  Owner 2026-12-18: "Build MP-2".
+
+### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
+- core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
+  direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes
+  + uni (W 1 = x2 per frame height); faceOn + face flip / turn + fwd (0 up, 90 right...) + smooth. Wave = wm (wx / wy / wz from..to,
+  locks, wmSpace, wmTween linear / cycle / noise, wmLen), wr, ws (wsLock), wMouse + wSpeed; move units = 1% of the frame height.
+  Motion = motion, mKind lib / ffd / anim / seq, inPlace, trig, mSpeed, reverse, click. Flock = leader, members (none = no flock),
+  delay, delayF, delayMin / delayMax. PuppetSet = lazy, start, blend (default OFF as CTA), opt (boolean, never smooths: a smoothing
+  pass made the planted foot slide 17 px). PILOT_PROFILES in PFOLDERS "1. Transform" (CTA's 9 names) .. "4. Flock"; a ready profile
+  sets ITS OWN section only (SECTION / sectionOf), user profiles keep the whole panel (preset kind "pilot").
+- A TAKE (core/pilotRun.ts finishSession): takeKeys = transform KEYS on the object's own tracks (TRK t.x t.y t.rot t.sx t.sy rig.view;
+  only what moved; keys inside the take's frames replaced) + puppetClip = ONE MClip "🕹 Puppet Clip · <motion>" with the non-transform
+  values (bones, opacity, seq...), src pilot, pin, tk: 1. core/motionClips.ts mclipVals: under a tk clip the object's own TRK keys rule
+  over every clip. MP-1 takes (pin, no tk, t.x in the clip) still play (unit test). An FFD motion = an FFD layer named like the clip.
+- Blend Motion kinds: core/objAnims.ts OAnim (relative rows: opacity 0..1, t.sx / t.sy factor of how it ends, t.rot from how it ends,
+  t.x / t.y from the start, seq, ffd) - ELASTIC (Fade In / Out, Pop In, Bounce In, Elastic In, Spin In, Squash & Stretch, Pulse,
+  Blink, built from the timeline's fx easings), captureOAnim (💾 an object's own keys -> preset kind "oanim"), seqAnim. NEW keyable
+  "seq" (core/anim.ts: a group shows ONE layer, extra.seq, hold keys; seqApply in applyPose; PROPS row "Picture (sequence)").
+  PMotion.hold = an object animation keeps its frame when the mouse stops (a walk eases back to rest); a click motion holds its last
+  frame (mw stays 1).
+- Convert to Path (core/takePath.ts takeToPath): the position keys -> a pen path shape "<name> path" (points by segment-distance RDP,
+  green dashed) + a "path" modifier with pose: true + "p.progress" keys (each frame matched on its own stretch, forward only: there-
+  and-back and loops keep their order). core/mods.ts: posePaths(scene, frame) puts the object ON the path in the scene itself (called
+  in applyPose and in the store's setScene / preview: selection box and handles follow); the path modifier got offsets ox oy oz orot
+  osw osh + oax, works in the parent's space; Eff.sx / sy. followPathKeys, setPathOf, resetPathOffset, detachPath.
+- UI ui/motionPilot.tsx REWRITTEN as the mockup: Puppet Profile list, sections Transform / Wave / Motion / Flock Settings / Path
+  Properties (only when on a path or with position keys), Set Forward Angle dial and ⚙ Puppet Settings as boxes INSIDE the window (no
+  new windows / icons: owner's rule), sticky Preview / Record footer with CTA's status lines. Leader 🖉 = click on the canvas
+  (clickTarget: the whole object). Timeline: right-click a Position X / Y key -> "⤳ Convert to Path" (selected keys' frames or all).
+  The pilot tool drags an object on its path (Drag mode Progression / Offset). An object on a path is not piloted (Detach first).
+- Examples 35 (Ben keys + Puppet Clip, butterflies Turn + Wave + Flock) and 36 "pilot2" (bubbles Fade In on a click + Flock, a flame
+  of 4 fire pictures, a jellyfish on a converted path). Guide "an-pilot" rewritten. Tests: pilot.test.ts 22, pilotRun.test.ts 16.
+- CLICKED in the app before the build (Playwright, real mouse + keys; scratchpad mp2c/clickA.cjs 68 checks on Ben, clickB.cjs 28 on
+  the flock / objects). Found + fixed by clicking: the leader picker took the wing under the pointer; Convert to Path lost the far end
+  of a there-and-back walk; my scripts' own mistakes (a second module copy, frame timing) were not app faults.
+- SAID PLAINLY / NOT DONE: Move Z = size only (not the drawing order, not in the 🧊 3D View); a Puppet Profile is picked from the
+  list (no drag onto an object); the Wave / Motion / Flock profile names are mine; a real walk take has many Position X keys even
+  with Key Optimization (the planted foot needs them); no car sample (no car art). Not tested: a real mouse / tablet on the owner's
+  PC, Space "Local" on a rotated parent, a flock of characters, export of a take.
+- WAITING on the owner: ORG-1 reorganisation (do not start), the "hundreds of issues" list, scenery by the mouse (own mockup).
 
 ### TUTORIAL BOOK + FIX ROUND 2026-12-17 (owner: "create complete tutorials on all the features ... from Cartoon Animator" -> "Write all tutorials" -> "Fix tutorial bugs")
 - Tutorial book: tooner2/docs/tutorials (book.json + chapters/t1..t13.json + tN/shots.cjs screenshot scripts + pictures; shared helper
