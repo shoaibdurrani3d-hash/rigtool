@@ -1,0 +1,185 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>MP-2 Motion Pilot: your brief vs what is built + the rest</title>
+<style>
+:root { --bg:#16181d; --pan:#1f2229; --pan2:#262a33; --line:#343946; --tx:#e6e9ef; --dim:#9aa3b2; --acc:#4d8dff; --red:#ff6b6b; --grn:#3ccf91; --gold:#ffd27a; --org:#ffa94d; }
+* { box-sizing:border-box; } body { margin:0; background:#0f1115; color:var(--tx); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+.sheet { width:1600px; margin:0 auto 28px; background:var(--bg); border:1px solid var(--line); padding:22px 26px; }
+h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:21px; margin:0 0 8px; } h3 { font-size:15px; margin:14px 0 6px; color:var(--gold); }
+.sub { color:var(--dim); margin:0 0 14px; font-size:15px; }
+table { width:100%; border-collapse:collapse; font-size:13.5px; } th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; } th { background:var(--pan2); }
+td.g { background:#1d2433; font-weight:700; white-space:nowrap; }
+.ok { color:#000; background:var(--grn); } .part { color:#000; background:var(--org); } .no { color:#fff; background:#c0392b; } .own { color:#000; background:#f7d154; }
+.chip { display:inline-block; border-radius:9px; padding:0 8px; font-size:12px; font-weight:700; white-space:nowrap; }
+.wrong { background:#2a1d20; border:1px solid #5a3036; border-radius:8px; padding:12px 16px; margin-top:14px; font-size:14.5px; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:22px; } .three { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+.panel { background:var(--pan); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:12.5px; }
+.panel h4 { margin:0 0 8px; font-size:14px; display:flex; justify-content:space-between; }
+.secT { font-weight:700; margin:9px 0 6px; color:#fff; border-top:1px solid var(--line); padding-top:7px; }
+.row { display:flex; gap:6px; align-items:center; margin:0 0 6px; flex-wrap:wrap; } .lab { color:var(--dim); width:118px; flex:none; }
+.btn { background:var(--pan2); border:1px solid var(--line); border-radius:5px; padding:2px 8px; font-size:12px; } .btn.on { background:#2b3a55; border-color:#5b8ad0; } .btn.pri { background:var(--acc); border-color:var(--acc); }
+.num { background:#12141a; border:1px solid var(--line); border-radius:4px; padding:1px 7px; min-width:44px; text-align:right; font-size:12px; }
+.new { background:var(--grn); color:#000; font-size:10px; padding:0 5px; border-radius:7px; font-weight:700; margin-left:4px; } .chg { background:var(--gold); color:#000; font-size:10px; padding:0 5px; border-radius:7px; font-weight:700; margin-left:4px; }
+.card { background:#ece4d6; border-radius:8px; position:relative; overflow:hidden; height:330px; display:flex; align-items:flex-end; justify-content:center; }
+.card img { height:98%; } .cap { font-size:13px; margin-top:6px; } .cap b { color:var(--gold); }
+.cur { position:absolute; width:0; height:0; } .cur::before { content:""; position:absolute; left:-2px; top:-2px; border:9px solid transparent; border-left-color:#111; border-top-color:#111; transform:rotate(8deg); }
+.cur::after { content:attr(data-l); position:absolute; left:18px; top:10px; background:#111; color:#fff; font-size:11px; padding:1px 6px; border-radius:8px; white-space:nowrap; }
+.ray { position:absolute; height:2px; background:repeating-linear-gradient(90deg,#3b6fd6 0 6px,transparent 6px 11px); transform-origin:left center; }
+.steps { counter-reset:s; } .steps div { counter-increment:s; margin-bottom:8px; font-size:14.5px; } .steps div::before { content:counter(s); display:inline-block; width:24px; height:24px; border-radius:50%; background:var(--acc); text-align:center; margin-right:8px; font-weight:700; }
+ul { margin:6px 0 0; padding-left:20px; } li { margin-bottom:5px; }
+</style></head><body>
+
+<!-- SHEET 1: the brief vs what is built -->
+<div class="sheet" id="s1">
+<h1>Motion Pilot · your brief against what is built (MP-1)</h1>
+<p class="sub">Your brief: three Cartoon Animator videos (<i>Motion Pilot - FLOCK fish</i>, <i>Motion Pilot - Autumn</i>, <i>How to Blend Animated Effects &amp; Trigger a Motion with Mouse Operation</i>), the panel screenshot, and your message of 5 Dec: <i>"motion pilot has many features that all control by mouse move and click: opacity, position, rotation, character pose, animations, path animation, and FFD all can be controlled by mouse movement, and on click different actions."</i> Later the same day: scenery by the mouse too.</p>
+<table>
+<tr><th style="width:23%">From your brief</th><th style="width:33%">Cartoon Animator's control</th><th style="width:33%">What MP-1 has today</th><th>State</th></tr>
+<tr><td class="g" rowspan="5">① Transform</td><td>Move X / Y / Z: a factor for each axis (how far it follows the cursor)</td><td>Move X / Y / Z on-off buttons + ONE strength for all</td><td><span class="chip part">partly</span></td></tr>
+<tr><td>Space: Local / World</td><td>-</td><td><span class="chip no">missing</span></td></tr>
+<tr><td>Rotate: R amount (the cursor's travel turns it)</td><td>"Rotate: follow the cursor's direction" + angle limit</td><td><span class="chip own">my own version</span></td></tr>
+<tr><td>Scale: W / H amounts, Uniform Scale</td><td>"Scale by cursor speed" min / max</td><td><span class="chip own">my own version</span></td></tr>
+<tr><td>Face Cursor: Flip / Turn, Smoothness 0-100, Set Forward Angle, Reset All</td><td>Off / Flip / Turn + "the drawing faces left"; no Smoothness, no Forward Angle, no Reset All</td><td><span class="chip part">partly</span></td></tr>
+<tr><td class="g" rowspan="3">② Wave</td><td>Move Amplitude X / Y / Z: offset + amplitude each, lock, Space, Tween, Loop Duration</td><td>Move Y only (a range), one wave length</td><td><span class="chip part">partly</span></td></tr>
+<tr><td>Rotate Amplitude (angle, tween, loop) · Scale Amplitude (W / H, lock ratio, tween, loop)</td><td>Rotate range, Scale range; no tween, no own loop length each</td><td><span class="chip part">partly</span></td></tr>
+<tr><td>Use Mouse Movement (wave speed follows the cursor)</td><td>"Speed follows the mouse"</td><td><span class="chip ok">built</span></td></tr>
+<tr><td class="g" rowspan="3">③ Motion</td><td>Blend Motion: a walk / run loop, a SPRITE sequence (4 / 8 / 12 pictures, a flame), an elastic motion, an FFD motion + Move in Place</td><td>A library motion (characters) or an FFD clip (objects). No sprite sequence, no elastic motion</td><td><span class="chip part">partly</span></td></tr>
+<tr><td>Use Mouse Movement: Speed, Reverse Animation</td><td>Built (+ the standing foot stays planted when walking)</td><td><span class="chip ok">built</span></td></tr>
+<tr><td>Use Mouse Click: Click to Play / Click to Loop</td><td>Built</td><td><span class="chip ok">built</span></td></tr>
+<tr><td class="g">④ Flock</td><td>Leader Object, Follow Delay None / Uniform / Random, Delay Time (Random = min..max), Apply to Selected Objects</td><td>Built (Random uses half..twice of one number, not min..max)</td><td><span class="chip ok">built</span></td></tr>
+<tr><td class="g">⚙ Puppet Settings</td><td>Lazy Mouse, Cursor Start Position, Blend with current motion, Transform Key Optimization</td><td>Built (+ Record at ½ speed)</td><td><span class="chip ok">built</span></td></tr>
+<tr><td class="g">Preview / Record</td><td>Space starts / stops; a take = a clip on the Motion track</td><td>Built: one "🕹 Pilot take" clip per object, one undo</td><td><span class="chip ok">built</span></td></tr>
+<tr><td class="g" rowspan="7">Your 5 Dec list:<br>everything by the mouse</td><td>Position</td><td>Built (Move X / Y / Z)</td><td><span class="chip ok">built</span></td></tr>
+<tr><td>Rotation by the mouse</td><td>Only "follows direction" and the wave</td><td><span class="chip part">partly</span></td></tr>
+<tr><td>Opacity by the mouse</td><td>-</td><td><span class="chip no">missing</span></td></tr>
+<tr><td>Character POSE by the mouse (blend poses, head looks at the cursor, hand reaches it)</td><td>-</td><td><span class="chip no">missing</span></td></tr>
+<tr><td>Animations by the mouse</td><td>One motion (movement or click)</td><td><span class="chip ok">built</span></td></tr>
+<tr><td>PATH animation by the mouse (it runs along a drawn path)</td><td>-</td><td><span class="chip no">missing</span></td></tr>
+<tr><td>FFD by the mouse</td><td>An FFD clip's frames (objects, not yet clicked through in the app); no squash on speed</td><td><span class="chip part">partly</span></td></tr>
+<tr><td class="g">On click: different actions</td><td>Fade in / out, play / loop, jump to a pose, fire an FFD, show / hide, next sprite</td><td>Only play / loop the one motion</td><td><span class="chip no">missing</span></td></tr>
+<tr><td class="g">Scenery by the mouse</td><td>Wind gust by a swipe, click = shake, camera wiggle, clouds, lights shimmer, throw / gravity</td><td>-</td><td><span class="chip no">missing</span></td></tr>
+</table>
+<div class="wrong"><b>What I did wrong:</b> MP-1 covers about half of your brief. In ① Transform and ② Wave I built my own controls (Rotate follows direction, Scale by speed, one Wave Y) instead of Cartoon Animator's (amounts per axis, Space, Tween, Loop Duration, Smoothness, Forward Angle). I left out opacity, pose, path and click actions and called them "later" in one line, without showing you this table first. That is the same mistake you told me about.<br>
+<b>How I will do better:</b> the next part makes the panel the same as Cartoon Animator control by control (the yellow and orange rows), then adds your list (the red rows). I keep this table in the notes and tick each row only after I have clicked it in the app.</div>
+</div>
+
+<!-- SHEET 2: the panel the same as CTA -->
+<div class="sheet" id="s2">
+<h2>Part A · the panel made the same as Cartoon Animator</h2>
+<p class="sub">Left: MP-1's window today (from the app). Right: the same window with Cartoon Animator's controls. <span class="chg">CHANGED</span> = my own version replaced by CTA's, <span class="new">NEW</span> = was missing. What MP-1 already does stays (templates, the planted foot, ½ speed).</p>
+<div style="display:grid;grid-template-columns:350px 1fr 1fr;gap:18px;align-items:start">
+  <div><img src="mockmp2/mp1-window.png" style="width:100%;border:1px solid var(--line);border-radius:6px"><div class="cap">MP-1 today</div></div>
+  <div class="panel"><h4>🕹 Motion Pilot · Ben <span>📖 ✕</span></h4>
+    <div class="row"><span class="btn">👁 Preview</span><span class="btn pri">● Record</span><span class="btn">⚙ Puppet Settings</span><span class="btn">↺ Reset All<span class="new">NEW</span></span></div>
+    <div class="row"><span class="lab">Template</span><span class="btn" style="flex:1">Walk under the cursor ▾</span><span class="btn">💾</span></div>
+    <div class="secT">① Transform</div>
+    <div class="row"><span class="lab">Move<span class="chg">CHANGED</span></span>X <span class="num">100</span> Y <span class="num">0</span> Z <span class="num">0</span> %</div>
+    <div class="row"><span class="lab">Space<span class="new">NEW</span></span><span class="btn on">World</span><span class="btn">Local</span></div>
+    <div class="row"><span class="lab">Rotate<span class="chg">CHANGED</span></span>R <span class="num">0</span> % <span style="color:var(--dim)">(the cursor's travel turns it)</span></div>
+    <div class="row"><span class="lab">Scale<span class="chg">CHANGED</span></span>W <span class="num">0</span> H <span class="num">0</span> % <span class="btn on">🔗 Uniform</span></div>
+    <div class="row"><span class="lab">Face Cursor</span><span class="btn">Off</span><span class="btn on">Flip</span><span class="btn">Turn</span></div>
+    <div class="row"><span class="lab">Smoothness<span class="new">NEW</span></span><span class="num">50</span> <span style="color:var(--dim)">0 = snaps, 100 = slow turn</span></div>
+    <div class="row"><span class="lab">Forward Angle<span class="new">NEW</span></span><span class="btn">◐ Set Forward Angle</span><span class="num">0°</span> <span style="color:var(--dim)">which way the art points</span></div>
+    <div class="row"><span class="lab" style="width:auto">Kept as extras (off by default): ☐ Rotate along the path · ☐ Scale by cursor speed</span></div>
+  </div>
+  <div class="panel">
+    <div class="secT" style="border-top:0;margin-top:0;padding-top:0">② Wave</div>
+    <div class="row"><span class="lab">Move Amplitude<span class="chg">CHANGED</span></span></div>
+    <div class="row"><span class="lab" style="padding-left:14px">X offset / amp</span><span class="num">0</span><span class="num">0</span> 🔒</div>
+    <div class="row"><span class="lab" style="padding-left:14px">Y offset / amp</span><span class="num">0</span><span class="num">12</span> 🔒</div>
+    <div class="row"><span class="lab" style="padding-left:14px">Z offset / amp</span><span class="num">0</span><span class="num">0</span> 🔒</div>
+    <div class="row"><span class="lab">Space · Tween<span class="new">NEW</span></span><span class="btn on">World</span><span class="btn">Local</span><span class="btn">Ease in-out ▾</span></div>
+    <div class="row"><span class="lab">Loop Duration</span><span class="num">10</span> f</div>
+    <div class="row"><span class="lab">Rotate Amplitude</span><span class="num">8°</span><span class="btn">Linear ▾<span class="new">NEW</span></span> loop <span class="num">24</span> f<span class="new">NEW</span></div>
+    <div class="row"><span class="lab">Scale Amplitude</span>W <span class="num">5</span> H <span class="num">5</span> % 🔗 <span class="btn">Linear ▾<span class="new">NEW</span></span> loop <span class="num">24</span> f<span class="new">NEW</span></div>
+    <div class="row"><span class="btn on">☑ Use Mouse Movement</span> <span style="color:var(--dim)">(wave speed follows the cursor)</span></div>
+    <div class="secT">③ Motion</div>
+    <div class="row"><span class="btn on">☑ Blend Motion</span><span class="btn on">☑ Move in Place</span></div>
+    <div class="row"><span class="lab">Clip</span><span class="btn" style="flex:1">🎥 Walk ▾</span><span class="btn">🗑</span></div>
+    <div class="row"><span class="lab">Kinds<span class="new">NEW</span></span><span class="btn on">Motion</span><span class="btn">Sprite sequence</span><span class="btn">Elastic motion</span><span class="btn">FFD clip</span></div>
+    <div class="row"><span class="lab">Trigger</span><span class="btn on">Use Mouse Movement</span><span class="btn">Use Mouse Click</span></div>
+    <div class="row"><span class="lab">Speed</span><span class="num">3</span><span class="btn">☐ Reverse Animation</span></div>
+    <div class="secT">④ Flock Settings</div>
+    <div class="row"><span class="lab">Leader Object</span><span class="btn">Fish 1 ▾</span><span class="btn">Apply to Selected Objects</span></div>
+    <div class="row"><span class="lab">Follow Delay</span><span class="btn">None</span><span class="btn">Uniform</span><span class="btn on">Random</span> min <span class="num">3</span> max <span class="num">12</span> f<span class="chg">CHANGED</span></div>
+  </div>
+</div>
+<h3>What each change means, with examples</h3>
+<div class="three" style="font-size:13.5px">
+<div><b>Move X / Y / Z factors.</b> 100 = follows the cursor fully, 50 = half as far, 0 = not at all, -100 = mirrored. Examples: ① Ben walking: X 100, Y 0; ② a far cloud: X 20 (parallax); ③ a shadow: X 100, Y -30.</div>
+<div><b>Rotate R / Scale W H.</b> The cursor's travel turns and sizes it. Examples: ① a wheel: R 100 = it rolls as it goes; ② a balloon: W H 10 = it swells a little going up; ③ 0 = off (today's default).</div>
+<div><b>Sprite sequence / Elastic motion.</b> Examples: ① a flame from 4 pictures that advance with the mouse; ② a leaf turning (Autumn video); ③ fireflies popping in with an elastic "Fade In" on a click.</div>
+</div>
+</div>
+
+<!-- SHEET 3: your list: everything by the mouse + click actions -->
+<div class="sheet" id="s3">
+<h2>Part B · your list: pose, opacity, rotation, path and FFD by the mouse + click actions</h2>
+<p class="sub">Two new sections in the same window (no new window, no new icon): <b>⑤ Mouse drives</b> = rows of "this mouse input → that value", and <b>⑥ Click actions</b>. All of it lands in the same take clip. Pictures: real Ben posed in the app by the same head turn and arm reach the build will use; the arrow is the cursor.</p>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:12px">
+  <div><div class="card"><img src="mockmp2/look-left.png"><span class="cur" data-l="cursor" style="left:16%;top:22%"></span></div><div class="cap"><b>Head looks at the cursor</b> (left)</div></div>
+  <div><div class="card"><img src="mockmp2/look-up.png"><span class="cur" data-l="cursor" style="left:66%;top:6%"></span></div><div class="cap"><b>Head looks at the cursor</b> (up, right)</div></div>
+  <div><div class="card"><img src="mockmp2/look-right.png"><span class="cur" data-l="cursor" style="left:78%;top:24%"></span></div><div class="cap"><b>Head looks at the cursor</b> (right)</div></div>
+  <div><div class="card"><img src="mockmp2/reach-l.png"><span class="cur" data-l="cursor" style="left:19%;top:44%"></span></div><div class="cap"><b>Hand reaches the cursor</b> (arm by IK), head follows</div></div>
+  <div><div class="card"><img src="mockmp2/reach-r.png"><span class="cur" data-l="cursor" style="left:80%;top:38%"></span></div><div class="cap"><b>Hand reaches the cursor</b>, other side</div></div>
+</div>
+<div class="two" style="margin-top:16px">
+  <div class="panel"><h4>⑤ Mouse drives <span class="new">NEW</span></h4>
+    <table style="font-size:12.5px"><tr><th>Mouse input</th><th>→ drives</th><th>Range / options</th></tr>
+    <tr><td>Cursor position</td><td><b>Head look-at</b> (head turn + up / down)</td><td>strength 100 %, eyes too ☑</td></tr>
+    <tr><td>Cursor position</td><td><b>Hand reach</b> (IK): Right / Left / nearer hand</td><td>reach 100 %, body leans ☐</td></tr>
+    <tr><td>Cursor X (left ↔ right)</td><td><b>Pose blend</b>: Pose A ↔ Pose B (from the library)</td><td>Stand ↔ Wave</td></tr>
+    <tr><td>Cursor X / Y (a pad)</td><td><b>Pose pad</b>: 4 poses in the corners, blended</td><td>Sit · Stand · Jump · Crouch</td></tr>
+    <tr><td>Cursor Y (down ↔ up)</td><td><b>Opacity</b></td><td>0 … 100 %</td></tr>
+    <tr><td>Cursor X</td><td><b>Rotation</b></td><td>-45° … 45°</td></tr>
+    <tr><td>Cursor speed</td><td><b>FFD squash / stretch</b> (faster = longer along the travel)</td><td>0 … 30 %</td></tr>
+    <tr><td>Cursor travel</td><td><b>Path</b>: runs along the picked path, forward / back</td><td>path "Curve 1", face along ☑</td></tr>
+    <tr><td>Wheel</td><td>any of the above (e.g. opacity)</td><td>step 5 %</td></tr></table>
+    <div class="row" style="margin-top:8px"><span class="btn">＋ Add a row</span><span class="btn">Input ▾: Cursor X · Y · position · speed · travel · wheel</span><span class="btn">Drives ▾: any keyable value</span></div>
+    <p style="color:var(--dim);margin:6px 0 0">Each row has: input, what it drives, min / max, smoothing (Lazy), invert. Rows can be switched off. Templates fill them: Look at the cursor, Reach for the cursor, Fade by the mouse, Scrub along a path, Squash on speed.</p>
+  </div>
+  <div class="panel"><h4>⑥ Click actions <span class="new">NEW</span></h4>
+    <table style="font-size:12.5px"><tr><th>When</th><th>Action</th><th>Example</th></tr>
+    <tr><td>Click</td><td>Play a motion once</td><td>Ben waves on each click</td></tr>
+    <tr><td>Click</td><td>Motion loop on / off</td><td>a dog starts / stops running</td></tr>
+    <tr><td>Click</td><td>Fade in / Fade out (opacity, with Elastic)</td><td>fireflies pop in one by one</td></tr>
+    <tr><td>Hold</td><td>Hold a pose while pressed</td><td>Ben crouches while you hold</td></tr>
+    <tr><td>Release</td><td>Jump to a pose / back to rest</td><td>he stands up again</td></tr>
+    <tr><td>Double-click</td><td>Fire an FFD clip</td><td>a squash-and-stretch bounce</td></tr>
+    <tr><td>Click</td><td>Show / hide · next sprite</td><td>a lamp on / off, the next hand</td></tr></table>
+    <div class="row" style="margin-top:8px"><span class="lab">Where</span><span class="btn on">On the object</span><span class="btn">Anywhere</span><span class="btn">＋ Add an action</span></div>
+    <p style="color:var(--dim);margin:6px 0 0">Several actions can sit on different buttons: left click, right click, middle click.</p>
+  </div>
+</div>
+<h3>Path by the mouse</h3>
+<div style="position:relative;background:#ece4d6;border-radius:8px;height:230px;overflow:hidden">
+  <svg viewBox="0 0 1548 230" style="position:absolute;inset:0;width:100%;height:100%"><path d="M 60 190 C 300 40, 520 220, 760 120 S 1200 30, 1490 170" fill="none" stroke="#3b6fd6" stroke-width="4" stroke-dasharray="10 7"/><circle cx="60" cy="190" r="7" fill="#3b6fd6"/><circle cx="1490" cy="170" r="7" fill="#3b6fd6"/>
+   <text x="70" y="218" font-size="14" fill="#333">the drawn path (any shape / pen path you pick)</text></svg>
+  <img src="mockmp2/side.png" style="position:absolute;left:44%;top:-6%;height:92%">
+  <span class="cur" data-l="cursor: moving it right runs Ben along the path, left = back" style="left:56%;top:22%"></span>
+</div>
+<div class="cap">The mouse does not have to trace the path: its left / right (or its travel) runs the object along it. Walk frames keep up as in MP-1. Record = one take clip.</div>
+</div>
+
+<!-- SHEET 4: scenery + build order -->
+<div class="sheet" id="s4">
+<h2>Part C · scenery by the mouse (your 5 Dec note) + the build order</h2>
+<div class="two">
+<div><h3 style="margin-top:0">Scenery by the mouse (MP-3, gets its own mockup with real scene pictures first)</h3>
+<table><tr><th>Mouse</th><th>Drives</th></tr>
+<tr><td>Swipe across the grass / trees</td><td>a wind gust that travels along the swipe (the Wind you already have)</td></tr>
+<tr><td>Cursor speed / left ↔ right</td><td>wind strength / direction</td></tr>
+<tr><td>Click · hold</td><td>a shake burst (camera or object) · handheld camera wiggle while held</td></tr>
+<tr><td>Hover distance to a light · speed · click</td><td>light brightness · shimmer · a flash</td></tr>
+<tr><td>Drag</td><td>clouds with Lazy Mouse</td></tr>
+<tr><td>Click · drag-release · cursor</td><td>drop (gravity) / shatter at that point · throw · magnet / blower (the physics you already have)</td></tr></table>
+<p style="color:var(--dim)">Not possible yet, said plainly: rain, sparks and smoke from the cursor need the particle system (VFX mode), which is not built.</p></div>
+<div><h3 style="margin-top:0">Build order after your OK</h3><div class="steps">
+<div><b>MP-2a</b> · Part A: the panel the same as Cartoon Animator (the yellow and orange rows of the table).</div>
+<div><b>MP-2b</b> · Part B: ⑤ Mouse drives (look-at, reach, pose blend / pad, opacity, rotation, FFD squash, path) + ⑥ Click actions.</div>
+<div>I click through every control in the app with Ben, the butterflies and an object; the table on sheet 1 gets ticked row by row, with pictures.</div>
+<div><b>ONE final build</b> for MP-2a + MP-2b together, with the build notes. No builds in between.</div>
+<div><b>MP-3</b> scenery: its own mockup first, when you say so.</div></div>
+<h3>Not changed</h3><ul><li>The MP-1 installer you just got still works as it is; takes recorded with it keep playing.</li><li>The layout reorganisation (ORG-1) waits for you.</li></ul></div>
+</div>
+</div>
+</body></html>

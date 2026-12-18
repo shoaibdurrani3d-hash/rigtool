@@ -2528,6 +2528,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Clicked in the app (Playwright, real mouse + keys; scratchpad mp1/click.cjs, flock.cjs): Ctrl+M, template, Record + Space + mouse +
   Space = take 2 on the row, plays back, Preview + Esc keeps nothing, Record + Esc cancels, Ctrl+Z, flock of 5 = 5 takes, free-bone Ben.
   Found + fixed by clicking: a Flock template left the follower list empty (now the selection fills it).
+- 2026-12-18: repo made PUBLIC by the owner (free Actions minutes; the private repo had run out). Workflow tooner2-windows.yml no
+  longer builds on pushes that only touch tooner2/tests or tooner2/docs. MP-1 installer built (2d52bdf) and sent with its notes.
+  RULE (owner): one build per finished feature, checked by clicking first; no fix-push-fix rounds.
+- 2026-12-18 owner: "motion pilot was a big part, show me what you have from my brief". Mockup tests/browser/mockups-mp2.html, sheet 1 =
+  THE TABLE of the brief (3 CTA videos + panel screenshot + the 5 Dec list + scenery) against MP-1: built = Motion triggers, Flock,
+  Puppet Settings, Preview / Record, position, one animation; PARTLY / MY OWN VERSION (must become CTA's) = Transform (Move X / Y / Z
+  factors, Space, Rotate R, Scale W / H + Uniform, Smoothness, Set Forward Angle, Reset All), Wave (X / Y / Z offset + amplitude, Tween,
+  Loop Duration per channel), Motion kinds (sprite sequence, elastic motion), Random delay min..max; MISSING = opacity, rotation, POSE
+  (blend / pad, head look-at, hand reach), PATH by the mouse, FFD squash on speed, click actions (fade, pose, FFD, show / hide, sprite),
+  scenery by the mouse. Plan in the mockup: MP-2a panel = CTA exactly, MP-2b "⑤ Mouse drives" rows + "⑥ Click actions", ONE final build
+  for both; MP-3 scenery gets its own mockup. WAITING for the owner's OK - nothing of MP-2 is built.
 - Not done / not tested: MP-2 (click actions on any property, head look-at, hand reach), MP-3 (path scrub, scenery); a real mouse /
   tablet on the owner's PC; Move Z with a real wheel; the FFD path in the app (unit-tested only); Turn on a free-bone character (flips).
 
