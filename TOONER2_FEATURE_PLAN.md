@@ -162,6 +162,9 @@ Size: S = under one session, M = one session, L = two sessions. "Needs" = must b
 STATUS 2026-12-17: MP-1 built (E1 engine, E2 transform / face / wave / templates, E4 walk at mouse speed with flip, E5 Flock,
 E7 FFD clip by mouse) - see TOONER_PROJECT_NOTES.md "MP-1 MOTION PILOT". Still to do: E3 click actions on any property, E4 head
 look-at / hand reach, E5 path scrub, E6 scenery by mouse, E8.
+STATUS 2026-12-18: the owner's 3 CTA videos were studied; MP-2 = make Motion Pilot the same as CTA control for control (mockup
+tests/browser/mockups-mp2.html, study in TOONER_PROJECT_NOTES.md). E3 "click actions on any property", head look-at / hand reach and
+path scrub are NOT in CTA and are dropped; the path is CTA's Convert to Path. Waiting for the owner's OK.
 
 **E1. Mouse-driver engine** - M (needs A3 for recording as clips; keys work without it)
 - Per object a list of rules: input (cursor x / y, offset, speed, direction, distance, click / hold / release / double-click, wheel)

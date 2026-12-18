@@ -2531,16 +2531,40 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - 2026-12-18: repo made PUBLIC by the owner (free Actions minutes; the private repo had run out). Workflow tooner2-windows.yml no
   longer builds on pushes that only touch tooner2/tests or tooner2/docs. MP-1 installer built (2d52bdf) and sent with its notes.
   RULE (owner): one build per finished feature, checked by clicking first; no fix-push-fix rounds.
-- 2026-12-18 owner: "motion pilot was a big part, show me what you have from my brief". Mockup tests/browser/mockups-mp2.html, sheet 1 =
-  THE TABLE of the brief (3 CTA videos + panel screenshot + the 5 Dec list + scenery) against MP-1: built = Motion triggers, Flock,
-  Puppet Settings, Preview / Record, position, one animation; PARTLY / MY OWN VERSION (must become CTA's) = Transform (Move X / Y / Z
-  factors, Space, Rotate R, Scale W / H + Uniform, Smoothness, Set Forward Angle, Reset All), Wave (X / Y / Z offset + amplitude, Tween,
-  Loop Duration per channel), Motion kinds (sprite sequence, elastic motion), Random delay min..max; MISSING = opacity, rotation, POSE
-  (blend / pad, head look-at, hand reach), PATH by the mouse, FFD squash on speed, click actions (fade, pose, FFD, show / hide, sprite),
-  scenery by the mouse. Plan in the mockup: MP-2a panel = CTA exactly, MP-2b "⑤ Mouse drives" rows + "⑥ Click actions", ONE final build
-  for both; MP-3 scenery gets its own mockup. WAITING for the owner's OK - nothing of MP-2 is built.
-- Not done / not tested: MP-2 (click actions on any property, head look-at, hand reach), MP-3 (path scrub, scenery); a real mouse /
-  tablet on the owner's PC; Move Z with a real wheel; the FFD path in the app (unit-tested only); Turn on a free-bone character (flips).
+- 2026-12-18 owner: "motion pilot was a big part, show me what you have from my brief", then sent 3 CTA videos + transcripts
+  ("check these videos ... to understand everything Motion Pilot does"). STUDY (frames read one by one; CTA frames stay OUT of this
+  public repo, scratchpad only). CTA Motion Pilot = ONE panel, 4 sections that add up, + Preview / Record (Space starts / stops):
+  - Transform: Move X / Y / Z = STRENGTHS (1 = with the cursor, 0 = locked), Z driven by a chosen mouse direction (X, -X, Y, -Y),
+    Space World / Local; Rotate R amount + mouse direction; Scale W / H amount + mouse direction, Uniform Scale; Face Cursor = Flip or
+    Turn (Override Rotation: the object points along its travel, Rotate goes off) + Smoothness + Set Forward Angle dial (0 up, 90
+    right, 180 down, 270 left); Reset All.
+  - Wave: Move X / Y / Z from..to with locks, Space, Tween (Linear, Random Cycle, Noise), Loop Duration (frames); Rotate Angle
+    from..to and Scale W / H from..to (Lock Ratio), each with its own Tween + Loop Duration; Use Mouse Movement + Speed (faster mouse =
+    rougher wave).
+  - Motion: Blend Motion = ANY saved animation dropped in (character motion, an object's own keys incl. opacity / sprite / deform,
+    FFD, elastic motion like Fade In, picture sequence); Move in Place; trigger = Use Mouse Movement (Speed, Reverse Animation) or
+    Use Mouse Click (Click to play / Click to loop).
+  - Flock Settings: Leader Object (picker), Follow delay type None / Uniform / Random, Delay Time (Random = a range), Apply to
+    Selected Objects; followers copy the leader's path AND its blend motion.
+  - Puppet Settings popup: Lazy Mouse, Cursor Start Position (Object Pivot / Viewport Center), Blend with current motion,
+    Transform Key Optimization.
+  - Record leaves Transform KEYS on the object's rows (dots along the path in the view) + ONE "Puppet Clip" on the Motion track.
+  - Path: select the take's transform keys -> right-click -> Convert to Path; Path Properties (Path pick, Follow path keys, Drag
+    mode Progression, Progression, Follow Path, Offset move / rotate / scale, Reset offset, Detach From Path); the Puppet Clip stays.
+  - Puppet Profiles: save / drag the panel's settings; ready ones in folders 1. Transform, 2. Wave, 3. Motion, 4. Flock.
+  - Samples = combinations: walking man (X only, Flip, Walk by mouse movement, Speed up until no sliding, Reverse = backward),
+    phoenix (Turn + flap on click), plane (Uniform Scale on -Y, Forward Angle 270), butterflies / fireflies (Flock, Fade In on
+    click), car (Move X + Wave), skier, flame / number picture sequence.
+  WHAT I DID WRONG: MP-1's Rotate ("follow direction"), Scale ("by speed"), Turn (body through the front), one-take-clip result and
+  8 templates were my own; the first MP-2 mockup's "Mouse drives" rows, "Click actions" table, head look-at / hand reach and path
+  scrub are NOT in CTA (CTA does all of that through the Blend Motion clip + 2 triggers, and paths through Convert to Path).
+  NEW MOCKUP tests/browser/mockups-mp2.html (replaces the first; own drawing only): sheet 1 = the panel control for control with
+  CHANGED / NEW badges, sheet 2 = record result, Convert to Path, Puppet Profiles, samples, what is taken out, sheet 3 = the table to
+  tick + build order (1 Transform / Face / Wave, 2 keys + Puppet Clip + Flock rest, 3 Blend Motion kinds, 4 Convert to Path,
+  5 Profiles + examples + guide, 6 click every control, ONE final build). Old MP-1 takes must keep playing.
+  WAITING for the owner's OK - nothing of MP-2 is built. Scenery by the mouse = the owner's own ask, later, own mockup.
+- Not done / not tested: all of MP-2; a real mouse / tablet on the owner's PC; Move Z with a real wheel; the FFD path in the app
+  (unit-tested only); Turn on a free-bone character (flips).
 
 ### TUTORIAL BOOK + FIX ROUND 2026-12-17 (owner: "create complete tutorials on all the features ... from Cartoon Animator" -> "Write all tutorials" -> "Fix tutorial bugs")
 - Tutorial book: tooner2/docs/tutorials (book.json + chapters/t1..t13.json + tN/shots.cjs screenshot scripts + pictures; shared helper
