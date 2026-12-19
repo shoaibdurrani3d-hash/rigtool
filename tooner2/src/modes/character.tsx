@@ -64,7 +64,7 @@ import { toLib3D } from "../core/lib3d";
 import { addStickPerson } from "../core/stickPerson";
 import { attachRest } from "../core/charImport";
 import { BASE_CHARACTER_SVG } from "../data/baseCharacter";
-import { packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
+import { charThumb, packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
 import { deleteMyChar, exportMyChar, importMyChar, loadMyChars, readMyChar, renameMyChar, useMyChars } from "../ui/myCharStore";
 
 const S = () => useApp.getState();
@@ -814,6 +814,12 @@ export async function addBenRig(): Promise<Id | null> {
   if (!c) return null; const s0 = S().doc.scene, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
   S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Ben" } } }, "Add Ben (360 starting rig)"); S().select([p.id]); return p.id;
 }
+// Max / Mia, the base characters (modes/baseChars.ts): every view drawn from one model, exact skeleton, 360 head with expressions
+export async function addBaseChar(which: "max" | "mia"): Promise<Id | null> {
+  const B = await import("./baseChars"), D = await B.loadBaseChar(which), [x, y] = charSpot(), r = B.addBaseChar(S().doc.scene, D, x, y);
+  S().setScene(applyPose(r.scene, S().frame), "Add " + D.name); S().select([r.id]); return r.id;
+}
+const basePics: Record<string, string> = {};
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
 let basePic = "", benPic = "";
@@ -824,11 +830,15 @@ function CharLibrary() {
   useEffect(() => { if (!basePic) { const r = importCharacter({ ...S().doc.scene, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (r.id) { const c = packCharacter(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id, "Base character", "base"); basePic = c?.thumb ?? ""; setPic(basePic); } } }, []);
   const [bpic, setBpic] = useState(benPic);
   useEffect(() => { if (!benPic) void import("./charExamples").then(({ addLayeredCharacter }) => { const b = addLayeredCharacter({ ...S().doc.scene, nodes: {}, root: [] }, { raw: true }), c = packCharacter(b.scene, b.id, "Ben", "ben"); benPic = c?.thumb ?? ""; setBpic(benPic); }); }, []);
+  const [mpic, setMpic] = useState(basePics);
+  useEffect(() => { if (!basePics.max) void import("./baseChars").then(async (B) => { for (const q of B.BASE_CHARS) { const r = B.addBaseChar({ ...S().doc.scene, nodes: {}, root: [] }, await B.loadBaseChar(q.id), 0, 0); basePics[q.id] = charThumb(r.scene, r.id); } setMpic({ ...basePics }); }); }, []);
   const err = (e: unknown) => S().say((e as Error).message || String(e));
   const use = async (id: string, edit = false) => { const c = await readMyChar(id); if (!c) { S().say("That character's file is missing - Delete it from the list"); return; } const nid = addSaved(c); setMenu(null); if (edit) openCharEditor(nid, "", "attach"); else S().say(`"${c.name}" added (rigged, every view)`); };
   return <div className="char-lib">
     <div className="char-lib-hd">Ready-made</div>
     <div className="char-lib-grid">
+      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
+        <button key={k} className="char-lib-item" data-ready={k} title={tip} onClick={() => { void addBaseChar(k).then((id) => id && S().say(`${nm} added (every view drawn, rigged, face ready)`)).catch(err); }}>{mpic[k] ? <img src={svgUrl(mpic[k])} alt="" /> : <i />}<span>{nm}</span></button>)}
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className="char-lib-item" data-ready="base" title="The base character (hoodie, jeans): rigged, hand sprites" onClick={() => { if (addBaseCharacter()) S().say("Base character added"); }}>{pic ? <img src={svgUrl(pic)} alt="" /> : <i />}<span>Base character</span></button>
       <button className="char-lib-item" data-ready="ben" title="Ben, the 360 starting rig: his face turns with every view (360 head), his hips, feet, arms and hands set for every angle, expressions made - ready for 3D motion" onClick={() => { void addBenRig().then((id) => id && S().say("Ben (360 starting rig) added")); }}>{bpic ? <img src={svgUrl(bpic)} alt="" /> : <i />}<span>Ben · 360 rig</span></button>

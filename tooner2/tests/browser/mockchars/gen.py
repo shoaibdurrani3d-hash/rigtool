@@ -97,13 +97,13 @@ def rdp(P, eps):
     if d[i] <= eps: return np.array([a, b])
     return np.vstack([rdp(P[: i + 1], eps)[:-1], rdp(P[i:], eps)])
 
-def to_path(P):                         # smooth closed curve through a traced outline (model units, y down from the top)
+def to_path(P, fmt=None):               # smooth closed curve through a traced outline (model units, y down from the top; fmt = another output space)
     for _ in range(2): P = (np.roll(P, 2, 0) + 2 * np.roll(P, 1, 0) + 3 * P + 2 * np.roll(P, -1, 0) + np.roll(P, -2, 0)) / 9
     k = int(np.hypot(P[:, 0] - P[0, 0], P[:, 1] - P[0, 1]).argmax())
     Q = np.vstack([rdp(P[: k + 1], 0.45)[:-1], rdp(np.vstack([P[k:], P[:1]]), 0.45)[:-1]]) / S
     n = len(Q)
     if n < 3: return ""
-    f = lambda v: f"{v[0] + X0:.2f} {v[1]:.2f}"
+    f = fmt or (lambda v: f"{v[0] + X0:.2f} {v[1]:.2f}")
     s = "M " + f(Q[0])
     def handle(a, b, c):                 # tangent handle at b (towards c), short at sharp corners and never longer than the segment allows
         t = c - a; L = np.hypot(*t); e1, e2 = b - a, c - b; l1, l2 = np.hypot(*e1), np.hypot(*e2)
@@ -138,8 +138,8 @@ def render_view(ch, deg, lw=0.75):
     return dict(svg=body, order=[n for _, n, _ in parts], joints=joints)
 
 # ------------------------------------------------------------------ the two characters
-def build(kind):
-    F = kind == "f"; ch = Char("Mia" if F else "Max")
+def build(kind, app=False):
+    F = kind == "f"; ch = Char("Mia" if F else "Max"); ch.mode = "full"
     skin = "#f3c9a5" if F else "#eebd97"; skin2 = "#e3ab86" if F else "#dba57f"
     hairc = "#8f3b25" if F else "#4b3427"
     SK = ch.L("skin", skin); EAR = ch.L("ear", skin); HAIR = ch.L("hair", hairc)
@@ -151,6 +151,11 @@ def build(kind):
     SHOE = ch.L("shoe", "#ee6f68" if F else "#f1efe9"); SOLE = ch.L("sole", "#ffffff" if F else "#c9412f")
     TOE = ch.L("toe cap", "#ffffff" if F else "#d9d6cf", True, SHOE); HEEL = ch.L("heel tab", "#c9504b" if F else "#c9412f", False, SHOE); LACE = ch.L("laces", "#ffe9e6" if F else "#8f8b84", False, SHOE)
     POCKET = ch.L("back pocket", shade("#4f6fb3" if F else "#3a4160", 0.84), False, HIPS)
+    # the app's head: the face features are their own layers per side (l = screen left from the front), drawn once (front) and moved per angle
+    SIDED = {}
+    if app:
+        for base in (BLUSH, BROW, LASH, WHITE, PUP, HI):
+            L0 = ch.layers[base]; SIDED[base] = [ch.L(L0["name"] + " " + sd, L0["color"], L0["line"], SK, L0["ink"]) for sd in ("l", "r")]
     k = 0.955 if F else 1.0                                  # she is a little shorter
     sh = 16.0 if F else 18.6; waist = 11.0 if F else 13.4; hipw = 15.0 if F else 14.4; chestw = 15.4 if F else 17.6
     arm_r = (4.7, 4.0, 3.9, 3.2) if F else (5.7, 4.8, 4.7, 3.7); leg_r = (8.2, 6.2, 6.0, 4.6) if F else (8.6, 6.7, 6.5, 5.0)
@@ -173,6 +178,9 @@ def build(kind):
         white = front & ((ex / ew) ** 2 + (ey / eh) ** 2 < 1); ids[white] = WHITE
         ids[white & (((ex + 0.35) / (2.05 if F else 1.8)) ** 2 + ((ey + 0.3) / (2.7 if F else 2.3)) ** 2 < 1)] = PUP
         ids[white & (((ex + 0.35 - 0.75 * np.sign(a) * 1) / 0.62) ** 2 + ((ey - 0.75) / 0.72) ** 2 < 1)] = HI
+        if ch.mode == "shell": ids[(ids != SK) & (ids != SK2)] = SK                    # the head alone (the features are layers of their own)
+        elif ch.mode == "feat":
+            for base, (l, r) in SIDED.items(): m = ids == base; ids[m & (a < 0)] = l; ids[m & (a >= 0)] = r
         return ids
     ch.loft("head", [((0, 152.4, 3.0), (10.4, 9.4, 10.9)), ((0, 156.5, 1.6), (12.6, 12.0, 13.3)), (hc, (13.6, 14.8, 14.6))], 14, face)
     ch.add("head", (0, 155.6, 14.7), (2.0, 2.3, 2.9), face)                                                         # nose
@@ -201,7 +209,8 @@ def build(kind):
         x, y, z = p[:, 0], p[:, 1], p[:, 2]; ids = np.full(len(p), SHIRT)
         neck = (x / (6.6 if F else 6.0)) ** 2 + ((y - 141.2) / (6.2 if F else 4.6)) ** 2 < 1
         ids[neck & (z > 0)] = SK; ids[((x / (7.6 if F else 7.0)) ** 2 + ((y - 141.0) / (7.2 if F else 5.6)) ** 2 < 1) & ~neck & (z > 0)] = TRIM
-        ids[y < 97.5] = HIPS; ids[(y >= 97.5) & (y < 100.2)] = BELT
+        if app: ids[y < 94.0] = -1                                                      # the app: the hips are their own part (on the hips bone), over the shirt's hem
+        else: ids[y < 97.5] = HIPS; ids[(y >= 97.5) & (y < 100.2)] = BELT
         return ids
     ch.loft("body", [((0, 91, 0), (hipw, 7, 9.6)), ((0, 103, 0), (waist, 7, 8.6 if F else 9.2)), ((0, 123, 0.4), (chestw, 7.5, 10.2 if F else 10.6)), ((0, 133.5, 0), (sh - 0.6, 5.2, 8.6 if F else 9.4)), ((0, 138.5, -0.4), (8.5, 3.6, 6.6))], 34, torso)
     if F:
@@ -210,7 +219,12 @@ def build(kind):
     def hips(p, tt):
         x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
         return np.where((z < 0) & (x > 3.2) & (x < 10.6) & (y > 84.5 + 0.25 * (x - 7)) & (y < 93.5), POCKET, HIPS)
-    ch.add("body", (0, 89.5, 0), (hipw + 0.1, 8.6, 9.9), hips)
+    if app:
+        def band(p, tt):
+            y = p[:, 1]; return np.where(y < 97.5, HIPS, np.where(y < 100.2, BELT, -1))
+        ch.loft("hips", [((0, 91, 0), (hipw + 0.15, 7, 9.75)), ((0, 103, 0), (waist + 0.15, 7, (8.6 if F else 9.2) + 0.15))], 14, band)
+        ch.add("hips", (0, 89.5, 0), (hipw + 0.1, 8.6, 9.9), hips); ch.anchor["hips"] = dict(at=(0, 92, 0), key=lambda z: 0.5)
+    else: ch.add("body", (0, 89.5, 0), (hipw + 0.1, 8.6, 9.9), hips)
     ch.anchor["body"] = dict(at=(0, 110, 0), key=lambda z: 0)
 
     # ---- arms, hands (an easy A-pose, 13 deg out), legs, feet
@@ -225,7 +239,8 @@ def build(kind):
         Hm = Ra @ roty(math.radians(-38) * sx); hp = lambda d, z=0.0: Wr + Hm @ np.array([0, -d, z])        # turned a little: the back of the hand shows from the front
         ch.loft("hand_" + side, [(hp(1.5), (2.1 * hw, 3.0, 3.3 * hw)), (hp(7.0), (2.4 * hw, 5.2, 4.5 * hw)), (hp(12.4), (2.0 * hw, 4.6, 3.9 * hw)), (hp(15.4), (1.6 * hw, 2.6, 2.9 * hw))], 12, SK, Hm)
         ch.loft("hand_" + side, [(hp(4.6, 3.4 * hw), 1.8 * hw), (hp(10.4, 6.2 * hw), 1.45 * hw)], 7, SK)
-        ch.anchor["arm_" + side] = dict(at=Sj, key=lambda z: z + 3); ch.anchor["hand_" + side] = dict(at=Sj, key=lambda z: z + 3.5)
+        # the arm on the far side is behind the legs too (it hangs beyond the far leg); the near one over everything but the head
+        ch.anchor["arm_" + side] = dict(at=Sj, key=lambda z: z + 3 if z > -5 else -60 + z * 0.1); ch.anchor["hand_" + side] = dict(at=Sj, key=lambda z: z + 3.5 if z > -5 else -59.5 + z * 0.1)
         Hp = np.array([(7.6 if F else 7.9) * sx, 90, 0]); Kn = np.array([8.1 * sx, 49.5, 0.6]); An = np.array([8.3 * sx, 9.5, -0.6])
         ch.loft("leg_" + side, [(Hp, leg_r[0]), (Kn, leg_r[1])], 18, PANTS); ch.loft("leg_" + side, [(Kn, leg_r[2]), (An + np.array([0, 2.2, 0]), leg_r[3])], 18, PANTS)
         fx = 8.4 * sx; Rt = roty(math.radians(14) * sx); piv = np.array([fx, 0, -0.6]); fp = lambda y, z: piv + Rt @ np.array([0, y, z + 0.6])   # toes a little out
@@ -252,7 +267,64 @@ def build(kind):
     return ch
 def _scaled(f, k): return lambda p, tt: f(p / k, tt)
 
-if __name__ == "__main__":
+# ------------------------------------------------------------------ the app's data (src/data/chars/*.json, read by modes/baseChars.ts)
+# Character space as the app has it: x right, y DOWN, the feet at y = 0, KA units per model unit. Per view: every part's colour shapes
+# (its layers' visible regions), the part order, the joints. The head: its shell (skin, ears, shade) and hair per view (the 360 head's
+# sprite elements), and each face feature drawn once from the front with its box + where its box is at every angle (the 360 head's moves).
+FEATS = {"blush_l": ["blush l"], "blush_r": ["blush r"], "eye_l": ["eye white l", "lash l"], "eye_r": ["eye white r", "lash r"], "iris_l": ["pupil l", "eye light l"], "iris_r": ["pupil r", "eye light r"],
+         "brow_l": ["brow l"], "brow_r": ["brow r"], "mouth": ["mouth"]}
+def export_app(ch, views, KA, lw=0.75):
+    fmt = lambda v: f"{(v[0] + X0) * KA:.1f} {(v[1] - Y1) * KA:.1f}"
+    lname = [l["name"] for l in ch.layers]
+    def shapes(lid, only=None):                 # the regions of a layer-id picture as shapes, layer by layer (surface paint after its surface)
+        out = []
+        for k in sorted((int(q) for q in np.unique(lid[lid >= 0])), key=lambda q: (0 if ch.layers[q]["over"] is None else 1, ch.layers[q]["rank"], q)):
+            L = ch.layers[k]
+            if only is not None and L["name"] not in only: continue
+            regs = []
+            for P in trace(lid == k):
+                d = to_path(P, fmt)
+                if d: regs.append((float(P[:, 0].mean()), d))
+            for i, (_, d) in enumerate(sorted(regs)): out.append(dict(n=f'{L["name"]}#{i}', d=d, f=L["color"], s=L["ink"] if L["line"] else None, r=(0 if L["over"] is None else 1000) + k))
+        return out
+    def box(mask):
+        ii, jj = np.nonzero(mask)
+        if not len(ii): return None
+        x0, x1 = X0 + jj.min() / S, X0 + (jj.max() + 1) / S; y0, y1 = ii.min() / S - Y1, (ii.max() + 1) / S - Y1
+        return [round((x0 + x1) / 2 * KA, 2), round((y0 + y1) / 2 * KA, 2), round((x1 - x0) * KA, 2), round((y1 - y0) * KA, 2), int(len(ii))]
+    res = dict(name=ch.name, lw=round(lw * KA, 2), views={}, head=dict(shell={}, hair={}, feats={}), parts=[n for n in ch.parts if n != "head"])
+    cen3 = {}
+    for deg in views:
+        th = math.radians(deg); V = Rv(th); parts = {}; order = []
+        for name, prims in ch.parts.items():
+            zdep = float((V @ np.array(ch.anchor[name]["at"], float))[2]); order.append((ch.anchor[name]["key"](zdep), name))
+            if name == "head": continue
+            lid, _ = render_part(ch, prims, th, name); parts[name] = shapes(lid)
+        joints = {}
+        for k, v in ch.joints.items():
+            Vp, shp = part_view(ch, "foot_" + k[-1], th) if k.startswith("toe_") else (V, np.zeros(3)); q = Vp @ np.array(v, float) + shp
+            joints[k] = [round(float(q[0]) * KA, 2), round(-float(q[1]) * KA, 2)]
+        res["views"][str(deg)] = dict(parts=parts, order=[n for _, n in sorted(order)], joints=joints)
+        ch.mode = "shell"; lid, _ = render_part(ch, ch.parts["head"], th, "head")
+        res["head"]["shell"][str(deg)] = shapes(lid, ("skin", "ear", "skin shade")); res["head"]["hair"][str(deg)] = shapes(lid, ("hair",))
+        ch.mode = "feat"; lid, depth = render_part(ch, ch.parts["head"], th, "head"); ch.mode = "full"
+        for fn, lays in FEATS.items():
+            ids = [lname.index(q) for q in lays]; m = np.isin(lid, ids); F = res["head"]["feats"].setdefault(fn, dict(shapes=[], at={}))
+            if deg == 0:
+                F["shapes"] = shapes(np.where(m, lid, -1)); F["at"]["0"] = box(m)
+                ii, jj = np.nonzero(m); cen3[fn] = np.array([X0 + (jj.mean() + 0.5) / S, Y1 - (ii.mean() + 0.5) / S, float(depth[ii, jj].mean())])
+            else:
+                b = box(m); q = V @ cen3[fn]; a0 = F["at"]["0"][4]
+                if b and b[4] >= (0.05 if fn == "mouth" else 0.22) * a0: F["at"][str(deg)] = b      # seen: its box as it looks from here (a mouth in profile is a short mark at the face's edge)
+                else: F["at"][str(deg)] = [round(float(q[0]) * KA, 2), round(-float(q[1]) * KA, 2), 0, 0, 0]      # hidden: where it has gone (the move goes on toward it)
+    return res
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "app":
+    out = sys.argv[1]
+    for kind in ("m", "f"):
+        ch = build(kind, True); r = export_app(ch, [0, 45, 90, 135, 180], 300 / 177.0)
+        json.dump(r, open(f"{out}/{ch.name.lower()}.json", "w"), separators=(",", ":")); print(ch.name, {k: v["order"] for k, v in r["views"].items()}, flush=True)
+elif __name__ == "__main__":
     out = sys.argv[1]; views = [0, 45, 90, 135, 180]
     for kind in ("m", "f"):
         ch = build(kind); res = {}
