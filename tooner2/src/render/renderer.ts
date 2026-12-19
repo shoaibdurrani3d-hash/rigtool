@@ -15,6 +15,8 @@ import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
 import { blobShape, dayShadowAt, sunStretch, type DayKey } from "../core/dayshadow";
 import { angleDir, lightDir, lightShadows, lightSources, mainLight, shadeFrom, shadeLayers, topShadows, type Aim, type ShadeSpec } from "../core/shading";
 import { bob, drift, noise1, seedOf, swayBend, twinkle } from "../core/motion";
+import { gustAt, gustField, sceneShake } from "../core/scenePilot";
+import { glowOf, lampOf } from "../core/anim";
 import { effectOf, modIndex, type WindMod } from "../core/mods";
 import { poseNode } from "../core/anim";
 import { physicsAt } from "../core/physics";
@@ -228,6 +230,8 @@ function cageStretch(w: Warp, b: { x0: number; y0: number; x1: number; y1: numbe
 export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, Math.round(Math.log2(Math.max(1e-6, s)) * 2) / 2)));
 const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
+// E6: the scene take's camera shake on top of the caption shakes
+const withShake = <T extends { dx: number; dy: number }>(f: T, k: { dx: number; dy: number }): T => (k.dx || k.dy ? { ...f, dx: f.dx + k.dx, dy: f.dy + k.dy } : f);
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
@@ -380,11 +384,14 @@ export class Renderer {
     if (this.held.size && this.frame % 30 === 0) for (const [k, f] of this.held) if (this.frame - f > 60) this.held.delete(k);      // try those again
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = screenFx(scene, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
+    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
     interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
+    const gusts = gustField(scene, Math.round(time * (scene.anim?.fps ?? 24)));      // E6: the mouse gusts blowing now
+    const lampG = new Map<Id, number>(), lampGlow = (nd: SceneNode): number => {      // E6: a lamp's brightness (its glass, light cone and light)
+      let q = nd.parent ? scene.nodes[nd.parent] : undefined; for (let i = 0; q && i < 4; i++) { if (lampOf(q)) { let v = lampG.get(q.id); if (v === undefined) lampG.set(q.id, (v = glowOf(q))); return v; } q = q.parent ? scene.nodes[q.parent] : undefined; } return 1; };
     const vis: Vis[] = [], jobs: RasterJob[] = [];
     let count = 0;
     const halfW = cssW / 2 / view.zoom, halfH = cssH / 2 / view.zoom;
@@ -693,12 +700,13 @@ export class Renderer {
           }
         }
         const m = affMul(camAff(cam, fw, fh, nd.depth), local);
+        if (nd.kind === "shape" && /(light cone|light pool|lamp glass)$/.test(nd.name)) { const lg = lampGlow(nd); if (lg !== 1) { o *= /lamp glass$/.test(nd.name) ? Math.min(1, 0.4 + 0.6 * lg) : Math.min(1, lg); if (o <= 0.002) continue; } }      // E6 lamp brightness
         // a Wind modifier bends ANY object in its list (from the bottom of its box); plants keep their own sway settings
         const sway = (nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined) ?? (wc && wc.objBend > 0 ? { type: "sway" as const, strength: wc.objBend, stiffness: wc.objStiff, flutter: 0.3 } : undefined);
-        const wnd = wc?.w ?? wind;
-        if (sway && sway.strength > 0 && wnd.strength > 0 && !nd.warp) {
+        const wnd = wc?.w ?? wind, gxy = sway && sway.strength > 0 && gusts.length && !nd.warp ? affApply(local, 0, sway.root ?? b.y1) : null, gx = gxy ? gustAt(gusts, gxy[0], gxy[1]) : 0;      // E6: a mouse gust passing it
+        if (sway && sway.strength > 0 && (wnd.strength > 0 || gx) && !nd.warp) {
           const ry = sway.root ?? b.y1, hl = sway.h ?? b.y1 - b.y0, sc = affScale(m), [rx, rwy] = affApply(m, 0, ry), hw = hl * sc;
-          const bend = swayBend(wnd, rx, tm, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3) * (sc / Math.max(1e-6, affScale(local)));
+          const bend = swayBend(wnd, rx, tm, hl * affScale(local), sway.strength, sway.stiffness, seed, wc?.heightResp ?? 0.6, wc ? wc.turb * 0.75 : 0.3, gx) * (sc / Math.max(1e-6, affScale(local)));
           sw = [rwy, Math.max(1e-3, hw), bend, sway.flutter * hw * 0.025]; bendPad = Math.abs(bend) * 1.5 + Math.abs(sw[3]) * 2;
         }
         const fl = !sw && !nd.warp ? nd.motion?.find((q) => q.type === "flicker") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "flicker" }> | undefined : undefined;
@@ -817,7 +825,8 @@ export class Renderer {
       const b = geomBox(v.nd.geom), [x, y] = affApply(v.m, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2), h = (b.y1 - b.y0) * affScale(v.m), fire = nm.endsWith("flame");
       const g = v.nd.parent ? scene.nodes[v.nd.parent] : undefined, lampH = g && g.kind === "group" && g.gen ? g.gen.size * affScale(v.m) : h * 12;      // a lamp lights about its own height around it (reaches the ground)
       // lamp: the light is centred under the head, where its light falls
-      LT.push({ x, y: fire ? y : y + lampH * 0.4, r: Math.max(40, fire ? h * 6 : lampH * 1.2), I: fire ? 1 : 0.6, col: hex(v.nd.glow?.color ?? "#ffd27a"), spot: [0, 0, 0, 0], light: null });
+      const lg = fire ? 1 : lampGlow(v.nd); if (lg <= 0.001) continue;
+      LT.push({ x, y: fire ? y : y + lampH * 0.4, r: Math.max(40, fire ? h * 6 : lampH * 1.2), I: fire ? 1 : 0.6 * lg, col: hex(v.nd.glow?.color ?? "#ffd27a"), spot: [0, 0, 0, 0], light: null });
     }
     const LU = this.lightU, nl = Math.min(8, LT.length);
     LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));

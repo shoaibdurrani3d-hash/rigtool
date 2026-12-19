@@ -170,6 +170,9 @@ Convert to Path + Path Properties / Puppet Profiles) - see TOONER_PROJECT_NOTES.
 the mouse (own mockup first).
 STATUS 2026-12-19: MP-2 fix round done (Z = depth + 3D View Objects (Z), 📚 drag a profile onto an object, Reallusion's profile
 names, few walk keys, a drawn car with Rotating tires, piloting an object on its path) - TOONER_PROJECT_NOTES.md "MP-2 FIX ROUND".
+STATUS 2026-12-19 (later): E6 BUILT as its mockup (tests/browser/mockups-e6.html): Motion Pilot › 🌿 Scene - swipe = travelling gusts,
+click = camera shake / light flash, lamp brightness by cursor distance, clouds follow, Drop / Shatter / Throw / Magnet; rain and ripples
+wait for F1 / F2 - TOONER_PROJECT_NOTES.md "E6 SCENERY BY THE MOUSE". Phase E: E8 left.
 
 **E1. Mouse-driver engine** - M (needs A3 for recording as clips; keys work without it)
 - Per object a list of rules: input (cursor x / y, offset, speed, direction, distance, click / hold / release / double-click, wheel)

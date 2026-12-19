@@ -42,6 +42,8 @@ import { pilotPath } from "../core/pilotRun";
 import { ELASTIC, PROP_MOTIONS } from "../core/objAnims";
 import { takeToPath } from "../core/takePath";
 import { addGenerator, defaultSpec } from "../gen/generate";
+import { quickScene } from "../gen/quick";
+import { SCENE_DEFAULT, sceneTake, type SIn } from "../core/scenePilot";
 import { SPRING_SAMPLES, addSpringSample } from "../core/springSamples";
 import { humanBones } from "../core/fbHuman";
 import { bakeFbClip } from "../core/fbMotion";
@@ -705,6 +707,18 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "MOTION PILOT - A CAR: select the Car, 🕹 Motion Pilot (Ctrl+M). Transform Move X 1.0 / Y 0, Face Cursor Flip; Wave › Y-axis Vibration (the engine shakes it a little); Motion › Blend Motion = Prop motions › Rotating tires, Use Mouse Movement:\nits parts named \"Tire front\" and \"Tire back\" turn while it moves (the red dot shows the roll) and stop when the mouse stops. Play it, or ● Record your own take.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
     return { scene: applyPose(s, 30), select: car.id }; } },
+  { id: "scenepilot", title: "38 · Motion Pilot › 🌿 Scene: a windy meadow - three mouse swipes = gusts through the grass and trees, a click = a camera jolt, the clouds drift after the mouse; Ben stands in it", make: () => {
+    let s: Scene = quickScene("meadow", "day", base()); s = { ...s, anim: { ...newAnim(), fps: 24, frames: 150 }, wind: { ...s.wind, strength: 0.25, direction: 1 } }; const W = s.frame.w, H = s.frame.h;
+    const a = addLayeredCharacter(s); s = a.scene; s = { ...s, nodes: { ...s.nodes, [a.id]: { ...s.nodes[a.id], name: "Ben", t: { ...s.nodes[a.id].t, x: W * 0.4, y: H * 0.97, sx: s.nodes[a.id].t.sx * 0.62, sy: s.nodes[a.id].t.sy * 0.62 } } } };
+    // the performance (what ● Record + Space keeps, one sample per frame): the cursor drifts, three swipes (press, drag, let go), one click
+    const fr: SIn[] = []; let x = W * 0.15, y = H * 0.7;
+    const still = (n: number) => { for (let i = 0; i < n; i++) { x += 3; fr.push({ x, y, down: false }); } };
+    const swipe = (x0: number, y0: number, x1: number, n: number) => { x = x0; y = y0; for (let i = 0; i < n; i++) { x = x0 + ((x1 - x0) * i) / (n - 1); fr.push({ x, y, down: true }); } };
+    still(8); swipe(W * 0.05, H * 0.72, W * 0.95, 22); still(18); swipe(W * 0.9, H * 0.6, W * 0.2, 14); still(16); fr.push({ x, y, down: true }, { x, y, down: true }); still(20); swipe(W * 0.1, H * 0.8, W * 0.9, 34); still(10);
+    s = sceneTake(s, fr, { ...SCENE_DEFAULT, light: false, wStr: 1.2, gustW: 350, calm: 30, skyLazy: 80 }, 0).scene;
+    s = note(s, "MOTION PILOT › 🌿 SCENE - Animate › 🕹 Motion Pilot (Ctrl+M) › 🌿 Scene: the mouse drives the scenery; nothing needs to be selected. ● Record + Space, then swipe / click / move; Space stops.\nHere: Wind (Swipe = a gust) 1.2, width 350, calm 30 · Shake (Click = a burst) · Sky (clouds follow, Lazy 80). Play it: the gusts run through the grass the way they were swiped. The events are on the timeline's 🌿 Scene take row (drag a marker to move a gust).");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
+    return { scene: applyPose(s, 0), select: a.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

@@ -21,14 +21,17 @@ export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth
 export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
-export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
+export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[]; gusts?: import("./scenePilot").Gust[]; shakes?: import("./scenePilot").Shake[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
 export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
   { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.z", label: "Position Z (nearer +)", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
   { id: "t.sx", label: "Scale X", kind: "num", step: 0.01 }, { id: "t.sy", label: "Scale Y", kind: "num", step: 0.01 },
   { id: "opacity", label: "Opacity", kind: "num", step: 0.01 }, { id: "depth", label: "Depth", kind: "num", step: 0.01 }, { id: "fill", label: "Fill colour", kind: "color" },
-  { id: "geom.d", label: "Shape (outline)", kind: "path" }, { id: "seq", label: "Picture (sequence)", kind: "num", step: 1 },
+  { id: "geom.d", label: "Shape (outline)", kind: "path" }, { id: "seq", label: "Picture (sequence)", kind: "num", step: 1 }, { id: "glow", label: "Lamp brightness", kind: "num", step: 0.01 },
 ];
+// E6: a lamp drawn by the Lamp generator (its group) and how bright it is (1 = as drawn; its light, glass and light cone follow)
+export const lampOf = (n: SceneNode | undefined): boolean => n?.kind === "group" && n.gen?.asset === "lamp";
+export const glowOf = (n: SceneNode | undefined): number => { const g = (n?.extra as { glow?: unknown } | undefined)?.glow; return typeof g === "number" ? g : 1; };
 // MP-2 picture sequence: a group that shows ONE of its layers at a time (extra.seq = which, 0 = the bottom layer; hold keys: it switches).
 // The layers' visibility follows the value wherever the scene is posed (seqApply).
 export const seqOf = (n: SceneNode | undefined): number | undefined => { const q = n?.kind === "group" ? (n.extra as { seq?: unknown } | undefined)?.seq : undefined; return typeof q === "number" ? q : undefined; };
@@ -56,6 +59,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
   if (p === "seq") return seqOf(n);
+  if (p === "glow") return lampOf(n) ? glowOf(n) : undefined;      // E6: a lamp's brightness (its light + glass + cone)
   if (p === "fill") return n.kind === "shape" && n.fill?.type === "solid" ? n.fill.color : undefined;
   if (p === "geom.d") return n.kind === "shape" && n.geom.type === "path" ? n.geom.d : undefined;
   if (p === ORDER) return n.kind === "group" ? n.children.join(",") : undefined;      // P6 layer order keys: the children back -> front
@@ -77,6 +81,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
   if (p === "depth") return { ...n, depth: v as number };
   if (p === "seq") { if (n.kind !== "group" || typeof v !== "number" || seqOf(n) === undefined) return n; const k = Math.max(0, Math.min(n.children.length - 1, Math.round(v))); return seqOf(n) === k ? n : { ...n, extra: { ...(n.extra ?? {}), seq: k } }; }
+  if (p === "glow") return lampOf(n) && typeof v === "number" ? (glowOf(n) === v ? n : { ...n, extra: { ...(n.extra ?? {}), glow: Math.max(0, v) } }) : n;
   if (p === "fill" && n.kind === "shape" && typeof v === "string") return { ...n, fill: { type: "solid", color: v } };
   if (p === "geom.d" && n.kind === "shape" && n.geom.type === "path" && typeof v === "string") return n.geom.d === v ? n : { ...n, geom: { ...n.geom, d: v } };
   if (p === ORDER && n.kind === "group" && typeof v === "string" && v) { const ch = orderedChildren(n.children, v); return ch === n.children ? n : { ...n, children: ch }; }
@@ -91,7 +96,12 @@ export const SUNK = "sun:";      // the Sun & time settings (time, warmth, cloud
 // lights are timeline layers too (round 7): track id "light:<light id>", props = the light's number / colour settings; FX layers
 // (gradient / light layers between depth layers) key their settings on "fx:<group id>" with props "p.<setting>"
 export const LITK = "light:";
-export const WCAMK = "wcam:";      // the 3D world camera (C2b): props x / z / h / yaw / pitch / fov (the world is rebuilt)
+export const WCAMK = "wcam:";
+// E6 (scenery by the mouse): the scene wind is keyable on "wind:" (strength / direction / gustSize / gustSpeed); a scene take's gusts and
+// camera shakes are marker keys on "scene:" ("gust" / "shake", value = the event's id in anim.gusts / anim.shakes): moving a marker key
+// moves the event, deleting it removes the event
+export const WINDK = "wind:";
+export const SCK = "scene:";      // the 3D world camera (C2b): props x / z / h / yaw / pitch / fov (the world is rebuilt)
 export const FXK = "fx:";
 export const LIGHT_PROPS: { id: keyof Light; label: string; kind: "num" | "color"; step?: number }[] = [
   { id: "x", label: "X", kind: "num" }, { id: "y", label: "Y", kind: "num" }, { id: "intensity", label: "Intensity", kind: "num", step: 0.01 }, { id: "color", label: "Colour", kind: "color" },
@@ -102,11 +112,13 @@ export const LIGHT_PROPS: { id: keyof Light; label: string; kind: "num" | "color
 const LIGHT_DEF = (l: Light): Record<string, number> => ({ near: 0, aspect: 1, rot: 0, inner: l.spread, w: 400, h: 200, haloSize: 1 });      // the settings a light uses when it has none of its own
 // the light settings that apply to a light type (timeline rows)
 export const lightPropsFor = (l: Light) => LIGHT_PROPS.filter((q) => l.type === "sun" ? ["angle", "color", "intensity", "rim", "halo"].includes(q.id) : l.type === "point" ? !["angle", "spread", "inner", "w", "h", "rim"].includes(q.id) : l.type === "spot" ? !["w", "h", "rim"].includes(q.id) : !["spread", "inner", "rim"].includes(q.id)).filter((q) => q.id !== "kelvin" || typeof l.kelvin === "number");
-export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id === WCAMK || id.startsWith(LITK) || id.startsWith(FXK);
+export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id === WCAMK || id === WINDK || id === SCK || id.startsWith(LITK) || id.startsWith(FXK);
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
   if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WCAMK) { const v = (s.world?.cam as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
+  if (id === WINDK) { const v = (s.wind as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
+  if (id === SCK) return undefined;      // event markers: nothing to pose
   if (id.startsWith(MODK)) { const m = s.mods?.find((q) => q.id === id.slice(MODK.length)), v = m?.p[p.slice(2)]; if (p === "p.sprOn" && m) return v === false || v === 0 || v === "0" ? 0 : 1;      // P4 spring on / off: 1 / 0
     return typeof v === "number" || typeof v === "string" ? v : undefined; }
   if (id.startsWith(LITK)) { const l = s.lights?.find((q) => q.id === id.slice(LITK.length)); if (!l) return undefined; const v = (l as unknown as Record<string, unknown>)[p] ?? LIGHT_DEF(l)[p]; return typeof v === "number" || (typeof v === "string" && p === "color") ? v : undefined; }
@@ -117,6 +129,8 @@ export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene
   if (id === CAMK) return typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
   if (id === SUNK) return typeof v === "number" && s.sun ? { ...s, sun: { ...s.sun, [p]: v } } : s;
   if (id === WCAMK) return typeof v === "number" && s.world ? setWorld(s, { ...s.world, cam: { ...s.world.cam, [p]: v } }) : s;
+  if (id === WINDK) return typeof v === "number" ? { ...s, wind: { ...s.wind, [p]: v } } : s;
+  if (id === SCK) return s;
   if (id.startsWith(MODK)) { const mid = id.slice(MODK.length); return { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, [p.slice(2)]: v } } : m)) }; }
   if (id.startsWith(LITK)) { const lid = id.slice(LITK.length); return s.lights?.some((q) => q.id === lid) ? { ...s, lights: s.lights.map((q) => (q.id === lid ? { ...q, [p]: v } : q)) } : s; }
   if (id.startsWith(FXK)) return setFx(s, id.slice(FXK.length), { [p.slice(2)]: v });
@@ -423,7 +437,8 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   const A = out.anim; if (!A) return out;
   for (const id in A.tracks) {
     if (isSpecial(id)) {
-      const same = id === SUNK ? before.sun === after.sun : id === CAMK ? before.camera === after.camera : id.startsWith(MODK) ? before.mods === after.mods : id.startsWith(LITK) ? before.lights === after.lights : before.nodes[id.slice(FXK.length)] === after.nodes[id.slice(FXK.length)];
+      if (id === SCK) continue;
+      const same = id === SUNK ? before.sun === after.sun : id === WINDK ? before.wind === after.wind : id === CAMK ? before.camera === after.camera : id.startsWith(MODK) ? before.mods === after.mods : id.startsWith(LITK) ? before.lights === after.lights : before.nodes[id.slice(FXK.length)] === after.nodes[id.slice(FXK.length)];
       if (same) continue;
       for (const p in A.tracks[id]) { const va = readVal(before, id, p), vb = readVal(after, id, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
       continue;

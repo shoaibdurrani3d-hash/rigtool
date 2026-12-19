@@ -14,11 +14,12 @@ export function windAt(w: Wind, x: number, t: number) {
   const gust = 0.6 * noise1(g) + 0.4 * noise1(g * 2.3 + 17);
   return w.strength * w.direction * (0.3 + 1.1 * gust * gust);
 }
-// horizontal tip offset (world units) of a swaying item of height h whose base is at x; seed = its phase.
+// horizontal tip offset (world units) of a swaying item of height h whose base is at x; seed = its phase; extra = more wind right there
+// (E6: a gust from a mouse swipe passing it).
 // heightResp (0..1): how differently tall and short things respond - tall trees sway slower and through a smaller angle, grass flutters
 // faster and further (0 = everything bends by the same angle, the old look); turb = how much each plant shakes on its own
-export function swayBend(w: Wind, x: number, t: number, h: number, strength: number, stiffness: number, seed: number, heightResp = 0.6, turb = 0.3) {
-  const base = windAt(w, x, t), rel = Math.max(0.15, h / 120);
+export function swayBend(w: Wind, x: number, t: number, h: number, strength: number, stiffness: number, seed: number, heightResp = 0.6, turb = 0.3, extra = 0) {
+  const base = windAt(w, x, t) + extra, rel = Math.max(0.15, h / 120);
   const fq = (1.5 + seed * 0.7) * Math.pow(Math.max(0.25, rel), -(0.5 + 0.35 * heightResp)) * (0.6 + stiffness * 0.8);
   const osc = Math.sin(t * fq + seed * 6.283) * 0.6 + Math.sin(t * fq * 2.7 + seed * 12.1) * 0.25;
   const angle = Math.pow(rel, -0.55 * heightResp);

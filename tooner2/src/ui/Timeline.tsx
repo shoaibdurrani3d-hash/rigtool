@@ -15,7 +15,7 @@ import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { ORDER } from "../core/anim";
-import { FXK, LITK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
+import { FXK, LITK, SCK, WINDK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { parseKeys } from "../core/ffd";
@@ -53,7 +53,7 @@ const pickedBone = (): { modId: string; bone: string; name: string } | null => {
 };
 const boneName = (sc: Scene, trackId: string, bone: string) => fbDef((sc.mods ?? []).find((m) => MODK + m.id === trackId)?.p ?? {}).bones.find((b) => b.id === bone)?.n ?? "bone";
 // rows for things that are not scene nodes: modifiers, lights, FX layer settings (each param: track prop id, label, step, number / colour)
-type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: string; step?: number; kind: "num" | "color" | "bool" }[] };      // bool = P4 spring on / off (hold keys 1 / 0)
+type SRow = { id: Id; name: string; cls: string; ps: { pid: string; label: string; step?: number; kind: "num" | "color" | "bool" | "event" }[] };      // bool = P4 spring on / off (hold keys 1 / 0); event = E6 scene take markers (drag to move, Delete to remove)
 // owner 2026-12-09: a click on an FFD / Free bones row selects its object and opens it in Animate (the lattice / bones show again)
 function openModRow(rowId: string) {
   if (!rowId.startsWith(MODK)) return; const S0 = useApp.getState(), m = (S0.doc.scene.mods ?? []).find((q) => MODK + q.id === rowId); if (!m || (m.type !== "ffd" && m.type !== "bones")) return;
@@ -64,6 +64,9 @@ function openModRow(rowId: string) {
 function specialRows(scene: Scene): SRow[] {
   const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name + (m.targets[0] && scene.nodes[m.targets[0]] && (m.type === "ffd" || m.type === "bones") ? " · " + scene.nodes[m.targets[0]].name : ""), cls: "modrow", ps: [...modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })), ...boneRows(scene, m)] }));
   for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
+  // E6: the scene wind once it is keyed (Motion Pilot › 🌿 Scene, Mouse speed) and the scene take's gust / shake events
+  const wk = scene.anim?.tracks[WINDK]; if (wk && Object.values(wk).some((q) => q.length)) out.push({ id: WINDK, name: "🌬 Scene wind", cls: "lightrow", ps: [{ pid: "strength", label: "Wind strength", step: 0.05, kind: "num" }, { pid: "direction", label: "Wind direction", step: 0.1, kind: "num" }, { pid: "gustSpeed", label: "Gust speed", step: 0.05, kind: "num" }] });
+  const sk = scene.anim?.tracks[SCK]; if (sk && Object.values(sk).some((q) => q.length)) out.push({ id: SCK, name: "🌿 Scene take", cls: "modrow", ps: [{ pid: "gust", label: "Wind gusts (swipes)", kind: "event" as const }, { pid: "shake", label: "Camera shake", kind: "event" as const }].filter((q) => sk[q.pid]?.length) });
   for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name, cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
   return out;
 }
@@ -466,12 +469,13 @@ export function Timeline() {
               <div className={"tl-row layer " + sr.cls}><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm" onClick={() => openModRow(id)} title={id.startsWith(MODK) ? "Click: select its object and edit it (FFD Editor / Pose bones)" : undefined}>{sr.name}{A.tracks[id] ? " ◆" : ""}</span></div>
               {o ? sr.ps.map((pp) => { const pid = pp.pid, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
                 return <div key={pid} className={"tl-row tlprop" + (graph?.id === id && graph.p === pid ? " graphsel" : "")} data-prop={`${id}|${pid}`}>
-                  <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>
+                  {pp.kind === "event" ? <i className="sw" /> : <button className={"sw" + (on ? " on" : "")} title={on ? "Stop animating" : "Animate this setting"} onClick={() => { ensure(); commit(toggleTrack(S().doc.scene, id, pid, S().frame), (on ? "Stop animating " : "Animate ") + pp.label); }}>⏱</button>}
                   <span className="pl" onClick={(e) => { setGraph({ id, p: pid }); rowKeys(id, pid, e.shiftKey); }} onContextMenu={(e) => boneMenu(e, id, pid)} title={boneOfKey(pid) ? "Click: select every key of this row (Shift adds) · right-click: copy / cut / paste / delete this bone's keys" : "Click: select every key of this row (Shift adds)"}>{pp.label}</span>
-                  {pp.kind === "bool" ? <input type="checkbox" className="pv pvb" checked={v !== 0} title="On / off at the playhead (keyed: puts a key here)" onChange={(e) => { const x = e.target.checked ? 1 : 0; ensure(); commit(on ? writeVal(setKey(S().doc.scene, id, pid, S().frame, x), id, pid, x) : writeVal(S().doc.scene, id, pid, x), pp.label); }} />
+                  {pp.kind === "event" ? <span className="pv dim" title="Where and when each swipe / click happened: drag a marker to move it, Delete removes it (Motion Pilot › 🌿 Scene)">{keys.length}</span>
+                  : pp.kind === "bool" ? <input type="checkbox" className="pv pvb" checked={v !== 0} title="On / off at the playhead (keyed: puts a key here)" onChange={(e) => { const x = e.target.checked ? 1 : 0; ensure(); commit(on ? writeVal(setKey(S().doc.scene, id, pid, S().frame, x), id, pid, x) : writeVal(S().doc.scene, id, pid, x), pp.label); }} />
                   : pp.kind === "color" ? <input type="color" className="pv" value={String(v ?? "#ffffff").slice(0, 7)} onChange={(e) => S().setScene(writeVal(S().doc.scene, id, pid, e.target.value), pp.label, "tl:" + id + pid)} />
                     : <input type="number" className="pv" step={pp.step ?? 1} value={fmt(v, pp.step)} onChange={(e) => { const x = parseFloat(e.target.value); if (Number.isFinite(x)) S().setScene(writeVal(S().doc.scene, id, pid, x), pp.label, "tl:" + id + pid); }} />}
-                  <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>
+                  {pp.kind === "event" ? <i className="addk" /> : <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: pid, f }]) : setKey(S().doc.scene, id, pid, f), at ? "Remove key" : "Add key"); }}>◆</button>}
                 </div>; }) : null}
             </div>; })}
           <div className="tl-layer" data-layer="audio">

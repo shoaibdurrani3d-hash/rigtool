@@ -2599,6 +2599,43 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   "Electron suite" = tooner-studio (the old app; Tooner 2 is Tauri) - not touched, not run. One run of clickC logged a React duplicate
   key warning from the Timeline; not seen again in 2 more runs - not found.
 
+### E6 SCENERY BY THE MOUSE 2026-12-19 (owner: "Start E6 mockup" -> mockup tests/browser/mockups-e6.html -> "Build E6")
+- Motion Pilot window: a 🎭 Object | 🌿 Scene switch at the top (no new window). 🌿 Scene = Wind / Shake / Light / Sky / Physics
+  sections that add up, Rain · Ripples greyed (need F1 / F2), Scene Profile list + 💾 (preset kind "scenepilot") + 📚 tiles; same
+  footer, Space starts / stops, Esc cancels, one undo step. Cartoon Animator has NO scenery mode: this is Tooner's own (owner's brief).
+- core/scenePilot.ts (pure): the performance = one sample per frame {x, y, down}; sceneTake(base, frames, opts, f0, ctx) -> scene + what
+  it did. Presses: click (moved < 1.5% of the frame height, < 10 frames) / hold / drag. Gusts and camera shakes are EVENTS
+  (anim.gusts / anim.shakes) with a marker key each on the "scene:" track (SCK) -> computed per frame (gustField / gustAt, sceneShake),
+  so scrub / play / export agree and dragging a marker moves the event. A new take replaces events and keys inside its own frames.
+  Wind by mouse speed = keys on the scene wind ("wind:" track, WINDK: strength / direction / gustSpeed). Light = keys on a light's
+  intensity or a Lamp generator group's new "glow" prop (Lamp brightness: cone / pool / glass opacity + the auto lamp light). Sky =
+  Position X keys on cloud generator groups (Lazy). Physics: click Drop (Gravity "from" frame + Collision) / Shatter (at, u, v) /
+  Nothing (DEFAULT - the mockup showed Shatter as the example; a plain click only shakes / flashes); drag + let go Throw (keys while held,
+  Gravity from the release with the hand's speed: params tvx / tvy, x carry); cursor Magnet / Blower (Attractor with keyed cx / cy and
+  strength 900 during the take, 0 outside). physics.ts: bodies wait until "from" (follow their keys), then carry the speed.
+- Renderer: gusts add to each plant's wind (swayBend extra), sceneShake adds to the caption screen shake, lamp glow on the parts.
+- Timeline: "🌬 Scene wind" rows (when keyed) and "🌿 Scene take" rows (Wind gusts (swipes) / Camera shake markers: drag, Delete).
+- Found and fixed by clicking (all would have reached the owner):
+  * the Motion Pilot window covers the left of the canvas - fine, but my first test swipes started under it;
+  * a click on a bench took only its "cast shadow" shape: a generator item is several shapes. Now the take groups the item's shapes
+    ("Bench 1", inside its generator) and the group drops / flies / shatters as one; the scenery filter (sky, grass, hills, clouds,
+    water, roads...) looked only at the top node, so a click on grass would have picked a blade;
+  * Drop pushed a low bench UP onto the 96% floor -> the floor is never above the object's own bottom;
+  * a slow redraw (the meadow + Ben draws at ~3 fps headless) gave several frames the same cursor spot -> swipes / throws became steps
+    and the throw lost its speed -> the cursor is spread evenly over the frames between redraws, and a throw takes the hand's speed over
+    its last movement (a flick keeps its speed if the hand rested no more than 6 frames before the button came up);
+  * the gust summed every nearby swipe sample (one per frame) -> 10x too strong, the grass smeared -> the strongest sample counts;
+  * click-and-hold put two shake markers on one frame (React duplicate key on the timeline) -> the wobble starts a frame later;
+  * a swipe also shook the camera -> only clicks / holds shake.
+- Example 38 "scenepilot" (day meadow + Ben, 3 gusts, a camera jolt, clouds). Guide "an-scenepilot" (📖 in Scene mode).
+- Tests: tests/unit/scenePilot.test.ts (15). Clicked: scratchpad e6b/clickD.cjs, 50 checks with the real mouse and keys (switch,
+  sections, a quiet take clears the example, Windy meadow swipes, undo / redo, Preview keeps nothing, Esc, mouse-speed wind, Earthquake
+  clicks + hold, the night park lamp near / far, Thunder flash, Shatter / Throw / Drop / Magnet, 📚 tiles, 💾 save + reload, guide,
+  back to Object, MP4 export of the example with frames read back).
+- Not done / not tested: Blender (.glb) export ignores gusts / shakes / lamp glow; "Shakes: Selected object" and "Blows: Selected objects
+  too" only in unit tests; Blower only in code (same path as Magnet); a thrown / shattered generator item takes its cast shadow with it;
+  Preview runs the timeline (needed to see gusts travel) - the object Preview does not.
+
 ### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes

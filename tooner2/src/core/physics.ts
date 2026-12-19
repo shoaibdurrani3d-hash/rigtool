@@ -11,7 +11,7 @@ import { noise1, seedOf } from "./motion";
 
 const SUB = 4;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
-interface Body { id: Id; r: number; m: number; mods: Modifier[]; spring?: Modifier; x: number; y: number; vx: number; vy: number; a: number; va: number; ox: number; oy: number; hull?: [number, number][]; a0?: number; I?: number }      // hull (exact collisions, phase 5): convex outline around the centre at the start angle a0; I = moment of inertia
+interface Body { id: Id; r: number; m: number; mods: Modifier[]; spring?: Modifier; x: number; y: number; vx: number; vy: number; a: number; va: number; ox: number; oy: number; held?: boolean; px?: number; py?: number; hull?: [number, number][]; a0?: number; I?: number }      // hull (exact collisions, phase 5): convex outline around the centre at the start angle a0; I = moment of inertia
 interface Sim { key: string; bodies: Body[]; done: number; out: Map<Id, Float32Array>; frames: number }
 let cache: Sim | null = null;
 const physMods = (s: Scene) => (s.mods ?? []).filter((m) => m.on && PHYS.includes(m.type) && m.targets.length);
@@ -97,9 +97,18 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
   const fps = s.anim?.fps ?? 24, dt = 1 / fps / SUB, B = sim.bodies;
   const rest = new Map(B.map((b) => { const n = poseNode(s, s.nodes[b.id], f); return [b.id, n.t] as const; }));
   const MP = new Map<string, Modifier>(); const at = (m: Modifier) => { let q = MP.get(m.id); if (!q) MP.set(m.id, (q = settingsAt(s, m, f))); return q; };
+  // E6: a body waits until its modifiers' "from" frame (it follows its keys until then, and carries their speed x "carry" when it lets go:
+  // a click drops it, a throw flings it)
+  const fromOf = (b: Body) => Math.max(0, ...b.mods.map((m) => num(at(m).p.from, 0))), held = new Set<Id>();
+  for (const b of B) { const fr = fromOf(b), rt = rest.get(b.id)!;
+    if (fr > 0 && f <= fr) { held.add(b.id); if (b.px !== undefined) { b.vx = (rt.x - b.px) * fps; b.vy = (rt.y - (b.py ?? rt.y)) * fps; } b.x = rt.x; b.y = rt.y; b.a = rt.rot; b.va = 0; b.px = rt.x; b.py = rt.y; b.held = true; }
+    else if (b.held) { b.held = false; const c = Math.max(...b.mods.map((m) => num(at(m).p.carry, 1))), tv = b.mods.find((m) => typeof at(m).p.tvx === "number");
+      if (tv) { b.vx = num(at(tv).p.tvx, 0); b.vy = num(at(tv).p.tvy, 0); }      // a Motion Pilot throw: the hand's speed over its last movement (it often stops a moment before the button comes up)
+      b.vx *= c; b.vy *= c; } }
   if (f > 0) for (let k = 0; k < SUB; k++) {
     const t = (f - 1) / fps + (k + 1) * dt;
     for (const b of B) {
+      if (held.has(b.id)) continue;
       let fx = 0, fy = 0, tq = 0;
       for (const m0 of b.mods) {
         const m = at(m0), p = m.p;
@@ -129,7 +138,7 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.va * dt;
     }
     // collisions: floor / walls, then body against body (circles)
-    for (const b of B) for (const m0 of b.mods) if (m0.type === "collide") {
+    for (const b of B) for (const m0 of b.mods) if (m0.type === "collide" && !held.has(b.id)) {
       const m = at(m0), e = num(m.p.bounce, 0.5), mu = num(m.p.friction, 0.4), floor = num(m.p.floor, s.frame.h), cy = b.y + b.oy, cx = b.x + b.ox;
       // the floor: a line through (pivot x, floor y) at its angle; nx / ny = its normal pointing up (out of the floor)
       const fa = (num(m.p.angle) * Math.PI) / 180, nx = Math.sin(fa), ny = -Math.cos(fa), px = num(m.p.px, s.frame.w / 2);
@@ -158,6 +167,7 @@ function stepFrame(s: Scene, sim: Sim, f: number) {
       if (m.p.walls !== false) { if (cx - b.r < 0) { b.x = b.r - b.ox; if (b.vx < 0) b.vx = -b.vx * e; } if (cx + b.r > s.frame.w) { b.x = s.frame.w - b.r - b.ox; if (b.vx > 0) b.vx = -b.vx * e; } }
     }
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+      if (held.has(B[i].id) || held.has(B[j].id)) continue;
       const a = B[i], c = B[j], ca = a.mods.find((m) => m.type === "collide" && m.p.bodies !== false), cc = c.mods.find((m) => m.type === "collide" && m.p.bodies !== false); if (!ca || !cc) continue;
       if (a.hull && c.hull) {      // exact: SAT overlap, push apart, impulse at the contact point (with spin)
         const VA = verts(a), VC = verts(c), h = sat(VA, VC); if (!h) continue;
