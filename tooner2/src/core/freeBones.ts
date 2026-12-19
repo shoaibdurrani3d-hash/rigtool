@@ -201,9 +201,16 @@ export function worldAt(s: Scene, id: Id, k: number): Aff {
 // character - the part is placed by the rig's bones (the walk clip, the pose keys), not by keys of its own, so the springs read where
 // the posed scene puts it (applyPose of that character alone, per frame of the sim)
 const inRig = (s: Scene, id: Id): boolean => { for (let n = s.nodes[s.nodes[id]?.parent ?? ""], d = 0; n && d++ < 999; n = n.parent ? s.nodes[n.parent] : undefined!) if (rigOf(n)) return true; return false; };
+// the posed character per frame is shared by all its springs (and the warm-up steps at frame 0): one applyPose per frame, not per spring
+const posedCache = new WeakMap<object, Map<string, Scene>>();
+function posedAt(s: Scene, root: Id, k: number): Scene {
+  const A = s.anim ?? NOANIM; let m = posedCache.get(A); if (!m) posedCache.set(A, (m = new Map()));
+  const key = root + "|" + k; let P = m.get(key); if (!P) { if (m.size > 600) m.clear(); P = applyPose(s, k, new Set([root])); m.set(key, P); }
+  return P;
+}
 export function springWorldAt(s: Scene, id: Id, k: number): Aff {
   if (!inRig(s, id)) return worldAt(s, id, k);
-  const P = applyPose(s, k, new Set([rootOf(s, id)])); let n: SceneNode | undefined = P.nodes[id], m: Aff = [1, 0, 0, 1, 0, 0], d = 0;
+  const P = posedAt(s, rootOf(s, id), k); let n: SceneNode | undefined = P.nodes[id], m: Aff = [1, 0, 0, 1, 0, 0], d = 0;
   while (n && d++ < 999) { m = affMul(affOf(n.t), m); n = n.parent ? P.nodes[n.parent] : undefined; }
   return m;
 }
@@ -229,7 +236,7 @@ function cacheFor(s: Scene, key: string, frames: number, run: () => Map<string, 
 }
 // owner 2026-12-10 (playback at 3 fps): the posed scene carries this frame's keyed values - they must not be in the key (the keys are, via
 // the anim object the cache hangs on), or every frame re-simulated every frame
-const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = [], rigd = inRig(s, id); let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { const tr = s.anim?.tracks[n.id]; if (rigd && inRig(s, n.id)) { ids.push(n.id); n = n.parent ? s.nodes[n.parent] : undefined; continue; } ids.push(n.id, tr ? Object.entries(n.t).filter(([k]) => !tr["t." + k]?.length) : n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
+const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = [], rigd = inRig(s, id); let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { const tr = s.anim?.tracks[n.id]; if (rigd && inRig(s, n.id)) { ids.push(n.id); n = n.parent ? s.nodes[n.parent] : undefined; continue; } if (rigd && rigOf(n)) { ids.push(n.id, n.t.rot); n = n.parent ? s.nodes[n.parent] : undefined; continue; } ids.push(n.id, tr ? Object.entries(n.t).filter(([k]) => !tr["t." + k]?.length) : n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
 const staticP = (p: Modifier["p"], s?: Scene, mid?: string) => { const tr = mid ? s?.anim?.tracks[MODK + mid] : undefined; return JSON.stringify(Object.entries(p).filter(([k]) => !/^(r|s|x|y)_/.test(k) && k !== "intensity" && !tr?.["p." + k]?.length)); };
 
 // one step of every spring bone: the bones' world matrix W now and the settings p now -> the spring offsets (per bone [dA, length ratio,
