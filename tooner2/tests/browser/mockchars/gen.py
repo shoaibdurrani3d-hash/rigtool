@@ -5,7 +5,7 @@ import math, json, sys
 import numpy as np
 
 S = 6                                   # pixels per model unit while rasterising
-X0, X1, Y0, Y1 = -50.0, 50.0, -3.0, 186.0
+X0, X1, Y0, Y1 = -50.0, 50.0, -8.0, 186.0
 W, H = int((X1 - X0) * S), int((Y1 - Y0) * S)
 INK = "#2b2430"
 
@@ -24,7 +24,7 @@ def smooth(x, a, b):
 I3 = np.eye(3)
 
 class Char:
-    def __init__(self, name): self.name, self.layers, self.parts, self.anchor, self.joints = name, [], {}, {}, {}
+    def __init__(self, name): self.name, self.layers, self.parts, self.anchor, self.joints, self.pitch = name, [], {}, {}, {}, {}
     def L(self, name, color, line=True, over=None, ink=None):     # over = painted on that layer's surface (always drawn after it)
         self.layers.append(dict(name=name, color=color, line=line, over=over, rank=0 if over is None else len(self.layers), ink=ink or shade(color, 0.6))); return len(self.layers) - 1
     def add(self, part, c, r, layer, R=I3, tt=0.0):          # one ellipsoid; layer = id or f(points Nx3, tt) -> ids (-1 = cut away)
@@ -36,16 +36,21 @@ class Char:
             t = i / (n - 1) * m; k = min(int(t), m - 1); f = t - k
             self.add(part, ks[k][0] * (1 - f) + ks[k + 1][0] * f, ks[k][1] * (1 - f) + ks[k + 1][1] * f, layer, R, i / (n - 1))
 
-def render_part(ch, prims, th):
-    V = Rv(th); depth = np.full((H, W), -1e9); lid = np.full((H, W), -1, np.int32)
+def part_view(ch, name, th):            # view matrix + shift of a part: yaw, then (feet) a look from a little above about its joint
+    V = Rv(th); pt = ch.pitch.get(name)
+    if not pt: return V, np.zeros(3)
+    a, piv = pt; c, s = math.cos(a), math.sin(a); P = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    return P @ V, (np.eye(3) - P) @ (V @ np.array(piv, float))
+def render_part(ch, prims, th, name=""):
+    V, sh = part_view(ch, name, th); depth = np.full((H, W), -1e9); lid = np.full((H, W), -1, np.int32)
     for c, r, Rp, layer, tt in prims:
-        cv = V @ c; ext = float(r.max()) + 0.5
+        cv = V @ c + sh; ext = float(r.max()) + 0.5
         j0, j1 = max(0, int((cv[0] - ext - X0) * S)), min(W, int((cv[0] + ext - X0) * S) + 2)
         i0, i1 = max(0, int((Y1 - cv[1] - ext) * S)), min(H, int((Y1 - cv[1] + ext) * S) + 2)
         if j1 <= j0 or i1 <= i0: continue
         Xs = X0 + (np.arange(j0, j1) + 0.5) / S; Ys = Y1 - (np.arange(i0, i1) + 0.5) / S
         Xg, Yg = np.meshgrid(Xs, Ys)
-        A = Rp.T @ V.T; b = Rp.T @ c
+        A = Rp.T @ V.T; b = Rp.T @ (V.T @ sh + c)
         u = [A[k, 0] * Xg + A[k, 1] * Yg - b[k] for k in range(3)]; d = A[:, 2]
         qa = sum(d[k] ** 2 / r[k] ** 2 for k in range(3)); qb = 2 * sum(u[k] * d[k] / r[k] ** 2 for k in range(3)); qc = sum(u[k] ** 2 / r[k] ** 2 for k in range(3)) - 1
         disc = qb * qb - 4 * qa * qc; hit = disc > 0
@@ -114,7 +119,7 @@ def to_path(P):                         # smooth closed curve through a traced o
 def render_view(ch, deg, lw=0.75):
     th = math.radians(deg); V = Rv(th); parts = []
     for name, prims in ch.parts.items():
-        lid, depth = render_part(ch, prims, th); paths = []
+        lid, depth = render_part(ch, prims, th, name); paths = []
         zs = {int(k): float(depth[lid == k].mean()) for k in np.unique(lid[lid >= 0])}
         for k in zs:
             L = ch.layers[k]; z = (zs.get(L["over"], zs[k]) if L["over"] is not None else zs[k], L["rank"])
@@ -125,7 +130,10 @@ def render_view(ch, deg, lw=0.75):
         zdep = float((V @ np.array(ch.anchor[name]["at"], float))[2])
         parts.append((ch.anchor[name]["key"](zdep), name, "".join(q[1] for q in paths)))
     parts.sort(key=lambda q: q[0])
-    joints = {k: [round(float((V @ np.array(v, float))[0]), 2), round(Y1 - v[1], 2)] for k, v in ch.joints.items()}
+    joints = {}
+    for k, v in ch.joints.items():
+        Vp, shp = part_view(ch, "foot_" + k[-1], th) if k.startswith("toe_") else (V, np.zeros(3)); q = Vp @ np.array(v, float) + shp
+        joints[k] = [round(float(q[0]), 2), round(Y1 - float(q[1]), 2)]
     body = "".join(f'<g id="{n}">{p}</g>' for _, n, p in parts)
     return dict(svg=body, order=[n for _, n, _ in parts], joints=joints)
 
@@ -141,6 +149,8 @@ def build(kind):
     SHIRT = ch.L("top", "#f2b134" if F else "#3f8fd2"); TRIM = ch.L("top trim", "#fff3d6" if F else "#e9f3fb", False, SHIRT)
     PANTS = ch.L("trousers", "#4f6fb3" if F else "#3a4160"); HIPS = ch.L("hips", "#4f6fb3" if F else "#3a4160", False); BELT = ch.L("belt", "#6b4a34" if F else "#2a2f45", False)
     SHOE = ch.L("shoe", "#ee6f68" if F else "#f1efe9"); SOLE = ch.L("sole", "#ffffff" if F else "#c9412f")
+    TOE = ch.L("toe cap", "#ffffff" if F else "#d9d6cf", True, SHOE); HEEL = ch.L("heel tab", "#c9504b" if F else "#c9412f", False, SHOE); LACE = ch.L("laces", "#ffe9e6" if F else "#8f8b84", False, SHOE)
+    POCKET = ch.L("back pocket", shade("#4f6fb3" if F else "#3a4160", 0.84), False, HIPS)
     k = 0.955 if F else 1.0                                  # she is a little shorter
     sh = 16.0 if F else 18.6; waist = 11.0 if F else 13.4; hipw = 15.0 if F else 14.4; chestw = 15.4 if F else 17.6
     arm_r = (4.7, 4.0, 3.9, 3.2) if F else (5.7, 4.8, 4.7, 3.7); leg_r = (8.2, 6.2, 6.0, 4.6) if F else (8.6, 6.7, 6.5, 5.0)
@@ -197,7 +207,10 @@ def build(kind):
     if F:
         for sx in (-1, 1): ch.add("body", (5.3 * sx, 123.2, 6.6), (5.4, 5.2, 4.6), torso)
     ch.loft("body", [((0, 135, -0.5), 4.6 if F else 5.4), ((0, 150, 0.8), 4.3 if F else 5.1)], 10, SK)                 # neck
-    ch.add("body", (0, 89.5, 0), (hipw + 0.1, 8.6, 9.9), HIPS)
+    def hips(p, tt):
+        x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+        return np.where((z < 0) & (x > 3.2) & (x < 10.6) & (y > 84.5 + 0.25 * (x - 7)) & (y < 93.5), POCKET, HIPS)
+    ch.add("body", (0, 89.5, 0), (hipw + 0.1, 8.6, 9.9), hips)
     ch.anchor["body"] = dict(at=(0, 110, 0), key=lambda z: 0)
 
     # ---- arms, hands (an easy A-pose, 13 deg out), legs, feet
@@ -215,10 +228,17 @@ def build(kind):
         ch.anchor["arm_" + side] = dict(at=Sj, key=lambda z: z + 3); ch.anchor["hand_" + side] = dict(at=Sj, key=lambda z: z + 3.5)
         Hp = np.array([(7.6 if F else 7.9) * sx, 90, 0]); Kn = np.array([8.1 * sx, 49.5, 0.6]); An = np.array([8.3 * sx, 9.5, -0.6])
         ch.loft("leg_" + side, [(Hp, leg_r[0]), (Kn, leg_r[1])], 18, PANTS); ch.loft("leg_" + side, [(Kn, leg_r[2]), (An + np.array([0, 2.2, 0]), leg_r[3])], 18, PANTS)
-        def shoe(p, tt): return np.where(p[:, 1] < 0, -1, np.where(p[:, 1] < 1.9, SOLE, SHOE))
         fx = 8.4 * sx; Rt = roty(math.radians(14) * sx); piv = np.array([fx, 0, -0.6]); fp = lambda y, z: piv + Rt @ np.array([0, y, z + 0.6])   # toes a little out
+        def shoe(p, tt, Rt=Rt, piv=piv):
+            l = (p - piv) @ Rt; x, y, z = l[:, 0], p[:, 1], l[:, 2] - 0.6; ids = np.full(len(p), SHOE)
+            ids[(z > 9.6) & (y < 5.2 + 0.25 * (z - 9.6))] = TOE                                              # rubber toe cap (front)
+            ids[(z > 1.5) & (z < 9.0) & (np.abs(x) < 1.7) & (y > 5.4)] = LACE                                # laces on top
+            ids[(z < -6.3) & (np.abs(x) < 2.3) & (y > 2.6)] = HEEL                                           # heel tab (back)
+            ids[y < 1.9] = SOLE; ids[y < 0] = -1
+            return ids
         ch.loft("foot_" + side, [(fp(4.9, -5.6), (4.6, 5.1, 4.5)), (fp(4.9, 2.0), (4.9, 5.1, 5.2)), (fp(4.1, 9.2), (5.1, 4.3, 4.7)), (fp(3.1, 14.0), (4.2, 3.3, 3.3))], 16, shoe, Rt)
         ch.add("foot_" + side, fp(9.0, -1.2), (4.7, 4.6, 5.2), shoe, Rt)
+        ch.pitch["foot_" + side] = (math.radians(17), An)                                                   # drawn as seen from a little above
         ch.anchor["leg_" + side] = dict(at=Hp, key=lambda z: -50 + z * 0.1); ch.anchor["foot_" + side] = dict(at=Hp, key=lambda z: -50.5 + z * 0.1)
         J = ch.joints; J["shoulder_" + side], J["elbow_" + side], J["wrist_" + side], J["hand_" + side] = Sj, El, Wr, Wr + dirv * 15
         J["hip_" + side], J["knee_" + side], J["ankle_" + side], J["toe_" + side] = Hp, Kn, An, fp(2, 13)
@@ -228,6 +248,7 @@ def build(kind):
             for i, (c, r, R, l, tt) in enumerate(prims): prims[i] = (c * k, r * k, R, _scaled(l, k) if callable(l) else l, tt)
         for a in ch.anchor.values(): a["at"] = np.array(a["at"], float) * k
         ch.joints = {n: np.array(v, float) * k for n, v in ch.joints.items()}
+        ch.pitch = {n: (a, np.array(pv, float) * k) for n, (a, pv) in ch.pitch.items()}
     return ch
 def _scaled(f, k): return lambda p, tt: f(p / k, tt)
 

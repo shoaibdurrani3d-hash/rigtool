@@ -2662,6 +2662,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   by a z-buffer per part with a colour-region id per pixel (the face is painted on the head surface: eyes, brows, lashes, mouth, blush)
   and traced to smooth vector paths = the 5 view slots' art, all matching; the joints are projected from the same model = exact bones
   per view. Coloured outlines (a darker tone of each fill); the hips have no line (the thighs carry it).
+- Owner on the first sheet: "front and back view both have same view of leg which is wrong, on front boots need to show from front
+  side and on back view from back of the boots" -> the feet are drawn as seen from 17 deg above, turned about the ankle (Char.pitch:
+  from the front the shoe top + toe cap + laces show, from the back the heel + heel tab); back pockets on the trousers. Lesson: a level
+  orthographic view makes front and back mirror images - a model sheet needs the cartoon cheat and details that differ per side.
 - If OK -> build: import as Ready-made characters (views + exact skeleton), then check IN THE APP with video: front poses (stand, wave,
   sit, kneel), walk + run from front / 3/4 / side / back, face (blink, look, lip-sync, head turn), free bones + springs, FFD, Motion
   Pilot, and timings (open / scrub / play). Also open: Character Editor faults seen 12-19 (parts attach by themselves after import,
