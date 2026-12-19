@@ -29,7 +29,8 @@ import { layoutTM, tmDisplay, tmPlateState, tmState, tmTimes, unitIndex, type TM
 import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { gridLines, warpBox, warpPoint, type Warp } from "../core/warp";
-import { restrictSkin, skinBindFor } from "../core/freeBones";
+import { layerSkin } from "../core/freeBones";
+import "./layerEdge";      // registers the Subdivision mesh of each layer (Density / Expand / Alignment)
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
 const DEF = new WeakMap<object, Map<string, ShapeNode>>();
@@ -678,7 +679,7 @@ export class Renderer {
         if (fdc.length) {      // V6 FFD: the bitmap is drawn on a mesh bent by the lattice (on top of the bones' warp) - nothing re-rasterised
           let w: Warp | undefined = nd.warp; const done = new Set<Id>();
           for (const c of fdc) { if (done.has(c.target)) continue; done.add(c.target); const P = ffdAt(c.target, tm), TW = ffdW.get(c.target); if (!P || !TW) continue;
-            const M = affMul(affInv(TW), local); const fb = P.fb ? restrictSkin(P.fb, skinBindFor(scene, c.target, nd.id, nd.extra, P.fb)) : null;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
+            const M = affMul(affInv(TW), local); const fb = P.fb ? layerSkin(scene, c.target, nd.id, nd.extra, P.fb) : null;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
             w = { kind: "cage", ...(w ? { base: w } : {}), M, Mi: affInv(M), B: [P.B.x0, P.B.y0, P.B.x1, P.B.y1], ls: P.ls, ...(fb ? { fb } : {}) }; }
           if (w !== nd.warp) nd = { ...nd, warp: w };
         }
@@ -903,8 +904,9 @@ export class Renderer {
         // frame. An FFD lattice (Fine / Ultra) keeps its fine grid.
         const lq = wp.kind === "cage" ? Math.max(0, ...wp.ls.map((l) => l.q ?? 1)) : 0, bq = wp.kind === "cage" && wp.fb ? wp.fb.q ?? 6 : 0, ffdGrid = lq > 0 && lq * 3 >= bq;      // an FFD lattice's detail is 1..3, a bone bend's 1..10
         // (owner 2026-12-20 "density level needs to be high quality") a bone bend's Density is 1..10: cells from 16 px (1) down to 2.5 px (10),
-        // up to 170 a side - the bend stays smooth on big art and strong turns
-        const qd = wp.kind === "cage" ? Math.max(1, lq, bq) : 0, bd = Math.max(1, Math.min(10, bq || 6)), gpx = !ffdGrid ? 16 - (bd - 1) * 1.5 : qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = !ffdGrid ? Math.round(24 + (bd - 1) * 16) : qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
+        // up to 170 a side; with the layer's Subdivision mesh (CTA triangles: Density / Expand / Alignment) the fine grid only follows the
+        // triangles - the mesh decides how the art bends
+        const msh = wp.kind === "cage" && !!wp.fb?.mesh, qd = wp.kind === "cage" ? Math.max(1, lq, bq) : 0, bd = msh ? 10 : Math.max(1, Math.min(10, bq || 6)), gpx = !ffdGrid ? 16 - (bd - 1) * 1.5 : qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = !ffdGrid ? Math.round(24 + (bd - 1) * 16) : qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
         const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(gmax, Math.round((w * sc) / gpx))), Math.max(2, Math.min(gmax, Math.round((h * sc) / gpx))));
         const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));

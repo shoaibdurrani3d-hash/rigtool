@@ -2691,24 +2691,40 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   turned alone on a front body keeps the hair behind the body); (6) FFD layer only added, not keyed / watched; Sprite Editor, Layer
   Editor, 360 Head Creator window, Facial Animation Setup window, View Studio edits, Blender export NOT opened on them.
 
-### FREE BONES: ROOT BONE BENDS + DENSITY 1..10 (owner 2026-12-20, video CTA Free-Bone Tools pigeon vs ours: "they just added one long and
-### one small bone and their pigeon is working ... density level needs to be high quality, ours has fix value")
-- Cause: every mesh point followed its nearest bone fully; a root bone has nothing above it to blend with, so turning it swung the whole
-  picture round its base (feet lifted). CTA bends it: base stays, the turn grows to the tip (seen in the video before any fixed-area pin).
-- core/freeBones.ts: fbDef rb (default on, p.rb false = old rigid swing); fbSkin: a bone with no parent (and not a spring-group top) is
-  written as a base entry + 8 pieces along its rest length (rootBend: piece i has the turn a0 + dA*u and stretch 1 + (sc-1)*u, head at
-  the posed head, the last piece = the bone's own pose), all with the bone's id / par / layer, so restrictSkin, layers and sbParents work
-  unchanged. Child bones are as before.
-- Density: 1..10 (was Low / Medium / High = 1..3). normDens: files without p.dv = 2 read 1..3 as 3 / 6 / 9 (same look as before);
-  wfPatch converts once and writes dv 2; new bones start at density 8. Renderer bone grid: cell 16 - (d-1)*1.5 px, max 24 + (d-1)*16
-  cells (density 10 = 2.5 px cells, up to 168); wireframe 6 + d*6 cells (12..66). deform.ts passes the layer's density as fb.q.
-- UI: Bone Editor checkbox "Root bone bends (base stays)" (.be-rootbend) under Preview; Density slider 1..10 with Low / High labels.
-  Guides: fb-tools "Root bone bends" row (3 examples), fb-subdiv Density text + examples 2 / 6 / 10 (guideEx wire 1..10).
-- Tests: unit rootBend (5: base stays / tip full turn / child as before / off = rigid / density mapping + patch); freeBones + boneChar
-  entry counts updated (a root bone is now 9 entries). Related suites pass (52).
-- CHECKED IN THE APP (real art = the dino SVG as a one-layer picture, like the owner's pigeon): Animate, import, Add Bone by 3 clicks
-  (feet -> neck = long, neck -> head = short), Preview FK drag of the long bone: on = feet stay, neck curves; off = rigid swing, feet
-  lift; Density 1 / 5 / 10 wireframe. Video scratchpad pig2/bend.mp4. Not checked: the owner's own pigeon file (not available).
+### FREE BONES: CTA PIGEON MATCH (owner 2026-12-20: CTA Free-Bone Tools pigeon video vs ours; "density level needs to be high quality";
+### "it's not just the density but also the expand and alignment slider that's adding detail"; CrazyTalk Animator 3 scarecrow video)
+- MY MISTAKE FIRST ROUND: fixed only "root bends", tested on the dino with another move and started a build without comparing frame by
+  frame with CTA. Rule kept: same art + same drags + CTA frame beside ours before any build.
+- CTA as measured on its own frames (pigeon cut from the video at 0:03.58, local only, never committed; bone base / joint / pins / 6 drag
+  targets measured from the frames): (1) dragging the joint at the long bone's tip puts the tip on the pointer - turn + shorter/longer;
+  (2) the head is carried, same size, and tilts with the END of the curve (eye line measured: about 2x the bone's turn); (3) the body is one
+  smooth curve from the feet (base keeps place AND direction), the width across stays; (4) Define Fixed Area = pins on the floor line;
+  (5) Subdivide Surface = a real triangle mesh: Density = inner triangle size, Expand = the border pushed out (a band round the art),
+  Alignment = rows of points following the art's own outline inside that band (2-3 rows at max) so the art's edge lies on mesh lines.
+- core/freeBones.ts: rootBend = 16 pieces mapping the rest bone onto a circular arc (leaves the base in the rest direction, ends at the posed
+  tip; rootArc), base entry still; children of a bending root sit on the arc and take its direction (onArc, bendsKids -> poseOne bend arg;
+  connected child at the tip = 2x the turn). rb on by default (p.rb false = rigid). Density 1..10 (normDens: old 1..3 -> 3/6/9, dv 2).
+  layerSkin(s, target, id, extra, fb) = restrictSkin + skinBindFor + the layer's mesh (setMeshHook); skinPoint goes through it.
+- core/subdiv.ts (new): buildSubMesh(outline loops, h, key, rings) = outline points + Alignment ring points + a jittered triangular lattice
+  (size subSize(span, d) = span / (4 + 5d)) -> Bowyer-Watson Delaunay with neighbour walk -> triangles whose centre is inside the outline;
+  cell grid for meshLocate; bendMesh / meshAt (barycentric, nearest triangle just outside). core/skinMesh.ts: skinAt / bentOf (bent points
+  cached per skin object). render/layerEdge.ts (moved from ui/layerMesh: maskOf R 256, grow, loops, rdp, layerEdge) + layerRing (grown or
+  shrunk outline, evenly spaced points) + layerSubMesh (Expand = border ring at e mask px; Alignment rows: 0/1/2/3 rows at offsets 0..e and
+  one just inside; point spacing h * (1.15 - 0.07 g)), registered as the mesh hook (renderer imports it).
+- renderer: a warp with a mesh samples a fine grid (density 10 cells) that follows the triangles; warp.ts warpPoint uses skinAt; deform.ts
+  vector paths use layerSkin. Wireframe (ui/layerMesh drawLayerWire) draws the real bent triangles on a pale-yellow area (the Expand band shows).
+- Bone Editor: Preview / Motion Key Editor drag "reach" (boneEditor bonePoseTool): with rb on and Turn mode, grabbing the joint at a root
+  bone's tip (12 px) moves the tip to the pointer: r_ and s_ of the root (children not compensated - they follow the arc).
+  Checkbox "Root bone bends (base stays)"; Density slider 1..10. Guides: fb-tools "Root bone bends" (3 examples), fb-subdiv intro + Density /
+  Expand / Alignment rewritten (3 examples each).
+- Tests: unit rootBend (8: base stays, tip, head tilt 2x, arc, squash, rigid off, child not bent, density mapping, mesh fills outline,
+  Density = triangle count x15, Alignment rows are mesh corners, mesh carry / outside); freeBones + boneChar entry counts (root = 17 entries),
+  rigid test uses rb false. Related suites pass (102 incl. paths). Full suite / browser suite NOT run (tests/browser/r2mesh imports
+  layerEdge from ui/layerMesh - re-exported).
+- CHECKED IN THE APP (clicks): Animate, import pigeon PNG, Add Bone 3 clicks, 7 pins, Show Wireframe, Density/Expand/Alignment sliders,
+  Preview drags to the 6 CTA joint positions -> scratchpad pig4/sbs.png (CTA top / ours bottom), meshzoom.png, pigeon_bend.mp4.
+  Example 34 (free-bone Ben, hip root) identical with bend on / off. Frame time in headless (no GPU): 157 ms without and 158 ms with the
+  mesh; the wireframe adds ~30 ms.
 - Character Editor faults seen 12-19 (parts attach by themselves after SVG import, joints on the mouth at step 3 for Ben, slow step
   switches) are still open.
 

@@ -14,7 +14,8 @@ import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
 import { MODK, applyPose, poseNode, rootOf, valueAt, type Key } from "./anim";
 import { rigOf } from "./rig";
 import type { Modifier } from "./mods";
-import { skinBlend } from "./skinFast";
+import { skinAt } from "./skinMesh";
+import type { SubMesh } from "./subdiv";
 
 export interface FBone { id: string; n: string; par: string | null; h: [number, number]; t: [number, number]; l?: string; k?: boolean; ia?: boolean }      // P2: l = the layer that owns it (a bone character's child node), k = locked (Layer Manager); P3: ia = inactive (◉ off: it does not bend its layer)
 export type FPin = [number, number] | [number, number, string] | [number, number, string, string];      // a pin; with a bone id it moves with that bone (CTA: Add Pin with a bone selected); 4th = its layer (a free pin of a bone character)
@@ -49,16 +50,20 @@ export interface BonePose { H: [number, number]; T: [number, number]; a: number;
 export type SpringOff = Map<string, [number, number, number, number]>;      // dA (rad), length ratio, head dx, dy
 export function poseFb(def: FbDef, p: Modifier["p"], sp?: SpringOff | null): Map<string, BonePose> {
   const out = new Map<string, BonePose>(), by = new Map(def.bones.map((b) => [b.id, b]));
-  for (const b of boneOrder(def.bones)) { const P = b.par ? by.get(b.par) : undefined; out.set(b.id, poseOne(b, P, P ? out.get(P.id) : undefined, p, sp?.get(b.id))); }
+  for (const b of boneOrder(def.bones)) { const P = b.par ? by.get(b.par) : undefined; out.set(b.id, poseOne(b, P, P ? out.get(P.id) : undefined, p, sp?.get(b.id), bendsKids(def, P, by))); }
   return out;
 }
 // one bone posed from its parent's pose (PP) - the FK step of poseFb (the spring stepper runs it bone by bone, parents first)
-export function poseOne(b: FBone, P: FBone | undefined, PP: BonePose | undefined, p: Modifier["p"], o?: [number, number, number, number]): BonePose {
+// a bending root bone (rb, see rootBend) carries the bones hanging from it along its arc: at its tip they take the arc's end direction
+// (twice the bone's turn - the CTA pigeon's head tilts with the end of the neck), one hanging from its middle sits on the arc there
+export const bendsKids = (def: FbDef, P: FBone | undefined, by: Map<string, FBone>) => !!def.rb && !!P && (!P.par || !by.has(P.par));
+export function poseOne(b: FBone, P: FBone | undefined, PP: BonePose | undefined, p: Modifier["p"], o?: [number, number, number, number], bend?: boolean): BonePose {
   {
     const a0 = Math.atan2(b.t[1] - b.h[1], b.t[0] - b.h[0]), L0 = Math.max(1e-6, Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]));
-    const pa0 = P ? Math.atan2(P.t[1] - P.h[1], P.t[0] - P.h[0]) : 0, dAp = PP ? PP.a - pa0 : 0;
+    const pa0 = P ? Math.atan2(P.t[1] - P.h[1], P.t[0] - P.h[0]) : 0; let dAp = PP ? PP.a - pa0 : 0;
     let H: [number, number];
-    if (P && PP && connected(b, P)) H = [PP.T[0], PP.T[1]];
+    if (bend && P && PP) { const r = onArc(P, PP, b.h); H = r.H; dAp = r.dA; }
+    else if (P && PP && connected(b, P)) H = [PP.T[0], PP.T[1]];
     else if (P && PP) { const c = Math.cos(dAp), s = Math.sin(dAp), x = b.h[0] - P.h[0], y = b.h[1] - P.h[1]; H = [PP.H[0] + c * x - s * y, PP.H[1] + s * x + c * y]; }
     else H = [b.h[0], b.h[1]];
     H = [H[0] + num(p["x_" + b.id]) + (o?.[2] ?? 0), H[1] + num(p["y_" + b.id]) + (o?.[3] ?? 0)];
@@ -74,7 +79,7 @@ export function poseOne(b: FBone, P: FBone | undefined, PP: BonePose | undefined
 // the skin data the warp blends with: 10 numbers per bone (D, rest head, rest tip) + the pins (identity, a zero-length segment);
 // k = falloff power (Soft 1 = 2.5 smooth, 0 = 7 sharp), eps = softening
 // ids / pars: per entry the bone (a pin: "pin" or "pin:" + its bone) and its parent - Character Mask parts bound to a bone use only theirs
-export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[]; lay?: string[] }      // lay = per entry the layer it belongs to ("" = every layer)
+export interface FbSkin { b: number[]; k: number; eps: number; ids?: string[]; pars?: string[]; lay?: string[]; mesh?: SubMesh }      // lay = per entry the layer it belongs to ("" = every layer)
 export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): FbSkin | null {
   if (!def.bones.length) return null;
   const b: number[] = [], ids: string[] = [], pars: string[] = [], lay: string[] = [], layOf = new Map(def.bones.map((q) => [q.id, q.l ?? ""])), by = new Map(def.bones.map((q) => [q.id, q])), Lof = (q: FBone) => q.l ?? "";
@@ -92,20 +97,36 @@ export function fbSkin(def: FbDef, pose: Map<string, BonePose>, span: number): F
   for (const [x, y, bid, lid] of def.pins) { const D = (bid ? pose.get(bid)?.D : undefined) ?? [1, 0, 0, 1, 0, 0], L = bid ? layOf.get(bid) ?? "" : lid ?? ""; for (let k = 0; k < 4; k++) { b.push(...D, x, y, x, y); ids.push(bid ? "pin:" + bid : "pin"); pars.push(""); lay.push(L); } }      // a pin counts 4 x: its area stays put (or moves with its bone)
   return { b, k: 7 - def.soft * 4.5, eps: Math.max(1e-3, span * 0.01), ids, pars, lay };
 }
-// (owner 2026-12-20, CTA pigeon: "they just added one long and one small bone and their pigeon is working") a ROOT bone bends the art along
-// its length - CTA's Single Bone Control: the base stays where it is (the feet on the ground), the turn grows smoothly toward the tip (the
-// head), so one long bone bends a body instead of turning it like a board. Done as ROOT_N short pieces along the rest bone, piece i turned
-// by i/N of the bone's turn (and stretched by i/N of its stretch), plus its base held still; the skin blends between them = a smooth bend.
-// The tip piece is the bone's own full move, so the bones hanging from it carry on exactly as before. A move of the whole bone (its head
-// dragged) still moves everything.
-const ROOT_N = 8;
+// (owner 2026-12-20, CTA pigeon: "they just added one long and one small bone and their pigeon is working") a ROOT bone BENDS the art -
+// CTA's Single Bone Control, matched frame by frame on the pigeon of the CTA video: the base keeps its place AND its direction (the feet
+// stay planted, not turned), the body follows one smooth circular arc that leaves the base in the rest direction and ends exactly at the
+// posed tip (where the head was dragged); the arc's length is the body's new length (dragged closer = it squashes, further = it stretches),
+// and the width across the arc stays (the back bulges out instead of shearing). Done as ROOT_N short pieces along the rest bone, each
+// mapping its rest piece onto its piece of the arc (rotation + stretch along it, joints meet exactly), plus the base held still; the skin
+// blends between them. The bones hanging from the tip carry on from the posed tip as before.
+const ROOT_N = 16;
+export function rootArc(q: FBone, P: BonePose): (u: number) => [number, number] {
+  const a0 = Math.atan2(q.t[1] - q.h[1], q.t[0] - q.h[0]), cx = P.T[0] - P.H[0], cy = P.T[1] - P.H[1], cl = Math.hypot(cx, cy);
+  const dl = wrapR(Math.atan2(cy, cx) - a0), e0 = [Math.cos(a0), Math.sin(a0)], n0 = [-Math.sin(a0), Math.cos(a0)];
+  if (Math.abs(dl) < 1e-4 || cl < 1e-9) return (u) => [P.H[0] + cx * u, P.H[1] + cy * u];
+  const R = cl / (2 * Math.sin(dl)), Th = 2 * dl;
+  return (u) => { const s = Math.sin(Th * u), c = 1 - Math.cos(Th * u); return [P.H[0] + R * (s * e0[0] + c * n0[0]), P.H[1] + R * (s * e0[1] + c * n0[1])]; };
+}
+// where a rest point x (a child bone's head) goes on a bending root bone q posed P: on the arc at its place along the bone, turned with the
+// arc there; before the base it stays (moves with the base), past the tip it goes rigidly with the tip's end direction
+export function onArc(q: FBone, P: BonePose, x: [number, number]): { H: [number, number]; dA: number } {
+  const a0 = Math.atan2(q.t[1] - q.h[1], q.t[0] - q.h[0]), L0 = Math.max(1e-6, Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1])), ex = Math.cos(a0), ey = Math.sin(a0);
+  const dl = wrapR(Math.atan2(P.T[1] - P.H[1], P.T[0] - P.H[0]) - a0), rx = x[0] - q.h[0], ry = x[1] - q.h[1], along = rx * ex + ry * ey, side = -rx * ey + ry * ex;
+  const u = Math.max(0, Math.min(1, along / L0)), C = rootArc(q, P)(u), th = 2 * dl * u, rest = along - u * L0, a = a0 + th, ca = Math.cos(a), sa = Math.sin(a);
+  return { H: [C[0] + ca * rest - sa * side, C[1] + sa * rest + ca * side], dA: th };
+}
 function rootBend(q: FBone, P: BonePose, b: number[]) {
-  const a0 = Math.atan2(q.t[1] - q.h[1], q.t[0] - q.h[0]), L0 = Math.max(1e-6, Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1])), dA = wrapR(P.a - a0), sc = Math.hypot(P.T[0] - P.H[0], P.T[1] - P.H[1]) / L0;
-  const at = (u: number): Aff => { const a = a0 + dA * u, k = 1 + (sc - 1) * u, ca = Math.cos(a), sa = Math.sin(a), c0 = Math.cos(-a0), s0 = Math.sin(-a0);
-    return affMul(affMul([ca, sa, -sa, ca, P.H[0], P.H[1]], [k * c0, s0, -k * s0, c0, 0, 0]), [1, 0, 0, 1, -q.h[0], -q.h[1]]); };
+  const a0 = Math.atan2(q.t[1] - q.h[1], q.t[0] - q.h[0]), L0 = Math.max(1e-6, Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1])), C = rootArc(q, P), c0 = Math.cos(-a0), s0 = Math.sin(-a0);
   const pt = (u: number): [number, number] => [q.h[0] + (q.t[0] - q.h[0]) * u, q.h[1] + (q.t[1] - q.h[1]) * u];
-  { const D = at(0), h = pt(0); b.push(...D, h[0], h[1], h[0], h[1]); }      // its base: still (moved only when the whole bone moves)
-  for (let i = 0; i < ROOT_N; i++) { const D = i === ROOT_N - 1 ? P.D : at((i + 1) / ROOT_N), h = pt(i / ROOT_N), t = pt((i + 1) / ROOT_N); b.push(...D, h[0], h[1], t[0], t[1]); }
+  const piece = (u0: number, u1: number): Aff => { const A = C(u0), B = C(u1), th = Math.atan2(B[1] - A[1], B[0] - A[0]), k = Math.hypot(B[0] - A[0], B[1] - A[1]) / (L0 * (u1 - u0)), p0 = pt(u0), ca = Math.cos(th), sa = Math.sin(th);
+    return affMul(affMul([ca, sa, -sa, ca, A[0], A[1]], [k * c0, s0, -k * s0, c0, 0, 0]), [1, 0, 0, 1, -p0[0], -p0[1]]); };
+  { const h = pt(0); b.push(1, 0, 0, 1, P.H[0] - q.h[0], P.H[1] - q.h[1], h[0], h[1], h[0], h[1]); }      // its base: still, not turned (moved only when the whole bone moves)
+  for (let i = 0; i < ROOT_N; i++) { const u0 = i / ROOT_N, u1 = (i + 1) / ROOT_N, h = pt(u0), t = pt(u1); b.push(...piece(u0, u1), h[0], h[1], t[0], t[1]); }
 }
 const wrapR = (d: number) => { while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 // Subdivision density (owner 2026-12-20 "density level needs to be high quality, ours has a fixed value"): 1..10 (was 3 steps: Low /
@@ -170,7 +191,20 @@ export function sbParents(sk: FbSkin, L: string): string[] {
   ids.forEach((id, i) => { const p = pars[i]; if (lay[i] !== L || !p || id.startsWith("pin") || out.includes(p)) return; const j = ids.indexOf(p); if (j >= 0 && lay[j] !== L) out.push(p); });
   return out;
 }
-export const skinPoint = (sk: FbSkin, x: number, y: number): [number, number] => skinBlend(sk.b, sk.k, sk.eps, x, y, sk);      // owner 2026-12-11: core/skinFast (same result, faster)
+export const skinPoint = (sk: FbSkin, x: number, y: number): [number, number] => skinAt(sk, x, y);      // owner 2026-12-11: core/skinFast (same result, faster); 2026-12-20: through the layer's Subdivision mesh
+// the layer's Subdivision mesh (built from its pixels: render/layerEdge registers it - needs a canvas, so tests run without it)
+export type MeshHook = (s: Scene, target: Id, layer: Id, ws: WfSet) => SubMesh | null;
+let meshHook: MeshHook | null = null;
+export const setMeshHook = (f: MeshHook | null) => { meshHook = f; };
+const lsCache = new WeakMap<object, Map<SubMesh, FbSkin>>();
+// the skin one shape / layer bends by: its own bones (restrictSkin + skinBindFor) and its layer's Subdivision mesh
+export function layerSkin(s: Scene, target: Id, id: Id, extra: unknown, fb: FbSkin | null | undefined): FbSkin | null {
+  if (!fb) return null; const bind = skinBindFor(s, target, id, extra, fb), sk = restrictSkin(fb, bind); if (!sk || !meshHook || bind?.only?.length || bind?.not?.length) return sk;      // a Character Mask part: the plain skin
+  const T = s.nodes[target], char = isBoneChar(T), layer = char ? bind?.layer ?? layerOf(s, target, id) : target; if (!layer) return sk;
+  const m = (s.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === target); if (!m) return sk;
+  const mesh = meshHook(s, target, layer, wfOf(m.p, char ? layer : null)); if (!mesh) return sk;
+  let c = lsCache.get(sk); if (!c) lsCache.set(sk, (c = new Map())); let o = c.get(mesh); if (!o) { o = { ...sk, mesh }; c.set(mesh, o); } return o;
+}
 
 // ---------------- spring ----------------
 export interface SpringSet { bounce: number; speed: number; gravity: number; cw: number; ccw: number; translate: boolean; stretch: number; squash: number }
@@ -275,8 +309,9 @@ export function springStepper(def: FbDef, groups: SpringGroup[]): (W: Aff, p: Mo
         const off: SpringOff = new Map(), posed = new Map<string, BonePose>();      // owner 2026-12-10 (playback crawled): each bone posed once per step, from its parent's sprung pose
         for (const b of order) {
           const P = b.par ? by.get(b.par) : undefined, PP = P ? posed.get(P.id) : undefined, g = gOf.get(b.id);
-          if (!g) { posed.set(b.id, poseOne(b, P, PP, p)); continue; }
-          const pose = poseOne(b, P, PP, p);      // driven by its (sprung) parents
+          const bk = bendsKids(def, P, by);
+          if (!g) { posed.set(b.id, poseOne(b, P, PP, p, undefined, bk)); continue; }
+          const pose = poseOne(b, P, PP, p, undefined, bk);      // driven by its (sprung) parents
           const Hd = affApply(W, pose.H[0], pose.H[1]), Td = affApply(W, pose.T[0], pose.T[1]), ad = Math.atan2(Td[1] - Hd[1], Td[0] - Hd[0]), Ld = Math.hypot(Td[0] - Hd[0], Td[1] - Hd[1]);
           let S = st.get(b.id); if (!S) { S = { p: [Td[0], Td[1]], q: [Td[0], Td[1]], hp: [Hd[0], Hd[1]], hq: [Hd[0], Hd[1]] }; st.set(b.id, S); }
           const ph = physOf(g), damp = Math.min(0.9, 2 * ph.z * ph.w * dt), w2 = ph.w * ph.w * dt * dt, gy = ph.g * Ld * dt * dt;
@@ -290,7 +325,7 @@ export function springStepper(def: FbDef, groups: SpringGroup[]): (W: Aff, p: Mo
           tx = H[0] + Math.cos(a) * L; ty = H[1] + Math.sin(a) * L; S.q = S.p; S.p = [tx, ty];
           if (warm) S.q = S.p;
           const h0 = affApply(Wi, Hd[0], Hd[1]), h1 = affApply(Wi, H[0], H[1]);
-          off.set(b.id, [rel, Ld > 1e-9 ? L / Ld : 1, h1[0] - h0[0], h1[1] - h0[1]]); posed.set(b.id, poseOne(b, P, PP, p, off.get(b.id)));
+          off.set(b.id, [rel, Ld > 1e-9 ? L / Ld : 1, h1[0] - h0[0], h1[1] - h0[1]]); posed.set(b.id, poseOne(b, P, PP, p, off.get(b.id), bk));
         }
         last = off;
       }

@@ -10,7 +10,7 @@ import { poseNode } from "./anim";
 import { physicsAt } from "./physics";
 import type { Modifier } from "./mods";
 import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
-import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, restrictSkin, skinBindFor, skinPoint, springAt, wfOf } from "./freeBones";
+import { fbDef, fbSkin, ffdSpringPts, layerSkin, modPAt, poseFb, skinPoint, springAt, wfOf } from "./freeBones";
 
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
@@ -181,7 +181,7 @@ function apply(s: Scene, sp: SubPath[], c: DefCtx, B: Box, t: number, f: number,
     case "bones":
     case "ffd": {      // V6: every FFD layer of the target at once (they add) after its free bones, applied by the first one; the others pass
       if ([...bonesOf(s, c.target), ...ffdLayersOf(s, c.target)][0]?.id !== c.m.id) return sp;
-      const P = ffdParts(s, c.target, f); if (!P) return sp; const F = fieldOf(P.ls), K = P.fb ? restrictSkin(P.fb, skinBindFor(s, c.target, shape.id, shape.extra, P.fb)) : undefined;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
+      const P = ffdParts(s, c.target, f); if (!P) return sp; const F = fieldOf(P.ls), K = P.fb ? layerSkin(s, c.target, shape.id, shape.extra, P.fb) ?? undefined : undefined;      // a bone character's layer: only its own bones (P2); a Character Mask part: only its bone
       return mapPaths(dense(sp, 8), (x, y) => { let q: [number, number] = [x, y]; if (K) q = skinPoint(K, q[0], q[1]); return F ? ffdPoint(F, P.B, q[0], q[1]) : q; });
     }
     case "lattice": {

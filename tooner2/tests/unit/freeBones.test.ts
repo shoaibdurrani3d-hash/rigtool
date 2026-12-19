@@ -19,7 +19,7 @@ function scene(p: Modifier["p"] = {}): { s: Scene; id: string } {
 
 describe("V6b free bones", () => {
   it("a bone turned 90 deg turns the art round its head; the child follows; stretch lengthens; a pin holds its spot", () => {
-    const def = fbDef(mod({}).p), P = poseFb(def, { r_a: 90 });
+    const def = fbDef(mod({ rb: false }).p), P = poseFb(def, { r_a: 90 });      // rb off = the rigid swing (a bending root: tests/unit/rootBend)
     expect(P.get("a")!.T[0]).toBeCloseTo(0, 9); expect(P.get("a")!.T[1]).toBeCloseTo(100, 9);
     expect(P.get("b")!.H[1]).toBeCloseTo(100, 9); expect(P.get("b")!.T[1]).toBeCloseTo(200, 9);      // the child rides on the parent's tip
     const S = poseFb(def, { s_a: 2 }); expect(S.get("a")!.T[0]).toBeCloseTo(200, 9); expect(S.get("b")!.H[0]).toBeCloseTo(200, 9);
@@ -31,7 +31,7 @@ describe("V6b free bones", () => {
 
   it("keys pose the bones (ordinary modifier keys); ffdParts hands the warp the skin", () => {
     let { s, id } = scene(); s = setKey(setKey(s, "mod:fb1", "p.r_b", 0, 0), "mod:fb1", "p.r_b", 10, 45);
-    const P = ffdParts(s, id, 5); expect(P?.fb?.b.length).toBe((9 + 1) * 10);      // root bone a bends in 9 pieces (base + 8), + bone b
+    const P = ffdParts(s, id, 5); expect(P?.fb?.b.length).toBe((17 + 1) * 10);      // root bone a bends in 17 pieces (base + 16), + bone b
   });
 
   it("spring: a tail on a moving object lags behind, overshoots, then settles; the angle stays inside its limits", () => {
@@ -68,7 +68,7 @@ describe("V6b free bones", () => {
     const def = fbDef({ bones: JSON.stringify([{ id: "body", n: "Body", par: null, h: [0, 100], t: [0, -100] }, { id: "arm", n: "Arm", par: "body", h: [0, -50], t: [100, -50] }, { id: "hand", n: "Hand", par: "arm", h: [100, -50], t: [130, -50] }]), pins: JSON.stringify([[0, 90]]) } as Modifier["p"]);
     const sk = fbSkin(def, poseFb(def, { r_arm: 90 } as Modifier["p"]), 300)!;
     const arm = restrictSkin(sk, { only: ["arm"] })!, rest = restrictSkin(sk, { not: ["arm"] })!;
-    expect(arm.ids).toEqual(["arm", "hand"]); expect(rest.ids).toEqual([...Array(9).fill("body"), "pin", "pin", "pin", "pin"]);      // the root body bone bends in 9 pieces
+    expect(arm.ids).toEqual(["arm", "hand"]); expect(rest.ids).toEqual([...Array(17).fill("body"), "pin", "pin", "pin", "pin"]);      // the root body bone bends in 17 pieces
     const near = [20, -50] as const, a = skinPoint(arm, near[0], near[1]), r = skinPoint(rest, near[0], near[1]);      // a point of the arm close to the body
     expect(Math.hypot(a[0] - 0, a[1] - -30)).toBeLessThan(1); expect(Math.hypot(r[0] - near[0], r[1] - near[1])).toBeLessThan(1e-6);      // the arm part turns 90° about the shoulder; the body there does not move
     expect(restrictSkin(sk, undefined)).toBe(sk); expect(restrictSkin(sk, { only: ["nope"] })).toBeNull();

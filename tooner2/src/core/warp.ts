@@ -6,6 +6,8 @@ import { affApply, type Aff } from "./geom";
 import { bendPoint } from "./bend";
 import { cageField, type FfdPart } from "./ffd";
 import { skinBlend } from "./skinFast";
+import { skinAt } from "./skinMesh";
+import type { SubMesh } from "./subdiv";
 
 // kind "skin": the shape follows several bones. L = shape-local -> character REST space; Li = character POSED space -> shape-local (the
 // inverse of the shape's posed matrix); b = 10 numbers per bone: D (6) = posed * rest^-1, then the rest segment head (2) and tip (2);
@@ -19,14 +21,14 @@ export interface BendWarp { kind: "bend"; L: Aff; Li: Aff; c: number[]; z: numbe
 // a character). M = shape-local -> the target's space, Mi = its inverse, B = the lattice box in the target's space (x0, y0, x1, y1),
 // ls = the layers' point moves now (box units, intensity applied); they add up
 // fb (V6b Free Bones): the target's bones first (10 numbers per bone: rest -> posed, rest head, rest tip; pins = identity), then the lattice
-export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[] } }
+export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[]; mesh?: SubMesh } }
 export type Warp = SkinWarp | BendWarp | CageWarp;
 
 // a point of the shape (its own local units, as drawn) -> where the warp puts it (same local units)
 export function warpPoint(w: Warp, x: number, y: number): [number, number] {
   if (w.kind === "cage") {
     const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M; let tx = M[0] * bx + M[2] * by + M[4], ty = M[1] * bx + M[3] * by + M[5];
-    if (w.fb) { const r = skinBlend(w.fb.b, w.fb.k, w.fb.eps, tx, ty, w.fb); tx = r[0]; ty = r[1]; }      // owner 2026-12-11: the fast blend (same result)
+    if (w.fb) { const r = skinAt(w.fb, tx, ty); tx = r[0]; ty = r[1]; }      // owner 2026-12-11: the fast blend (same result)
     const B = w.B, bw = B[2] - B[0] || 1, bh = B[3] - B[1] || 1, u = (tx - B[0]) / bw, v = (ty - B[1]) / bh; let dx = 0, dy = 0;
     for (const l of w.ls) { const d = cageField(l.pts, l.nx, l.ny, l.m, u, v, l.s ?? 0); dx += d[0]; dy += d[1]; }
     return affApply(w.Mi, tx + dx * bw, ty + dy * bh);

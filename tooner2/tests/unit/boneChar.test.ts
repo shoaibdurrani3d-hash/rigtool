@@ -49,8 +49,8 @@ describe("P2 bone characters", () => {
     const hp = at(s1, B.head, 0, -90); expect(hp[0]).toBeCloseTo(0, 6); expect(hp[1]).toBeCloseTo(-90, 6);
     // a layer without bones does not bend; a free pin of a layer holds only that layer
     const sk = fbSkin(fbDef({ bones: JSON.stringify([{ ...torsoB }]), pins: JSON.stringify([[0, 0, "", B.arm]]) }), poseFb(fbDef({ bones: JSON.stringify([torsoB]) }), {}), 100)!;
-    expect(sk.lay).toEqual([...Array(9).fill(B.torso), B.arm, B.arm, B.arm, B.arm]);      // the root torso bone bends in 9 pieces
-    expect(restrictSkin(sk, { layer: B.head })).toBeNull(); expect(restrictSkin(sk, { layer: B.torso })!.b.length).toBe(90);
+    expect(sk.lay).toEqual([...Array(17).fill(B.torso), B.arm, B.arm, B.arm, B.arm]);      // the root torso bone bends in 17 pieces
+    expect(restrictSkin(sk, { layer: B.head })).toBeNull(); expect(restrictSkin(sk, { layer: B.torso })!.b.length).toBe(170);
   });
   it("plain groups / Character Mask parts keep their own binding", () => {
     const B = body(); expect(skinBindFor(B.s, B.g, B.arm, { fbBind: { only: ["x"] } }, { b: [], k: 1, eps: 1, lay: ["", ""] })).toEqual({ only: ["x"] });

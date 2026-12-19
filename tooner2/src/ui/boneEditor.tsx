@@ -276,7 +276,7 @@ export function boneEditTool(): ToolHandler {
 
 // ---------------- 🤸 the pose tool ----------------
 export function bonePoseTool(keyed = true): ToolHandler {
-  let drag: null | { base: Scene; m: Modifier; bone: string; kind: "turn" | "move" | "stretch" | "ik"; p0: Ptr; v0: Record<string, number> } = null, last = 0;
+  let drag: null | { base: Scene; m: Modifier; bone: string; kind: "turn" | "move" | "stretch" | "ik" | "reach"; p0: Ptr; v0: Record<string, number> } = null, last = 0;
   // P5 ● Record (Bone Editor Preview): the drag is sampled frame by frame from the playhead (real time) and becomes that bone's keys
   let rec: null | { f0: number; t0: number; samples: Map<string, number> } = null;
   const recAt = () => (rec ? rec.f0 + Math.round(((performance.now() - rec.t0) / 1000) * (S().doc.scene.anim?.fps ?? 24)) : 0);
@@ -292,9 +292,19 @@ export function bonePoseTool(keyed = true): ToolHandler {
       const now = Date.now(); if (keyed && now - last < 300) { let s = sc; for (const [k, v] of [["r_", 0], ["s_", 1], ["x_", 0], ["y_", 0]] as const) if (Number(m.p[k + b.id] ?? (k === "s_" ? 1 : 0)) !== v) s = keyBone(s, m.id, k + b.id, S().frame, v); S().setScene(s, "Bone back to rest"); last = 0; return; }
       last = now;
       const ik = keyed ? BE().ik : BE().pvIk, dk = keyed ? BE().dragKind : "turn";      // P6: the Motion Key Editor's Turn / Move / Stretch (Alt / Shift still switch for one drag)
-      const kind = p.alt || (dk === "move" && !p.shift) ? "move" : p.shift || dk === "stretch" ? "stretch" : tip && ik && b.par ? "ik" : "turn", def = fbDef(m.p), v0: Record<string, number> = {};
+      const def = fbDef(m.p), v0: Record<string, number> = {};
+      // CTA Single Bone Control (owner 2026-12-20, the pigeon): grabbing the joint at a bending root bone's tip (where the head bone starts)
+      // puts that tip exactly on the pointer - the bone turns AND gets shorter / longer, the body bends along the arc, the bones hanging from
+      // it are carried (same size) and tilt with the end of the arc (freeBones onArc)
+      let bone = b, reach = false;
+      if (def.rb && dk === "turn" && !p.alt && !p.shift) {
+        const byId = new Map(def.bones.map((q) => [q.id, q])), { w } = posedWorld(sc, m), near = (x: [number, number]) => Math.hypot(p.wx - x[0], p.wy - x[1]) < 12 / p.zoom;
+        if (!b.par && tip && near(w(b).T)) reach = true;
+        else if (b.par) { const P = byId.get(b.par); if (P && !P.par && connected(b, P) && near(w(P).T)) { bone = P; reach = true; selectBone(sc, target, P.id); } }
+      }
+      const kind = reach ? "reach" : p.alt || (dk === "move" && !p.shift) ? "move" : p.shift || dk === "stretch" ? "stretch" : tip && ik && b.par ? "ik" : "turn";
       for (const q of def.bones) for (const k of ["r_", "s_", "x_", "y_"]) v0[k + q.id] = Number(m.p[k + q.id] ?? (k === "s_" ? 1 : 0));
-      drag = { base: sc, m, bone: b.id, kind, p0: p, v0 };
+      drag = { base: sc, m, bone: bone.id, kind, p0: p, v0 };
       rec = !keyed && BE().rec ? { f0: S().frame, t0: performance.now(), samples: new Map() } : null;
     },
     move(p) {
@@ -328,6 +338,11 @@ export function bonePoseTool(keyed = true): ToolHandler {
         const dd = d as typeof d & { aLast?: number; acc?: number }, a1 = Math.atan2(p.wy - H[1], p.wx - H[0]); if (dd.aLast === undefined) { dd.aLast = Math.atan2(d.p0.wy - H[1], d.p0.wx - H[0]); dd.acc = 0; }
         let st = a1 - dd.aLast; st -= Math.round(st / (2 * Math.PI)) * 2 * Math.PI; dd.acc = (dd.acc ?? 0) + st; dd.aLast = a1;
         key("r_" + b.id, d.v0["r_" + b.id] + (dd.acc * 180) / Math.PI * Math.sign(W[0] * W[3] - W[1] * W[2] || 1)); }
+      else if (d.kind === "reach") {      // the tip on the pointer: turn + length of this root bone
+        const g = affApply(Wi, p.wx, p.wy), H0 = Q0.get(b.id)!.H, a0 = Math.atan2(b.t[1] - b.h[1], b.t[0] - b.h[0]), L0 = Math.max(1e-6, Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]));
+        const r0 = d.v0["r_" + b.id], r1 = r0 + wrapA(Math.atan2(g[1] - H0[1], g[0] - H0[0]) - Q0.get(b.id)!.a) * deg;
+        vals["r_" + b.id] = r1; vals["s_" + b.id] = Math.max(0.1, Math.hypot(g[0] - H0[0], g[1] - H0[1]) / L0); touched.add("r_" + b.id); touched.add("s_" + b.id); void a0;
+      }
       else if (d.kind === "move") { const a = affApply(Wi, d.p0.wx, d.p0.wy), c = affApply(Wi, p.wx, p.wy); key("x_" + b.id, d.v0["x_" + b.id] + c[0] - a[0]); key("y_" + b.id, d.v0["y_" + b.id] + c[1] - a[1]); }
       else if (d.kind === "stretch") { const L0 = Math.hypot(d.p0.wx - H[0], d.p0.wy - H[1]) || 1, L1 = Math.hypot(p.wx - H[0], p.wy - H[1]); key("s_" + b.id, Math.max(0.1, d.v0["s_" + b.id] * (L1 / L0))); }
       else {      // IK (CCD): the bone + its parents (Chain: 2 / 3 / 4 / all) turn so its tip reaches the pointer
