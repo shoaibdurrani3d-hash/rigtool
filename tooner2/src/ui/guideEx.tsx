@@ -352,8 +352,8 @@ function BonesPic({ ex }: { ex: ExBones }) {
         x.strokeStyle = "#2f6fd0"; x.lineWidth = 2.5; x.lineCap = "round"; for (const b of pose.values()) { const H = affApply(W, b.H[0], b.H[1]), T = affApply(W, b.T[0], b.T[1]); x.beginPath(); x.moveTo(w / 2 + H[0] * k, h * 0.52 + H[1] * k); x.lineTo(w / 2 + T[0] * k, h * 0.52 + T[1] * k); x.stroke(); x.fillStyle = "#fff"; x.beginPath(); x.arc(w / 2 + H[0] * k, h * 0.52 + H[1] * k, 2.5, 0, 7); x.fill(); x.stroke(); }
         if (ex.pin) { const q = affApply(W, 0, 0); x.fillStyle = "#e8602c"; x.beginPath(); x.arc(w / 2 + q[0] * k, h * 0.52 + q[1] * k, 3.5, 0, 7); x.fill(); }
       }
-      if (ex.wire) {      // Subdivision › Show Wireframe: the mesh the art bends on (Density 1 / 2 / 3 = 10 / 16 / 24 cells, as the Bone Editor draws it)
-        const n = ex.wire >= 3 ? 24 : ex.wire === 2 ? 16 : 10, pt = (u: number, v: number) => map([-13 + 26 * u, -50 + 100 * v]); x.strokeStyle = "rgba(47,111,208,0.55)"; x.lineWidth = 0.6;
+      if (ex.wire) {      // Subdivision › Show Wireframe: the mesh the art bends on (Density 1..10 = 12..66 cells, as the Bone Editor draws it)
+        const n = Math.round(6 + Math.min(10, Math.max(1, ex.wire)) * 6), pt = (u: number, v: number) => map([-13 + 26 * u, -50 + 100 * v]); x.strokeStyle = "rgba(47,111,208,0.55)"; x.lineWidth = 0.6;
         for (let j = 0; j <= n; j++) { x.beginPath(); for (let i = 0; i <= n; i++) { const c = pt(i / n, j / n); if (i) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
         for (let i = 0; i <= n; i++) { x.beginPath(); for (let j = 0; j <= n; j++) { const c = pt(i / n, j / n); if (j) x.lineTo(c[0], c[1]); else x.moveTo(c[0], c[1]); } x.stroke(); }
       }

@@ -91,7 +91,7 @@ export function drawLayerWire(x: CanvasRenderingContext2D, px: number, sc: Scene
     const pt = (lx: number, ly: number): P => { const t = affApply(Lt, lx, ly), r = fb ? skinPoint(fb, t[0], t[1]) : t; return affApply(Wt, r[0], r[1]) as P; };
     const edge = ws.a === "full" ? [[[B.x0, B.y0], [B.x1, B.y0], [B.x1, B.y1], [B.x0, B.y1]] as P[]] : layerEdge(sc, layer, ws.e, ws.g); if (!edge.length) continue;
     let ex0 = Infinity, ey0 = Infinity, ex1 = -Infinity, ey1 = -Infinity; for (const l of edge) for (const [a, b] of l) { ex0 = Math.min(ex0, a); ey0 = Math.min(ey0, b); ex1 = Math.max(ex1, a); ey1 = Math.max(ey1, b); }
-    const n = ws.d >= 3 ? 24 : ws.d === 2 ? 16 : 10, step = Math.max(B.x1 - B.x0, B.y1 - B.y0) / n, gx0 = B.x0 + Math.floor((ex0 - B.x0) / step) * step, gy0 = B.y0 + Math.floor((ey0 - B.y0) / step) * step;
+    const n = Math.round(6 + ws.d * 6), step = Math.max(B.x1 - B.x0, B.y1 - B.y0) / n, gx0 = B.x0 + Math.floor((ex0 - B.x0) / step) * step, gy0 = B.y0 + Math.floor((ey0 - B.y0) / step) * step;
     const nx = Math.max(1, Math.ceil((ex1 - gx0) / step)), ny = Math.max(1, Math.ceil((ey1 - gy0) / step)), on = !char || layer === cur || !cur;
     const G: P[] = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) G.push(pt(gx0 + i * step, gy0 + j * step)); const g = (i: number, j: number) => G[j * (nx + 1) + i];
     const clip = new Path2D(); for (const l of edge) { l.forEach(([a, b], i) => { const q = pt(a, b); if (i) clip.lineTo(q[0], q[1]); else clip.moveTo(q[0], q[1]); }); clip.closePath(); }

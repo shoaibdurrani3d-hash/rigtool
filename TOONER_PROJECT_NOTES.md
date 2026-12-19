@@ -2690,6 +2690,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   mittens drawn per view - no hand sprites / bone hands set up; no toe bones; (5) Mia's hair order follows the BODY view only (a head
   turned alone on a front body keeps the hair behind the body); (6) FFD layer only added, not keyed / watched; Sprite Editor, Layer
   Editor, 360 Head Creator window, Facial Animation Setup window, View Studio edits, Blender export NOT opened on them.
+
+### FREE BONES: ROOT BONE BENDS + DENSITY 1..10 (owner 2026-12-20, video CTA Free-Bone Tools pigeon vs ours: "they just added one long and
+### one small bone and their pigeon is working ... density level needs to be high quality, ours has fix value")
+- Cause: every mesh point followed its nearest bone fully; a root bone has nothing above it to blend with, so turning it swung the whole
+  picture round its base (feet lifted). CTA bends it: base stays, the turn grows to the tip (seen in the video before any fixed-area pin).
+- core/freeBones.ts: fbDef rb (default on, p.rb false = old rigid swing); fbSkin: a bone with no parent (and not a spring-group top) is
+  written as a base entry + 8 pieces along its rest length (rootBend: piece i has the turn a0 + dA*u and stretch 1 + (sc-1)*u, head at
+  the posed head, the last piece = the bone's own pose), all with the bone's id / par / layer, so restrictSkin, layers and sbParents work
+  unchanged. Child bones are as before.
+- Density: 1..10 (was Low / Medium / High = 1..3). normDens: files without p.dv = 2 read 1..3 as 3 / 6 / 9 (same look as before);
+  wfPatch converts once and writes dv 2; new bones start at density 8. Renderer bone grid: cell 16 - (d-1)*1.5 px, max 24 + (d-1)*16
+  cells (density 10 = 2.5 px cells, up to 168); wireframe 6 + d*6 cells (12..66). deform.ts passes the layer's density as fb.q.
+- UI: Bone Editor checkbox "Root bone bends (base stays)" (.be-rootbend) under Preview; Density slider 1..10 with Low / High labels.
+  Guides: fb-tools "Root bone bends" row (3 examples), fb-subdiv Density text + examples 2 / 6 / 10 (guideEx wire 1..10).
+- Tests: unit rootBend (5: base stays / tip full turn / child as before / off = rigid / density mapping + patch); freeBones + boneChar
+  entry counts updated (a root bone is now 9 entries). Related suites pass (52).
+- CHECKED IN THE APP (real art = the dino SVG as a one-layer picture, like the owner's pigeon): Animate, import, Add Bone by 3 clicks
+  (feet -> neck = long, neck -> head = short), Preview FK drag of the long bone: on = feet stay, neck curves; off = rigid swing, feet
+  lift; Density 1 / 5 / 10 wireframe. Video scratchpad pig2/bend.mp4. Not checked: the owner's own pigeon file (not available).
 - Character Editor faults seen 12-19 (parts attach by themselves after SVG import, joints on the mouth at step 3 for Ben, slow step
   switches) are still open.
 

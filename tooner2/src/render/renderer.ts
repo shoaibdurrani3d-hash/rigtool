@@ -901,8 +901,10 @@ export class Renderer {
         // owner 2026-12-11 (the spring demo at 9-22 fps): a BONE bend is smooth between bones, so its grid stops at a size the eye cannot
         // tell apart (High 6 px cells / max 64 a side, Medium 9 / 48, Low 14 / 32) - was 3 / 112: 3x the cells to blend and upload every
         // frame. An FFD lattice (Fine / Ultra) keeps its fine grid.
-        const lq = wp.kind === "cage" ? Math.max(0, ...wp.ls.map((l) => l.q ?? 1)) : 0, bq = wp.kind === "cage" && wp.fb ? wp.fb.q ?? 2 : 0, ffdGrid = lq >= bq;
-        const qd = wp.kind === "cage" ? Math.max(1, lq, bq) : 0, gpx = !ffdGrid ? (qd >= 3 ? 6 : qd === 2 ? 9 : 14) : qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = !ffdGrid ? (qd >= 3 ? 64 : qd === 2 ? 48 : 32) : qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
+        const lq = wp.kind === "cage" ? Math.max(0, ...wp.ls.map((l) => l.q ?? 1)) : 0, bq = wp.kind === "cage" && wp.fb ? wp.fb.q ?? 6 : 0, ffdGrid = lq > 0 && lq * 3 >= bq;      // an FFD lattice's detail is 1..3, a bone bend's 1..10
+        // (owner 2026-12-20 "density level needs to be high quality") a bone bend's Density is 1..10: cells from 16 px (1) down to 2.5 px (10),
+        // up to 170 a side - the bend stays smooth on big art and strong turns
+        const qd = wp.kind === "cage" ? Math.max(1, lq, bq) : 0, bd = Math.max(1, Math.min(10, bq || 6)), gpx = !ffdGrid ? 16 - (bd - 1) * 1.5 : qd >= 3 ? 3 : qd === 2 ? 5 : qd === 1 ? 8 : GRID_PX, gmax = !ffdGrid ? Math.round(24 + (bd - 1) * 16) : qd >= 3 ? 112 : qd === 2 ? 88 : qd === 1 ? 64 : MAX_GRID;
         const sc = affScale(m) * pxPerUnit, ln = gridLines(wp, X0, X1, Y0, Y1, Math.max(2, Math.min(gmax, Math.round((w * sc) / gpx))), Math.max(2, Math.min(gmax, Math.round((h * sc) / gpx))));
         const gx = ln.xs.length - 1, gy = ln.ys.length - 1, U = ln.xs.map((q) => u0 + ((u1 - u0) * (q - X0)) / (X1 - X0 || 1)), Vv = ln.ys.map((q) => v0 + ((v1 - v0) * (q - Y0)) / (Y1 - Y0 || 1));      // V3: a bend warp's rows are dense in the bend only
         const G = this.grid.length >= (gx + 1) * (gy + 1) * 2 ? this.grid : (this.grid = new Float32Array((gx + 1) * (gy + 1) * 2 * 2));

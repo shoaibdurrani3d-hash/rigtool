@@ -10,7 +10,7 @@ import { poseNode } from "./anim";
 import { physicsAt } from "./physics";
 import type { Modifier } from "./mods";
 import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
-import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, restrictSkin, skinBindFor, skinPoint, springAt } from "./freeBones";
+import { fbDef, fbSkin, ffdSpringPts, modPAt, poseFb, restrictSkin, skinBindFor, skinPoint, springAt, wfOf } from "./freeBones";
 
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
@@ -130,7 +130,7 @@ export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
   let fb: TargetWarp["fb"];
   for (const m of bl) {      // one free-bones rig per target (the first); posed by its keys + springs
     const def = fbDef(m.p); if (!def.bones.length) continue;
-    const sk = fbSkin(def, poseFb(def, m.p, springAt(s, m, f, fps)), Math.hypot(B.x1 - B.x0, B.y1 - B.y0)); if (sk) { fb = { ...sk, q: Math.max(1, Math.min(3, Math.round(Number(m.p.density ?? 2)))) }; break; }
+    const sk = fbSkin(def, poseFb(def, m.p, springAt(s, m, f, fps)), Math.hypot(B.x1 - B.x0, B.y1 - B.y0)); if (sk) { fb = { ...sk, q: wfOf(m.p).d }; break; }
   }
   return ls.length || fb ? { B, ls, ...(fb ? { fb } : {}) } : null;
 }
