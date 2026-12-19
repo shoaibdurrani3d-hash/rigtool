@@ -1,0 +1,390 @@
+{
+ "n": "20",
+ "t": "Complex shots: layer takes into one scene",
+ "intro": "One take rarely makes a whole shot. A real shot is built in passes, like layers: first the main actor, then the scenery that reacts to him, then the accents. Each Motion Pilot take writes only its own frames and its own rows, so the passes stack up without spoiling each other - and any one of them can be redone, moved or undone on its own. Here you plan two short shots on the timeline, build each from three passes and export them as MP4 videos.",
+ "make": "Two finished shots built from 3 passes each: “A windy walk” (Ben walks across a meadow, two gusts pass him, the ground jolts when he stops) and “Storm in the night park” (thunder flashes, a gust throws the bench, Ben shivers).",
+ "uses": [
+  "Motion Pilot: 🎭 Object + 🌿 Scene",
+  "Timeline: playhead, markers, Ctrl+Z",
+  "👁 Preview",
+  "Scene Profiles 💾",
+  "Export › MP4"
+ ],
+ "time": "40 minutes",
+ "before": [
+  "Do Tutorial 19 (🌿 Scene) first, and the Motion Pilot tutorial where Ben walks under the mouse (🎭 Object). This one puts them together.",
+  "Every frame number below is from our run. Yours will differ a little - that is fine, the beats are what matter."
+ ],
+ "steps": [
+  {
+   "t": "Set the stage and plan the beats",
+   "text": "Click **New**, **▲ Environment** › Time of day **Day** › **Meadow**, then **Character** › **Object** › READY-MADE › **Ben · 360 rig**. Set **Size** to **75 %** and drag Ben by his hoodie to the left edge (6). Go to **▶ Animate** and type **140** in the timeline's **of** box: 140 frames = 5.8 seconds at 24 fps. Before you touch the mouse, write the beats down with frame numbers - here they are marked on the ruler:",
+   "list": [
+    "(1) **0** - Ben sets off from the left.",
+    "(2) **about 20 - 30** - a gust runs through the grass from behind and catches him up.",
+    "(3) **about 70 - 85** - a second gust comes the other way and meets him.",
+    "(4) **about 105** - he stops, and the ground jolts.",
+    "(5) **139** - the end."
+   ],
+   "img": {
+    "src": "t20/01_plan.png",
+    "crop": [
+     300,
+     95,
+     1320,
+     760
+    ],
+    "marks": [
+     [
+      610,
+      721,
+      "1"
+     ],
+     [
+      708,
+      721,
+      "2"
+     ],
+     [
+      935,
+      721,
+      "3"
+     ],
+     [
+      1141,
+      721,
+      "4"
+     ],
+     [
+      1294,
+      721,
+      "5"
+     ],
+     [
+      542,
+      333,
+      "6"
+     ]
+    ]
+   },
+   "tip": "Record the main actor first and the scenery that reacts after: the gusts and the jolt are timed to Ben, so his walk must exist before you can time them."
+  },
+  {
+   "t": "Pass 1 - Ben walks under the mouse (🎭 Object)",
+   "text": "Click Ben's hoodie to select him and press **Ctrl+M**. In **🎭 Object** pick **Puppet Profile › Follow_Flip**, type **0** in **Move Y** (1) so he stays on the ground, then pick **Swim Speed Control** (a ready profile changes only its own section, so Follow_Flip stays). Now **Face Cursor › Flip** (2) turns him the way he walks, and **Blend Motion** (3) with **Walk · Locomotion** (4) and **Use Mouse Movement** (5) moves his legs as fast as the mouse moves. **⚙** (6) opens Puppet Settings: a higher **Lazy Mouse** smooths your hand for a calm, even walk. Playhead **0**, **● Record** (7), mouse a little right of Ben, **Space**, move the mouse slowly and evenly to the right for about four seconds, stop, wait a moment, **Space**.",
+   "img": {
+    "src": "t20/02_pass1.png",
+    "crop": [
+     78,
+     106,
+     418,
+     866
+    ],
+    "marks": [
+     [
+      358,
+      206,
+      "1"
+     ],
+     [
+      84,
+      448,
+      "2"
+     ],
+     [
+      84,
+      645,
+      "3"
+     ],
+     [
+      223,
+      650,
+      "4"
+     ],
+     [
+      84,
+      717,
+      "5"
+     ],
+     [
+      177,
+      816,
+      "6"
+     ],
+     [
+      352,
+      815,
+      "7"
+     ]
+    ],
+    "w": 46
+   },
+   "tip": "The take is one 🕹 Puppet Clip on Ben's 🎥 Motion row plus his place and turn keys. Not happy? Ctrl+Z and record it again - nothing else changes."
+  },
+  {
+   "t": "Scrub: where is he at each beat?",
+   "text": "Drag the playhead (1) or type a frame in the **frame** box (2). At frame 20 Ben (3) is on the left third of the meadow, at 66 in the middle, and he stops at about **105**. The purple bar is his **🕹 Puppet Clip** (4). Now you know where the gusts must run and when the jolt must come.",
+   "img": {
+    "src": "t20/03_scrub.png",
+    "crop": [
+     418,
+     95,
+     1320,
+     970
+    ],
+    "marks": [
+     [
+      713,
+      736,
+      "1"
+     ],
+     [
+      1178,
+      668,
+      "2"
+     ],
+     [
+      627,
+      333,
+      "3"
+     ],
+     [
+      930,
+      853,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Pass 2 - rehearse the gusts with 👁 Preview, then record them",
+   "text": "Click **🌿 Scene**, pick **Windy meadow** and type **2** in Strength. In **🧲 Physics** set **Drag + let go: Nothing (a gust)** - this pass is only wind, so a swipe that starts on Ben or a bush must not throw it. Click **💾** and save it as “Windy walk” (4). Playhead **0**, **👁 Preview**, **Space**, and try your swipes: Ben walks, the window and the canvas say **Previewing** (1, 3); **■ Stop** or Space (2) ends it and nothing is kept. When the timing feels right: playhead **0**, **● Record**, **Space**; at about frame 8 swipe low through the grass from behind Ben to the far right; at about 55 swipe back from the right, a little higher; **Space** at about 100.",
+   "img": {
+    "src": "t20/04_preview.png",
+    "crop": [
+     78,
+     95,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      82,
+      602,
+      "1"
+     ],
+     [
+      247,
+      604,
+      "2"
+     ],
+     [
+      810,
+      598,
+      "3"
+     ],
+     [
+      174,
+      188,
+      "4"
+     ]
+    ]
+   },
+   "tip": "Each pass replaces only its own kind of events inside its frames: the jolt pass next (Shake on, Wind off) keeps every gust, even where its frames run over them. Only a new GUST pass over the same frames would replace these gusts."
+  },
+  {
+   "t": "Pass 3 - the jolt when he stops (and redo it with Ctrl+Z)",
+   "text": "Fold Wind and pick **Earthquake**. Playhead **104** (the gusts stay whatever frames this take covers: it records shakes only). **● Record**, **Space**, click once the moment Ben stops, **Space**. Our first try was late (frame 124): **Ctrl+Z** took away only that pass - Ben's walk and the gusts stayed - and the second try landed on frame 109, just as he comes to rest.",
+   "img": {
+    "src": "t20/05_jolt.png"
+   }
+  },
+  {
+   "t": "Check the timeline - retime an event by dragging its marker",
+   "text": "Click the window's **—** to fold it. Each pass has its own rows: Ben's keys and Puppet Clip on **Ben** (1); the gusts on **🌿 Scene take › Wind gusts** (2, 3); the jolt on **Camera shake** (4). The second gust came a little early, so we dragged its marker (3) from 66 to 72: the whole gust moves later, nothing to record again. Scrub or press Space to check the beats.",
+   "img": {
+    "src": "t20/06_timeline.png",
+    "crop": [
+     300,
+     640,
+     1320,
+     968
+    ],
+    "marks": [
+     [
+      457,
+      892,
+      "1"
+     ],
+     [
+      677,
+      920,
+      "2"
+     ],
+     [
+      970,
+      920,
+      "3"
+     ],
+     [
+      1153,
+      942,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Export the shot",
+   "text": "Click the **Export** tab: **Format: MP4 video** (1), **From frame 0** (2), **To frame 129** (3), **Size** (4) **50 %** for a quick check (100 % = 1920 × 1080 for the final one), then **⇪ Export MP4** (5). It takes a few seconds and saves a 130-frame video.",
+   "img": {
+    "src": "t20/07_export.png",
+    "crop": [
+     0,
+     95,
+     330,
+     470
+    ],
+    "marks": [
+     [
+      126,
+      132,
+      "1"
+     ],
+     [
+      126,
+      155,
+      "2"
+     ],
+     [
+      126,
+      179,
+      "3"
+     ],
+     [
+      126,
+      226,
+      "4"
+     ],
+     [
+      37,
+      248,
+      "5"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Watch Shot A",
+   "text": "Six frames taken from the exported video. The red arrows show where each gust is (they are not in the video): the first catches Ben up and runs on ahead, the second meets him, then he stops and the picture jolts.",
+   "img": {
+    "src": "t20/08_shotA.png"
+   }
+  },
+  {
+   "t": "Shot B - plan the storm, then pass 1: thunder",
+   "text": "**New**, **▲ Environment** › **Night** › **Park**, Ben at **Size 62 %** to the right of the lamp, timeline **150** frames. Beats: thunder at about **18** and **46**; a gust throws the bench at about **70 - 100**; Ben shivers all through. This time the storm is the main actor, so it goes first and Ben reacts last. **🌿 Scene › Thunder flash**, playhead **0**, **● Record**, **Space**, click at about frame 15 and again at about 45, **Space** at about 55. Each click flashes the 🏮 lamp (+300 %) and jolts the camera.",
+   "img": {
+    "src": "t20/09_thunder.png"
+   }
+  },
+  {
+   "t": "Pass 2 - a gust throws the bench",
+   "text": "Pick **Kick and break**, open 🧲 Physics and set the **Drag + let go** strength to **0.5** (a heavy bench: it flies at half your hand's speed), then save it with **💾** as “Storm gust”. Playhead **60** - after the thunder. **● Record**, put the mouse on the bench, **Space**, press on the bench, lift it up to the right, slow down for the last bit and let go, **Space**. The speed of your hand just before you let go is the throw (a fast flick sends it out of the picture): it flies on, falls, tumbles and lies at the right. The lamp keys of pass 1 stay: this take has Light off, so it does not write them.",
+   "img": {
+    "src": "t20/10_throw.png"
+   }
+  },
+  {
+   "t": "Pass 3 - Ben shivers (🎭 Object)",
+   "text": "Click Ben's hoodie and **🎭 Object** (1). The window still has Shot A's walk: open **Transform** (3), click **Reset All**, untick **Move**, and untick **Blend Motion** in Motion - so Ben stays where he is and does not walk. Now **Puppet Profile › Shake Tween** (2): **Wave › Move Amplitude** (4) with **Tween: Noise** (5) = small, rapid shaking. Playhead **0**, **● Record**, keep the mouse still, **Space**, wait to the end, **Space**: he shivers through the whole storm. **💾** (6) keeps this panel as your own Puppet Profile.",
+   "img": {
+    "src": "t20/11_shiver.png",
+    "crop": [
+     78,
+     106,
+     418,
+     866
+    ],
+    "marks": [
+     [
+      172,
+      158,
+      "1"
+     ],
+     [
+      174,
+      210,
+      "2"
+     ],
+     [
+      414,
+      296,
+      "3"
+     ],
+     [
+      84,
+      354,
+      "4"
+     ],
+     [
+      298,
+      482,
+      "5"
+     ],
+     [
+      385,
+      187,
+      "6"
+     ]
+    ],
+    "w": 46
+   },
+   "tip": "Want a stronger shiver? Set Move Amplitude Y to -3 / 3 before recording."
+  },
+  {
+   "t": "Export Shot B and watch it",
+   "text": "**Export** tab, MP4, frames **0 - 149**, ⇪ Export MP4. Six frames from the video: the park, two thunder flashes, the gust lifting the bench, the bench down. Ben's shiver is too small to see in still frames - play the video.",
+   "img": {
+    "src": "t20/12_shotB.png"
+   }
+  }
+ ],
+ "try": [
+  "⚙ Puppet Settings › **Lazy Mouse** 60 and record Ben's walk again: a calmer, steadier walk. Only his rows change.",
+  "Shot A, pass 2 with Ben selected and **Blows: Selected objects too**: the gusts bend him as well.",
+  "Shot B, pass 4: 💡 Light › **Mouse speed = flicker** on the lamp, recorded from frame 100 to the end - after the crash the lamp stutters.",
+  "Swap the order in Shot B: let Ben walk in first, then put the thunder where he is."
+ ],
+ "fix": [
+  [
+   "A pass wiped out the gusts of an earlier pass",
+   "That pass had 🌬 Wind (Swipe) on: a wind pass replaces the gusts inside its own frames. Ctrl+Z, switch Wind off for a pass that is only shakes or lights (or 📚 pick a profile that has Wind off, like Earthquake or Thunder flash), and record again."
+  ],
+  [
+   "A swipe threw Ben or a bush instead of making a gust",
+   "For wind-only passes set 🧲 Physics › **Drag + let go** to “Nothing (a gust)”."
+  ],
+  [
+   "Ben walks or turns sideways in Shot B's pass 3",
+   "The window keeps the last settings: Transform › **Reset All**, untick **Move** and **Blend Motion** before recording."
+  ],
+  [
+   "A swipe or click did nothing",
+   "It started on the Motion Pilot window, which covers the left of the canvas. Start on the visible canvas, or move the window."
+  ],
+  [
+   "An event is a few frames off",
+   "Drag its marker on the 🌿 Scene take row - no need to record again."
+  ],
+  [
+   "The bench flew out of the picture",
+   "Drag it shorter and slower, or lower the Throw strength (1.0 → 0.5)."
+  ]
+ ],
+ "more": [
+  "📖 on the Motion Pilot window's title: the **Motion Pilot** guide (🎭 Object) and the **Motion Pilot › Scene** guide (🌿 Scene).",
+  "This ends the Motion Pilot tutorials: plan the beats, record the leader first, layer the reactions, retime by dragging markers."
+ ]
+}

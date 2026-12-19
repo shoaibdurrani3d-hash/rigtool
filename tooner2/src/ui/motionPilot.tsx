@@ -32,6 +32,8 @@ type MPState = "" | "armP" | "armR" | "preview" | "rec";
 interface MPUI { mode: "obj" | "scene"; so: SceneOpts; sprof: string; o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showLib: boolean; showFwd: boolean; pick: boolean; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
 export const useMP = create<MPUI>((set) => ({ mode: "obj", so: { ...SCENE_DEFAULT }, sprof: "", o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showLib: false, showFwd: false, pick: false, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useMP.getState();
+// the flock's boxes on the canvas show as soon as the flock changes (not on the next mouse move)
+if (typeof window !== "undefined") useMP.subscribe((s, p) => { if (s.o.members !== p.o.members || s.o.leader !== p.o.leader) (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); });
 const setO = (p: Partial<PilotOpts>) => U().put({ o: { ...U().o, ...p }, prof: "" });
 const setS = (p: Partial<PuppetSet>) => U().put({ set: { ...U().set, ...p } });
 const setSO = (p: Partial<SceneOpts>) => U().put({ so: { ...U().so, ...p }, sprof: "" });
@@ -158,7 +160,7 @@ export function convertToPath(id: Id, a?: number, b?: number): boolean {
   const s = S().doc.scene, t = pilotTarget(s, id)?.id ?? id, r = takeToPath(s, t, a, b);
   if (!r) { S().say("⤳ Convert to Path needs position keys that move (record a 🕹 Motion Pilot take with Move on, or key Position X / Y)"); return false; }
   S().setScene(r.scene, "Convert to Path", null, true); S().select([t]);
-  S().say(`⤳ "${r.scene.nodes[r.path].name}": the take's position keys are now a path - move its points with the Direct select tool (A); 🕹 Motion Pilot › Path Properties has Progression, Follow Path and the offsets`); return true;
+  S().say(`⤳ "${r.scene.nodes[r.path].name}": the take's position keys are now a path - move its points with ◇ Edit points (D); 🕹 Motion Pilot › Path Properties has Progression, Follow Path and the offsets`); return true;
 }
 const modP = (mid: string, patch: Modifier["p"], label: string, key?: string) => { const s = S().doc.scene; let next: Scene = { ...s, mods: (s.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, ...patch } } : m)) };
   if (key) for (const k of Object.keys(patch)) next = setKey(next, MODK + mid, "p." + k, S().frame, patch[k] as number);      // offsets are keyed where the playhead is (CTA: Path_Offset keys)
@@ -460,7 +462,7 @@ export function MotionPilotPanel() {
         <div className="mp-off"><span>Rotate:</span><label>R<input type="number" className="mp-num" data-mp="orot" value={pnum("orot")} onChange={(e) => modP(pm.id, { orot: +e.target.value || 0 }, "Path offset", "k")} onKeyDown={stop} /></label></div>
         <div className="mp-off"><span>Scale:</span>{(["osw", "osh"] as const).map((k, i) => <label key={k}>{"WH"[i]}<input type="number" className="mp-num" data-mp={k} min={1} value={pnum(k, 100)} onChange={(e) => modP(pm.id, { [k]: Math.max(1, +e.target.value || 100) }, "Path offset", "k")} onKeyDown={stop} /></label>)}</div>
         <button className="mini mp-wide" data-mpb="resetOff" onClick={() => S().setScene(resetPathOffset(S().doc.scene, pm.id), "Path: Reset offset", null, true)}>Reset offset (R)</button>
-        <p className="dim">The path is a pen path: move its points with the Direct select tool (A), add points with the Pen. Its Progression and Offset keys are on the timeline (the object's ⤳ Path follow rows); a change here keys the Offset at the playhead (frame {frame}).</p>
+        <p className="dim">The path is a pen path: move its points with ◇ Edit points (D), add points with the ✒ Pen (the draw tools on the left rail). Its Progression and Offset keys are on the timeline (the object's ⤳ Path follow rows); a change here keys the Offset at the playhead (frame {frame}).</p>
       </> : <>
         <p className="dim">This object has position keys (frames {canPath![0]} - {canPath![1]}). Convert them to a path you can reshape: select the keys on the timeline › right-click › Convert to Path, or:</p>
         <button className="mini mp-wide" data-mpb="toPath" onClick={() => convertToPath(tg!.id)}>⤳ Convert to Path</button></>}

@@ -2636,6 +2636,20 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   too" only in unit tests; Blower only in code (same path as Magnet); a thrown / shattered generator item takes its cast shadow with it;
   Preview runs the timeline (needed to see gusts travel) - the object Preview does not.
 
+### MOTION PILOT TUTORIALS 14-20 2026-12-19 (owner: "first create the tutorials for all Motion Pilot features you added with clear examples and how can use to make complex shots")
+- Tutorial book docs/tutorials: chapters t14 Puppet Ben with the mouse, t15 Bring objects to life, t16 Flocks, t17 Paths, t18 Puppet
+  Profiles, t19 Scenery by the mouse (🌿 Scene), t20 Complex shots (two shots built from 3 passes each, exported to MP4). book.json now
+  lists 20; docs/tutorials/motion-pilot.json = the Motion Pilot book alone (52 pages): node scripts/tutorial-book.cjs
+  docs/tutorials/motion-pilot.json out.pdf. Pictures: node docs/tutorials/tN/shots.cjs (dev server on :5200; t19 / t20 take a / b).
+  Written by 3 helpers in parallel; take lengths vary per run (headless draws slowly), so a rerun may need small mark nudges.
+- Fixed from what they found: (1) a 🌿 Scene take wiped the gusts AND shakes in its frames even with Wind / Shake off - it now replaces
+  only the kinds it records (swipe wind -> gusts, camera shake -> shakes), so passes layer; (2) Path Properties note, Convert to Path
+  message and the guide said "Direct select tool (A)": the point tool is ◇ Edit points (D) (+ ✒ Pen); (3) the flock's red / orange
+  boxes only showed after the mouse moved over the canvas - the overlay redraws when the flock changes.
+- Noted, not changed: the floating window covers the left of the canvas (clicks there hit the window - dock it right); a click on a
+  path follower's middle can pick its path; "Picture sequence" is offered for any group of 2+ (the car shows "13 pictures");
+  Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
+
 ### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes

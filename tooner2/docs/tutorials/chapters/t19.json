@@ -1,0 +1,421 @@
+{
+ "n": "19",
+ "t": "Scenery by the mouse (🌿 Scene)",
+ "intro": "Motion Pilot usually puppets one character or object. Switch its window to **🌿 Scene** and the mouse drives the SCENERY instead: a swipe sends a gust running through the grass and trees, a click jolts the camera or flashes a lamp, the cursor near a lamp makes it brighter, the clouds drift after the mouse, a click breaks a thing and a flick throws it. Nothing needs to be selected. Cartoon Animator has no scenery mode - this one is Tooner's own. The window, ● Record, Space and Esc work as in 🎭 Object.",
+ "make": "Gusts run through the meadow where you swipe; in the night park the lamp brightens as the cursor comes near, a click flashes like lightning, the bench breaks where you click.",
+ "uses": [
+  "Motion Pilot (Ctrl+M) › 🌿 Scene",
+  "Scene Profiles · 📚 · 💾",
+  "Environment › quick scenes",
+  "Timeline › 🌿 Scene take · 🌬 Scene wind"
+ ],
+ "time": "20 minutes",
+ "before": [
+  "Open Tooner 2, click **Character**, open **▶ Examples** and pick **38 · Motion Pilot › 🌿 Scene**: a windy meadow with Ben. Press Space to play it once - three gusts, a camera jolt, drifting clouds. Press Space again to stop.",
+  "Click **▶ Animate**. In the **Scene** list on the right, click the ◉ in front of **Note** to hide the example's note text."
+ ],
+ "steps": [
+  {
+   "t": "Open Motion Pilot and switch to 🌿 Scene",
+   "text": "Press **Ctrl+M** (or click the 🕹 tool): the **Motion Pilot** window opens. Click **🌿 Scene** (2); **🎭 Object** (1) takes you back to puppeting one character or object. The panel now has a **Scene Profile** list (3) and five sections that open with **+** (4): 🌬 Wind, 📷 Shake, 💡 Light, ☁ Sky, 🧲 Physics. **🌧 Rain · 💧 Ripples** (5) is greyed: it needs particles and water ripples, which are not built yet. The note (6) says it: nothing needs to be selected. The footer is the same as in 🎭 Object - **👁 Preview** and **● Record** (7).",
+   "img": {
+    "src": "t19/01_scene.png",
+    "crop": [
+     78,
+     106,
+     418,
+     500
+    ],
+    "marks": [
+     [
+      83,
+      158,
+      "1"
+     ],
+     [
+      413,
+      158,
+      "2"
+     ],
+     [
+      255,
+      168,
+      "3"
+     ],
+     [
+      414,
+      220,
+      "4"
+     ],
+     [
+      414,
+      381,
+      "5"
+     ],
+     [
+      82,
+      431,
+      "6"
+     ],
+     [
+      352,
+      449,
+      "7"
+     ]
+    ],
+    "w": 48
+   },
+   "tip": "The sections add up: everything that is On happens in the same take - gusts, a camera jolt and a lamp flash at once."
+  },
+  {
+   "t": "Set up the wind: Windy meadow",
+   "text": "Open **🌬 Wind** and pick **Scene Profile › Windy meadow**; its note (1) says what it does. **On** (2), **Blows: All plants (Scene wind)** (3): every grass tuft, flower, bush and tree sways (“Selected objects too” also bends the characters or objects you selected). **Swipe = a gust along the swipe** (4) is the one we use now; **Mouse speed** (5) comes in step 5. **Strength** (6): 1 = a gust bends plants like a scene wind of 1. **Gust width** (7): how wide the gust is around your swipe (350 = about a third of the frame). **Calm down** (8): how many frames until the plants are still again. Now type **2** in Strength - a strong gust you can see clearly. The list then says “(your settings)”.",
+   "img": {
+    "src": "t19/02_wind.png",
+    "crop": [
+     78,
+     106,
+     418,
+     462
+    ],
+    "marks": [
+     [
+      82,
+      222,
+      "1"
+     ],
+     [
+      84,
+      285,
+      "2"
+     ],
+     [
+      294,
+      265,
+      "3"
+     ],
+     [
+      104,
+      308,
+      "4"
+     ],
+     [
+      104,
+      337,
+      "5"
+     ],
+     [
+      406,
+      372,
+      "6"
+     ],
+     [
+      406,
+      403,
+      "7"
+     ],
+     [
+      406,
+      437,
+      "8"
+     ]
+    ],
+    "w": 48
+   }
+  },
+  {
+   "t": "Record two swipes = two gusts",
+   "text": "Put the playhead on **0**, click **● Record**, put the mouse over the grass on the left and press **Space**: the timeline starts to run. Press the mouse button, drag right across the grass and let go - that is a swipe. A moment later swipe back from right to left, a little higher. Press **Space** to stop. The message says “🌿 Scene take, frames 0 - 112: 🌬 2 gusts · ☁ clouds follow”. Scrub through it: each gust starts where you pressed, runs along your swipe at your speed, flattens the plants it passes the way you swiped, and they swing back up.",
+   "img": {
+    "src": "t19/03_gusts.png"
+   },
+   "tip": "**👁 Preview** works the same but keeps nothing - rehearse with it. **Esc** cancels a take. A take is ONE undo step: Ctrl+Z takes it all away (the left pictures), Ctrl+Shift+Z brings it back. The example's own gusts were inside frames 0 - 112, so your take replaced them."
+  },
+  {
+   "t": "☁ The clouds follow the mouse",
+   "text": "Windy meadow also switched on **☁ Sky › Clouds follow the mouse** with **Lazy 80**. During the take the clouds slid after the mouse, left and right, lagging behind it - here to the right after the first swipe. **Lazy** 0 = they move with the mouse, 70 = slow and dreamy, 100 = barely. Each cloud group gets Position X keys on its own row. With no clouds in the scene the section says so (add them in Environment › Sky).",
+   "img": {
+    "src": "t19/04_sky.png"
+   }
+  },
+  {
+   "t": "Wind by mouse speed",
+   "text": "Pick **Scene Profile › Wind by mouse speed**: **Mouse speed = strength, direction = left / right** (1) is on - Cartoon Animator's rule for wind: small slow moves = a breeze, large fast moves = a strong wind, left or right = the way it blows. **Strength** (2) scales it. Put the playhead on **115**, **● Record**, **Space**, circle the mouse slowly for a second, then sweep it hard to the left, **Space**. This take leaves keys, not events: on the **🌬 Scene wind** rows (Wind strength, Wind direction, Gust speed). Edit them like any keys.",
+   "img": {
+    "src": "t19/05_speed.png",
+    "crop": [
+     78,
+     106,
+     418,
+     470
+    ],
+    "marks": [
+     [
+      104,
+      337,
+      "1"
+     ],
+     [
+      406,
+      372,
+      "2"
+     ]
+    ],
+    "w": 48
+   }
+  },
+  {
+   "t": "📷 Shake: an earthquake",
+   "text": "Fold Wind, open **📷 Shake** and pick **Earthquake**. **On** (1). **Shakes: Camera** (2) = the whole picture jolts; “Selected object” = only that object shakes (Position keys on its own rows - a rattling door). **Click = a burst** (3): the two boxes after it say how hard and how long - a jolt of **45** at its strongest that settles over **20** frames. **Hold = handheld wobble** (4): keep the button down = a jolt, then a wobble of **14** (5) for as long as you hold. Put the playhead on **165**, **● Record**, **Space**, click twice, then press and hold for a second, **Space**. A swipe never shakes - it is a gust or a throw.",
+   "img": {
+    "src": "t19/06_shake.png",
+    "crop": [
+     78,
+     106,
+     418,
+     500
+    ],
+    "marks": [
+     [
+      84,
+      318,
+      "1"
+     ],
+     [
+      297,
+      297,
+      "2"
+     ],
+     [
+      104,
+      343,
+      "3"
+     ],
+     [
+      104,
+      370,
+      "4"
+     ],
+     [
+      346,
+      370,
+      "5"
+     ]
+    ],
+    "w": 48
+   },
+   "tip": "Door slam: 30, 12 f. Explosion: 60, 24 f. A nervous handheld camera: Hold 8."
+  },
+  {
+   "t": "What the takes leave on the timeline",
+   "text": "Click the window's **—** to fold it and look at the bottom rows of the timeline. **🌿 Scene take** (3) has a **Wind gusts (swipes)** row and a **Camera shake** row: one marker for each gust (1) or shake (2), where it began. Drag a marker to move that event in time - here the first gust was dragged from frame 11 to 23; Delete removes it. **🌬 Scene wind** (4) holds the keys of the mouse-speed take. A take that runs past the end makes the timeline longer (5).",
+   "img": {
+    "src": "t19/07_timeline.png",
+    "crop": [
+     300,
+     660,
+     1320,
+     968
+    ],
+    "marks": [
+     [
+      679,
+      897,
+      "1"
+     ],
+     [
+      1110,
+      919,
+      "2"
+     ],
+     [
+      314,
+      892,
+      "3"
+     ],
+     [
+      339,
+      826,
+      "4"
+     ],
+     [
+      763,
+      675,
+      "5"
+     ]
+    ]
+   },
+   "tip": "A new take replaces only the kind of events it records, inside its own frames: a swipe-wind take replaces the gusts there, a camera-shake take replaces the shakes there, and everything else stays. So you can record the gusts first and the jolts over the same frames later. (Here each take simply starts after the last, so each is easy to see.)"
+  },
+  {
+   "t": "Build the night park",
+   "text": "Click **New**, then the **▲ Environment** tab. Under **Generators · quick scenes** set **Time of day: Night** (1) and click **Park** (2): a park with a street lamp (4), a bench, trees and a city behind. Yours will look a little different - the generators are random. Then **Character** › **Object** › READY-MADE › **Ben · 360 rig**, drag **Size** to **62 %** and drag Ben to the right of the lamp (3). Click **▶ Animate**; **Ctrl+M** opens the window, still on 🌿 Scene.",
+   "img": {
+    "src": "t19/08_park.png",
+    "crop": [
+     44,
+     235,
+     1320,
+     935
+    ],
+    "marks": [
+     [
+      294,
+      810,
+      "1"
+     ],
+     [
+      176,
+      860,
+      "2"
+     ],
+     [
+      1016,
+      557,
+      "3"
+     ],
+     [
+      785,
+      451,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "💡 Light: pick the street lamp",
+   "text": "Fold the other sections and open **💡 Light**. **On** (1). **Light** (2) = which light the take drives: here the park's **🏮 Street lamp** (any 💡 light you added is listed too; the sun is not). **Cursor near = brighter** (3) on, range **600** (4): full brightness with the cursor on the lamp, about a third 600 away. **Mouse speed = flicker** (5) off for now (on: a fast mouse makes it stutter, a still mouse keeps it steady - a broken lamp). **Click = flash** (6) off for now.",
+   "img": {
+    "src": "t19/09_light.png",
+    "crop": [
+     78,
+     106,
+     418,
+     420
+    ],
+    "marks": [
+     [
+      84,
+      312,
+      "1"
+     ],
+     [
+      291,
+      292,
+      "2"
+     ],
+     [
+      104,
+      338,
+      "3"
+     ],
+     [
+      335,
+      338,
+      "4"
+     ],
+     [
+      104,
+      362,
+      "5"
+     ],
+     [
+      104,
+      386,
+      "6"
+     ]
+    ],
+    "w": 48
+   },
+   "tip": "Quick start: Scene Profile › **Flickering street lamp** sets Light with flicker only."
+  },
+  {
+   "t": "Bring the lamp to life - then add thunder",
+   "text": "Playhead **0**, **● Record**, put the mouse on the lamp, **Space**, wait a second, move the mouse far to the right, wait, **Space**. The lamp gets keys on its **Lamp brightness** row: bright while the cursor was near (top left), dim when it went away (top right); after the take it is back at its own brightness. Now pick **Thunder flash** (Click = flash +300 % over 8 frames, plus a camera burst), playhead **80**, **● Record**, **Space**, one click, **Space**: the lamp flashes and the picture jolts (bottom row: just before and just after the click).",
+   "img": {
+    "src": "t19/10_lamp.png"
+   }
+  },
+  {
+   "t": "🧲 Physics: kick and break the bench",
+   "text": "Fold Light, open **🧲 Physics** and pick **Kick and break**. It works on the thing under the cursor (never on the sky, grass, hills, clouds, water or roads):",
+   "list": [
+    "**Click: Shatter it here** - it breaks at that frame, the cracks spreading from where you clicked. “Drop it (gravity)” = it falls from that frame and lands; “Nothing” = a click only shakes or flashes.",
+    "**Drag + let go: Throw** (strength 1.0) - press on it, drag, let go: it follows the cursor while held and flies on with your hand's speed, then falls. “Nothing (a gust)” = a drag is a gust.",
+    "**Cursor: Magnet / Blower** (radius) - the cursor pulls or pushes the selected objects while the take runs."
+   ],
+   "img": {
+    "src": "t19/12_break.png"
+   },
+   "tip": "Playhead 120, ● Record, mouse on the bench, Space, click it, Space: it shatters (top right). Ctrl+Z, record again and drag the bench up to the right and let go: it is thrown and crashes down (bottom row). The bench's legs, slats and shadow are grouped as “Bench 1” so it acts as one thing."
+  },
+  {
+   "t": "Scene Profiles: 📚 and 💾",
+   "text": "Click **📚** (3): the six ready profiles as tiles (1) - Windy meadow, Wind by mouse speed, Earthquake, Flickering street lamp, Thunder flash, Kick and break. A click on a tile sets the whole panel. Set the panel your way (say Kick and break plus Strength 2 gusts), click **💾** (2), type “My storm” and press Enter: it is listed under **User Created** in the Scene Profile list, in every project.",
+   "img": {
+    "src": "t19/13_lib.png",
+    "crop": [
+     78,
+     106,
+     432,
+     760
+    ],
+    "marks": [
+     [
+      91,
+      677,
+      "1"
+     ],
+     [
+      346,
+      165,
+      "2"
+     ],
+     [
+      414,
+      188,
+      "3"
+     ]
+    ],
+    "w": 49
+   }
+  }
+ ],
+ "try": [
+  "Select Ben, then **Blows: Selected objects too**: the gusts bend him as well.",
+  "Turn on **Mouse speed = flicker** for the 🏮 lamp and wiggle the mouse: a broken street lamp.",
+  "**Click: Drop it** on something you moved up first: it hangs there until your click, then falls and lands.",
+  "Select the bench, **Cursor: Magnet** 900: it slides after the cursor while you record."
+ ],
+ "fix": [
+  [
+   "My swipe threw a tree or the bench instead of making a gust",
+   "A drag that starts ON an object throws it. Start the swipe on the sky or the grass, or set **Drag + let go** to “Nothing (a gust)”."
+  ],
+  [
+   "My gusts were gone after another take",
+   "That take had 🌬 Wind (Swipe) on: a wind take replaces the gusts inside its own frames (that is how you redo them). Ctrl+Z, then record that pass with Wind off, or put the new gusts after the old ones."
+  ],
+  [
+   "The Light section says “no light or lamp in this scene”",
+   "The meadow has none: add a 💡 light, or use a scene with a 🏮 lamp (Park or City at night)."
+  ],
+  [
+   "The plants do not move",
+   "🌬 Wind must be On with **Swipe** chosen; press, drag and let go - a click is not a gust."
+  ],
+  [
+   "The clouds do not move",
+   "Sky is off, or there are no clouds in the scene (the section says so)."
+  ],
+  [
+   "The 🎭 Object / 🌿 Scene switch does nothing",
+   "It is locked while a take runs: press Space (or Esc) first."
+  ]
+ ],
+ "more": [
+  "📖 on the Motion Pilot window's title while it shows 🌿 Scene: the **Motion Pilot › Scene** guide (every option with examples).",
+  "📖 **Motion Pilot** guide for 🎭 Object.",
+  "Next: Tutorial 20 - complex shots: layer takes into one scene."
+ ]
+}

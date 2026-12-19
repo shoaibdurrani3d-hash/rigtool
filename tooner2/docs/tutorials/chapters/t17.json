@@ -1,0 +1,423 @@
+{
+ "n": "17",
+ "t": "Paths: record a move, then reshape it",
+ "intro": "A mouse take is lively but never perfect: a little wobble here, a curve too tight there. Convert to Path turns the take's position keys into a green pen path that the object rides along, with the take's own timing. Now you can reshape the route by moving path points instead of re-recording, slide the object along it, let it lean into the curves and lift it off the path for a moment. This is Cartoon Animator's Convert to Path and Path Properties.",
+ "make": "A jellyfish drifts along a path you drew with the mouse; then you reshape the path into a wider curve and it follows, leans into the turns and bobs as it goes.",
+ "uses": [
+  "Character › ▶ Examples › 36",
+  "Animate › 🕹 Motion Pilot (Ctrl+M)",
+  "Timeline › right-click › ⤳ Convert to Path",
+  "◇ Edit points (D) · ✒ Pen",
+  "Path Properties"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Do Tutorial 14 first (recording a take with ● Record and Space).",
+  "Click **Character** › **▶ Examples** › **36 · Motion Pilot samples**. It has five bubbles, a flame and a jellyfish. We use the jellyfish."
+ ],
+ "steps": [
+  {
+   "t": "Start with a free jellyfish",
+   "text": "Click the **Animate** tab, put the playhead on frame 0 and click the **jellyfish** (1) (click its dome, not the dashed line), then press **Ctrl+M**. Scroll the window down: **Path Properties** shows that this jellyfish already rides a path, \"Jellyfish path\" (2) - the example was made the way you are about to learn. To start from scratch, click **Detach From Path** (3): the jellyfish stays where it is. Then click **Jellyfish path** in the Scene list on the right and press **Delete** to remove the old green path.",
+   "img": {
+    "src": "t17/01_start.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      1150,
+      481,
+      "1"
+     ],
+     [
+      385,
+      472,
+      "2"
+     ],
+     [
+      120,
+      499,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Record a drift with Move on",
+   "text": "Select the jellyfish again. In the window click **Reset All** under Transform (Move X 1, Y 1) and under Wave. Click **● Record**, put the mouse on the jellyfish, press **Space** and drift it up and to the left in a lazy S, the way a jellyfish floats. It follows your hand, wobbles and all (1). The bar on the canvas counts the frames (2). Press **Space** to stop.",
+   "img": {
+    "src": "t17/02_rec.png",
+    "crop": [
+     420,
+     100,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      658,
+      250,
+      "1"
+     ],
+     [
+      448,
+      630,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Select the Position keys › Convert to Path",
+   "text": "Collapse the Motion Pilot window with **—** and open the jellyfish's rows on the timeline with **▸**. Drag a box across the **Position X** and **Position Y** keys (1): they turn gold. Right-click one of them and choose **⤳ Convert to Path** (2) - the menu tells you which frames it will use.",
+   "img": {
+    "src": "t17/03_menu.png",
+    "crop": [
+     300,
+     740,
+     1320,
+     980
+    ],
+    "marks": [
+     [
+      636,
+      857,
+      "1"
+     ],
+     [
+      672,
+      828,
+      "2"
+     ]
+    ]
+   },
+   "tip": "No timeline at hand? With the object selected, **Path Properties** in the Motion Pilot window has a **⤳ Convert to Path** button that uses all its position keys."
+  },
+  {
+   "t": "The take is now a path",
+   "text": "A green dashed **pen path** appears along the route you drew (1), and the jellyfish rides it (2). Its Position X and Y keys are gone - they became **Progression** keys, so it still passes each point at the same frame as in your take. Open the Motion Pilot window again (**▢**): **Path Properties** (3) now control the ride.",
+   "img": {
+    "src": "t17/04_onpath.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      862,
+      384,
+      "1"
+     ],
+     [
+      994,
+      445,
+      "2"
+     ],
+     [
+      330,
+      363,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Reshape it: drag path points",
+   "text": "Pick the **◇ Edit points** tool (1) in the left rail (key **D**) and click the green path: its points show. Drag two points in the middle upward (2). The route now swings out in a wide curve; scrub the timeline and the jellyfish follows the new shape with the same timing - no re-recording.",
+   "img": {
+    "src": "t17/05_reshaped.png",
+    "crop": [
+     0,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      22,
+      178,
+      "1"
+     ],
+     [
+      914,
+      273,
+      "2"
+     ],
+     [
+      778,
+      241,
+      "2"
+     ]
+    ]
+   },
+   "tip": "The window's note under Path Properties names the same tools: **◇ Edit points (D)** to move points and the **✒ Pen** to add them."
+  },
+  {
+   "t": "Add a point with the Pen",
+   "text": "Need more control in one spot? With the path still selected, pick the **✒ Pen** (1) and click on the path's line (2): a new point is added there. Switch back to ◇ Edit points to drag it. (Pen on an existing point deletes it.)",
+   "img": {
+    "src": "t17/06_pen.png",
+    "crop": [
+     0,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      22,
+      210,
+      "1"
+     ],
+     [
+      1053,
+      558,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Path Properties, one by one",
+   "text": "Select the jellyfish (Select tool) and look at **Path Properties**:",
+   "list": [
+    "**Path** (1) - pick another pen path for it to ride.",
+    "**Detach From Path** (2) - it stops following and stays where it is; the path stays in the scene.",
+    "**Follow path keys** (3) - on: it passes each point at the frame your take did (slow here, quick there). Off: one even run from the first frame to the last, like a conveyor belt.",
+    "**Drag mode** (4) - what dragging the object on the canvas does: **Progression** slides it along the path, **Offset** pulls it off the path.",
+    "**Progression** (5) - how far along the path it is at this frame, 0 to 100 %.",
+    "**Follow Path** + the axis list (6) - it turns to point along the path; the list says which way the drawing faces.",
+    "**Offset Move / Rotate / Scale** (7) - shift, turn or size it away from the path, keyed at the playhead.",
+    "**Reset offset (R)** (8) - all offsets back to none."
+   ],
+   "img": {
+    "src": "t17/07_props.png",
+    "crop": [
+     76,
+     380,
+     420,
+     700
+    ],
+    "marks": [
+     [
+      390,
+      412,
+      "1"
+     ],
+     [
+      120,
+      439,
+      "2"
+     ],
+     [
+      104,
+      464,
+      "3"
+     ],
+     [
+      390,
+      487,
+      "4"
+     ],
+     [
+      405,
+      514,
+      "5"
+     ],
+     [
+      104,
+      543,
+      "6"
+     ],
+     [
+      390,
+      543,
+      "6"
+     ],
+     [
+      88,
+      590,
+      "7"
+     ],
+     [
+      88,
+      618,
+      "7"
+     ],
+     [
+      88,
+      645,
+      "7"
+     ],
+     [
+      120,
+      673,
+      "8"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Drag mode: slide it along the path",
+   "text": "With **Drag mode** on **Progression**, press on the jellyfish on the canvas and drag: it slides along the green path (1), never off it, and the **Progression** number follows (2). The change is keyed at the playhead - handy to make it arrive earlier. Press **Ctrl+Z** to go back to the take's timing. Choose **Offset** instead and the same drag lifts it off the path.",
+   "img": {
+    "src": "t17/08_drag.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      790,
+      189,
+      "1"
+     ],
+     [
+      405,
+      526,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Follow Path: lean into the curves",
+   "text": "Go to frame 150, where the path heads left. Tick **Follow Path** (1) and set the axis to **Y** (2) - the jellyfish's dome is its front. Now it tilts to point along the path (3), like it is really swimming that way. For a car seen from the side keep **X**. Untick it again for the next steps.",
+   "img": {
+    "src": "t17/09_follow.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      104,
+      543,
+      "1"
+     ],
+     [
+      390,
+      543,
+      "2"
+     ],
+     [
+      849,
+      187,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Offset at the playhead",
+   "text": "Go to frame 100 and type **-80** in Offset Move **Y** (1): the jellyfish rises 80 above the path at this frame (2) and an Offset key is made there. Use it for one moment off the route - a hop, a dodge. **Reset offset (R)** (3) puts it back on the line.",
+   "img": {
+    "src": "t17/10_offset.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     685
+    ],
+    "marks": [
+     [
+      283,
+      590,
+      "1"
+     ],
+     [
+      920,
+      189,
+      "2"
+     ],
+     [
+      120,
+      673,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Pilot it while it rides the path",
+   "text": "Set Transform **Move X 0**, **Y 1**, **● Record**, **Space**, move the mouse gently up and down, **Space**. Because the jellyfish follows a path, the take does NOT replace its travel: the path keeps carrying it and your mouse adds a bob on top. On the timeline the **⤳ Path: Jellyfish path** row (1) keeps its **Progress %** keys (2) and gets new **Offset Y** keys (3). Like a bee that wobbles round its flight line.",
+   "img": {
+    "src": "t17/11_onpath_take.png",
+    "crop": [
+     300,
+     640,
+     1320,
+     980
+    ],
+    "marks": [
+     [
+      490,
+      778,
+      "1"
+     ],
+     [
+      490,
+      822,
+      "2"
+     ],
+     [
+      490,
+      888,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **▶**. The jellyfish drifts up along the reshaped path - over the new wide hump - bobbing a little as it goes:",
+   "img": {
+    "src": "t17/12_frames.png",
+    "cap": "Frames 0 to 200: the jellyfish rides the path you reshaped; the second take adds the gentle bob (it is slightly off the line in places)."
+   }
+  }
+ ],
+ "try": [
+  "Untick **Follow path keys**: the jellyfish drifts at one even speed from start to end.",
+  "Draw your own path with the **✒ Pen**, select the jellyfish and choose it in Path Properties › **Path**.",
+  "Smooth a shaky flight: record a butterfly in example 35, Convert to Path, and drag the three worst points into a clean curve.",
+  "Key Offset Scale **W / H 120** at the top of the hump and **100** later: it swells as it rises."
+ ],
+ "fix": [
+  [
+   "Convert to Path says it needs position keys that move",
+   "The take had Move off (Transform › Move) or the object never moved. Record again with Move on."
+  ],
+  [
+   "Clicking the jellyfish selects the green path",
+   "The path runs through the jellyfish's middle: click its dome, or pick it in the Scene list."
+  ],
+  [
+   "Pressing A does not show the path points",
+   "In Tooner the point tool is **◇ Edit points**, key **D** (A is the Select tool)."
+  ],
+  [
+   "Dragging the object pulls it off the path",
+   "Drag mode is **Offset** - set it to **Progression**. Reset offset (R) puts it back."
+  ],
+  [
+   "A new take wiped out the path travel",
+   "It did not: a take on an object that rides a path becomes Offset keys. If the object should move freely again, click Detach From Path first."
+  ]
+ ],
+ "more": [
+  "📖 at the bottom-left of the Motion Pilot window: Motion Pilot guide › Convert to Path · Path Properties.",
+  "Next: Tutorial 18 - Puppet Profiles: ready-made performances."
+ ]
+}

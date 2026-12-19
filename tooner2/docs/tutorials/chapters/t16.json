@@ -1,0 +1,451 @@
+{
+ "n": "16",
+ "t": "Flocks: one leader, many followers",
+ "intro": "A flock is a group that copies one leader. You pilot only the leader with the mouse; every follower makes the same moves from where it stands, a few frames later. It works like Cartoon Animator's Flock Settings: five butterflies fly in a line, a school of fish darts about, three friends walk down the street together. Each follower gets its own keys, so you can still fix one of them by hand afterwards.",
+ "make": "Five butterflies follow their leader in a loose line, flapping and bobbing; then three Bens walk together like a group of friends.",
+ "uses": [
+  "Character › ▶ Examples › 35",
+  "Character › Ready-made › Ben",
+  "Animate › 🕹 Motion Pilot (Ctrl+M)",
+  "Flock Settings",
+  "Timeline"
+ ],
+ "time": "15 minutes",
+ "before": [
+  "Do Tutorial 14 first: it shows the Motion Pilot window, 👁 Preview, ● Record and Space.",
+  "Click **Character** › **▶ Examples** › **35 · Motion Pilot**. It has Ben and five butterflies. In this tutorial we use the butterflies, and then three Bens in a new document."
+ ],
+ "steps": [
+  {
+   "t": "Open the Motion Pilot",
+   "text": "Click the **Animate** tab (1) and press **Ctrl+M**. The **Motion Pilot** window opens over the left of the canvas (2) and the 🕹 tool is on. Nothing is selected yet, so the window says \"Select a character or any object to pilot\" (3). Zoom in on the butterflies with the mouse wheel so they are easy to click.",
+   "img": {
+    "src": "t16/01_open.png",
+    "crop": [
+     0,
+     0,
+     1320,
+     880
+    ],
+    "marks": [
+     [
+      424,
+      16,
+      "1"
+     ],
+     [
+      250,
+      120,
+      "2"
+     ],
+     [
+      360,
+      185,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Select the leader first, then the followers",
+   "text": "With the 🕹 tool on, a click on the canvas still selects. Click **Butterfly 1** (1): the first object you select is the leader. Then **Shift+click** the other four (2), one after another. The window now names the leader: \"Butterfly 1 (object)\" (3).",
+   "img": {
+    "src": "t16/02_select.png",
+    "crop": [
+     76,
+     100,
+     1000,
+     420
+    ],
+    "marks": [
+     [
+      730,
+      211,
+      "1"
+     ],
+     [
+      610,
+      211,
+      "2"
+     ],
+     [
+      490,
+      211,
+      "2"
+     ],
+     [
+      248,
+      185,
+      "3"
+     ]
+    ]
+   },
+   "tip": "Order matters: the first selected leads, and the others follow in the order you clicked them (with Uniform delay, the second waits 6 frames, the third 12, and so on)."
+  },
+  {
+   "t": "Flock Settings › Apply to Selected Objects",
+   "text": "Scroll down the window to **Flock Settings** and click **Apply to Selected Objects** (1). **Leader Object** now shows Butterfly 1 (2) and the four followers are listed under the button (3); the top of the window says \"flock of 5\". On the canvas the leader gets a **red box** (4) and every follower a **dashed orange box** (5).",
+   "img": {
+    "src": "t16/03_apply.png",
+    "crop": [
+     76,
+     150,
+     1000,
+     640
+    ],
+    "marks": [
+     [
+      115,
+      562,
+      "1"
+     ],
+     [
+      207,
+      444,
+      "2"
+     ],
+     [
+      330,
+      592,
+      "3"
+     ],
+     [
+      792,
+      196,
+      "4"
+     ],
+     [
+      500,
+      236,
+      "5"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Choose another leader with 🖉",
+   "text": "Click **🖉** next to Leader Object (1), then click the butterfly that should lead on the canvas - here **Butterfly 3** (2). It gets the red box, its name is in the Leader box (3), and the old leader becomes a follower. For this tutorial click 🖉 again and click **Butterfly 1**, so it leads again, then click Butterfly 1 once more to select it.",
+   "img": {
+    "src": "t16/04_leader.png",
+    "crop": [
+     76,
+     170,
+     1000,
+     600
+    ],
+    "marks": [
+     [
+      405,
+      580,
+      "1"
+     ],
+     [
+      610,
+      200,
+      "2"
+     ],
+     [
+      207,
+      580,
+      "3"
+     ]
+    ],
+    "w": 85
+   }
+  },
+  {
+   "t": "How long each follower waits",
+   "text": "**Follow delay type** (1) says when the followers start:",
+   "list": [
+    "**None** - they all move at the same time as the leader (a marching band).",
+    "**Uniform** + **Delay Time** - each one waits the same number of frames after the one before it: a neat line, like ducklings. 6 frames is a good start.",
+    "**Random** + a range **min (2) ~ max (3)** - each one waits its own number of frames inside the range: a loose, natural group. 4 ~ 12 for butterflies, 4 ~ 20 for a school of fish.",
+    "**✕** on a follower (4) takes just that one out of the flock; **No flock** (5) takes them all out (nothing is deleted, they just stop following)."
+   ],
+   "img": {
+    "src": "t16/05_delay.png",
+    "crop": [
+     76,
+     380,
+     420,
+     720
+    ],
+    "marks": [
+     [
+      315,
+      471,
+      "1"
+     ],
+     [
+      284,
+      497,
+      "2"
+     ],
+     [
+      372,
+      497,
+      "3"
+     ],
+     [
+      181,
+      592,
+      "4"
+     ],
+     [
+      382,
+      623,
+      "5"
+     ]
+    ],
+    "w": 45
+   },
+   "tip": "For this flight set it back to **Uniform**, Delay Time **6**: a clear line is easier to see in the pictures. Try Random afterwards."
+  },
+  {
+   "t": "Make the leader fly like a butterfly",
+   "text": "Everything you set for the leader is copied by the followers. In **Transform** tick **Face Cursor** (1) and choose **Turn (Override Rotation)** (2): the butterfly points along its flight. **Smoothness 4** (3) makes it come round in soft curves instead of snapping. In **Motion** tick **Blend Motion** (4), pick **Flap Fast** from the FFD clips (5) and leave **Use Mouse Movement** on (6): the wings flap while it flies and rest when the mouse stops.",
+   "img": {
+    "src": "t16/06_fly.png",
+    "marks": [
+     [
+      28,
+      22,
+      "1"
+     ],
+     [
+      48,
+      69,
+      "2"
+     ],
+     [
+      332,
+      95,
+      "3"
+     ],
+     [
+      28,
+      160,
+      "4"
+     ],
+     [
+      240,
+      185,
+      "5"
+     ],
+     [
+      28,
+      231,
+      "6"
+     ]
+    ],
+    "w": 45
+   },
+   "tip": "The butterflies in this example carry **Forward Angle 0°** (their heads point up in the drawing). If your own drawing points another way, click **Set Forward Angle** and pick its direction."
+  },
+  {
+   "t": "Add a wave down the flock",
+   "text": "In **Wave** tick **Move Amplitude** (1), set **Y** from **-1.5** to **1.5** (2) and **Loop Duration 24** (3): a gentle up-and-down bob on top of the flight. In a flock each follower starts its wave when its own delay is over, so they bob out of step with each other, like real butterflies, not like a machine.",
+   "img": {
+    "src": "t16/07_wave.png",
+    "crop": [
+     76,
+     470,
+     420,
+     680
+    ],
+    "marks": [
+     [
+      104,
+      499,
+      "1"
+     ],
+     [
+      150,
+      551,
+      "2"
+     ],
+     [
+      300,
+      551,
+      "2"
+     ],
+     [
+      322,
+      653,
+      "3"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Record the leader",
+   "text": "Put the playhead on frame 0. Click **● Record**, put the mouse on the leader and press **Space**. Fly the leader to the right in a wave: up, down, up again. The leader (1) follows the mouse; the followers (2) make the same moves behind it, each a little later. The bar on the canvas counts the frames (3). Press **Space** again to stop. The whole take is ONE undo step (Ctrl+Z).",
+   "img": {
+    "src": "t16/08_rec.png",
+    "crop": [
+     420,
+     150,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      949,
+      334,
+      "1"
+     ],
+     [
+      737,
+      370,
+      "2"
+     ],
+     [
+      447,
+      630,
+      "3"
+     ]
+    ],
+    "w": 85
+   }
+  },
+  {
+   "t": "What the timeline shows",
+   "text": "Collapse the Motion Pilot window with **—** so you can see the timeline. Every butterfly has its OWN keys: the leader's start at once (1); the last one in the line waits its delay, about 24 frames, before its keys start (2). Further down, each butterfly has its own **🕹 Puppet Clip · Flap Fast** row - the wing flapping of the take (3). Because each one is separate, you can move, edit or delete one follower's keys without touching the others.",
+   "img": {
+    "src": "t16/09_timeline.png",
+    "marks": [
+     [
+      330,
+      31,
+      "1"
+     ],
+     [
+      418,
+      75,
+      "2"
+     ],
+     [
+      275,
+      193,
+      "3"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **▶** at the top. The leader draws a wavy line and the four others fly the same line behind it, each turning where the leader turned, flapping and bobbing on their own beat:",
+   "img": {
+    "src": "t16/10_frames.png",
+    "cap": "Frames 0 to 125: the leader (in front) sets the path; the followers repeat it 6, 12, 18 and 24 frames later."
+   }
+  },
+  {
+   "t": "A flock of characters: three Bens",
+   "text": "Flocks work with characters too. Click **New**, then **Character** › **Ready-made** › **Ben · 360 rig** three times, drag the three Bens apart and make them smaller with a corner handle. In **Animate** press Ctrl+M, click **Ben** (1) and Shift+click the other two (2). In the window click **Reset All** under Transform and under Wave, set **Move Y 0** (they stay on the floor), tick **Face Cursor** › **Flip**, and in Motion pick **Walk** with **Use Mouse Movement**. Click **Apply to Selected Objects**, set **Random** (3) with **4 ~ 12** (4).",
+   "img": {
+    "src": "t16/11_bens.png",
+    "crop": [
+     76,
+     100,
+     1300,
+     690
+    ],
+    "marks": [
+     [
+      520,
+      348,
+      "1"
+     ],
+     [
+      670,
+      348,
+      "2"
+     ],
+     [
+      820,
+      348,
+      "2"
+     ],
+     [
+      392,
+      637,
+      "3"
+     ],
+     [
+      372,
+      663,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Walk the group of friends",
+   "text": "Click Ben alone, **● Record**, **Space**, move the mouse slowly to the right, **Space**. Ben walks under the mouse and his friends walk after him, each starting on his own random delay, so they never step in time like soldiers. On the timeline (rows opened with ▸ show the details) Ben's keys start first (1), Ben 2 a few frames later (2), Ben 3 later still (3). Each Ben has his own Position keys and his own **🕹 Puppet Clip · Walk** on his 🎥 Motion row.",
+   "img": {
+    "src": "t16/12_walk.png",
+    "crop": [
+     300,
+     88,
+     1320,
+     850
+    ],
+    "marks": [
+     [
+      560,
+      769,
+      "1"
+     ],
+     [
+      560,
+      791,
+      "2"
+     ],
+     [
+      560,
+      813,
+      "3"
+     ]
+    ]
+   }
+  }
+ ],
+ "try": [
+  "Fireflies that light up one after another: a flock with **Uniform 8**, and in Motion **Fade In** on **Use Mouse Click › Click to play** - click once while recording (example 36 does this with bubbles).",
+  "A school of fish: **Random 4 ~ 20**, Face Cursor **Flip** (or Turn), Wave **Move Y -1 … 1**.",
+  "Pick a ready flock from **Puppet Profile › 4. Flock**: Uniform Follow, Random Follow, Uniform Quick Follow, Follow Wave (see Tutorial 18).",
+  "After the take, select one follower and drag a few of its keys: only that one changes - give the slowest butterfly a little detour."
+ ],
+ "fix": [
+  [
+   "I clicked a butterfly but it was not added",
+   "The Motion Pilot window floats over the left of the canvas: a click there hits the window. Scroll or zoom the canvas so every object is to the right of the window."
+  ],
+  [
+   "I do not see the red and orange boxes",
+   "They are drawn while the 🕹 Motion Pilot tool is on; with the Select tool they are hidden. Click 🕹 (or press Ctrl+M) again."
+  ],
+  [
+   "The followers move at the same time as the leader",
+   "Follow delay type is **None** - choose Uniform or Random and a Delay Time above 0."
+  ],
+  [
+   "The wrong object leads",
+   "The first one you selected leads. Click **🖉** and click the right leader on the canvas."
+  ],
+  [
+   "The Bens float up and down with the mouse",
+   "Set Transform **Move Y** to **0** before recording (the Wave section must be off too)."
+  ],
+  [
+   "One follower should not follow any more",
+   "Click the **✕** on its name in Flock Settings; its keys from earlier takes stay."
+  ]
+ ],
+ "more": [
+  "📖 at the bottom-left of the Motion Pilot window: the Motion Pilot guide › Flock Settings (every option with examples).",
+  "Next: Tutorial 17 - record a move, turn it into a path and reshape it."
+ ]
+}

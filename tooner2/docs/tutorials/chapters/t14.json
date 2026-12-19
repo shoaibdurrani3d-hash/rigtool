@@ -1,0 +1,421 @@
+{
+ "n": "14",
+ "t": "Puppet Ben with the mouse",
+ "intro": "Motion Pilot lets you act a shot out with the mouse instead of setting keys by hand: Ben follows the cursor in real time, his walk plays while the mouse moves, and he turns round when you change direction. It works like Cartoon Animator 5.2's Motion Pilot. When you record, Tooner writes ordinary keys (where he is, which way he faces) and ONE clip for the walk, so you can edit the take like any other animation afterwards.",
+ "make": "Ben walks across under the mouse, stops, turns and walks back - one recorded take, then a second take later on the timeline.",
+ "uses": [
+  "Animate › 🕹 Motion Pilot (Ctrl+M)",
+  "Transform · Face Cursor · Blend Motion",
+  "⚙ Puppet Settings",
+  "👁 Preview · ● Record · Space · Esc",
+  "Timeline › 🎥 Motion row"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Click **New** for a clean canvas, then the **Character** tab › **⬚ Object** mode › READY-MADE › **Ben · 360 rig**. He appears in the middle of the frame, selected.",
+  "Click **⏱ Timeline** in the top bar so you can watch the keys arrive.",
+  "You need a mouse (or a trackpad you are comfortable dragging on): the take is made from how you move it."
+ ],
+ "steps": [
+  {
+   "t": "Open Motion Pilot",
+   "text": "Click the **Animate** tab at the top. With Ben selected, press **Ctrl+M** - or right-click the **B** button (Bones tools) on the left rail (1) and choose **Motion Pilot** (2). The 🕹 Motion Pilot tool turns on and its window opens.",
+   "img": {
+    "src": "t14/02_tool.png",
+    "crop": [
+     0,
+     560,
+     300,
+     880
+    ],
+    "marks": [
+     [
+      22,
+      637,
+      "1"
+     ],
+     [
+      151,
+      826,
+      "2"
+     ]
+    ],
+    "w": 35
+   }
+  },
+  {
+   "t": "Meet the window",
+   "text": "The window can float or sit in the right-hand panel (drag it there by its title bar, so it does not cover the canvas or the timeline). At the top, **🎭 Object** (1) means \"puppet the selected character or object\" - the switch beside it, 🌿 Scene, drives the scenery instead (wind, shake, light); that one is Tooner's own, Cartoon Animator has no scenery mode. The line below names what you will pilot: **Ben (character)** (2). **Puppet Profile** (3) is a list of ready set-ups (Tutorial 18 shows them); leave it on (your settings). Below come the four sections that add up: **Transform** (4), Wave, Motion and Flock Settings.",
+   "img": {
+    "src": "t14/02_open.png",
+    "crop": [
+     1322,
+     62,
+     1600,
+     215
+    ],
+    "marks": [
+     [
+      1352,
+      113,
+      "1"
+     ],
+     [
+      1460,
+      139,
+      "2"
+     ],
+     [
+      1534,
+      165,
+      "3"
+     ],
+     [
+      1460,
+      197,
+      "4"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Transform: follow the mouse left and right only",
+   "text": "Transform says how Ben follows the cursor. **Move X** (1) stays **1** = he goes exactly as far left and right as the mouse. Set **Move Y** (2) to **0** = he ignores up and down, so he stays on the floor even if your hand wobbles. Tick **Face Cursor** (3) and pick **Flip** (4): Ben turns to face the way he is going. On Ben · 360 rig, Flip shows his other side view (he really turns round); on a plain object it mirrors the drawing.",
+   "img": {
+    "src": "t14/03_transform.png",
+    "crop": [
+     1322,
+     140,
+     1600,
+     520
+    ],
+    "marks": [
+     [
+      1362,
+      155,
+      "1"
+     ],
+     [
+      1362,
+      186,
+      "2"
+     ],
+     [
+      1346,
+      428,
+      "3"
+     ],
+     [
+      1366,
+      453,
+      "4"
+     ]
+    ],
+    "w": 36
+   },
+   "tip": "Move 2.0 = twice the mouse's travel (a small hand move, a big walk); 0 locks that direction. A bird would use X 1, Y 1."
+  },
+  {
+   "t": "Motion: blend in a walk that keeps up with the mouse",
+   "text": "Open the **Motion** section. Tick **Blend Motion** (1) and choose **Walk · Locomotion** from the Character motions in the list (2). Pick **Use Mouse Movement** (3): the walk only plays while the mouse moves, and Ben eases back to standing when it stops. **Speed** (4) = **3** makes his steps match how fast he travels, so the feet do not slide.",
+   "img": {
+    "src": "t14/04_motion.png",
+    "crop": [
+     1322,
+     400,
+     1600,
+     660
+    ],
+    "marks": [
+     [
+      1346,
+      447,
+      "1"
+     ],
+     [
+      1435,
+      473,
+      "2"
+     ],
+     [
+      1346,
+      519,
+      "3"
+     ],
+     [
+      1378,
+      545,
+      "4"
+     ]
+    ],
+    "w": 40
+   },
+   "tip": "Feet slide (moonwalk)? Raise Speed. Feet run on the spot? Lower it. Reverse Animation plays the walk backward."
+  },
+  {
+   "t": "⚙ Puppet Settings: a calm follow",
+   "text": "Click **⚙** (1) at the bottom of the window. **Lazy Mouse** (2) = **35**: Ben trails a little behind the cursor, which smooths out a shaky hand (0 = glued to the cursor, a spider 5, a snail 60). **Cursor Start Position** = **Object Pivot** (3): he starts from where he stands, so nothing jumps when you press Space. **Transform Key Optimization** (4) on: Tooner keeps only the keys needed to draw the path, so the take is easy to edit. Close the box with ✕.",
+   "img": {
+    "src": "t14/05_settings.png",
+    "crop": [
+     1322,
+     620,
+     1600,
+     960
+    ],
+    "marks": [
+     [
+      1419,
+      934,
+      "1"
+     ],
+     [
+      1380,
+      676,
+      "2"
+     ],
+     [
+      1373,
+      764,
+      "3"
+     ],
+     [
+      1353,
+      829,
+      "4"
+     ]
+    ],
+    "w": 40
+   },
+   "tip": "Blend with current motion (off here) decides what happens to motion clips already under the take: off = the take replaces them, on = they stay and the take plays over them."
+  },
+  {
+   "t": "Rehearse with 👁 Preview",
+   "text": "Click **👁 Preview**. The window says \"Press [SPACE] Key to Preview\". Put the mouse on Ben and press **Space**: now move the mouse slowly to the right. Ben walks under it (2) while the canvas says **Previewing…** (1). Press **Space** again to stop. Preview keeps nothing - the timeline is still empty - so rehearse as often as you like.",
+   "img": {
+    "src": "t14/06_preview.png",
+    "crop": [
+     400,
+     120,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      810,
+      613,
+      "1"
+     ],
+     [
+      961,
+      314,
+      "2"
+     ]
+    ],
+    "w": 80
+   }
+  },
+  {
+   "t": "● Record: walk him to the right",
+   "text": "Make sure the playhead is on frame 0. Click **● Record**, put the mouse on Ben and press **Space** - recording starts and the canvas counts the frames (1). Move the mouse to the right at a steady walking pace: Ben walks after it, facing right (2). The Record button has become **■ Stop**. Recording runs in real time: 24 frames for every second you perform.",
+   "img": {
+    "src": "t14/07_rec.png",
+    "crop": [
+     400,
+     120,
+     1320,
+     640
+    ],
+    "marks": [
+     [
+      810,
+      613,
+      "1"
+     ],
+     [
+      1025,
+      314,
+      "2"
+     ]
+    ],
+    "w": 80
+   }
+  },
+  {
+   "t": "Stop, turn and walk back - then Space",
+   "text": "Near the right edge of the frame, hold the mouse still for a moment: Ben stops and settles into his standing pose. Now move the mouse back to the left: he turns round (Flip) and walks back (1); his **View (turn)** row reads **-90** = facing left (2). When he is back near where he started, press **Space**. The take is kept as ONE undo step.",
+   "img": {
+    "src": "t14/08_back.png",
+    "crop": [
+     305,
+     150,
+     1320,
+     780
+    ],
+    "marks": [
+     [
+      858,
+      314,
+      "1"
+     ],
+     [
+      470,
+      754,
+      "2"
+     ]
+    ],
+    "w": 85
+   }
+  },
+  {
+   "t": "What the take leaves on the timeline",
+   "text": "Ben's rows now hold ordinary keys. **Position X** (1) has only a handful of keys (Key Optimization) - and no Position Y keys, because Move Y was 0. **View (turn)** (2) has a key where he turned: 90 = facing right, -90 = facing left. The walk itself is ONE purple clip, **🕹 Puppet Clip · Walk**, on his **🎥 Motion** row (3): his steps live inside it, so the standing foot stays planted. On the canvas the yellow dots (4) are his path - one dot per position key.",
+   "img": {
+    "src": "t14/09_take.png",
+    "crop": [
+     305,
+     150,
+     1320,
+     968
+    ],
+    "marks": [
+     [
+      330,
+      951,
+      "1"
+     ],
+     [
+      330,
+      819,
+      "2"
+     ],
+     [
+      960,
+      753,
+      "3"
+     ],
+     [
+      754,
+      494,
+      "4"
+     ]
+    ],
+    "w": 90
+   },
+   "tip": "Edit the take like any animation: drag a Position X key to change where he stops, drag the Puppet Clip's ends to trim it, or double-click the clip to open it."
+  },
+  {
+   "t": "Play it",
+   "text": "Press **Space** with the Select tool (or ▶ in the top bar). Ben walks to the right, stops, turns and walks back - exactly as you performed it:",
+   "img": {
+    "src": "t14/frames.png",
+    "cap": "Frames 0, 37, 74 (walking right, then stopping near the edge), 102 (turned round), 139, 184 (walking back)."
+   }
+  },
+  {
+   "t": "Not happy? Undo, redo, or cancel",
+   "text": "Press **Ctrl+Z** (or ↶ in the top bar (1)): the whole take goes in one step and Ben stands in the middle again (3). **Ctrl+Shift+Z** (or ↷ (2)) brings it back. While a take is running, **Esc** (or a right-click) cancels it: nothing is kept, as if you had never pressed Record.",
+   "img": {
+    "src": "t14/11_undo.png",
+    "crop": [
+     650,
+     0,
+     1320,
+     560
+    ],
+    "marks": [
+     [
+      1028,
+      16,
+      "1"
+     ],
+     [
+      1060,
+      16,
+      "2"
+     ],
+     [
+      794,
+      340,
+      "3"
+     ]
+    ],
+    "w": 52
+   }
+  },
+  {
+   "t": "A second take, later on the timeline",
+   "text": "Move the playhead to where you want the new take to start (here frame 130, while he walks back), click **● Record**, put the mouse on Ben, press **Space** and walk him to the right again, then **Space**. The first take keeps everything before frame 130: its Puppet Clip now ends there (1) and a second **Puppet Clip · Walk** starts (2). Only the frames the new take covered were replaced - the status bar says which (3).",
+   "img": {
+    "src": "t14/12_second.png",
+    "crop": [
+     305,
+     150,
+     1600,
+     1000
+    ],
+    "marks": [
+     [
+      824,
+      753,
+      "1"
+     ],
+     [
+      1171,
+      753,
+      "2"
+     ],
+     [
+      1350,
+      966,
+      "3"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "This is how you build a long shot: record it in pieces, redo only the piece that went wrong."
+  }
+ ],
+ "try": [
+  "In Motion, pick **Run** instead of Walk and move the mouse faster; try Speed 4 or 5 if his feet slide.",
+  "Tick **Reverse Animation** and untick Face Cursor, then move the mouse to the left: Ben walks backward (a moonwalk).",
+  "Set **Lazy Mouse** to 70 and record again: a slow, heavy walk that drifts behind your hand.",
+  "Choose **Use Mouse Click › Click to play** with a jump motion, record, and click during the take: Ben jumps where you click."
+ ],
+ "fix": [
+  [
+   "Pressing Space plays the timeline instead of recording",
+   "Click **● Record** (or 👁 Preview) first - it arms the pilot - then press Space."
+  ],
+  [
+   "Ben jumps to the mouse when the take starts",
+   "⚙ Puppet Settings › Cursor Start Position › **Object Pivot**."
+  ],
+  [
+   "He floats up and down with my hand",
+   "Transform › **Move Y = 0**."
+  ],
+  [
+   "He walks backward / does not turn round",
+   "Tick **Face Cursor** and pick **Flip**."
+  ],
+  [
+   "His feet slide or run on the spot",
+   "Motion › Speed: raise it if they slide, lower it if they run on the spot."
+  ],
+  [
+   "Nothing was kept after the take",
+   "You used 👁 Preview or pressed Esc - use **● Record** and stop with Space."
+  ],
+  [
+   "The take looks shaky",
+   "Raise **Lazy Mouse** (35-60) and move the mouse more slowly."
+  ]
+ ],
+ "more": [
+  "📖 at the bottom-left of the Motion Pilot window: the Motion Pilot guide (every option with examples).",
+  "Example 35 (Character › ▶ Examples): Ben walks under the mouse and back, five butterflies follow a leader.",
+  "Next: Tutorial 15 - bring objects to life (a car, a butterfly, a bubble, a flame)."
+ ]
+}

@@ -1,0 +1,414 @@
+{
+ "n": "18",
+ "t": "Puppet Profiles: ready-made performances",
+ "intro": "Setting up Transform, Wave and Motion by hand takes a while. A Puppet Profile does it in one click: a ready-made set-up such as \"Y-axis Vibration\" (an engine's shake) or \"Rotating tires\". The ready profiles sit in the same four folders as in Cartoon Animator - 1. Transform, 2. Wave, 3. Motion, 4. Flock - with the names Reallusion uses in its Motion Pilot reference. Each ready profile changes only its own section, so you can stack one from each folder. When you like the result, you save the whole panel as your own profile and use it again on any object, in any project.",
+ "make": "The car gets three profiles by drag and drop and drives along the road; you save the result as \"My car\" and bring it back with one click.",
+ "uses": [
+  "Character › ▶ Examples › 37 (the car)",
+  "Animate › 🕹 Motion Pilot (Ctrl+M)",
+  "Puppet Profile list · 📚 library · 💾 · 🗑"
+ ],
+ "time": "10 minutes",
+ "before": [
+  "Do Tutorial 14 first (recording a take with ● Record and Space).",
+  "Click **Character** › **▶ Examples** › **37 · Motion Pilot: a cartoon car**. It has a road and a red car whose two tires are parts named \"Tire front\" and \"Tire back\"."
+ ],
+ "steps": [
+  {
+   "t": "Select the car and open the Motion Pilot",
+   "text": "Click the **Animate** tab, click the car and press **Ctrl+M**. The window names it: \"Car (object)\" (1). At the top is the **Puppet Profile** list (2); the **📚** button (3) opens the same profiles as tiles, and **💾** (4) saves your own. For a clean start click **Reset All** under Transform and Wave, and 🗑 next to the Motion list.",
+   "img": {
+    "src": "t18/01_open.png",
+    "crop": [
+     76,
+     100,
+     1000,
+     870
+    ],
+    "marks": [
+     [
+      248,
+      185,
+      "1"
+     ],
+     [
+      300,
+      210,
+      "2"
+     ],
+     [
+      140,
+      839,
+      "3"
+     ],
+     [
+      385,
+      210,
+      "4"
+     ]
+    ],
+    "w": 70
+   }
+  },
+  {
+   "t": "Pick a profile from the list - read its note",
+   "text": "Open the **Puppet Profile** list (1). It is sorted into folders: **1. Transform** (Follow_Flip, Follow_Forward Angle, Move_Depth, Rotate ...), **2. Wave** (Tween_Linear, Jitter Tween, Shake Tween, Twitch Tween, Swing, Breath, Pulse, Flash, Hover, Y-axis Vibration ...), **3. Motion** (Click to Animate Opacity, Flapping Wings, Swim Speed Control, Walking in Reverse, 4-Count Sprite, Rotating tires, Kindling flames) and **4. Flock** (Uniform Follow, Random Follow, Follow Wave, Follow Motion ...). Pick **Follow_Flip**: a note under the list says what it does (2) - \"follows the cursor, mirrored to face its way\" - and that a ready profile sets only its own section. Scroll down: in Transform, **Face Cursor › Flip** is now on.",
+   "img": {
+    "src": "t18/02_note.png",
+    "crop": [
+     76,
+     100,
+     420,
+     270
+    ],
+    "marks": [
+     [
+      352,
+      210,
+      "1"
+     ],
+     [
+      88,
+      243,
+      "2"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "📚 The library of tiles",
+   "text": "Click **📚**. The same profiles appear as tiles in their folders: **1. Transform** (1), **2. Wave** (2), and further down 3. Motion, 4. Flock and your own (User Created). **Click** a tile = it is applied to the selected object, like picking it in the list (3). The real fun is dragging them - next step.",
+   "img": {
+    "src": "t18/03_lib.png",
+    "crop": [
+     76,
+     170,
+     420,
+     600
+    ],
+    "marks": [
+     [
+      248,
+      242,
+      "1"
+     ],
+     [
+      248,
+      410,
+      "2"
+     ],
+     [
+      98,
+      263,
+      "3"
+     ]
+    ],
+    "w": 40
+   }
+  },
+  {
+   "t": "Drag a tile onto the car",
+   "text": "Press on **Y-axis Vibration** (1) and drag it over the car. A label follows the mouse and says what will happen: \"Y-axis Vibration · Puppet Profile onto Car\" (2). Let go: the car is selected, gets the profile, and the 🕹 tool turns on. You can drop a tile on ANY object on the canvas - no need to select it first.",
+   "img": {
+    "src": "t18/04_drag.png",
+    "crop": [
+     76,
+     100,
+     1320,
+     700
+    ],
+    "marks": [
+     [
+      158,
+      499,
+      "1"
+     ],
+     [
+      741,
+      355,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Stack three profiles",
+   "text": "Drag **Rotating tires** (3. Motion) and **Follow_Flip** (1. Transform) onto the car too, then close the library with ✕. Each one set only its own section, so all three are on together:",
+   "list": [
+    "**Follow_Flip** - Face Cursor (1) › Flip: the car turns round when you drive back.",
+    "**Y-axis Vibration** - Wave › Move Amplitude (2), **Y -0.3 … 0.3** (3) with **Loop Duration 3** (4): a tiny, fast shake, like an engine running.",
+    "**Rotating tires** - Blend Motion (5) › **Rotating tires** (6) by **Use Mouse Movement** (7): every part named Tire or Wheel turns while the car moves and stops when it stops."
+   ],
+   "img": {
+    "src": "t18/05_three.png",
+    "marks": [
+     [
+      28,
+      21,
+      "1"
+     ],
+     [
+      28,
+      82,
+      "2"
+     ],
+     [
+      60,
+      131,
+      "3"
+     ],
+     [
+      240,
+      234,
+      "4"
+     ],
+     [
+      28,
+      267,
+      "5"
+     ],
+     [
+      230,
+      292,
+      "6"
+     ],
+     [
+      28,
+      339,
+      "7"
+     ]
+    ],
+    "w": 45
+   },
+   "tip": "Set Transform **Move Y** to **0** so the car stays on the road while you drive."
+  },
+  {
+   "t": "Drive it",
+   "text": "Click **● Record**, put the mouse on the car, press **Space**. Drive right, stop a moment (the engine still shakes, the tires stop), then drive back to the left: the car flips round (1). Press **Space** to stop. The bar on the canvas counts the frames (2).",
+   "img": {
+    "src": "t18/06_rec.png",
+    "crop": [
+     420,
+     150,
+     1320,
+     660
+    ],
+    "marks": [
+     [
+      912,
+      285,
+      "1"
+     ],
+     [
+      448,
+      630,
+      "2"
+     ]
+    ],
+    "w": 80
+   }
+  },
+  {
+   "t": "What the timeline shows",
+   "text": "Collapse the window with **—** and open the car's rows. The tires are ONE **🕹 Puppet Clip · Rotating tires** on the car's 🎥 Motion row (1). The drive is **Position X** keys (2), the engine shake is **Position Y** keys (3) and the turn-rounds are **Scale X** keys (4) - ordinary keys you can edit by hand.",
+   "img": {
+    "src": "t18/07_timeline.png",
+    "crop": [
+     300,
+     640,
+     1320,
+     980
+    ],
+    "marks": [
+     [
+      490,
+      800,
+      "1"
+     ],
+     [
+      490,
+      822,
+      "2"
+     ],
+     [
+      490,
+      844,
+      "3"
+     ],
+     [
+      490,
+      910,
+      "4"
+     ]
+    ]
+   }
+  },
+  {
+   "t": "Play it",
+   "text": "Press **▶**. The car shakes on its engine, rolls right with its tires turning, stops, turns round and drives back:",
+   "img": {
+    "src": "t18/10_frames.png",
+    "cap": "Frames 0 to 150: out to the right, then flipped and back again."
+   }
+  },
+  {
+   "t": "💾 Save it as your own profile",
+   "text": "Click **💾** next to the list (1), type **My car** (2) and press **Enter**. Your profile keeps the WHOLE panel - all three sections, the flock settings and ⚙ Puppet Settings - but not the take itself. It is kept for every project.",
+   "img": {
+    "src": "t18/08_save.png",
+    "crop": [
+     76,
+     100,
+     420,
+     300
+    ],
+    "marks": [
+     [
+      385,
+      210,
+      "1"
+     ],
+     [
+      300,
+      239,
+      "2"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Use it again",
+   "text": "To see it work, click Reset All in Transform and Wave and 🗑 in Motion - the panel is empty again. Open **📚**: at the bottom, under **User Created** (1), is your **★ My car** tile (2). Click it (or drag it onto another object): everything comes back at once.",
+   "img": {
+    "src": "t18/09a_mine.png",
+    "crop": [
+     76,
+     560,
+     420,
+     800
+    ],
+    "marks": [
+     [
+      248,
+      734,
+      "1"
+     ],
+     [
+      190,
+      755,
+      "2"
+     ]
+    ],
+    "w": 45
+   }
+  },
+  {
+   "t": "Your profile in the list, and 🗑",
+   "text": "The list now shows **★ My car** (1) and Face Cursor › Flip is back on (3), with the wave and the tires below. While one of YOUR profiles is picked, a **🗑** button (2) sits next to 💾: click it to delete that profile (ready profiles cannot be deleted).",
+   "img": {
+    "src": "t18/09b_back.png",
+    "crop": [
+     76,
+     100,
+     420,
+     660
+    ],
+    "marks": [
+     [
+      280,
+      210,
+      "1"
+     ],
+     [
+      386,
+      210,
+      "2"
+     ],
+     [
+      124,
+      592,
+      "3"
+     ]
+    ],
+    "w": 35
+   }
+  },
+  {
+   "t": "Which profile for which object?",
+   "text": "Some good matches for the objects in examples 35 (top) and 36 (bottom):",
+   "list": [
+    "**Ben** standing still (1): **Breath** - a slow, small swell, he looks alive. For a scared Ben: **Shake Tween**, a fast shiver.",
+    "**A butterfly** (2): **Flapping Wings** (click to start / stop the flap) with **Follow_Forward Angle**; for all five, **4. Flock › Follow Wave**.",
+    "**The bubbles** (3): **Click to Animate Opacity** - every click fades one in; with **Uniform Follow** they appear one after another.",
+    "**The jellyfish** (4): **Hover** - a soft bob with a little rock, perfect for anything that floats like a balloon.",
+    "**The flame** (5): **4-Count Sprite** (its four pictures one after another) or **Kindling flames**."
+   ],
+   "img": {
+    "src": "t18/11_where.png",
+    "marks": [
+     [
+      440,
+      280,
+      "1"
+     ],
+     [
+      455,
+      142,
+      "2"
+     ],
+     [
+      106,
+      487,
+      "3"
+     ],
+     [
+      692,
+      683,
+      "4"
+     ],
+     [
+      454,
+      880,
+      "5"
+     ]
+    ],
+    "w": 60
+   }
+  }
+ ],
+ "try": [
+  "Drag **Walking in Reverse** onto Ben in example 35 with Follow_Flip: a moonwalk.",
+  "Drag **Swing** onto the jellyfish and record without moving the mouse: it rocks on the spot.",
+  "Make a \"My butterfly\" profile (Turn, Flap Fast, a small wave, Uniform 6) and drop it on all five butterflies.",
+  "Try the **Twitch Tween** and **Jitter Tween** tiles on the car: compare a stepped shake with a random one."
+ ],
+ "fix": [
+  [
+   "I dropped a second profile and the first one disappeared",
+   "Both came from the SAME folder (two Wave profiles): a ready profile replaces its own section. Pick one per folder, or set the values by hand."
+  ],
+  [
+   "The car jumps up and down with the mouse",
+   "Follow_Flip keeps Move Y at 1 - set Transform **Move Y** to **0**."
+  ],
+  [
+   "The tires do not turn",
+   "Rotating tires turns parts whose names contain Tire or Wheel; rename your own wheel parts that way. It also needs Use Mouse Movement and the car to really move."
+  ],
+  [
+   "The Motion list says the motion is not for this object",
+   "Some Motion profiles are for characters (Walk) or objects (Swim); pick one that fits the selection."
+  ],
+  [
+   "My saved profile is missing",
+   "Look under **User Created** at the bottom of the list and of 📚 (it shows only once you have saved one)."
+  ]
+ ],
+ "more": [
+  "📖 at the bottom-left of the Motion Pilot window: Motion Pilot guide › Puppet Profile + 💾.",
+  "Example 37 (the car) and example 35 (Ben and the butterflies) to try the tiles on.",
+  "Next: Tutorial 19 - scenery by the mouse (🌿 Scene)."
+ ]
+}

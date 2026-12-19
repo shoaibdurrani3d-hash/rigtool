@@ -122,7 +122,9 @@ export function sceneTake(base: Scene, fr: SIn[], o: SceneOpts, f0: number, ctx:
   const A0 = s.anim ?? newAnim(), fps = A0.fps ?? 24, ref = s.frame.h, f1 = f0 + n - 1, P = pressesOf(fr);
   const clicks = P.filter((q) => q.moved < ref * 0.015 && q.b - q.a < 10), drags = P.filter((q) => q.moved >= ref * 0.015);
   // a new take replaces the events whose marker is inside its frames
-  const keepM = (p: "gust" | "shake") => markers(s, p).filter((k) => k.f < f0 || k.f > f1);
+  // a new take replaces the events inside its frames - only the kinds it records (a shake pass keeps the gusts of an earlier wind pass)
+  const redo = { gust: o.wind && o.wMode === "swipe", shake: o.shake && o.shakeOn === "camera" };
+  const keepM = (p: "gust" | "shake") => markers(s, p).filter((k) => !redo[p] || k.f < f0 || k.f > f1);
   let gusts = [...(A0.gusts ?? [])], shakes = [...(A0.shakes ?? [])], gm = keepM("gust"), sm = keepM("shake");
   const made = new Map<string, Id>();
   const asOne = (ids: Id[]): Id | null => {      // one object for physics: a generator item's shapes become one group (once per take)

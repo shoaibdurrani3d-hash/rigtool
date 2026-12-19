@@ -1,0 +1,426 @@
+{
+ "n": "15",
+ "t": "Bring objects to life",
+ "intro": "Motion Pilot is not only for characters: any object - a group, a shape, a picture - can be puppeted with the mouse. On top of following the cursor you can add a Wave (a wobble that loops by itself: an engine shaking, wings flapping), turn or resize the object by the direction you move the mouse, send it nearer or further (depth), and blend in a ready animation: tires that roll, a pop, a flame that flickers through its pictures. This tutorial uses the objects of three ready examples, one after the other.",
+ "make": "The car drives in, its tires turning and its engine shaking; a butterfly flies loops facing where it goes; a bubble pops in on a click (plus a bubble that comes nearer and a flickering campfire).",
+ "uses": [
+  "🕹 Motion Pilot (Ctrl+M)",
+  "Wave › Move / Rotate / Scale Amplitude",
+  "Face Cursor › Turn + Set Forward Angle",
+  "Move Z + 🧊 3D View",
+  "Blend Motion: Prop, Elastic, Picture sequence, This object, 💾"
+ ],
+ "time": "20 minutes",
+ "before": [
+  "Do Tutorial 14 first: it shows how to open Motion Pilot, Preview, Record (Space to start, Space to stop) and undo a take.",
+  "The examples are under **Character › ▶ Examples**: **37** (the car), **35** (Ben and five butterflies), **36** (bubbles, a campfire of 4 pictures, a jellyfish). Each opens in its own tab. Then click the **Animate** tab.",
+  "Each example already has a take of its own. A new take replaces only the frames it records, so you can practise freely - Ctrl+Z puts things back."
+ ],
+ "steps": [
+  {
+   "t": "The car: a Wave for the engine",
+   "text": "Open example 37, click the **Car** and press **Ctrl+M**. In Transform set **Move Y = 0** and tick **Face Cursor › Flip** (as for Ben). Now open **Wave**: a wave is a wobble added on top of the mouse, looping by itself. Tick **Move Amplitude** (1) and set the **Y** row (2) from **-0.4** (left box) to **0.4** (right box): 1.0 = 1% of the frame height, so this is a tiny up-and-down shake. The 🔒 (3) keeps both sides equal (type 0.4, the other box becomes -0.4). **Tween** (4) = Linear, **Loop Duration** (5) = **3** frames there and back = a fast engine rattle. **Rotate Amplitude** (6) and **Scale Amplitude** (7) work the same way, in degrees and in % of the size. The four Tweens:",
+   "img": {
+    "src": "t15/01_wave.png",
+    "crop": [
+     1322,
+     135,
+     1600,
+     480
+    ],
+    "marks": [
+     [
+      1346,
+      176,
+      "1"
+     ],
+     [
+      1362,
+      228,
+      "2"
+     ],
+     [
+      1569,
+      228,
+      "3"
+     ],
+     [
+      1505,
+      304,
+      "4"
+     ],
+     [
+      1430,
+      330,
+      "5"
+     ],
+     [
+      1346,
+      354,
+      "6"
+     ],
+     [
+      1346,
+      455,
+      "7"
+     ]
+    ],
+    "w": 42
+   },
+   "list": [
+    "**Linear** - evenly there and back (a lantern swinging: Rotate -8 … 8, loop 48).",
+    "**Random Cyclic** - a new place inside the range every half loop (jitter, a nervous bee).",
+    "**Noise** - never repeats (a shake, a car on a bumpy road).",
+    "**Step** - jumps between the start, the high and the low point (a twitch, a ticking clock hand)."
+   ]
+  },
+  {
+   "t": "The car: tires that roll while it drives",
+   "text": "Open **Motion**, tick **Blend Motion** (1) and pick **Prop motions › Rotating tires** (2). It turns every part of the object named Tire or Wheel - this car has a \"Tire front\" and a \"Tire back\". Choose **Use Mouse Movement** (3) with Speed 3: the tires roll only while the car moves and stop when it stops.",
+   "img": {
+    "src": "t15/02_tires.png",
+    "crop": [
+     1322,
+     285,
+     1600,
+     530
+    ],
+    "marks": [
+     [
+      1346,
+      311,
+      "1"
+     ],
+     [
+      1500,
+      336,
+      "2"
+     ],
+     [
+      1346,
+      382,
+      "3"
+     ]
+    ],
+    "w": 42
+   },
+   "tip": "The same list has **Kindling flames** for parts named Flame. Name your own drawing's parts Tire / Wheel / Flame and these motions work on it too."
+  },
+  {
+   "t": "Record the car driving in - and play it",
+   "text": "Put the playhead on frame 0, click **● Record**, put the mouse on the car and press **Space**. Drive it to the right, hold the mouse still for a moment, then pull back a little to the left - it flips round - and press **Space**. Play it with the Select tool: the car drives in with its tires turning (watch the red valve dot on each tire) and the whole car shakes with the engine wave; it waits, then backs away facing left.",
+   "img": {
+    "src": "t15/car_frames.png",
+    "cap": "Four frames of the take: the red dot on each tire is at a new place in every frame while the car drives; in the last one the car has flipped to back away."
+   }
+  },
+  {
+   "t": "What the car's take leaves",
+   "text": "Open the Car's rows on the timeline (▸ beside its name). One purple clip, **🕹 Puppet Clip · Rotating tires**, sits on its **🎥 Motion** row (1): the turning of both tires lives in it. **Position X** (2) has the drive, **Position Y** (3) has the engine shake (a key on many frames - a fast wave needs them), and **Scale X** (4) has the flip: on a plain object Flip mirrors it with Scale X -1.",
+   "img": {
+    "src": "t15/04_car_tl.png",
+    "crop": [
+     305,
+     400,
+     1320,
+     968
+    ],
+    "marks": [
+     [
+      960,
+      843,
+      "1"
+     ],
+     [
+      330,
+      864,
+      "2"
+     ],
+     [
+      1000,
+      886,
+      "3"
+     ],
+     [
+      330,
+      952,
+      "4"
+     ]
+    ],
+    "w": 90
+   }
+  },
+  {
+   "t": "A butterfly that faces where it flies",
+   "text": "Open example 35 and click **Butterfly 1**. Keep Move X 1 and Y 1 (it flies anywhere). Tick Face Cursor and pick **Turn (Override Rotation)** (1): the object itself points along its travel (Flip only mirrors left / right). **Smoothness** (2) = 4: it comes round in soft curves instead of snapping. Then click **Set Forward Angle** (3): the dial (4) says which way the DRAWING points - this butterfly is drawn head up, so click **↑** = **0°** (5). A fish drawn facing left would be 270°, a car seen from the side 90°. The angle is kept on the object itself, so each object remembers its own.",
+   "img": {
+    "src": "t15/05_turn.png",
+    "crop": [
+     1322,
+     460,
+     1600,
+     860
+    ],
+    "marks": [
+     [
+      1366,
+      814,
+      "1"
+     ],
+     [
+      1394,
+      840,
+      "2"
+     ],
+     [
+      1445,
+      475,
+      "3"
+     ],
+     [
+      1414,
+      634,
+      "4"
+     ],
+     [
+      1504,
+      635,
+      "5"
+     ]
+    ],
+    "w": 42
+   }
+  },
+  {
+   "t": "Flapping wings, then fly loops",
+   "text": "In Wave tick **Scale Amplitude**, untick **Lock Ratio** and set **W** from 100 to **55** (H stays 100 to 100), Loop Duration **4**: the butterfly gets thinner and wider again = its wings flap. Tick **Use Mouse Movement** under Wave with Speed 5: a fast dart = fast flapping, a still mouse = it glides. Now **● Record**, mouse on the butterfly, **Space**, draw two loops in the air while drifting to the right, **Space**. Played back, the butterfly (1) leans into every curve - its head always points where it is going - and its path shows as yellow dots (2). The take is Position X / Y, Rotation and Scale X keys; there is no Puppet Clip because no motion was blended.",
+   "img": {
+    "src": "t15/07_fly.png",
+    "crop": [
+     374,
+     140,
+     1246,
+     640
+    ],
+    "marks": [
+     [
+      641,
+      376,
+      "1"
+     ],
+     [
+      886,
+      400,
+      "2"
+     ]
+    ],
+    "w": 80
+   }
+  },
+  {
+   "t": "Turn and resize by the mouse's direction",
+   "text": "Rotate and Scale can be driven by ONE direction of the mouse - the list beside each amount: **X** = moving right, **-X** = left, **Y** = up, **-Y** = down. Select **Butterfly 4**, untick Move, tick **Rotate** with **R = 3** (1) on **X** (2): it turns clockwise as the mouse goes right (R 1 = 60° per frame-height of mouse travel, so 3 = half a turn). Tick **Scale** with **W = 2** (3) on **-Y** (4) and Uniform Scale: it gets smaller as the mouse goes up, like something flying away. In 👁 Preview, moving up and to the right, the butterfly (5) turns and shrinks.",
+   "img": {
+    "src": "t15/08_rotscale.png",
+    "crop": [
+     374,
+     140,
+     1600,
+     480
+    ],
+    "marks": [
+     [
+      1501,
+      341,
+      "1"
+     ],
+     [
+      1558,
+      341,
+      "2"
+     ],
+     [
+      1501,
+      393,
+      "3"
+     ],
+     [
+      1558,
+      393,
+      "4"
+     ],
+     [
+      554,
+      299,
+      "5"
+     ]
+    ],
+    "w": 95
+   },
+   "tip": "More ideas: R on X for a wheel or a dial; W on X and H on Y with Uniform off = squash and stretch by hand."
+  },
+  {
+   "t": "Depth: Move Z brings it nearer",
+   "text": "Open example 36. Bubble 2 is drawn BEHIND Bubbles 1 and 3. Select it, put the playhead on frame 110, set Move X and Y to 0 and **Z = 1.5** (1) on **-Y** (2) = pulling the mouse DOWN brings it nearer. Record a short take pulling down; played back, the bubble (3) grows and comes IN FRONT of the others - nearer objects are drawn bigger and in front, further ones smaller and behind. Press **Alt+V** for the **🧊 3D View**: with no 3D world it shows **Objects (Z)** from above (4) - the camera is at the bottom, the line is the picture, and Bubble 2's dot (5) now sits nearer the camera than the rest (6). Drag a dot's blue arrow to change its depth by hand. The take is **Position Z (nearer +)** keys on its own rows.",
+   "img": {
+    "src": "t15/09_depth.png",
+    "crop": [
+     374,
+     135,
+     1600,
+     620
+    ],
+    "marks": [
+     [
+      1501,
+      265,
+      "1"
+     ],
+     [
+      1558,
+      265,
+      "2"
+     ],
+     [
+      669,
+      294,
+      "3"
+     ],
+     [
+      972,
+      250,
+      "4"
+     ],
+     [
+      936,
+      407,
+      "5"
+     ],
+     [
+      939,
+      330,
+      "6"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "A bubble that pops in on a click",
+   "text": "Select **Bubble 1**. In Motion pick **Elastic motions › Pop In** and choose **Use Mouse Click › Click to play**: the motion waits for a click on the canvas, plays once and holds its last frame (Click to loop would start and stop a loop instead). Record from frame 90, drift the mouse a little and click once. Played back, at the click the bubble (the one on the left) shrinks to a dot and springs back, overshooting before it settles. The take adds a **🕹 Puppet Clip · Pop In** on its 🎥 Motion row.",
+   "img": {
+    "src": "t15/pop_frames.png",
+    "crop": [
+     0,
+     10,
+     1130,
+     160
+    ],
+    "cap": "The frame before the click, the click (a tiny dot), then it springs up past its own size and settles."
+   },
+   "tip": "The other Elastic motions work the same way: Fade In / Fade Out, Bounce In, Spin In, Pulse, Blink… Fireflies fading in one by one = Fade In + Click to play."
+  },
+  {
+   "t": "A campfire that flickers through its pictures",
+   "text": "Select **Flame (4 pictures)** - a group of four flame drawings. Its list has **Picture sequence › This group's 4 pictures** (1): the drawings are shown one at a time, 1-2-3-4, like a flip book. With **Use Mouse Movement** (2), Move X 1 / Y 0, record moving the fire (3) left and right: the flame flickers while it is carried and holds still when you stop.",
+   "img": {
+    "src": "t15/11_flame.png",
+    "crop": [
+     374,
+     135,
+     1600,
+     640
+    ],
+    "marks": [
+     [
+      1500,
+      353,
+      "1"
+     ],
+     [
+      1346,
+      399,
+      "2"
+     ],
+     [
+      810,
+      567,
+      "3"
+     ]
+    ],
+    "w": 95
+   }
+  },
+  {
+   "t": "Reuse an object's own animation (💾)",
+   "text": "An object that already has keys (here **Bubble 4**, from the example's take) gets a **This object › Bubble 4's own animation** entry in the list: blend its own movement while you pilot it. Click **💾** (2) to save the selected object's keys (opacity, size, turn, position, picture, FFD layer) as an animation of your own: it is listed as **★ Bubble 4 animation** under User Created (1), in every project, and ANY object can blend it - the status bar confirms \"saved\".",
+   "img": {
+    "src": "t15/12b_saved.png",
+    "crop": [
+     1322,
+     290,
+     1600,
+     420
+    ],
+    "marks": [
+     [
+      1500,
+      336,
+      "1"
+     ],
+     [
+      1532,
+      336,
+      "2"
+     ]
+    ],
+    "w": 42
+   }
+  }
+ ],
+ "try": [
+  "Car: change the engine wave's Tween to **Noise** and Loop 6 - a car on a cobbled road. Add **Rotate Amplitude** -2 … 2 for a body that rocks.",
+  "Butterfly: Wave › Move Amplitude Y -2 … 2 with **Random Cyclic** on top of the loops for a fluttery, nervous flight.",
+  "Jellyfish (example 36): **Scale Amplitude** W 100 … 90, H 100 … 115 with Lock Ratio off = it pulses as it swims.",
+  "Save your car set-up with the **💾** beside Puppet Profile and drag it onto another vehicle later (Tutorial 18)."
+ ],
+ "fix": [
+  [
+   "The tires do not turn",
+   "Rotating tires turns only parts named Tire or Wheel - rename the wheel groups. Also check **Use Mouse Movement**: they turn only while the mouse moves."
+  ],
+  [
+   "At the end of my take the car jumps back to another place",
+   "The example's own take goes on after your take's last frame (a new take replaces only its own frames). Record a take that is at least as long, or delete the old keys after it."
+  ],
+  [
+   "The butterfly flies sideways or backwards",
+   "**Set Forward Angle** to the way the drawing points (head up = 0°, facing right = 90°)."
+  ],
+  [
+   "Turn is ticked but it snaps round too hard",
+   "Raise **Smoothness** (4-8)."
+  ],
+  [
+   "Rotate is greyed out",
+   "Turn (Override Rotation) is on - it turns the object itself. Pick Flip, or untick Face Cursor."
+  ],
+  [
+   "The wave does nothing while the mouse is still",
+   "**Use Mouse Movement** under Wave is ticked: untick it for a steady wobble."
+  ],
+  [
+   "The pop never happens",
+   "With **Use Mouse Click** you must click on the canvas during the take."
+  ],
+  [
+   "Picture sequence is missing from the list",
+   "It only appears for a GROUP of two or more pictures. Select the group, not one picture inside it."
+  ]
+ ],
+ "more": [
+  "📖 on the Motion Pilot window: the Motion Pilot guide (Wave, Face Cursor, Blend Motion - every option with examples).",
+  "📖 on the 🧊 3D View: Objects (Z).",
+  "Next: Tutorial 16 - Flocks: one leader, many followers."
+ ]
+}

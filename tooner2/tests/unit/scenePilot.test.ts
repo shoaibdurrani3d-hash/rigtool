@@ -126,6 +126,8 @@ describe("takes and profiles", () => {
     expect(a.anim!.tracks[SCK].shake.map((k) => k.f)).toEqual([0, 43]);
     const b = sceneTake(a, perf(still(5), click(500, 500), still(5)), o, 38).scene; expect(b.anim!.tracks[SCK].shake.map((k) => k.f)).toEqual([0, 43]);      // 43 replaced by 43
     expect(b.anim!.shakes!.length).toBe(2);
+    const wind = sceneTake(a, perf(still(5), drag(100, 500, 30, 10)), { ...OFF, wind: true }, 38).scene;      // a wind pass over the same frames keeps the shakes (layering passes)
+    expect(wind.anim!.tracks[SCK].shake.map((k) => k.f)).toEqual([0, 43]); expect(wind.anim!.tracks[SCK].gust.length).toBe(1);
     const c = sceneTake(a, still(10), o, 38).scene; expect(c.anim!.tracks[SCK].shake.map((k) => k.f)).toEqual([0]); expect(c.anim!.shakes!.length).toBe(1);      // a quiet take over it removes it
   });
   it("ready profiles set the whole panel; saved settings open as today's", () => {

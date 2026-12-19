@@ -1,7 +1,7 @@
 {
  "title": "Tooner 2 tutorials: character animation the Cartoon Animator way",
- "sub": "Step-by-step tutorials for every feature built from your Cartoon Animator material: free bones, springs and the Motion Key Editor; the face rig (360 head, expressions, face keys, puppet, voice and lips, facial clips); and 3D motion (import, clips, fine-tune editors, 360 angles, free-bone characters). Every picture is the real app with Ben.",
- "date": "2026-12-17 · all 13 tutorials",
+ "sub": "Step-by-step tutorials for every feature built from your Cartoon Animator material: free bones, springs and the Motion Key Editor; the face rig (360 head, expressions, face keys, puppet, voice and lips, facial clips); and 3D motion (import, clips, fine-tune editors, 360 angles, free-bone characters). Every picture is the real app with Ben; and Motion Pilot (puppeting characters, objects, flocks, paths, profiles and the scenery with the mouse, and building whole shots from takes).",
+ "date": "2026-12-19 · 20 tutorials (14-20: Motion Pilot)",
  "cover": "t9/cover_ben.png",
  "contents": [
   {
@@ -94,6 +94,55 @@
    "d": "Give layered art a human skeleton, end effectors and a Rig GUI, then walk and kneel from 3D motions.",
    "covers": "🧍 Human body, end effectors, skeleton map, Custom Rig GUI, 🎥 3D Motion (free bones), 3D Motion dummies",
    "status": "done"
+  },
+  {
+   "n": "14",
+   "t": "Puppet Ben with the mouse",
+   "d": "Ben walks across under the mouse, stops, turns and walks back - one recorded take, then a second take later on the timeline.",
+   "covers": "Ctrl+M / 🕹, 🎭 Object, Transform Move X / Y, Face Cursor Flip, Blend Motion Walk by mouse movement + Speed, ⚙ Puppet Settings (Lazy Mouse, Cursor Start, Key Optimization), 👁 Preview, ● Record, Space / Esc, keys + 🕹 Puppet Clip, second take, undo",
+   "status": "done"
+  },
+  {
+   "n": "15",
+   "t": "Bring objects to life",
+   "d": "The car drives in, its tires turning and its engine shaking; a butterfly flies loops facing where it goes; a bubble pops in on a click (plus a bubble that comes nearer and a flickering campfire).",
+   "covers": "Wave (Move / Rotate / Scale Amplitude, tweens, Use Mouse Movement), Rotate / Scale by mouse direction, Face Cursor Turn + Set Forward Angle, Move Z = depth + 🧊 3D View Objects (Z), Blend Motion kinds: Rotating tires, elastic Pop In / Fade In on a click, picture sequence, own animation + 💾",
+   "status": "done"
+  },
+  {
+   "n": "16",
+   "t": "Flocks: one leader, many followers",
+   "d": "Five butterflies follow their leader in a loose line, flapping and bobbing; then three Bens walk together like a group of friends.",
+   "covers": "Apply to Selected Objects, leader red box / followers, Leader Object 🖉, Follow delay None / Uniform / Random, take out / No flock, a flock of butterflies, three Bens walking as a flock",
+   "status": "done"
+  },
+  {
+   "n": "17",
+   "t": "Paths: record a move, then reshape it",
+   "d": "A jellyfish drifts along a path you drew with the mouse; then you reshape the path into a wider curve and it follows, leans into the turns and bobs as it goes.",
+   "covers": "Convert to Path, ◇ Edit points + ✒ Pen on the path, Path Properties (Path, Detach, Follow path keys, Drag mode, Progression, Follow Path, Offset, Reset), piloting an object on its path",
+   "status": "done"
+  },
+  {
+   "n": "18",
+   "t": "Puppet Profiles: ready-made performances",
+   "d": "The car gets three profiles by drag and drop and drives along the road; you save the result as \"My car\" and bring it back with one click.",
+   "covers": "Puppet Profile list + folders, profile notes, 📚 tiles, drag a profile onto an object, combining profiles, 💾 your own (★), 🗑, which profile for which object",
+   "status": "done"
+  },
+  {
+   "n": "19",
+   "t": "Scenery by the mouse (🌿 Scene)",
+   "d": "Gusts run through the meadow where you swipe; in the night park the lamp brightens as the cursor comes near, a click flashes like lightning, the bench breaks where you click.",
+   "covers": "🎭 Object | 🌿 Scene, Wind (swipe gusts, mouse speed), Shake, Light (🏮 lamp near / flicker / flash), Sky, Physics (Drop / Shatter / Throw / Magnet), Scene Profiles + 📚 + 💾, the 🌿 Scene take row and its markers",
+   "status": "done"
+  },
+  {
+   "n": "20",
+   "t": "Complex shots: layer takes into one scene",
+   "d": "Two finished shots built from 3 passes each: “A windy walk” (Ben walks across a meadow, two gusts pass him, the ground jolts when he stops) and “Storm in the night park” (thunder flashes, a gust throws the bench, Ben shivers).",
+   "covers": "Planning beats, passes in order (actor first, scenery after), Preview to rehearse, retime by dragging markers, redo one pass with Ctrl+Z, profiles for set-ups, MP4 export - two finished shots: a windy walk, a storm in the night park",
+   "status": "done"
   }
  ],
  "chapterFiles": [
@@ -109,6 +158,13 @@
   "chapters/t10.json",
   "chapters/t11.json",
   "chapters/t12.json",
-  "chapters/t13.json"
+  "chapters/t13.json",
+  "chapters/t14.json",
+  "chapters/t15.json",
+  "chapters/t16.json",
+  "chapters/t17.json",
+  "chapters/t18.json",
+  "chapters/t19.json",
+  "chapters/t20.json"
  ]
 }
