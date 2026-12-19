@@ -116,9 +116,15 @@ export function duplicateNodes(s: Scene, ids: Id[], dx = 20, dy = 20): { scene: 
 }
 
 // every visible shape in draw order (back to front), groups expanded
+// siblings in drawing order: by Z when any of them has one (further first, nearer drawn on top; equal Z keeps the layer order)
+export function zSorted(s: Scene, ids: Id[]): Id[] {
+  let any = false; for (const id of ids) if (s.nodes[id]?.t.z) { any = true; break; }
+  if (!any) return ids;
+  return ids.map((id, i) => [id, s.nodes[id]?.t.z ?? 0, i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((q) => q[0]);
+}
 export function drawOrder(s: Scene): ShapeNode[] {
   const out: ShapeNode[] = [];
-  const walk = (ids: Id[]) => { for (const id of ids) { const n = s.nodes[id]; if (!n || !n.visible) continue; if (n.kind === "group") walk(n.children); else out.push(n); } };
+  const walk = (ids: Id[]) => { for (const id of zSorted(s, ids)) { const n = s.nodes[id]; if (!n || !n.visible) continue; if (n.kind === "group") walk(n.children); else out.push(n); } };
   walk(s.root);
   return depthSortRuns(s, out, (n) => n);
 }

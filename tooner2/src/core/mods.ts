@@ -6,6 +6,7 @@ import type { Id, Scene, Wind } from "./types";
 import { noise1, seedOf } from "./motion";
 import { geomToPaths } from "./paths";
 import { affApply, affInv, worldAff } from "./geom";
+import { mclipsOf, takeOffset } from "./motionClips";
 
 export type ModType = "wiggle" | "wave" | "orbit" | "path" | "stagger" | "flicker" | "blink" | "wind" | "freeze" | "shatter" | PhysType | DeformType | StyleType | MapModType;
 // lighting maps (round 9e): turn on an object's normal map / light (rim + highlight) map, with a painter for each (ui/MapPainter.tsx)
@@ -161,7 +162,8 @@ export function posePaths(s: Scene, f: number): Scene {
     if (m.p.part && (f < num(m.p.f0) || f > num(m.p.f1))) continue; const P = pathOf(out, String(m.p.path)); if (!P) continue;
     m.targets.forEach((id, i) => { const n = out.nodes[id]; if (!n) return; const q = pathAt(P, num(m.p.progress) / 100 - i * num(m.p.spread)); let qx = q.x, qy = q.y;
       const par = n.parent ? out.nodes[n.parent] : null; if (par) [qx, qy] = affApply(affInv(worldAff(out, par, false)), qx, qy);
-      const x = qx + num(m.p.ox), y = qy + num(m.p.oy); if (Math.abs(x - n.t.x) > 1e-9 || Math.abs(y - n.t.y) > 1e-9) out = { ...out, nodes: { ...out.nodes, [id]: { ...n, t: { ...n.t, x, y } } } }; });
+      const cl = mclipsOf(out, id), x = qx + num(m.p.ox) + takeOffset(cl, f, "x"), y = qy + num(m.p.oy) + takeOffset(cl, f, "y");      // a walk's own steps ride on the path too
+      if (Math.abs(x - n.t.x) > 1e-9 || Math.abs(y - n.t.y) > 1e-9) out = { ...out, nodes: { ...out.nodes, [id]: { ...n, t: { ...n.t, x, y } } } }; });
   }
   return out;
 }

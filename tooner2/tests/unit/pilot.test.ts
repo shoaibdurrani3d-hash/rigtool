@@ -40,7 +40,8 @@ describe("Motion Pilot simulator: Transform", () => {
     expect(run({ move: false, rot: false, rr: 3 }, right)[39].rot).toBe(0);
     const s = run({ move: false, scale: true, sw: 2, swAx: "-y", uni: true }, up)[39]; expect(s.sx).toBeCloseTo(0.5, 4); expect(s.sy).toBeCloseTo(0.5, 4);      // smaller as the mouse goes up (depth)
     const s2 = run({ move: false, scale: true, sw: 1, swAx: "x", sh: 2, shAx: "y", uni: false }, (i) => [300 + Math.min(i, 20) * 54, 400 - Math.min(i, 20) * 27])[39]; expect(s2.sx).toBeCloseTo(2, 4); expect(s2.sy).toBeCloseTo(2, 4);
-    const z = run({ mx: 1, my: 0, mz: 1, mzAx: "-y" }, (i) => [300, 400 + Math.min(i, 20) * 54])[39]; expect(z.sx).toBeCloseTo(2, 4); expect(z.sy).toBeCloseTo(2, 4); expect(z.y).toBe(400);      // mouse down = nearer
+    const z = run({ mx: 1, my: 0, mz: 1, mzAx: "-y" }, (i) => [300, 400 + Math.min(i, 20) * 54])[39]; expect(z.z).toBeCloseTo(1080, 4); expect(z.sx).toBe(1); expect(z.y).toBe(400);      // mouse down = nearer (Z is depth: a multiplier of the mouse's travel, like X and Y)
+    expect(run({ mx: 0, my: 0, mz: 0.5, mzAx: "y" }, (i) => [300, 400 - Math.min(i, 20) * 10])[39].z).toBeCloseTo(100, 4); expect(run({}, (i) => [300 + i, 400], 10, SET, { ...ST, z: -250 })[9].z).toBe(-250);      // its own depth when Z is 0
   });
   it("Face Cursor Flip mirrors when the cursor turns back (after two frames that way); off never flips; Forward Angle 270 = the drawing faces left", () => {
     const path = (i: number): [number, number] => [300 + (i < 20 ? i : 40 - i) * 12, 400];
@@ -70,7 +71,7 @@ describe("Motion Pilot simulator: Wave", () => {
     expect(Math.max(...ys)).toBeCloseTo(21.6, 1); expect(Math.min(...ys)).toBeCloseTo(-21.6, 1); expect(Math.abs(400 - w[0].y)).toBeLessThan(3);
     expect(w[32].y).toBeCloseTo(w[44].y, 3); expect(w.every((q) => q.x === 300)).toBe(true);
     const x = run({ move: false, wm: true, wx0: 0, wx1: 4, wy0: 0, wy1: 0, wmLen: 12 }, still, 60).slice(20).map((q) => q.x - 300); expect(Math.max(...x)).toBeCloseTo(43.2, 1); expect(Math.min(...x)).toBeGreaterThanOrEqual(-0.001);
-    const z = run({ move: false, wm: true, wy0: 0, wy1: 0, wz0: -50, wz1: 50, wmLen: 12 }, still, 60).slice(20).map((q) => q.sx); expect(Math.max(...z)).toBeCloseTo(2, 2); expect(Math.min(...z)).toBeCloseTo(0.5, 2);
+    const z = run({ move: false, wm: true, wy0: 0, wy1: 0, wz0: -50, wz1: 50, wmLen: 12 }, still, 60).slice(20).map((q) => q.z); expect(Math.max(...z)).toBeCloseTo(540, 1); expect(Math.min(...z)).toBeCloseTo(-540, 1);      // Z wave = depth (1 = 1% of the frame height)
     const loc = run({ move: false, wm: true, wy0: -2, wy1: 2, wmLen: 12, wmSpace: "local" }, still, 60, SET, { ...ST, rot: 90 }).slice(20); expect(Math.max(...loc.map((q) => Math.abs(q.x - 300)))).toBeCloseTo(21.6, 1); expect(Math.max(...loc.map((q) => Math.abs(q.y - 400)))).toBeLessThan(0.01);
   });
   it("Rotate and Scale Amplitude have their own range, tween and loop; Lock Ratio keeps width and height together", () => {

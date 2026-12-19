@@ -32,7 +32,13 @@ export interface MClip {
 }
 export const FIX = "mfix.";
 export const ADD = new Set(["t.x", "t.y"]), MUL = new Set(["t.sx", "t.sy"]), ACC = new Set(["t.x", "t.y", "rig.view"]);      // added to a base / size factor / adds up pass after pass
-const TKP = new Set(["t.x", "t.y", "t.rot", "t.sx", "t.sy", "rig.view"]);
+const TKP = new Set(["t.x", "t.y", "t.z", "t.rot", "t.sx", "t.sy", "rig.view"]);
+// MP-2: a Puppet Clip's "tko.x" / "tko.y" = what a walk's own steps add on top of the take's Position keys (core/pilot.ts takeKeys)
+export const TKO = "tko.";
+export function takeOffset(list: MClip[], f: number, axis: "x" | "y"): number {
+  for (const c of list) { const ks = c.keys[TKO + axis]; if (!c.tk || !ks || f < c.at || f >= mend(c)) continue; const o = ownAt(c, f); if (o) return kv(ks, o[0]); }
+  return 0;
+}
 export const mclipsOf = (s: Scene, char?: Id): MClip[] => ((s.anim as { mclips?: MClip[] } | undefined)?.mclips ?? []).filter((c) => !char || c.char === char);
 export const putMClips = (s: Scene, list: MClip[]): Scene => ({ ...s, anim: { ...(s.anim ?? { fps: 24, frames: 120, tracks: {} }), mclips: list } as typeof s.anim });
 export const mdur = (c: MClip) => Math.max(1, Math.round((c.len * (c.loop ?? 1)) / (c.speed ?? 1)));
@@ -91,7 +97,7 @@ export const playing = (list: MClip[], f: number) => list.some((c) => f >= c.at 
 export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[]> | undefined, fixes = true): Record<string, number> {
   const out: Record<string, number> = {}; if (!list0.length) return out;
   const list = byTime(list0), first = list[0], inside = playing(list, f);
-  for (const p of drivenProps(list)) {
+  for (const p of new Set(drivenProps(list).map((q) => (q.startsWith(TKO) ? "t." + q.slice(TKO.length) : q)))) {      // a walk's stride correction (tko.x) plays on its Position X row
     const own = tracks?.[p]?.length ? tracks[p] : null, addP = ADD.has(p) || MUL.has(p);
     const t0 = first.t0, b0 = p === "t.x" ? t0?.x ?? 0 : p === "t.y" ? t0?.y ?? 0 : p === "t.sx" ? t0?.sx ?? 1 : p === "t.sy" ? t0?.sy ?? 1 : 0, baseOf = () => b0;      // the place on the ground: where it stood when the first clip was made
     let v: number | undefined;
@@ -105,7 +111,7 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
       else if (f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }      // holding its last pose / place
       else if (f < c.at && v === undefined) v = clipValue(c, p, c.at, base);
     });
-    if (own && TKP.has(p) && list.some((c) => c.tk && f >= c.at && f < mend(c))) v = kv(own, f);      // MP-2: under a Puppet Clip the take's own transform keys rule
+    if (own && TKP.has(p) && list.some((c) => c.tk && f >= c.at && f < mend(c))) v = kv(own, f) + (p === "t.x" ? takeOffset(list, f, "x") : p === "t.y" ? takeOffset(list, f, "y") : 0);      // MP-2: under a Puppet Clip the take's own transform keys rule (+ a walk's own steps)
     if (v === undefined) continue;
     if (fixes && inside) { const fx = tracks?.[FIX + p]; if (fx?.length) v += kv(fx, f); }
     out[p] = v;

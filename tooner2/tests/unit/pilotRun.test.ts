@@ -3,7 +3,7 @@
 // Each take = transform keys on the object's rows + one "🕹 Puppet Clip". Then Convert to Path and Path Properties.
 import { describe, expect, it } from "vitest";
 import { emptyScene, groupNodes } from "../../src/core/doc";
-import { applyPose, getProp, MODK, newAnim, poseNode, seqOf, setKey } from "../../src/core/anim";
+import { applyPose, getProp, MODK, newAnim, poseNode, seqOf, setKey, valueAt } from "../../src/core/anim";
 import type { Scene, ShapeNode } from "../../src/core/types";
 import { addLayeredCharacter } from "../../src/modes/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
@@ -56,8 +56,15 @@ describe("pilot sessions on real characters", () => {
     let worst = 0, n = 0; for (let i = 0; i < 40; i++) for (const k of [0, 1]) if (F[i][k][1] > floor - 1.5 && F[i + 1][k][1] > floor - 1.5) { n++; worst = Math.max(worst, Math.abs(F[i + 1][k][0] - F[i][k][0])); }
     expect(n).toBeGreaterThan(15); expect(worst).toBeLessThan(3);      // a foot flat on the floor does not slide
     // Transform Key Optimization on: far fewer keys, the feet still hold
-    const ro = pilotPath(s, [id], WALKO, { ...set, opt: true }, WALK, 0, 110, path(go)).scene; expect(ro.anim!.tracks[id]["t.x"].length).toBeLessThan(90);
+    const ro = pilotPath(s, [id], WALKO, { ...set, opt: true }, WALK, 0, 110, path(go)).scene; expect(ro.anim!.tracks[id]["t.x"].length).toBeLessThan(15); expect(Object.keys(mclipsOf(ro, id)[0].keys)).toContain("tko.x");      // a few Position X keys; the stride correction rides in the Puppet Clip
     const G = Array.from({ length: 41 }, (_, i) => feet(ro, id, 15 + i)); let w2 = 0; for (let i = 0; i < 40; i++) for (const k of [0, 1]) if (G[i][k][1] > floor - 1.5 && G[i + 1][k][1] > floor - 1.5) w2 = Math.max(w2, Math.abs(G[i + 1][k][0] - G[i][k][0])); expect(w2).toBeLessThan(4);
+    // a hand-drawn take (uneven speed, a shaky hand): few Position X keys, the stride correction plays on top, the feet still hold
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5, hand = (i: number): [number, number] => [800 + i * 7 + Math.sin(i / 9) * 40 + rnd() * 6, 300];
+    const rh = pilotPath(s, [id], WALKO, { ...set, opt: true }, WALK, 0, 110, path(hand)).scene, kx = rh.anim!.tracks[id]["t.x"], tko = mclipsOf(rh, id)[0].keys["tko.x"];
+    expect(kx.length).toBeLessThan(25); expect(tko.length).toBeGreaterThan(10);
+    expect(poseNode(rh, rh.nodes[id], 50).t.x - Number(valueAt(kx, 50))).toBeCloseTo(Number(valueAt(tko, 50)), 6);      // played back = keys + the correction
+    const Hf = Array.from({ length: 61 }, (_, i) => feet(rh, id, 20 + i)); let w3 = 0, n3 = 0; for (let i = 0; i < 60; i++) for (const k of [0, 1]) if (Hf[i][k][1] > floor - 1.5 && Hf[i + 1][k][1] > floor - 1.5) { n3++; w3 = Math.max(w3, Math.abs(Hf[i + 1][k][0] - Hf[i][k][0])); }
+    expect(n3).toBeGreaterThan(15); expect(w3).toBeLessThan(4);
     // a still mouse: the walk eases back to the pose he had
     const t2 = pilotPath(s, [id], WALKO, set, WALK, 0, 60, path((i) => [800 + Math.min(i, 20) * 8, 300])).scene, ps = Object.keys(mclipsOf(t2, id)[0].keys).filter((p) => /^rig\.[rf]\./.test(p));
     expect(ps.length).toBeGreaterThan(5); const end = poseNode(t2, t2.nodes[id], 59);

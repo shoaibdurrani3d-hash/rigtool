@@ -24,7 +24,7 @@ export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: b
 export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
 export const PROPS: { id: string; label: string; kind: "num" | "color" | "path"; step?: number }[] = [
-  { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
+  { id: "t.x", label: "Position X", kind: "num" }, { id: "t.y", label: "Position Y", kind: "num" }, { id: "t.z", label: "Position Z (nearer +)", kind: "num" }, { id: "t.rot", label: "Rotation", kind: "num" },
   { id: "t.sx", label: "Scale X", kind: "num", step: 0.01 }, { id: "t.sy", label: "Scale Y", kind: "num", step: 0.01 },
   { id: "opacity", label: "Opacity", kind: "num", step: 0.01 }, { id: "depth", label: "Depth", kind: "num", step: 0.01 }, { id: "fill", label: "Fill colour", kind: "color" },
   { id: "geom.d", label: "Shape (outline)", kind: "path" }, { id: "seq", label: "Picture (sequence)", kind: "num", step: 1 },
@@ -51,6 +51,7 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p === "rig.lay") { const r = rigOf(n); return r ? r.lay ?? "" : undefined; }      // 3D-8 layer keys (a hold key)      // 3D-6: which hands / feet are locked (a hold key)
   if (p.startsWith("rig.")) return getRigProp(n, p);      // a character's view + bone turns (C1)
   if (p.startsWith("face.")) return getFaceProp(n, p);      // face rig sliders (C6)
+  if (p === "t.z") return n.t.z ?? 0;      // every object has a depth (0 = the main plane)
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
   if (p === "opacity") return n.opacity;
   if (p === "depth") return n.depth;
@@ -271,7 +272,8 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
     const rn = rigOf(n); if (rn) { const k = Math.max(1, rigOf(charOf(s, cid) ?? undefined)?.step ?? 1), at = (g: number) => rigOf(clipPose(A, cid, cl, tracksPose(A, orig, g), g))!; depthNeighbours.set(rn, [at(fi - k), at(fi + k)]); } }
   // 3D-B: a free-bone character's clips turn its bones (props "@mod:<modifier>|p.<setting>"); keys on those bone rows add on top while a
   // clip plays (fixes: their change since the first clip began); before the first clip / after the last one the rows' own keys rule
-  for (const [cid, cl] of mcl) { if (!cl.some((c) => c.fb)) continue; if (keep && !keep.has(rootOf(out, cid))) continue;
+  for (const [cid, cl] of mcl) { if (!cl.some((c) => c.fb || Object.keys(c.keys).some((p) => p[0] === "@"))) continue;      // (MP-2: a prop motion's parts rows too - a car's tires)
+    if (keep && !keep.has(rootOf(out, cid))) continue;
     const fi = fOf(cid), at0 = Math.min(...cl.map((c) => c.at)), end = Math.max(...cl.map(mend)); if (fi < at0) continue;
     const v = mclipVals(cl, fi, A.tracks[cid]); if (nodes) { out = { ...out, nodes }; nodes = null; }
     for (const p in v) { if (p[0] !== "@") continue; const i = p.indexOf("|"), tid = p.slice(1, i), pp = p.slice(i + 1), tr = A.tracks[tid]?.[pp];

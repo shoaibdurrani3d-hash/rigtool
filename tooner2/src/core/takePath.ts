@@ -5,11 +5,17 @@
 import type { Id, Scene, ShapeNode } from "./types";
 import { MODK, newAnim, valueAt, type Key } from "./anim";
 import { addNodes, uid } from "./doc";
-import { affApply, worldAff, type Aff } from "./geom";
+import { affApply, affInv, worldAff, type Aff } from "./geom";
 import { newMod, pathPoint, type Modifier } from "./mods";
 import { toD, type SubPath } from "./paths";
 import { thinKeys } from "./pilot";
 
+// where on its path an object is at frame f (its parent's space, without the offset): the progress keys, else the progress setting
+export function pathPlace(s: Scene, m: Modifier, f: number): [number, number] {
+  const pk = s.anim?.tracks[MODK + m.id]?.["p.progress"], u = (pk?.length ? Number(valueAt(pk, f)) : Number(m.p.progress ?? 0)) / 100, q = pathPoint(s, String(m.p.path), u), n = s.nodes[m.targets[0]];
+  if (!q || !n) return [n?.t.x ?? 0, n?.t.y ?? 0];
+  const par = n.parent ? s.nodes[n.parent] : null; return par ? affApply(affInv(worldAff(s, par, false)), q.x, q.y) : [q.x, q.y];
+}
 export const pathModOf = (s: Scene, id: Id): Modifier | undefined => (s.mods ?? []).find((m) => m.type === "path" && m.on && m.targets[0] === id && !!m.p.path && !!s.nodes[String(m.p.path)]);
 const ID: Aff = [1, 0, 0, 1, 0, 0];
 // the fewest points that keep a polyline within tol (the distance to the SEGMENT between two kept points, so the far end of a there-and-back

@@ -168,6 +168,8 @@ path scrub are NOT in CTA and are dropped; the path is CTA's Convert to Path. Wa
 STATUS 2026-12-18 (later): MP-2 BUILT as the mockup (Transform / Wave / Motion kinds / Flock / Puppet Settings / keys + Puppet Clip /
 Convert to Path + Path Properties / Puppet Profiles) - see TOONER_PROJECT_NOTES.md "MP-2 MOTION PILOT". Left of phase E: E6 scenery by
 the mouse (own mockup first).
+STATUS 2026-12-19: MP-2 fix round done (Z = depth + 3D View Objects (Z), 📚 drag a profile onto an object, Reallusion's profile
+names, few walk keys, a drawn car with Rotating tires, piloting an object on its path) - TOONER_PROJECT_NOTES.md "MP-2 FIX ROUND".
 
 **E1. Mouse-driver engine** - M (needs A3 for recording as clips; keys work without it)
 - Per object a list of rules: input (cursor x / y, offset, speed, direction, distance, click / hold / release / double-click, wheel)

@@ -2564,6 +2564,41 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   5 Profiles + examples + guide, 6 click every control, ONE final build). Old MP-1 takes must keep playing.
   Owner 2026-12-18: "Build MP-2".
 
+### MP-2 FIX ROUND 2026-12-19 (owner: "Fix these issues first" - the six "not as the mockup said" points + the "not tested" list)
+- Z = DEPTH: Transform.z (Position Z, nearer +; PROPS "t.z", inspector field, timeline row). core/geom.ts Z_FOCAL 1000, zScale(z) =
+  F / (F - z) multiplies the whole transform (affOf); core/doc.ts zSorted (stable, only when a sibling has z) used by drawOrder and the
+  renderer walk = nearer siblings draw in front. Pilot Move Z / Wave Z write t.z (Wave Z in 1% of the frame height), never size.
+- 🧊 3D View: ui/view3d.tsx ObjZ "Objects (Z)": the scene's top objects from above (x across, the picture = line Z 0, the camera at the
+  bottom), drag a dot = X and Z, blue arrow / wheel = Z; keys come from autoKey (Auto-key or already keyed). With no 3D world it shows
+  alone; with a world, tabs "3D world" / "Objects (Z)". The selected object's dot is drawn on top (dots that overlap).
+- 📚 profile library in the window footer: tiles by folder; click = apply, DRAG onto an object on the canvas (dragDrop kind "pprof",
+  onDragDrop in motionPilot.tsx: hitTest + clickTarget + pilotTarget) = select it + apply + the 🕹 tool. Leader red box, followers dashed.
+- Profile names = the effect names in Reallusion's "CTA 5.2 Puppet and Path Feature Reference" deck (scratchpad only, not in the repo):
+  2. Wave 20 (Tween_Linear ... Y-axis Wave, Y-axis Vibration), 3. Motion 7 (Click to Animate Opacity, Flapping Wings, Swim Speed Control,
+  Walking in Reverse, 4-Count Sprite, Rotating tires, Kindling flames), 4. Flock 7. The values inside each are mine.
+- Walk keys: takeKeys(loose) thins t.x / t.y at 1% of the frame height for a walk and returns the residual; puppetClip stores it as
+  "tko.x/y" keys (motionClips takeOffset) added on top while the clip plays (also on a converted path: posePaths); mclipVals maps a
+  clip's tko.* keys onto its t.* rows (it only walked the props the clip itself keys, so at first the correction was stored but never
+  played - caught by a test with a shaky hand-drawn path). Measured: a hand-like 150-frame walk 66 -> 17 Position X keys, a steady one
+  10 -> 8; feet still planted. Position Z is thinned like X / Y (1 px; it had the 0.12 rotation tolerance = a key on every frame).
+- Car: example 37 "pilot3" - a drawn cartoon car (group at its ground centre; parts "Tire front" / "Tire back" = groups at the wheel
+  centres with rubber, hubcap, spokes, a red valve dot). PROP_MOTIONS (objAnims.ts) pm_tires / pm_flames have kids rows by part name
+  (partsNamed: first descendant whose name starts with it); a clip with "@part|prop" keys is applied by applyPose (not only fb clips).
+  Lesson: a part named "Wheel arches" turned with the tires - name parts so only the tires start with Tire / Wheel.
+- Path pilot: an object on a path is piloted as Path Offset keys (p.ox / p.oy on the path modifier) = the offset it had + the pilot's own
+  travel; its progress keys stay. Local space: the move is turned by parent turn + its turn + (Forward Angle - 90); Forward Angle is
+  extra.pilotFwd on the object (not in the profile). Step tween. A follower's wave and motion wait for its delay (env.hold).
+- Also fixed (found by the new tests): saved settings lost Blend Motion kinds other than FFD (upOpts mKind); part rows of a prop motion
+  were recorded but never played.
+- Tests: pilotFix.test.ts (11) + pilot / pilotRun updated (49 in all). Clicked: scratchpad mp2c/clickA (Ben), clickB (flock / objects),
+  clickC (library drag onto the car, car take exported to MP4 and frames read back with ffmpeg, Ben's Move Z in front of the butterflies,
+  3D View drag, Step tween, Local inside a group turned 90, three Bens as a flock). Full unit suite 585 / 585 before the last two fixes.
+- Browser suite (owner asked): all 142 tests/browser/*.cjs against a dev server (scratchpad bsuite/run.cjs, 3 at a time, temp output
+  dirs): 103 pass, 39 fail; the same 39 also fail on the previous commit 15b13b9 (a worktree on another port) = old scripts written for
+  earlier UI states, plus a few that change from run to run on both (stage3c fence panels, stage3g, stage2b). Nothing new broke.
+  "Electron suite" = tooner-studio (the old app; Tooner 2 is Tauri) - not touched, not run. One run of clickC logged a React duplicate
+  key warning from the Timeline; not seen again in 2 more runs - not found.
+
 ### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes

@@ -1235,6 +1235,7 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .v3d-cam rect, .v3d-cam polygon { fill: #ddd; stroke: #222; } .v3d-cam text { fill: #ddd; font-size: 9px; }
 .v3d-char circle { fill: #ff9e3d; stroke: #3a1c00; stroke-width: 1.5; cursor: move; } .v3d-char.on circle { fill: #ffd34d; }
 .v3d-head { stroke: #ffd34d; stroke-width: 2; } .v3d-name { fill: #fff; font-size: 10px; pointer-events: none; }
+.v3z-pic { stroke: #ffd34d; stroke-width: 2; } .v3z-lab { fill: #ffd34d; font-size: 9px; } .v3d-tabs { display: flex; gap: 4px; margin-bottom: 4px; }
 .v3d-z line { stroke: #4aa3ff; stroke-width: 2.5; } .v3d-z polygon { fill: #4aa3ff; } .v3d-z { cursor: ns-resize; } .v3d-z line { pointer-events: stroke; stroke-width: 4; }
 /* 3D-B: 🧍 Human body (Bone Editor), 🎥 3D Motion for free bones, 📷 Rig GUI (Motion Key Editor), 🧍 dummies */
 .fbh .fbh-state .ok, .fb3d .ok { color: #3ddc84; } .fbh-map .prop { display: grid; grid-template-columns: 92px 1fr 14px; gap: 4px; align-items: center; margin: 2px 0; } .fbh-map select { min-width: 0; } .fbh-map i.ok { color: #3ddc84; font-style: normal; } .fbh-map i.no { color: #ff9a3c; font-style: normal; }

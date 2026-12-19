@@ -1,6 +1,6 @@
 // Character examples (owner, 2026-12-02: "provide complete examples of how every feature works"): each opens in a NEW tab, plays on the
 // timeline and has a note on the canvas saying what to watch and which control does it.
-import type { Doc, Id, Scene, SceneNode, ShapeNode } from "../core/types";
+import type { Doc, GroupNode, Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { addNodes, emptyScene, makeShape, newDoc, subtree } from "../core/doc";
 import { addStickPerson } from "../core/stickPerson";
 import { applyPose, newAnim, setKey } from "../core/anim";
@@ -39,7 +39,7 @@ import { groupNodes } from "../core/doc";
 import { makeBoneChar } from "../core/boneChar";
 import { PILOT_DEFAULT, PUPPET_DEFAULT } from "../core/pilot";
 import { pilotPath } from "../core/pilotRun";
-import { ELASTIC } from "../core/objAnims";
+import { ELASTIC, PROP_MOTIONS } from "../core/objAnims";
 import { takeToPath } from "../core/takePath";
 import { addGenerator, defaultSpec } from "../gen/generate";
 import { SPRING_SAMPLES, addSpringSample } from "../core/springSamples";
@@ -648,7 +648,8 @@ export const CHAR_EXAMPLES: CharExample[] = [
     // five butterflies (Props › Spring Library sample: wings flap on springs), Flock: the leader flies a loop, the others follow it 6 frames apart
     const bf = SPRING_SAMPLES.find((q) => q.id === "butterfly")!, ids: Id[] = [];
     for (let i = 0; i < 5; i++) { const r = addSpringSample(s, bf, W * 0.3 - i * 60, s.frame.h * 0.3 + (i % 2) * 30, 0.42 - i * 0.03); s = r.scene; s = { ...s, nodes: { ...s.nodes, [r.id]: { ...s.nodes[r.id], name: "Butterfly " + (i + 1) } } }; ids.push(r.id); }
-    const of = { ...PILOT_DEFAULT, faceOn: true, face: "turn" as const, fwd: 0, smooth: 5, wm: true, wy0: -1.2, wy1: 1.2, wmLen: 10, wMouse: true, leader: ids[0], members: ids.slice(1), delay: "uniform" as const, delayF: 6 }, sf = { ...PUPPET_DEFAULT, lazy: 25 };      // Transform: Move X / Y, Face Cursor Turn (drawn pointing up: Forward Angle 0); Wave: a flutter that runs with the mouse; Flock: Uniform 6
+    for (const b of ids) s = { ...s, nodes: { ...s.nodes, [b]: { ...s.nodes[b], extra: { ...(s.nodes[b].extra ?? {}), pilotFwd: 0 } } } };      // Set Forward Angle 0° on each butterfly (drawn pointing up)
+    const of = { ...PILOT_DEFAULT, faceOn: true, face: "turn" as const, smooth: 5, wm: true, wy0: -1.2, wy1: 1.2, wmLen: 10, wMouse: true, leader: ids[0], members: ids.slice(1), delay: "uniform" as const, delayF: 6 }, sf = { ...PUPPET_DEFAULT, lazy: 25 };      // Transform: Move X / Y, Face Cursor Turn (drawn pointing up: Forward Angle 0); Wave: a flutter that runs with the mouse; Flock: Uniform 6
     s = pilotPath(s, ids, of, sf, null, 0, 140, (i) => ({ x: W * 0.3 + i * 7, y: s.frame.h * 0.3 - Math.sin(i / 13) * 120, click: false })).scene;
     s = note(s, "MOTION PILOT - Animate › 🕹 Motion Pilot (Ctrl+M): the mouse puppets the selected character or object. ● Record + Space = transform KEYS on its rows + one \"🕹 Puppet Clip\" on its 🎥 Motion row.\nBen: Transform Move X 1.0 / Y 0, Face Cursor Flip; Motion: Walk by Use Mouse Movement (his standing foot stays planted). Butterflies: Face Cursor Turn (Forward Angle 0°: drawn pointing up), Wave Move Amplitude, Flock Uniform 6 - the leader flies, the others follow.\nPlay it; select Ben, 🕹 Motion Pilot, 👁 Preview, Space, move the mouse - or right-click one of his Position X keys › Convert to Path.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }      // the note above the scene (not over Ben)
@@ -670,6 +671,40 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "MOTION PILOT SAMPLES - BUBBLES: Motion › Blend Motion = Fade In (Elastic motions), Use Mouse Click › Click to play, Flock Uniform 8: one click at frame 10, they appear one after another.\nFLAME: a group of 4 fire pictures; Blend Motion = Picture sequence, Use Mouse Movement - the pictures change while it is carried (its Picture row on the timeline).\nJELLYFISH: Scale W 1.2 on -Y (smaller as the mouse goes up), Wave Rotate; its position keys were converted to the green path (right-click a position key › Convert to Path) - select it: 🕹 Motion Pilot › Path Properties.");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
     return { scene: applyPose(s, 70), select: jr.id }; } },
+  { id: "pilot3", title: "37 · Motion Pilot: a cartoon car drives under the mouse and back - Move X, Flip, Y-axis Vibration (engine), its two tires turn (Rotating tires by mouse movement)", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 150 } }; const W = s.frame.w, H = s.frame.h, gy = H * 0.86, ink = "#26262e";
+    const road = { ...makeShape({ type: "rect", w: W + 200, h: H - gy + 60, r: 0 }, W / 2, gy + (H - gy) / 2 + 20, "#6c6f78", "Road"), stroke: null } as ShapeNode;
+    const line = makeShape({ type: "path", d: Array.from({ length: 12 }, (_, i) => `M ${i * 180 - 40} 0 L ${i * 180 + 60} 0 L ${i * 180 + 60} 10 L ${i * 180 - 40} 10 Z`).join(" ") }, 0, gy + 60, "#f1f1e6", "Road lines");
+    s = addNodes(s, [road, line]);
+    // the car: one group at its ground centre (Flip turns it there); the parts are drawn around (0, 0)
+    const sh = (nm: string, g: ShapeNode["geom"], x: number, y: number, c: string, sw = 5): ShapeNode => ({ ...makeShape(g, x, y, c, nm), stroke: sw ? { color: ink, width: sw } : null } as ShapeNode);
+    const grp = (nm: string, x: number, y: number): GroupNode => ({ id: "g" + Math.random().toString(36).slice(2, 9), kind: "group", name: nm, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: [] });
+    const car = grp("Car", W * 0.22, gy); s = addNodes(s, [car]);
+    const shadow = { ...sh("Shadow", { type: "ellipse", rx: 300, ry: 22 }, 0, 4, "#000000", 0), opacity: 0.22 } as ShapeNode;
+    const body = sh("Body", { type: "path", d: "M -290 -60 C -300 -110 -290 -150 -250 -160 L -170 -168 C -140 -230 -100 -262 -20 -265 L 70 -265 C 120 -262 150 -230 185 -170 L 250 -160 C 295 -150 305 -110 296 -62 C 292 -48 280 -42 265 -42 L -268 -42 C -282 -42 -288 -50 -290 -60 Z" }, 0, 0, "#e2463c");
+    const arches = sh("Arches", { type: "path", d: "M -232 -42 C -232 -81.8 -199.8 -114 -160 -114 C -120.2 -114 -88 -81.8 -88 -42 Z M 98 -42 C 98 -81.8 130.2 -114 170 -114 C 209.8 -114 242 -81.8 242 -42 Z" }, 0, 0, "#3a1714", 0);
+    const win = sh("Windows", { type: "path", d: "M -150 -172 C -125 -220 -95 -244 -35 -246 L -35 -172 Z M -15 -172 L -15 -246 L 62 -246 C 100 -244 125 -218 160 -172 Z" }, 0, 0, "#a9dcf2", 4);
+    const shine = { ...sh("Window shine", { type: "path", d: "M -110 -190 L -80 -232 L -66 -232 L -96 -190 Z M 20 -196 L 44 -236 L 56 -236 L 32 -196 Z" }, 0, 0, "#ffffff", 0), opacity: 0.7 } as ShapeNode;
+    const door = sh("Door line", { type: "path", d: "M -25 -168 L -25 -50 M -28 -120 L -28 -118 M 150 -165 L 150 -50" }, 0, 0, "#e2463c", 3);
+    const handle = sh("Door handle", { type: "rect", w: 34, h: 9, r: 4 }, -60, -128, "#f4f4f4", 3);
+    const head = sh("Headlight", { type: "ellipse", rx: 18, ry: 14 }, 278, -122, "#ffe774", 4);
+    const tail = sh("Tail light", { type: "rect", w: 16, h: 30, r: 5 }, -286, -118, "#ff3b3b", 4);
+    const bumpF = sh("Bumper front", { type: "rect", w: 60, h: 18, r: 8 }, 280, -54, "#c9ccd3", 4), bumpB = sh("Bumper back", { type: "rect", w: 60, h: 18, r: 8 }, -282, -54, "#c9ccd3", 4);
+    const tireB = grp("Tire back", -160, -42), tireF = grp("Tire front", 170, -42);
+    s = addNodes(s, [shadow, arches, body, win, shine, door, handle, head, tail, bumpF, bumpB, tireB, tireF], car.id);
+    // a tire: rubber, a silver hubcap with 5 spokes and a red dot (so the roll can be seen)
+    const kids = (): ShapeNode[] => [sh("Rubber", { type: "ellipse", rx: 58, ry: 58 }, 0, 0, "#2c2c33"), sh("Hubcap", { type: "ellipse", rx: 34, ry: 34 }, 0, 0, "#d6d9e0", 4),
+      sh("Spokes", { type: "path", d: Array.from({ length: 5 }, (_, i) => { const a = (i * 72 - 90) * Math.PI / 180, c = Math.cos(a), n = Math.sin(a), q = (r: number, o: number) => `${(c * r - n * o).toFixed(1)} ${(n * r + c * o).toFixed(1)}`; return `M ${q(8, -4)} L ${q(31, -6)} L ${q(31, 6)} L ${q(8, 4)} Z`; }).join(" ") }, 0, 0, "#8a8e98", 0),
+      sh("Hub", { type: "ellipse", rx: 9, ry: 9 }, 0, 0, "#5b5f69", 3), sh("Valve dot", { type: "ellipse", rx: 6, ry: 6 }, 0, -46, "#e2463c", 0)];
+    s = addNodes(s, kids(), tireB.id); s = addNodes(s, kids(), tireF.id);
+    // the take: drives right, waits, backs to the left (Flip faces it the way it goes); Y-axis Vibration = the engine; Rotating tires by mouse movement
+    const tires = PROP_MOTIONS.find((q) => q.id === "pm_tires")!;
+    const o = { ...PILOT_DEFAULT, mx: 1, my: 0, faceOn: true, face: "flip" as const, wm: true, wx0: 0, wx1: 0, wy0: -0.3, wy1: 0.3, wmLen: 3, motion: true, mKind: "anim" as const, mId: tires.id, mName: tires.name, trig: "move" as const, mSpeed: 3 };
+    const bx = (i: number) => (i < 70 ? i * 13 : i < 84 ? 69 * 13 : (69 - (i - 84) * 1.3) * 13);
+    s = pilotPath(s, [car.id], o, { ...PUPPET_DEFAULT, lazy: 30 }, { kind: "anim", anim: tires }, 0, 140, (i) => ({ x: W * 0.22 + bx(i), y: gy, click: false })).scene;
+    s = note(s, "MOTION PILOT - A CAR: select the Car, 🕹 Motion Pilot (Ctrl+M). Transform Move X 1.0 / Y 0, Face Cursor Flip; Wave › Y-axis Vibration (the engine shakes it a little); Motion › Blend Motion = Prop motions › Rotating tires, Use Mouse Movement:\nits parts named \"Tire front\" and \"Tire back\" turn while it moves (the red dot shows the roll) and stop when the mouse stops. Play it, or ● Record your own take.");
+    { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
+    return { scene: applyPose(s, 30), select: car.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

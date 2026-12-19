@@ -4,7 +4,8 @@
 // world as a dot with its heading. Drag a dot = its ground X and Z; drag its blue arrow = only its depth (toward / away from the camera);
 // the mouse wheel over a dot = depth too (Shift = bigger steps). With Auto-key on, keys on Ground X / Z already, or the 🎞 Motion clip
 // window open it is a key at the playhead. The main canvas follows live (size, in front of / behind props).
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
+import { Z_FOCAL } from "../core/geom";
 import { useApp } from "./store";
 import { setKey } from "../core/anim";
 import type { Id, Obj3, Scene } from "../core/types";
@@ -50,10 +51,56 @@ export function depthStep(id: Id, d: number) {
   const s = S().doc.scene, st = stageOf(rigOf(s.nodes[id])); if (!st || !s.world) return; const y = s.world.cam.yaw * D;
   S().setScene(placed(s, id, st.x + Math.sin(y) * d, st.z + Math.cos(y) * d), "3D View: depth", "v3dz:" + id);
 }
+// Objects (Z) (owner 2026-12-19: "Move Z ... does not show in the 3D View"): every top object of the scene from above - x across, its Z
+// (Position Z, nearer +) toward the camera at the bottom. The picture is the line Z 0; nearer objects draw bigger and in front.
+// Drag a dot = X and Z; the blue arrow / mouse wheel = only Z. A key when Auto-key is on or the object already has keys.
+export const zObjs = (s: Scene): Id[] => s.root.filter((id) => s.nodes[id]?.visible !== false);
+export function ObjZ() {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), svg = useRef<SVGSVGElement>(null), hold = useRef<{ x0: number; x1: number; z0: number } | null>(null);
+  const ids = zObjs(sc), fw = sc.frame.w;
+  const xs = ids.map((id) => sc.nodes[id].t.x), zs = ids.map((id) => sc.nodes[id].t.z ?? 0);
+  const fit = hold.current ?? { x0: Math.min(0, ...xs) - 150, x1: Math.max(fw, ...xs) + 150, z0: Math.min(-1200, ...zs.map((z) => z - 300)) };
+  const kx = (W - 2 * PAD) / (fit.x1 - fit.x0), kz = (H - 2 * PAD - 10) / (Z_FOCAL - fit.z0);
+  const sx = (x: number) => PAD + (x - fit.x0) * kx, sy = (z: number) => PAD + (z - fit.z0) * kz;
+  const pt = (e: { clientX: number; clientY: number }): [number, number] => { const b = svg.current!.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * H]; };
+  const put = (s: Scene, id: Id, x: number, z: number): Scene => { const n = s.nodes[id]; return { ...s, nodes: { ...s.nodes, [id]: { ...n, t: { ...n.t, x: Math.round(x), z: Math.round(Math.min(z, Z_FOCAL * 0.9)) } } } }; };
+  const startDrag = (e: React.PointerEvent, id: Id, mode: "xz" | "z") => {
+    e.stopPropagation(); e.preventDefault(); if (e.button !== 0) return; S().select([id]);
+    const base = S().doc.scene, n0 = base.nodes[id], p0 = pt(e); hold.current = fit; let moved = false;
+    const mv = (ev: PointerEvent) => { const p = pt(ev); moved = true;
+      S().preview(put(base, id, mode === "z" ? n0.t.x : n0.t.x + (p[0] - p0[0]) / kx, (n0.t.z ?? 0) + (p[1] - p0[1]) / kz)); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); hold.current = null; if (moved) S().commitFrom(base, mode === "z" ? "3D View: Position Z" : "3D View: Position X and Z"); else useApp.setState({}); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  };
+  const wheel = (e: React.WheelEvent) => { const id = (e.target as Element).closest("[data-v3zobj]")?.getAttribute("data-v3zobj"); if (!id) return; e.preventDefault();
+    const s = S().doc.scene, n = s.nodes[id]; S().setScene(put(s, id, n.t.x, (n.t.z ?? 0) + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 250 : 50)), "3D View: Position Z", "v3zz:" + id); };
+  const cam: [number, number] = [sx(fw / 2), sy(Z_FOCAL)], far = sy(fit.z0), t = (far - cam[1]) / (sy(0) - cam[1]);
+  const ray = (x: number) => cam[0] + (sx(x) - cam[0]) * t;
+  return <div data-v3zview="1">
+    <svg ref={svg} className="v3d-svg" viewBox={`0 0 ${W} ${H}`} width="100%" onWheel={wheel}>
+      <rect x={0} y={0} width={W} height={H} className="v3d-bg" />
+      <polygon points={`${cam[0]},${cam[1]} ${ray(0)},${far} ${ray(fw)},${far}`} className="v3d-view" />
+      <line x1={sx(0)} y1={sy(0)} x2={sx(fw)} y2={sy(0)} className="v3z-pic" /><text x={sx(fw) + 3} y={sy(0) + 3} className="v3z-lab">Z 0</text>
+      <g className="v3d-cam" transform={`translate(${cam[0]},${cam[1]})`}><rect x={-9} y={-5} width={18} height={12} rx={2} /><polygon points="-5,-5 5,-5 8,-11 -8,-11" /><text y={22} textAnchor="middle">📷 camera</text></g>
+      {[...ids.filter((id) => !sel.includes(id)), ...ids.filter((id) => sel.includes(id))].map((id) => { const n = sc.nodes[id], x = sx(n.t.x), y = sy(n.t.z ?? 0), on = sel.includes(id);      // the selected on top (dots that overlap)
+        return <g key={id} data-v3zobj={id} className={"v3d-char" + (on ? " on" : "")}>
+          <g className="v3d-z" data-v3zz={id} onPointerDown={(e) => startDrag(e, id, "z")}><line x1={x} y1={y} x2={x} y2={y - 22} /><polygon points={`${x - 5},${y - 18} ${x + 5},${y - 18} ${x},${y - 27}`} /><title>Drag = only its Z (nearer + toward the camera)</title></g>
+          <circle cx={x} cy={y} r={on ? 7 : 5.5} data-v3zdot={id} onPointerDown={(e) => startDrag(e, id, "xz")}><title>{n.name}: Z {Math.round(n.t.z ?? 0)} · drag = X and Z · wheel = Z</title></circle>
+          <text x={x + 9} y={y + 4} className="v3d-name">{n.name}</text>
+        </g>; })}
+    </svg>
+    <p className="dim v3d-help">Objects from above: the line Z 0 is the picture; nearer the camera (Z +) = bigger and in front. Drag a dot = X and Z · blue arrow / wheel = Z only · a key with Auto-key on or when the object has keys.</p>
+  </div>;
+}
 export function View3D() {
+  const w0 = useApp((s) => s.doc.scene.world), [tab, setTab] = useState<"world" | "z">("world");
+  const make = <button className="mini pri v3d-make" onClick={() => S().setScene(applyWorldTemplate(S().doc.scene, "w-street"), "3D street")}>Make a 3D street</button>;
+  if (!w0?.on) return <div className="v3d" data-v3d="1"><ObjZ /><p className="ced-p">No 3D world in this scene (a camera, props and a ground the characters stand on).</p>{make}</div>;
+  return <div className="v3d" data-v3d="1"><div className="v3d-tabs">{(["world", "z"] as const).map((k) => <button key={k} className={"mini" + (tab === k ? " on" : "")} data-v3dtab={k} onClick={() => setTab(k)}>{k === "world" ? "3D world" : "Objects (Z)"}</button>)}</div>{tab === "z" ? <ObjZ /> : <World3D />}</div>;
+}
+function World3D() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), drag = useRef<{ fit: Fit } | null>(null), svg = useRef<SVGSVGElement>(null);
-  const w = sc.world;
-  if (!w?.on) return <div className="v3d"><p className="ced-p">No 3D world in this scene. A 3D world has a camera, props and a ground the characters stand on.</p><button className="mini pri v3d-make" onClick={() => S().setScene(applyWorldTemplate(S().doc.scene, "w-street"), "3D street")}>Make a 3D street</button></div>;
+  const w = sc.world!;
   const fit = drag.current?.fit ?? fitOf(sc)!, chars = stageChars(sc), selChar = sel.find((id) => rigOf(sc.nodes[id]));
   const pt = (e: React.PointerEvent | React.WheelEvent): [number, number] => { const b = svg.current!.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * H]; };
   const startDrag = (e: React.PointerEvent, id: Id, mode: "xz" | "z") => {
@@ -72,7 +119,7 @@ export function View3D() {
   const onStage = selChar ? !!stageOf(rigOf(sc.nodes[selChar])) : false;
   const turnOn = () => { if (!selChar) return; const s0 = S().doc.scene, n = s0.nodes[selChar], g = groundAt(w.cam, s0.frame.w, s0.frame.h, n.t.x, n.t.y);
     S().setScene(setRig(s0, selChar, (r) => ({ ...r, stage: { face: true, ...(r.stage ?? {}), on: true, x: g?.[0] ?? w.cam.x, z: g?.[1] ?? w.cam.z + 1200, h: w.cam.yaw + 180 } })), "Stand in the 3D world"); };
-  return <div className="v3d" data-v3d="1">
+  return <div>
     <svg ref={svg} className="v3d-svg" viewBox={`0 0 ${W} ${H}`} width="100%" onWheel={(e) => { const id = (e.target as Element).closest("[data-v3dchar]")?.getAttribute("data-v3dchar"); if (!id) return; e.preventDefault(); depthStep(id, (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 250 : 50)); }}>
       <rect x={0} y={0} width={W} height={H} className="v3d-bg" />
       {grid.map((g) => { const a = toS(fit, g, -20000), b = toS(fit, g, 20000), c = toS(fit, -20000, g), d = toS(fit, 20000, g); return <g key={g}><line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="v3d-grid" /><line x1={c[0]} y1={c[1]} x2={d[0]} y2={d[1]} className="v3d-grid" /></g>; })}

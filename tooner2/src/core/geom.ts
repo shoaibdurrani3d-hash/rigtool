@@ -2,9 +2,13 @@
 import type { BNode, Camera, Geom, Paint, Scene, SceneNode, Stroke, Texture, Transform } from "./types";
 
 export type Aff = [number, number, number, number, number, number];      // x' = a x + c y + e, y' = b x + d y + f
+// Z (depth toward the viewer, Cartoon Animator's Z): a perspective size about the object's own origin - Z_FOCAL units = the camera's
+// distance, so z = 500 is twice as big, z = -1000 half as big. Drawing order: zSorted (core/doc.ts).
+export const Z_FOCAL = 1000;
+export const zScale = (z: number | undefined) => (z ? Z_FOCAL / (Z_FOCAL - Math.min(z, Z_FOCAL * 0.9)) : 1);
 export const affOf = (t: Transform): Aff => {
-  const r = (t.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-  const k = t.k ?? 0; return [c * t.sx, s * t.sx, c * k - s * t.sy, s * k + c * t.sy, t.x, t.y];
+  const r = (t.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), P = zScale(t.z);
+  const k = t.k ?? 0; return [c * t.sx * P, s * t.sx * P, (c * k - s * t.sy) * P, (s * k + c * t.sy) * P, t.x, t.y];
 };
 export const affMul = (m: Aff, n: Aff): Aff => [
   m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],

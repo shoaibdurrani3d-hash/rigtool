@@ -8,7 +8,7 @@
 import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTexture, strokePad, texReady, worldAff, type Aff } from "../core/geom";
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
-import { depthSortRuns, drawOrder } from "../core/doc";
+import { depthSortRuns, drawOrder, zSorted } from "../core/doc";
 import { stageSort } from "../core/stage";
 import { mapLightOf, specFor, type MapSpec } from "../core/objmaps";
 import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
@@ -609,7 +609,7 @@ export class Renderer {
         const df = dfr + (eff?.df ?? 0);
         if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time
         const ph = phAt(tm)?.get(id);
-        const t = eff || ph ? { k: nd.t.k, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)) * (eff?.sx ?? 1), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) * (eff?.sy ?? 1) } : nd.t;
+        const t = eff || ph ? { k: nd.t.k, z: nd.t.z, x: nd.t.x + (eff?.dx ?? 0) + (ph?.dx ?? 0), y: nd.t.y + (eff?.dy ?? 0) + (ph?.dy ?? 0), rot: nd.t.rot + (eff?.drot ?? 0) + (ph?.drot ?? 0), sx: nd.t.sx * (1 + (eff?.ds ?? 0)) * (eff?.sx ?? 1), sy: nd.t.sy * (1 + (eff?.ds ?? 0)) * (eff?.sy ?? 1) } : nd.t;
         let local = affMul(parent, affOf(t));
         if (dl?.some((x) => x.m.type === "ffd" || x.m.type === "bones")) ffdW.set(id, local);
         let o = op * nd.opacity * (eff?.op ?? 1);
@@ -664,7 +664,7 @@ export class Renderer {
           const prevMap = mapCur, gms = specFor(nd, mapAuto, MI?.get(nd.id));
           if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(nd.children, local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
+          walk(zSorted(scene, nd.children), local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
         }
         const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd" || c.m.type === "bones") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd" && c.m.type !== "bones") : dc;
         if (odc.length) { const r = deformCached(scene, nd, odc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
@@ -795,7 +795,7 @@ export class Renderer {
         }
       }
     };
-    walk(scene.root, [1, 0, 0, 1, 0, 0], 1);
+    walk(zSorted(scene, scene.root), [1, 0, 0, 1, 0, 0], 1);
     if (sfxScreen.flash) { const fl = flashShape(fw, fh, sfxScreen.flash.color); override.set(fl.id, fl); walk([fl.id], [1, 0, 0, 1, 0, 0], sfxScreen.flash.a); override.delete(fl.id); }      // a caption emotion's flash
     const ordered = stageSort(scene, depthSortRuns(scene, vis, (v) => v.nd), (v) => v.nd);      // + characters on the 3D stage among the world objects by distance      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
