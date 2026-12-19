@@ -2650,7 +2650,37 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   path follower's middle can pick its path; "Picture sequence" is offered for any group of 2+ (the car shows "13 pictures");
   Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
 
-### NEW BASE CHARACTERS (MOCKUP, WAITING FOR THE OWNER'S OK) 2026-12-19
+### MAX AND MIA BUILT (owner 2026-12-19 "Build Max and Mia") - Ready-made tiles Max / Mia
+- Files: tests/browser/mockchars/gen.py (`python3 -I gen.py src/data/chars app` = the app's data, ~4 s) -> src/data/chars/max.json,
+  mia.json (per view 0 / 45 / 90 / 135 / 180: every part's colour shapes, part order, joints; the head's shell + hair per angle; each
+  face feature drawn once from the front + its box at every angle). src/modes/baseChars.ts = addBaseChar(scene, data, x, y) builds the
+  rig; modes/character.tsx addBaseChar("max" | "mia") + the two tiles; guide ch-char; tests/unit/baseChars.test.ts (12 tests).
+- HOW IT IS BUILT (all existing engine paths, no core change): bipedBones() with every view's rest set from the model's joints (foot
+  bone ang 0 as the biped has it); body parts = a group per part, each shape with extra.views (rig.morph "swap": the 5 drawings swap,
+  the left views mirror); a view's drawing is stored in the part's own space (M0 x inv(Mview) of its bone); arms / legs = one part on
+  two bones (setPartSkin + bendPreset "elbow": a clear elbow / knee; "round" was a rubber curve); hips = own part on the hips bone
+  over the shirt's hem; hands / feet on their own bones (endsFollow). Part names as Ben's SVG: _L / _R = the picture's side (arm_L is
+  on bone uaR). Head = 360 head, layout "full": "face" (skull + ears + shade) and "hair_front" (and Mia's "hair_back", its own part on
+  the head bone) are SPRITE layers with 8 elements (5 angles + 3 mirrored), picked per pad point (0, +-0.5, +-1, +-1.5, 2); eyes /
+  irises / brows / blush / mouth are front drawings with xf (move, sx, sy, hide) per point from the model; ensureFx makes the
+  expressions; the mouth = "Neutral" (the model's) + Ben's Smile and 12 lip-sync mouths fitted; features masked by the face.
+- hideAway (Ben's shin-hiding) is OFF here: with it a foot floated beside the knee in the front / back run.
+- CHECKED IN THE APP (real canvas, GPU bend): 5 views + 3 mirrored; poses (arms up, elbows 90, T, knee forward, step at 45 / 90 / 135,
+  sit, bow, lean); library walk / run / sitdown from 5 sides at once (bakeMClip like the 5 dummies): nothing detaches, legs do not
+  cross; expressions + lip-sync mouths at 0 / 45 / 90; keys on rig.view / rig.hx / rig.e.* play; by clicks: tile (0.1 s), Body turn
+  pad, Pose drag (FK forearm, IK hand handle), Face mode > Face Key Editor opens, Character Editor opens and every step shows (views
+  1.1 s, skeleton 0.8 s), Motion Pilot Ctrl+M Preview + Record ("Recorded frames 0-31"); a spring on Mia's hair (bones mod on
+  hair_back) changes the frames; timings: build 110 ms, setFrame 6-10 ms with 3-5 characters. No console errors.
+- KNOWN, NOT FIXED: (1) between two drawn angles the body / head drawing swaps (no morph) - features slide, the shell pops; (2) a
+  back-kicked shin seen from behind ends at the knee with no foot (the foot is drawn under the leg); (3) library "sitdown" last pose
+  from the front / back: legs straight out to the sides (the engine's projection of that motion, same on any biped); (4) hands are
+  mittens drawn per view - no hand sprites / bone hands set up; no toe bones; (5) Mia's hair order follows the BODY view only (a head
+  turned alone on a front body keeps the hair behind the body); (6) FFD layer only added, not keyed / watched; Sprite Editor, Layer
+  Editor, 360 Head Creator window, Facial Animation Setup window, View Studio edits, Blender export NOT opened on them.
+- Character Editor faults seen 12-19 (parts attach by themselves after SVG import, joints on the mouth at step 3 for Ben, slow step
+  switches) are still open.
+
+### NEW BASE CHARACTERS (MOCKUP, APPROVED) 2026-12-19
 - Owner (angry, rightly): the walking-Bashir spring demo "looks ridiculous"; the whole character system of the last 2 weeks has "so
   many bugs and loading issues"; Ben never got a proper 360 and not even proper front poses. "make a character with body, hands, leg
   and face and make it workable with all the features from 2d to 3d motion. first create one or 2 male and female character".
