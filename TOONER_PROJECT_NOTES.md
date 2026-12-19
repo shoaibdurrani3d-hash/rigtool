@@ -2650,6 +2650,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   path follower's middle can pick its path; "Picture sequence" is offered for any group of 2+ (the car shows "13 pictures");
   Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
 
+### NEW BASE CHARACTERS (MOCKUP, WAITING FOR THE OWNER'S OK) 2026-12-19
+- Owner (angry, rightly): the walking-Bashir spring demo "looks ridiculous"; the whole character system of the last 2 weeks has "so
+  many bugs and loading issues"; Ben never got a proper 360 and not even proper front poses. "make a character with body, hands, leg
+  and face and make it workable with all the features from 2d to 3d motion. first create one or 2 male and female character".
+- MY FAULTS (say them first next time): built too fast, checked with my own scripts on my own demo scenes, matched CTA's control names
+  not its quality, sent results I had not watched. RULE FROM NOW: no new features until the character pipeline is solid; every result
+  is watched in the app (video) on real files before it is sent; Ben's bad poses were MY rigging, not his art - do not blame the art.
+- Mockup: tests/browser/mockchars/new-base-characters.png (gen.py = the generator, sheet.cjs = the sheet). Max and Mia: each ONE 3D
+  model (lofts of ellipsoids per part: head, body, arm / hand / leg / foot L+R, Mia + hair_back), drawn from 0 / 45 / 90 / 135 / 180
+  by a z-buffer per part with a colour-region id per pixel (the face is painted on the head surface: eyes, brows, lashes, mouth, blush)
+  and traced to smooth vector paths = the 5 view slots' art, all matching; the joints are projected from the same model = exact bones
+  per view. Coloured outlines (a darker tone of each fill); the hips have no line (the thighs carry it).
+- If OK -> build: import as Ready-made characters (views + exact skeleton), then check IN THE APP with video: front poses (stand, wave,
+  sit, kneel), walk + run from front / 3/4 / side / back, face (blink, look, lip-sync, head turn), free bones + springs, FFD, Motion
+  Pilot, and timings (open / scrub / play). Also open: Character Editor faults seen 12-19 (parts attach by themselves after import,
+  head / neck joints on the mouth at ③, 1.4 s step switches).
+- Spring speed fix cb4ab79 (springs re-simulated every frame on a walking rig character) is pushed, not yet in an installer.
+
 ### SPRINGS ON A RIGGED, ANIMATED CHARACTER 2026-12-19 (owner: "how can we add spring motion on a character that already has bones and animation (walking / running) - on its clothes or any body part; make a project file and a video using the attached shot" = The Portrait shot 8, Bashir)
 - How: select the PART in the Scene list (e.g. "Bashir · Body" = his vest; a click on the canvas picks the whole character), 🦴 Bone
   Editor (Shift+B) › Add Bone: a chain on the part (Vest top -> Vest hem), Spring Editor (Shift+S) › a preset on the lower bone
