@@ -74,3 +74,25 @@ describe("V6b free bones", () => {
     expect(restrictSkin(sk, undefined)).toBe(sk); expect(restrictSkin(sk, { only: ["nope"] })).toBeNull();
   });
 });
+
+// owner 2026-12-19: springs on a part of a rigged character that already walks (bones on the vest / an arm of a rig character)
+import { addStickPerson } from "../../src/core/stickPerson";
+import { rigOf as rigOf19 } from "../../src/core/rig";
+import { setKey as setKey19, newAnim as newAnim19 } from "../../src/core/anim";
+import { springWorldAt, worldAt as worldAt19, springAt as springAt19 } from "../../src/core/freeBones";
+import { newMod as newMod19 } from "../../src/core/mods";
+import { emptyScene as emptyScene19 } from "../../src/core/doc";
+describe("springs on a part of a rigged character", () => {
+  it("the spring reads where the rig's bones put the part (not only its own keys), so the arm's swing drives it", () => {
+    let s: Scene = { ...emptyScene19(), anim: { ...newAnim19(), frames: 48 } }; const a = addStickPerson(s, 500, 800); s = a.scene;
+    const rig = rigOf19(s.nodes[a.id])!, part = rig.parts.find((q) => q.bone === "uaL")!.node;
+    for (const [f, v] of [[0, -60], [12, 60], [24, -60], [36, 60], [48, -60]] as const) s = setKey19(s, a.id, "rig.r.uaL", f, v);      // the arm swings (a walk's arm)
+    const W0 = springWorldAt(s, part, 0), W12 = springWorldAt(s, part, 12);
+    expect(Math.abs(Math.atan2(W12[1], W12[0]) - Math.atan2(W0[1], W0[0]))).toBeGreaterThan(1);      // the posed part turns with the arm (~120°)
+    expect(worldAt19(s, part, 12)).toEqual(worldAt19(s, part, 0));      // (keys alone do not see it: the old reading)
+    const m = newMod19("bones", [part]);
+    s = { ...s, mods: [{ ...m, p: { ...m.p, bones: JSON.stringify([{ id: "b1", n: "Up", par: null, h: [0, 0], t: [0, 40] }, { id: "b2", n: "Low", par: "b1", h: [0, 40], t: [0, 80] }]), spr: JSON.stringify([{ id: "g", name: "Loose", bones: ["b2"], bounce: 60, speed: 20, gravity: 0, cw: 90, ccw: 90, translate: false, stretch: 0, squash: 0 }]) } }] };
+    const mx = Math.max(...[3, 6, 9, 15, 18, 21].map((f) => Math.abs(springAt19(s, s.mods![0], f, 24)!.get("b2")![0])));
+    expect(mx).toBeGreaterThan(0.05);      // the loose forearm trails the swing (radians)
+  });
+});

@@ -2650,6 +2650,19 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   path follower's middle can pick its path; "Picture sequence" is offered for any group of 2+ (the car shows "13 pictures");
   Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
 
+### SPRINGS ON A RIGGED, ANIMATED CHARACTER 2026-12-19 (owner: "how can we add spring motion on a character that already has bones and animation (walking / running) - on its clothes or any body part; make a project file and a video using the attached shot" = The Portrait shot 8, Bashir)
+- How: select the PART in the Scene list (e.g. "Bashir · Body" = his vest; a click on the canvas picks the whole character), 🦴 Bone
+  Editor (Shift+B) › Add Bone: a chain on the part (Vest top -> Vest hem), Spring Editor (Shift+S) › a preset on the lower bone
+  (Slow, Limit Angle 20). The free bones live in the part's own space, so they ride wherever the rig / the walk clip puts it.
+- FIXED (found doing it): the spring sim read the target's world only from t KEYS up the parent chain (freeBones.worldAt), so a part
+  placed by the rig's bones / a 3D motion clip never moved for the springs (0.6° of lag on a walking arm). springWorldAt: a target
+  inside a rig character = applyPose of that character alone at frame k (keep = its root); chainKey skips the t of nodes inside the
+  rig (they change with every posed frame; the rig keys / clips are in the anim the cache hangs on). Used by the bone springs and the
+  FFD lattice spring. Test: freeBones.test.ts "springs on a part of a rigged character".
+- Demo (scratchpad spr/build.cjs): shot 8 + Walk (Animation 3D, 90°, 3 loops, root motion, Bashir moved 330 left so he walks to the
+  tripod and stops at 72; 96 frames) + bones/springs on the vest (Slow, bounce 70, speed 22, limit 20) and each arm (forearm + hand,
+  Slow, bounce 60, speed 20, limit 70). Video = the same shot without / with springs side by side, normal + half speed.
+
 ### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes

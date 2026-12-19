@@ -11,7 +11,8 @@
 // FFD SPRING: an FFD layer's lattice points lag the same way (Spring on FFD: jelly on a jump).
 import type { Id, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, type Aff } from "./geom";
-import { MODK, poseNode, valueAt, type Key } from "./anim";
+import { MODK, applyPose, poseNode, rootOf, valueAt, type Key } from "./anim";
+import { rigOf } from "./rig";
 import type { Modifier } from "./mods";
 import { skinBlend } from "./skinFast";
 
@@ -196,6 +197,16 @@ export function worldAt(s: Scene, id: Id, k: number): Aff {
   while (n && d++ < 999) { m = affMul(affOf(poseNode(s, n, k).t), m); n = n.parent ? s.nodes[n.parent] : undefined; }
   return m;
 }
+// owner 2026-12-19 ("add spring on the clothes of a character that already has bones and a walk"): bones on a PART of a rigged
+// character - the part is placed by the rig's bones (the walk clip, the pose keys), not by keys of its own, so the springs read where
+// the posed scene puts it (applyPose of that character alone, per frame of the sim)
+const inRig = (s: Scene, id: Id): boolean => { for (let n = s.nodes[s.nodes[id]?.parent ?? ""], d = 0; n && d++ < 999; n = n.parent ? s.nodes[n.parent] : undefined!) if (rigOf(n)) return true; return false; };
+export function springWorldAt(s: Scene, id: Id, k: number): Aff {
+  if (!inRig(s, id)) return worldAt(s, id, k);
+  const P = applyPose(s, k, new Set([rootOf(s, id)])); let n: SceneNode | undefined = P.nodes[id], m: Aff = [1, 0, 0, 1, 0, 0], d = 0;
+  while (n && d++ < 999) { m = affMul(affOf(n.t), m); n = n.parent ? P.nodes[n.parent] : undefined; }
+  return m;
+}
 // owner 2026-12-10 (the timeline showed "? turn" rows): the keys of bones that are gone go with them
 export function pruneBoneKeys(s: Scene, modId: string, bones: FBone[]): Scene {
   const tr = s.anim?.tracks[MODK + modId]; if (!tr) return s; const ids = new Set(bones.map((b) => b.id)), nt: typeof tr = {}; let gone = false;
@@ -218,7 +229,7 @@ function cacheFor(s: Scene, key: string, frames: number, run: () => Map<string, 
 }
 // owner 2026-12-10 (playback at 3 fps): the posed scene carries this frame's keyed values - they must not be in the key (the keys are, via
 // the anim object the cache hangs on), or every frame re-simulated every frame
-const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = []; let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { const tr = s.anim?.tracks[n.id]; ids.push(n.id, tr ? Object.entries(n.t).filter(([k]) => !tr["t." + k]?.length) : n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
+const chainKey = (s: Scene, id: Id) => { const ids: unknown[] = [], rigd = inRig(s, id); let n: SceneNode | undefined = s.nodes[id], d = 0; while (n && d++ < 99) { const tr = s.anim?.tracks[n.id]; if (rigd && inRig(s, n.id)) { ids.push(n.id); n = n.parent ? s.nodes[n.parent] : undefined; continue; } ids.push(n.id, tr ? Object.entries(n.t).filter(([k]) => !tr["t." + k]?.length) : n.t); n = n.parent ? s.nodes[n.parent] : undefined; } return JSON.stringify(ids); };
 const staticP = (p: Modifier["p"], s?: Scene, mid?: string) => { const tr = mid ? s?.anim?.tracks[MODK + mid] : undefined; return JSON.stringify(Object.entries(p).filter(([k]) => !/^(r|s|x|y)_/.test(k) && k !== "intensity" && !tr?.["p." + k]?.length)); };
 
 // one step of every spring bone: the bones' world matrix W now and the settings p now -> the spring offsets (per bone [dA, length ratio,
@@ -268,7 +279,7 @@ export function springSim(s: Scene, m: Modifier, N: number, fps: number): Map<st
     const step = (k: number, warm: boolean) => { const pk = modPAt(s, m, k), on = sprOnV(pk.sprOn);
       if (!on) { const off: SpringOff = new Map(); for (const id of out.keys()) { const v = last.get(id) ?? [0, 1, 0, 0]; off.set(id, [v[0] * 0.55, 1 + (v[1] - 1) * 0.55, v[2] * 0.55, v[3] * 0.55]); } last = off; was = false; for (const [id, v] of off) out.get(id)!.set(v, k * 4); return; }
       if (!was) { stepper = springStepper(def, groups); was = true; }
-      const off = stepper(worldAt(s, target, k), pk, warm, fps); last = off; for (const [id, v] of off) out.get(id)!.set(v, k * 4); };
+      const off = stepper(springWorldAt(s, target, k), pk, warm, fps); last = off; for (const [id, v] of off) out.get(id)!.set(v, k * 4); };
     for (const b of boneOrder(def.bones)) if (groups.some((g) => g.bones.includes(b.id))) out.set(b.id, new Float32Array((N + 1) * 4));
     for (let i = 0; i < 2 * fps; i++) step(0, true);      // settle at the first pose (gravity droop) before frame 0
     for (let k = 0; k <= N; k++) step(k, false);
@@ -360,7 +371,7 @@ export function ffdSpringPts(s: Scene, m: Modifier, nx: number, ny: number, B: {
   const target = m.targets[0], N = Math.max(1, Math.ceil(Math.max(f, s.anim?.frames ?? 0))), key = "ffd|" + m.id + "|" + staticP(m.p) + "|" + chainKey(s, target) + "|" + fps + "|" + nx + "x" + ny + "|" + [B.x0, B.y0, B.x1, B.y1].join(",");
   const sim = cacheFor(s, key, N, () => {
     const n = nx * ny, out = new Float32Array((N + 1) * n * 2), step = ffdSpringStepper(sp, nx, ny, B);
-    const run = (k: number, warm: boolean) => { out.set(step(worldAt(s, target, k), driven(k), warm, fps), k * n * 2); };
+    const run = (k: number, warm: boolean) => { out.set(step(springWorldAt(s, target, k), driven(k), warm, fps), k * n * 2); };
     for (let i = 0; i < 2 * fps; i++) run(0, true);
     for (let k = 0; k <= N; k++) run(k, false);
     return new Map([["pts", out]]);
