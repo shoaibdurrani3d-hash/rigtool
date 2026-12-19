@@ -274,56 +274,121 @@ def _scaled(f, k): return lambda p, tt: f(p / k, tt)
 FEATS = {"blush_l": ["blush l"], "blush_r": ["blush r"], "eye_l": ["eye white l", "lash l"], "eye_r": ["eye white r", "lash r"], "iris_l": ["pupil l", "eye light l"], "iris_r": ["pupil r", "eye light r"],
          "brow_l": ["brow l"], "brow_r": ["brow r"], "mouth": ["mouth"]}
 def export_app(ch, views, KA, lw=0.75):
-    fmt = lambda v: f"{(v[0] + X0) * KA:.1f} {(v[1] - Y1) * KA:.1f}"
+    # MORPHING DRAWINGS (owner 2026-12-19 fault: "the drawing swaps between angles"): every colour region is matched across the views by
+    # where it is ON THE MODEL (its 3D centroid), then drawn with the SAME number of points in every view, starting at the point straight
+    # above its middle, so the app turns it smoothly from one view to the next (same points = a true in-between, like the stick person).
     lname = [l["name"] for l in ch.layers]
-    def shapes(lid, only=None):                 # the regions of a layer-id picture as shapes, layer by layer (surface paint after its surface)
-        out = []
-        for k in sorted((int(q) for q in np.unique(lid[lid >= 0])), key=lambda q: (0 if ch.layers[q]["over"] is None else 1, ch.layers[q]["rank"], q)):
+    def regions(name, prims, deg, only=None):
+        th = math.radians(deg); lid, depth = render_part(ch, prims, th, name); Vp, sh = part_view(ch, name, th); out = []
+        for k in (int(q) for q in np.unique(lid[lid >= 0])):
             L = ch.layers[k]
             if only is not None and L["name"] not in only: continue
-            regs = []
-            for P in trace(lid == k):
-                d = to_path(P, fmt)
-                if d: regs.append((float(P[:, 0].mean()), d))
-            for i, (_, d) in enumerate(sorted(regs)): out.append(dict(n=f'{L["name"]}#{i}', d=d, f=L["color"], s=L["ink"] if L["line"] else None, r=(0 if L["over"] is None else 1000) + k))
+            m = lid == k; ii, jj = np.nonzero(m)
+            for P in trace(m):
+                a = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+                cx = np.sum((P[:, 0] + np.roll(P[:, 0], -1)) * (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])) / (6 * a)
+                cy = np.sum((P[:, 1] + np.roll(P[:, 1], -1)) * (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])) / (6 * a)
+                n = int(np.argmin((jj - cx) ** 2 + (ii - cy) ** 2)); z = float(depth[ii[n], jj[n]])
+                q = np.array([X0 + cx / S, Y1 - cy / S, z]); mc = Vp.T @ (q - sh)
+                out.append(dict(k=k, P=P, mc=mc, area=abs(a)))
         return out
-    def box(mask):
-        ii, jj = np.nonzero(mask)
-        if not len(ii): return None
-        x0, x1 = X0 + jj.min() / S, X0 + (jj.max() + 1) / S; y0, y1 = ii.min() / S - Y1, (ii.max() + 1) / S - Y1
-        return [round((x0 + x1) / 2 * KA, 2), round((y0 + y1) / 2 * KA, 2), round((x1 - x0) * KA, 2), round((y1 - y0) * KA, 2), int(len(ii))]
-    res = dict(name=ch.name, lw=round(lw * KA, 2), views={}, head=dict(shell={}, hair={}, feats={}), parts=[n for n in ch.parts if n != "head"])
+    def smooth_loop(P):
+        for _ in range(2): P = (np.roll(P, 2, 0) + 2 * np.roll(P, 1, 0) + 3 * P + 2 * np.roll(P, -1, 0) + np.roll(P, -2, 0)) / 9
+        return P
+    def resample(P, N):                   # N points evenly along the loop, the first straight above the middle (clockwise kept)
+        Q = np.vstack([P, P[:1]]); seg = np.hypot(*(np.diff(Q, axis=0).T)); cum = np.concatenate([[0], np.cumsum(seg)]); L = cum[-1]
+        c = P.mean(0); ang = np.arctan2(P[:, 1] - c[1], P[:, 0] - c[0]); i0 = int(np.argmin(np.abs(((ang + math.pi / 2) + math.pi) % (2 * math.pi) - math.pi)))
+        t = (cum[i0] + np.arange(N) / N * L) % L; x = np.interp(t, cum, Q[:, 0]); y = np.interp(t, cum, Q[:, 1])
+        return np.stack([x, y], 1)
+    def cubic(Q):                         # pixel points -> app path (character units, y down); corners stay corners
+        Q = Q / S; n = len(Q); f = lambda v: f"{(v[0] + X0) * KA:.1f} {(v[1] - Y1) * KA:.1f}"
+        def handle(a, b, c):
+            t = c - a; L = np.hypot(*t); e1, e2 = b - a, c - b; l1, l2 = np.hypot(*e1), np.hypot(*e2)
+            if L < 1e-9 or l1 < 1e-9 or l2 < 1e-9: return np.zeros(2)
+            if float(e1 @ e2) / (l1 * l2) < 0.35: return np.zeros(2)
+            return t / L * min(L / 6, 0.45 * min(l1, l2))
+        s = "M " + f(Q[0])
+        for i in range(n):
+            p0, p1, p2, p3 = Q[i - 1], Q[i], Q[(i + 1) % n], Q[(i + 2) % n]
+            s += " C " + f(p1 + handle(p0, p1, p2)) + " " + f(p2 - handle(p1, p2, p3)) + " " + f(p2)
+        return s + " Z"
+    def slots(name, prims, only=None, mode="full"):   # -> [{n, f, s, r, views: {deg: d | None}}]
+        ch.mode = mode; per = {deg: regions(name, prims, deg, only) for deg in views}; ch.mode = "full"
+        sl = []
+        for deg in views:
+            used = set()
+            for rg in sorted(per[deg], key=lambda q: -q["area"]):
+                best, bd = None, 1e9
+                for i, q in enumerate(sl):
+                    if q["k"] != rg["k"] or i in used or deg in q["v"]: continue
+                    d = float(np.linalg.norm(q["mc"] - rg["mc"]))
+                    if d < bd: best, bd = i, d
+                # the visible surface's middle moves round a big region as it turns: allow more for big regions (~ its size)
+                if best is None or bd > max(9.0, 1.1 * math.sqrt(rg["area"]) / S): sl.append(dict(k=rg["k"], mc=rg["mc"], v={})); best = len(sl) - 1
+                sl[best]["v"][deg] = rg["P"]; sl[best]["mc"] = rg["mc"]; used.add(best)
+        # one region seen in some views, the same layer's other region in the rest (a thin belt, a sole seen from below): the same piece
+        merged = True
+        while merged:
+            merged = False
+            for i in range(len(sl)):
+                for j in range(i + 1, len(sl)):
+                    if sl[i]["k"] == sl[j]["k"] and not (set(sl[i]["v"]) & set(sl[j]["v"])):
+                        sl[i]["v"].update(sl[j]["v"]); del sl[j]; merged = True; break
+                if merged: break
+        out = []
+        for i, q in enumerate(sl):
+            L = ch.layers[q["k"]]; loops = {d: smooth_loop(P) for d, P in q["v"].items()}
+            per_len = max(float(np.sum(np.hypot(*(np.diff(np.vstack([P, P[:1]]), axis=0).T)))) for P in loops.values()) / S
+            N = int(max(16, min(160, round(per_len / 1.4))))
+            idx = sum(1 for r in sl[:i] if r["k"] == q["k"])
+            out.append(dict(n=f'{L["name"]}#{idx}', f=L["color"], s=L["ink"] if L["line"] else None, r=(0 if L["over"] is None else 1000) + q["k"],
+                            views={str(d): (cubic(resample(loops[d], N)) if d in loops else None) for d in views}))
+        out.sort(key=lambda q: (q["r"], q["n"]))
+        return out
+    res = dict(name=ch.name, lw=round(lw * KA, 2), views={}, parts={}, head=dict(shell=None, hair=None, feats={}), morph=True)
+    res["parts_list"] = [n for n in ch.parts if n != "head"]
+    for name, prims in ch.parts.items():
+        if name == "head": continue
+        res["parts"][name] = slots(name, prims)
+    res["head"]["shell"] = slots("head", ch.parts["head"], ("skin", "ear", "skin shade"), "shell")
+    res["head"]["hair"] = slots("head", ch.parts["head"], ("hair",), "shell")
     cen3 = {}
     for deg in views:
-        th = math.radians(deg); V = Rv(th); parts = {}; order = []
-        for name, prims in ch.parts.items():
+        th = math.radians(deg); V = Rv(th); order = []
+        for name in ch.parts:
             zdep = float((V @ np.array(ch.anchor[name]["at"], float))[2]); order.append((ch.anchor[name]["key"](zdep), name))
-            if name == "head": continue
-            lid, _ = render_part(ch, prims, th, name); parts[name] = shapes(lid)
         joints = {}
         for k, v in ch.joints.items():
             Vp, shp = part_view(ch, "foot_" + k[-1], th) if k.startswith("toe_") else (V, np.zeros(3)); q = Vp @ np.array(v, float) + shp
             joints[k] = [round(float(q[0]) * KA, 2), round(-float(q[1]) * KA, 2)]
-        res["views"][str(deg)] = dict(parts=parts, order=[n for _, n in sorted(order)], joints=joints)
-        ch.mode = "shell"; lid, _ = render_part(ch, ch.parts["head"], th, "head")
-        res["head"]["shell"][str(deg)] = shapes(lid, ("skin", "ear", "skin shade")); res["head"]["hair"][str(deg)] = shapes(lid, ("hair",))
+        res["views"][str(deg)] = dict(order=[n for _, n in sorted(order)], joints=joints)
         ch.mode = "feat"; lid, depth = render_part(ch, ch.parts["head"], th, "head"); ch.mode = "full"
         for fn, lays in FEATS.items():
             ids = [lname.index(q) for q in lays]; m = np.isin(lid, ids); F = res["head"]["feats"].setdefault(fn, dict(shapes=[], at={}))
             if deg == 0:
-                F["shapes"] = shapes(np.where(m, lid, -1)); F["at"]["0"] = box(m)
+                fmt = lambda v: f"{(v[0] + X0) * KA:.1f} {(v[1] - Y1) * KA:.1f}"; sh = []
+                for k in sorted(set(ids), key=lambda q: (ch.layers[q]["rank"], q)):
+                    for i2, P in enumerate(trace(lid == k)):
+                        d = to_path(P, fmt)
+                        if d: L = ch.layers[k]; sh.append(dict(n=f'{L["name"]}#{i2}', d=d, f=L["color"], s=L["ink"] if L["line"] else None, r=k))
+                F["shapes"] = sh; F["at"]["0"] = fbox(m, KA)
                 ii, jj = np.nonzero(m); cen3[fn] = np.array([X0 + (jj.mean() + 0.5) / S, Y1 - (ii.mean() + 0.5) / S, float(depth[ii, jj].mean())])
             else:
-                b = box(m); q = V @ cen3[fn]; a0 = F["at"]["0"][4]
-                if b and b[4] >= (0.05 if fn == "mouth" else 0.22) * a0: F["at"][str(deg)] = b      # seen: its box as it looks from here (a mouth in profile is a short mark at the face's edge)
-                else: F["at"][str(deg)] = [round(float(q[0]) * KA, 2), round(-float(q[1]) * KA, 2), 0, 0, 0]      # hidden: where it has gone (the move goes on toward it)
+                b = fbox(m, KA); q = V @ cen3[fn]; a0 = F["at"]["0"][4]
+                if b and b[4] >= (0.05 if fn == "mouth" else 0.22) * a0: F["at"][str(deg)] = b
+                else: F["at"][str(deg)] = [round(float(q[0]) * KA, 2), round(-float(q[1]) * KA, 2), 0, 0, 0]
     return res
+def fbox(mask, KA):
+    ii, jj = np.nonzero(mask)
+    if not len(ii): return None
+    x0, x1 = X0 + jj.min() / S, X0 + (jj.max() + 1) / S; y0, y1 = ii.min() / S - Y1, (ii.max() + 1) / S - Y1
+    return [round((x0 + x1) / 2 * KA, 2), round((y0 + y1) / 2 * KA, 2), round((x1 - x0) * KA, 2), round((y1 - y0) * KA, 2), int(len(ii))]
 
 if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[2] == "app":
     out = sys.argv[1]
     for kind in ("m", "f"):
         ch = build(kind, True); r = export_app(ch, [0, 45, 90, 135, 180], 300 / 177.0)
-        json.dump(r, open(f"{out}/{ch.name.lower()}.json", "w"), separators=(",", ":")); print(ch.name, {k: v["order"] for k, v in r["views"].items()}, flush=True)
+        json.dump(r, open(f"{out}/{ch.name.lower()}.json", "w"), separators=(",", ":")); print(ch.name, {p: len(v) for p, v in r["parts"].items()}, "shell", len(r["head"]["shell"]), "hair", len(r["head"]["hair"]), flush=True)
 elif __name__ == "__main__":
     out = sys.argv[1]; views = [0, 45, 90, 135, 180]
     for kind in ("m", "f"):

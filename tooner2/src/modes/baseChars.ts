@@ -18,14 +18,18 @@ import type { HPoint, HXf, Head360 } from "../core/head360";
 import { bendPreset } from "../core/bend";
 import { ensureFx } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
+import { setBoneHand, setBoneHandOpts } from "../core/spriteEls";
+import { addToeBones } from "../core/toes";
 import { importCharacter } from "./character";
 import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
 
 interface Sh { n: string; d: string; f: string; s: string | null; r: number }
+// a colour region in every view: the same number of points in each (it morphs as the character turns); null = not seen from there
+interface VSh { n: string; f: string; s: string | null; r: number; views: Record<string, string | null> }
 export interface BaseCharData {
-  name: string; lw: number; parts: string[];
-  views: Record<string, { parts: Record<string, Sh[]>; order: string[]; joints: Record<string, [number, number]> }>;
-  head: { shell: Record<string, Sh[]>; hair: Record<string, Sh[]>; feats: Record<string, { shapes: Sh[]; at: Record<string, number[]> }> };
+  name: string; lw: number; parts_list: string[]; parts: Record<string, VSh[]>;
+  views: Record<string, { order: string[]; joints: Record<string, [number, number]> }>;
+  head: { shell: VSh[]; hair: VSh[]; feats: Record<string, { shapes: Sh[]; at: Record<string, number[]> }> };
 }
 export type BaseCharId = "max" | "mia";
 export const BASE_CHARS: { id: BaseCharId; name: string; tip: string }[] = [
@@ -40,6 +44,12 @@ export async function loadBaseChar(which: BaseCharId): Promise<BaseCharData> {
 }
 
 const IDENT: Aff = [1, 0, 0, 1, 0, 0], FLIPX: Aff = [-1, 0, 0, 1, 0, 0];
+// a drawing with all its points at its middle (the same number of points: it morphs to / from nothing)
+function shrink(d: string): string {
+  const sp = parseD(d); let sx = 0, sy = 0, n = 0; for (const q of sp) for (const v of q.nodes) { sx += v.x; sy += v.y; n++; }
+  const cx = r2(sx / Math.max(1, n)), cy = r2(sy / Math.max(1, n));
+  return toD(sp.map((q) => ({ closed: q.closed, nodes: q.nodes.map(() => ({ x: cx, y: cy, ix: 0, iy: 0, ox: 0, oy: 0 })) })));
+}
 const isIdent = (m: Aff) => m.every((v, i) => Math.abs(v - IDENT[i]) < 1e-9);
 const r2 = (v: number) => Math.round(v * 100) / 100;
 // path data through a matrix (anchors + handles: exact for curves)
@@ -53,7 +63,6 @@ const EL: { v: (typeof VW)[number]; flip: boolean; hx: number[] }[] = [
   { v: "0", flip: false, hx: [0] }, { v: "45", flip: false, hx: [0.5] }, { v: "90", flip: false, hx: [1] }, { v: "135", flip: false, hx: [1.5] }, { v: "180", flip: false, hx: [2, -2] },
   { v: "45", flip: true, hx: [-0.5] }, { v: "90", flip: true, hx: [-1] }, { v: "135", flip: true, hx: [-1.5] },
 ];
-const EL_NAME = ["Front", "3/4 right", "Right", "3/4 back right", "Back", "3/4 left", "Left", "3/4 back left"];
 const boneOfPart = (p: string): string => (p === "body" ? "chest" : p === "hips" ? "hips" : p === "hair_back" ? "head" : (p.startsWith("arm_") ? "ua" : p.startsWith("hand_") ? "ha" : p.startsWith("leg_") ? "th" : "ft") + p.slice(-1));
 // part names as an SVG has them (Ben's way): _L / _R = the side of the PICTURE seen from the front (the character's own right arm is arm_L)
 const nodeName = (p: string) => p.replace(/_(L|R)$/, (_m, c: string) => "_" + (c === "L" ? "R" : "L"));
@@ -91,7 +100,7 @@ function benMouths(): MouthEl[] {
 
 export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { scene: Scene; id: Id } {
   const bones = bonesOf(D), cid = uid("ch");
-  const rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "biped", morph: "swap", autoTurn: false, endsFollow: true };
+  const rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "biped", morph: "auto", autoTurn: false, endsFollow: true, headViews: true, footOver: true };
   const MV = new Map(VW.map((v) => [v, poseBones(rig, +v)])), M0 = MV.get("0")!;
   // a view's drawing (character space as that view shows it) in the part's own space (the part is placed by its bone, whose rest differs per view)
   const frame = (bone: string, v: (typeof VW)[number]): Aff => affMul(M0.get(bone)!, affInv(MV.get(v)!.get(bone)!));
@@ -105,26 +114,29 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   const partId = new Map<string, Id>();
   const bind = (key: string, node: Id, bone: string) => { partId.set(key, node); rig.parts.push({ node, bone, bind: affInv(M0.get(bone)!) }); };
 
-  // ---- body parts: every shape with its drawing in every view
-  for (const p of D.parts) {
-    if (p === "hair_back") continue;
-    const bone = boneOfPart(p), gid = group(cid, nodeName(p)), slots = new Map<string, { r: number; sh: Sh; views: Views }>();
-    for (const v of VW) for (const q of D.views[v].parts[p] ?? []) {
-      const e = slots.get(q.n) ?? { r: q.r, sh: q, views: Object.fromEntries(SLOTS.map((k) => [k, null])) as Views };
-      (e.views as Record<string, Geom | null>)[v] = { type: "path", d: xfD(q.d, frame(bone, v)) }; slots.set(q.n, e);
+  // ---- every region with its drawing in every view (in the part's own space); a view that does not see it: the nearest view's drawing
+  // shrunk to its middle (the same points), so it shrinks away / grows in place as the character turns instead of popping
+  const viewShapes = (parent: Id, list: VSh[], bone: string) => {
+    for (const q of list) {
+      const own = Object.fromEntries(VW.map((v) => [v, q.views[v] ? xfD(q.views[v]!, frame(bone, v)) : null])) as Record<string, string | null>;
+      const views = {} as Record<string, Geom>;
+      VW.forEach((v, k) => {
+        let d = own[v];
+        if (!d) { const near = [...VW].map((w, m) => [w, Math.abs(m - k)] as const).filter(([w]) => own[w]).sort((a, b) => a[1] - b[1])[0]?.[0]; if (near) d = shrink(own[near]!); }
+        if (d) views[v] = { type: "path", d };
+      });
+      shape(parent, label(q.n), views["0"], paint(q), views as unknown as Views);
     }
-    for (const [n, e] of [...slots].sort((a, b) => a[1].r - b[1].r || (a[0] < b[0] ? -1 : 1))) { const g0 = e.views[0] ?? null; shape(gid, label(n), g0 ?? SLOTS.map((k) => e.views[k]).find((g) => g)!, paint(e.sh), e.views, !!g0); }
-    bind(p, gid, bone);
+  };
+  for (const p of D.parts_list) {
+    if (p === "hair_back") continue;
+    const bone = boneOfPart(p), gid = group(cid, nodeName(p)); viewShapes(gid, D.parts[p] ?? [], bone); bind(p, gid, bone);
   }
 
-  // ---- the head: sprite layers (skull + ears, hair) and the face features
+  // ---- the head: skull + ears + shade and the hair drawn in every view (they follow the head's own turn: rig.headViews), the face features
   const hid = group(cid, "head"), HF = (v: (typeof VW)[number], flip: boolean): Aff => (flip ? affMul(FLIPX, frame("head", v)) : frame("head", v));
-  const sprite = (parent: Id, name: string, src: Record<string, Sh[]>, m: (v: (typeof VW)[number], flip: boolean) => Aff): Id => {
-    const g = group(parent, name);
-    EL.forEach((e, i) => { const el = group(g, EL_NAME[i], i === 0); for (const q of src[e.v] ?? []) shape(el, label(q.n), { type: "path", d: xfD(q.d, m(e.v, e.flip)) }, paint(q)); });
-    return g;
-  };
-  const faceId = sprite(hid, "face", D.head.shell, HF), F = D.head.feats, featId = new Map<string, Id>();
+  const faceId = group(hid, "face"); viewShapes(faceId, D.head.shell, "head");
+  const F = D.head.feats, featId = new Map<string, Id>();
   const feat = (name: string, sub?: Record<string, string>): void => {
     const f = F[name]; if (!f) return; const g = group(hid, name); featId.set(name, g);
     const keys = sub ? Object.keys(sub) : [], rank = (n: string): number => keys.findIndex((k) => n.startsWith(k));
@@ -142,15 +154,14 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
       for (const el of benMouths()) { const e = group(g, el.name, false); el.shapes.forEach((q, i) => shape(e, `${el.name} ${i + 1}`, { type: "path", d: xfD(q.d, M) }, { fill: q.fill, stroke: q.stroke ? { ...q.stroke, width: q.stroke.width * k } : null })); } }
   }
   feat("brow_l"); feat("brow_r");
-  const hairId = sprite(hid, "hair_front", D.head.hair, HF);
+  viewShapes(group(hid, "hair_front"), D.head.hair, "head");
   bind("head", hid, "head");
-  let hbId: Id | null = null;
-  if (D.parts.includes("hair_back")) { hbId = sprite(cid, "hair_back", Object.fromEntries(VW.map((v) => [v, D.views[v].parts.hair_back ?? []])), HF); bind("hair_back", hbId, "head"); }
+  if (D.parts.hair_back) { const hb = group(cid, "hair_back"); viewShapes(hb, D.parts.hair_back, "head"); bind("hair_back", hb, "head"); }
 
   // ---- the 360 head's points: which drawing each sprite layer shows, and where each feature is, at every angle
   const pts: Record<string, HPoint> = {}, twin = (n: string) => n.replace(/_(l|r)$/, (_m, c: string) => "_" + (c === "l" ? "r" : "l"));
   EL.forEach((e, i) => { for (const hx of e.hx) {
-    const p: HPoint = { spr: { [faceId]: i, [hairId]: i, ...(hbId ? { [hbId]: i } : {}) } };
+    const p: HPoint = {};
     if (e.v !== "0") { const xf: Record<Id, HXf> = {};
       for (const [name, id] of featId) {
         const own = F[name].at["0"], src = F[e.flip ? twin(name) : name], b0 = src.at["0"], b = src.at[e.v]; if (!own || !b0 || !b) continue;
@@ -175,6 +186,10 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   }
   // a clear elbow / knee (the Elbow bend: a short zone round the joint), not a rubber curve; a shin pointing straight away hides behind the knee
   sc = setRig(sc, cid, (q) => ({ ...q, parts: q.parts.map((p) => (p.skin ? { ...p, skin: { ...p.skin, ...bendPreset("elbow", p.skin.bones) } } : p)) }));
+  // hands with fingers (bone hands: gestures, Hand Pose Editor, finger keys), in the character's own skin colour; toe bones (Toe Roll)
+  { const sk = D.parts.hand_L?.[0]?.f ?? "#eebd97", dk = (c: string, k: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+    for (const pt of rigOf(sc.nodes[cid])!.parts.filter((q) => /^ha/.test(q.bone))) { sc = setBoneHand(sc, cid, pt.node, true); sc = setBoneHandOpts(sc, cid, pt.node, { size: 1.9, col: [sk, dk(sk, 0.72), sk] }); } }
+  sc = addToeBones(applyRigs(sc), cid);
   sc = ensureFx(applyRigs(sc), cid).scene;
   // the features end at the face's edge (a mouth / eye / blush at the far side of a turned head never sticks out of it)
   sc = setMasked(sc, cid, ["mouth", "blush_l", "blush_r", "eye_l", "eye_r", "brow_l", "brow_r"].map((n) => featId.get(n)).filter((q): q is Id => !!q), true, faceId);

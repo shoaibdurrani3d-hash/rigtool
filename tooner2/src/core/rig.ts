@@ -75,7 +75,7 @@ export const hfFace = (v: number): 0 | 1 | 2 | 3 => (v >= 6 ? 3 : ((v % 3) as 0 
 export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; stretch?: boolean; keepBend?: boolean }
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
-export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -591,7 +591,17 @@ export function fixArmRests(r: Rig): Rig {
   }
   return hit ? { ...r, bones } : r;
 }
-const BENT = new WeakMap<object, Geom>();      // 3D-2: a shoe bent at its toe -> the drawing it was bent from
+const BENT = new WeakMap<object, Geom>();
+const MIRG = new WeakMap<object, { jx: number; g: Geom }>();
+// a drawing mirrored about x = jx (a head shape turned left shows its right-turn drawing mirrored); cached, and known as derived (not a user edit)
+function mirrorGeom(g: Geom, jx: number): Geom {
+  if (DERIVED.has(g) && MIRV.has(g)) return g;
+  const c = MIRG.get(g); if (c && c.jx === jx) return c.g;
+  const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => ({ x: 2 * jx - v.x, y: v.y, ix: -v.ix, iy: v.iy, ox: -v.ox, oy: v.oy })) }));
+  const out: Geom = { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) };
+  DERIVED.add(out); MIRV.add(out); MIRG.set(g, { jx, g: out }); return out;
+}
+const MIRV = new WeakSet<object>();      // 3D-2: a shoe bent at its toe -> the drawing it was bent from
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
 export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
@@ -609,6 +619,8 @@ function editTarget(d: ShapeDraw, a: number, sv: number, left: boolean): { key: 
   const i = Math.round(sv); if (i > 0) return d.sets?.[i - 1] ? { key: "sets", i: i - 1 } : null;
   return left && d.noMirror ? { key: "viewsL", i: 0 } : { key: "views", i: 0 };
 }
+// (Max / Mia after a load) the shape still shows one of its own drawings (the same outline, another object after the file was read): not an edit
+const sameAsADrawing = (d: ShapeDraw, g: Geom): boolean => g.type === "path" && allGeoms(d).some((q) => !!q && (q as Geom).type === "path" && (q as { d: string }).d === g.d);
 const allGeoms = (d: ShapeDraw): unknown[] => [...Object.values(d.views ?? {}), ...Object.values(d.viewsL ?? {}), ...(d.sets ?? []).flatMap((q) => Object.values(q))];
 // front / behind: a part bound to a limb that swings (z) is moved in front of the body (toward the camera) or behind it; the side of the
 // body a limb is on counts in 3/4 views (near side toward the camera). Parts with no swing keep the view's own order
@@ -777,7 +789,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left), dd = d;
       const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0), y = yBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1], by0: y[0], by1: y[1] }, P!, pa.a); })() : undefined;
       const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
-      if (cur && n.visible && !DERIVED.has(n.geom) && !isAuto(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom)) {      // edited on its slot: keep it there
+      if (cur && n.visible && !DERIVED.has(n.geom) && !isAuto(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom) && !sameAsADrawing(d, n.geom)) {      // edited on its slot: keep it there
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
@@ -885,6 +897,12 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (spritePass(c)) continue;
       if (hb && partBone.get(c) === hb.id) {      /* 360 head: the layers it alone uses (the back-of-head covers) show only while it draws the turn */
         const hc = (q: Id) => { const m = get(q); if (!m) return; if (h3o(m)) { const v = h3vis(m); if (m.visible !== v) put({ ...m, visible: v }); return; } if (m.kind === "group") m.children.forEach(hc); }; hc(c);
+        if (h3f && rig0.headViews) {      // (Max / Mia) head shapes drawn in every view: the drawing of the HEAD's own turn (body view + head turn), morphing between views; turned left = the right one mirrored about the head's middle
+          const ang = ((((hxE * 90) % 360) + 540) % 360) - 180, pt = rig.parts.find((q) => q.node === c), jx = pt ? affInv(partBind(rig, pt))[4] : 0;
+          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0);
+          if (ang < -0.01) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); }; mir(c); }
+          continue;
+        }
         if (h3f) { eat(c, { a: 0, mirror }, rig.shape?.[c] ?? 0); continue; }
       }
       eat(c, ev.get(partBone.get(c) ?? "") ?? { a, mirror: false }, rig.shape?.[c] ?? 0, undefined, turnPart(c));
@@ -971,7 +989,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
     if (pads && places.size) kids = layer360(pads, places, kids);      // 3D-A: a part above / below another at its points
-    kids = raisedArms(rig, M, a, kids);      // 3D-A finish: an arm raised above the shoulder goes behind the head at the side views
+    kids = raisedArms(rig, M, a, kids);
+    if (rig0.footOver) kids = feetOver(rig, a, kids);      // (Max / Mia) a shin pointing at the camera: its foot is nearer than the leg      // 3D-A finish: an arm raised above the shoulder goes behind the head at the side views
     if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
       const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, hxE, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
@@ -1098,6 +1117,19 @@ export function raisedArms(rig: Rig, M: Map<string, Aff>, a: number, kids: Id[])
     if (hi < 0 || !out.some((k, i) => arm.has(k) && i > hi)) continue;      // already behind the head
     const moving = out.filter((k) => arm.has(k)), rest = out.filter((k) => !arm.has(k)), at = rest.findIndex((k) => headParts.has(k));
     out = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  }
+  return out;
+}
+// (owner 2026-12-19, Max / Mia fault: a shin kicked back seen from behind ended at the knee - the foot was drawn under the leg) a foot whose
+// shin points toward the camera goes just above its leg part (the parts the views order puts behind the leg stay there otherwise)
+export function feetOver(rig: Rig, a: number, kids: Id[]): Id[] {
+  const F = boneFacing(rig, a); let out = kids;
+  for (const ft of rig.bones.filter((b) => b.role === "foot")) {
+    const sh = rig.bones.find((b) => b.id === ft.parent); if (!sh || (F.get(sh.id)?.tow ?? 0) < 0.3) continue;
+    const feet = rig.parts.filter((p) => p.bone === ft.id).map((p) => p.node), legs = rig.parts.filter((p) => p.bone === sh.id || p.bone === sh.parent || p.skin?.bones.includes(sh.id)).map((p) => p.node);
+    const li = Math.max(...legs.map((q) => out.indexOf(q))); if (li < 0) continue;
+    const move = feet.filter((q) => { const i = out.indexOf(q); return i >= 0 && i < li; }); if (!move.length) continue;
+    const rest = out.filter((q) => !move.includes(q)), at = rest.indexOf(out[li]) + 1; out = [...rest.slice(0, at), ...move, ...rest.slice(at)];
   }
   return out;
 }

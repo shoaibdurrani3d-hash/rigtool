@@ -2665,6 +2665,19 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   irises / brows / blush / mouth are front drawings with xf (move, sx, sy, hide) per point from the model; ensureFx makes the
   expressions; the mouth = "Neutral" (the model's) + Ben's Smile and 12 lip-sync mouths fitted; features masked by the face.
 - hideAway (Ben's shin-hiding) is OFF here: with it a foot floated beside the knee in the front / back run.
+- FAULT ROUND 2026-12-19 (owner: "Fix Known faults"): (1) MORPH, no swap: gen.py matches each colour region across the views by its 3D
+  centroid (size-based distance; one layer's pieces that never show together are merged), resamples it to the same N points (start =
+  straight above its middle) -> extra.views with equal structure, rig.morph "auto"; a view that does not see a region = the nearest
+  view's drawing shrunk to its middle. Head: skull/ears/shade + hair are view drawings too, driven by the head's OWN turn (new flag
+  rig.headViews in rig.ts: angle = hxE*90, left = mirrored about the head joint; mirrored geoms are DERIVED); no sprite swaps any more.
+  (2) rig.footOver (rig.ts feetOver): a shin whose tip points at the camera (boneFacing tow > 0.3) puts its foot above its leg part.
+  (3) motionLib dirRig: side-drawn library pose, a thigh / shin / upper arm / forearm pointing within ~32 deg of straight forward /
+  back with a side turn over 75 deg = gimbal noise -> side turn 0 (fixed the library Sit down crossing / splaying at front and back on
+  every biped; threshold 75 keeps Ben's kneel as it was - angle360 test). (4) bone hands on (size 1.9, own skin colours) + toe bones.
+  (5) rig.ts sameAsADrawing: a shape still showing one of its own drawings (same outline, another object after a file load) is not a
+  user edit (it was stored into the next view's slot when the view changed before the first pose).
+- STILL OPEN after the fault round: legs folded straight at the camera (front / back sit) draw soft / blurred with GPU bend on (Ben
+  too, before this round); a tiny shrinking dot can show for one or two in-between frames where a small detail (laces) vanishes.
 - CHECKED IN THE APP (real canvas, GPU bend): 5 views + 3 mirrored; poses (arms up, elbows 90, T, knee forward, step at 45 / 90 / 135,
   sit, bow, lean); library walk / run / sitdown from 5 sides at once (bakeMClip like the 5 dummies): nothing detaches, legs do not
   cross; expressions + lip-sync mouths at 0 / 45 / 90; keys on rig.view / rig.hx / rig.e.* play; by clicks: tile (0.1 s), Body turn

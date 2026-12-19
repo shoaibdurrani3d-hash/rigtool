@@ -108,7 +108,11 @@ function dirRig(nr: Rig, drawn: Rig, a: number, side: boolean, d3: { k: "z" | "x
       const R = Math.hypot(u[1], u[2]), dl = Math.atan2(u[1], u[2]), ac = Math.acos(Math.max(-1, Math.min(1, R > 1e-6 ? v[2] / R : 0)));      // Rx(phi) u has z = R cos(phi + dl)
       const prior = (fw[b.id] ?? 0) * fwSignOf(b) * rad, ph = [ac - dl, -ac - dl].reduce((p, q) => (Math.abs(wrapD((q - prior) / rad)) < Math.abs(wrapD((p - prior) / rad)) ? q : p));
       const wy = u[1] * Math.cos(ph) + u[2] * Math.sin(ph), th = Math.atan2(v[1], v[0]) - Math.atan2(wy, u[0]);
-      pose[b.id] = wrapD(th / rad); fw[b.id] = wrapD(ph / rad) * fwSignOf(b);
+      // (owner 2026-12-19, Max / Mia "Sit down" fault) a bone pointing almost straight forward / back: its side turn is ill-defined there - a
+      // small sideways spread (knees a little apart) came out as a ~90 deg side turn that swung the shin below it out sideways (crossed
+      // shins from the front). Keep the forward swing, drop that side turn
+      const sideTurn = side && /^(th|sh|ua|fa)/.test(b.id) && Math.abs(v[2]) > 0.85 && Math.abs(wrapD(th / rad)) > 75 ? 0 : wrapD(th / rad);      // (side-drawn poses: a front-drawn one is matched on screen after)
+      pose[b.id] = sideTurn; fw[b.id] = wrapD(ph / rad) * fwSignOf(b);
     } else if (/^ft/.test(b.id) && !side) {      // a front-drawn foot stays as level as drawn: the leg's forward swings taken back off
       fw[b.id] = (fw[b.id] ?? 0) - (legFw.get(b.parent!) ?? 0);
     }
