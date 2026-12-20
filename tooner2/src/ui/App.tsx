@@ -8,7 +8,7 @@ import { registerGlobalActions, fitFrame, confirmQuit } from "./actions";
 import { isDesktop, onWindowClose } from "../platform";
 import { comboOf, findAction, register } from "./shortcuts";
 import { AskDialog, FileTabs, ModePanel, PanelHead, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
-import { Outliner, Properties } from "./Panels";
+import { RightTabs } from "./Panels";
 import { DepthView, layout as depthLayout } from "./DepthView";
 import { Timeline } from "./Timeline";
 import { installScrub } from "./scrub";
@@ -34,6 +34,7 @@ import { MapPainter, openPainter } from "./MapPainter";
 import { BrushSettingsHost, toggleBrushWin } from "./brushSettings";
 import { BrushBar } from "./brushPanel";
 import { GuideHost } from "./guideView";
+import { StepBar } from "./stepBar";
 
 registerGlobalActions();
 const registered = new Set<string>();
@@ -44,7 +45,7 @@ function registerTools(m: ModeModule) {
 }
 
 // drag handle between a side panel and the viewport (width remembered; double-click = default)
-const W0 = { left: 300, right: 280 }, WLIM = { left: [210, 560], right: [220, 520] };
+const W0 = { left: 344, right: 280 }, WLIM = { left: [250, 600], right: [220, 520] };
 const loadW = (k: "left" | "right") => { try { const v = +(localStorage.getItem("t2.w." + k) || 0); return v ? Math.min(WLIM[k][1], Math.max(WLIM[k][0], v)) : W0[k]; } catch { return W0[k]; } };
 function Splitter({ side, width, onWidth }: { side: "left" | "right"; width: number; onWidth: (w: number) => void }) {
   const set = (w: number) => { const v = Math.round(Math.min(WLIM[side][1], Math.max(WLIM[side][0], w))); onWidth(v); try { localStorage.setItem("t2.w." + side, String(v)); } catch { /* fine */ } };
@@ -112,6 +113,7 @@ export default function App() {
     <div className="t2-app">
       <TopBar />
       <FileTabs />
+      <StepBar />
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><LeftPanel fallback={<><PanelHead /><ModePanel /></>} /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
@@ -139,6 +141,6 @@ Object.assign(window as unknown as Record<string, unknown>, {
 // mode has loaded, so a slot its module sets is seen
 function RightSide() {
   useApp((s) => s.mode); useApp((s) => s.modeReady);
-  const C = rightSlot.C, base = <><Outliner /><Properties /></>;
+  const C = rightSlot.C, base = <RightTabs />;
   return C ? <C fallback={base} /> : <RightDock base={base} />;      // P1: editors docked on the right are tabs next to Scene
 }

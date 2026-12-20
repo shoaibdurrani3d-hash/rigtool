@@ -30,6 +30,7 @@ import { isLinkHolder, linkInfo, linkTargets, linkTo, unlink } from "../core/lin
 import { fbDef, isBoneChar } from "../core/freeBones";
 import { objectToBone } from "../core/layerMask";
 import { worldAff } from "../core/geom";
+import { rigOf } from "../core/rig";
 
 export function Outliner() {
   const scene = useDeferredValue(useApp((s) => s.doc.scene)), sel = useApp((s) => s.selection), select = useApp((s) => s.select), setScene = useApp((s) => s.setScene);      // deferred: dragging never waits for the list
@@ -38,10 +39,20 @@ export function Outliner() {
   const [fold, setFold] = useState<Record<Id, boolean>>({});
   const isOpen = (n: SceneNode) => fold[n.id] ?? !(n.kind === "group" && (n.gen || tmOf(n) || cardOf(n) || captionsOf(n)));      // generators and Text motion blocks start folded
   const selSet = new Set(sel);
+  // UI4 (owner mockup 2026-12-20): a character lists its PARTS (Head, Torso, Arm L...), not every raw shape; a tick shows the shapes again
+  const [raw, setRaw] = useState(() => { try { return localStorage.getItem("t2.ol.raw") === "1"; } catch { return false; } });
+  const setRawLS = (v: boolean) => { setRaw(v); try { localStorage.setItem("t2.ol.raw", v ? "1" : "0"); } catch { /* fine */ } };
   const rows: { n: SceneNode; depth: number; count?: number; inSel?: boolean }[] = [];
-  const walk = (ids: Id[], d: number) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue;
-    if (n.kind === "group") { const items = n.gen ? new Set(n.children.map((c) => (scene.nodes[c] as { gi?: number })?.gi)).size : n.children.length; rows.push({ n, depth: d, count: items, inSel: n.children.some((c) => selSet.has(c)) }); if (isOpen(n)) walk(n.children, d + 1); }
+  let hidden = 0;
+  const countIn = (id: Id): number => { const n = scene.nodes[id]; return !n ? 0 : n.kind === "group" ? n.children.reduce((a, c) => a + countIn(c), 0) : 1; };
+  const under = (id: Id): boolean => !!scene.nodes[id]?.parent;
+  const walk = (ids: Id[], d: number, inPart = false) => { for (let i = ids.length - 1; i >= 0; i--) { const n = scene.nodes[ids[i]]; if (!n) continue;
+    const isPart = !raw && !!n.parent && !!rigOf(scene.nodes[n.parent]);
+    if (n.kind === "group") { const items = n.gen ? new Set(n.children.map((c) => (scene.nodes[c] as { gi?: number })?.gi)).size : n.children.length;
+      if (isPart) { const k = countIn(n.id); hidden += k; rows.push({ n, depth: d, inSel: !selSet.has(n.id) && sel.some((x) => under(x) && partOfRow(x) === n.id) }); continue; }
+      rows.push({ n, depth: d, count: items, inSel: n.children.some((c) => selSet.has(c)) }); if (isOpen(n)) walk(n.children, d + 1, inPart); }
     else rows.push({ n, depth: d }); } };
+  const partOfRow = (id: Id): Id | null => { for (let q: SceneNode | undefined = scene.nodes[id]; q; q = q.parent ? scene.nodes[q.parent] : undefined) if (q.parent && rigOf(scene.nodes[q.parent])) return q.id; return null; };
   walk(scene.root, 0);
   const toggle = (id: Id, k: "visible" | "locked") => setScene(updateNodes(useApp.getState().doc.scene, [id], (n) => ({ ...n, [k]: !n[k] })), k === "visible" ? "Show / hide" : "Lock / unlock");
   return (
@@ -53,13 +64,14 @@ export function Outliner() {
             onClick={(e) => { if (isLocked(scene, n.id)) { useApp.getState().say("Locked: unlock it (or the group it is in) to select it"); return; } select([n.id], e.shiftKey ? "add" : e.ctrlKey || e.metaKey ? "toggle" : "set"); }} onDoubleClick={() => setEdit(n.id)}>
             <button className="mini" title="Show / hide" onClick={(e) => { e.stopPropagation(); toggle(n.id, "visible"); }}>{n.visible ? "◉" : "○"}</button>
             <button className={"mini lock" + (!n.locked && isLocked(scene, n.id) ? " inherited" : "")} title={n.locked ? "Unlock" : isLocked(scene, n.id) ? "Locked by its group" : "Lock (a group locks everything inside it)"} onClick={(e) => { e.stopPropagation(); toggle(n.id, "locked"); }}>{isLocked(scene, n.id) ? "🔒" : "·"}</button>
-            {n.kind === "group" ? <button className="mini fold" title={isOpen(n) ? "Fold" : "Unfold"} onClick={(e) => { e.stopPropagation(); setFold((f) => ({ ...f, [n.id]: !isOpen(n) })); }}>{isOpen(n) ? "▾" : "▸"}</button> : null}
+            {n.kind === "group" && !(!raw && n.parent && rigOf(scene.nodes[n.parent])) ? <button className="mini fold" title={isOpen(n) ? "Fold" : "Unfold"} onClick={(e) => { e.stopPropagation(); setFold((f) => ({ ...f, [n.id]: !isOpen(n) })); }}>{isOpen(n) ? "▾" : "▸"}</button> : null}
             {edit === n.id ? <input autoFocus defaultValue={n.name} onBlur={(e) => { setEdit(null); if (e.target.value && e.target.value !== n.name) setScene(updateNodes(useApp.getState().doc.scene, [n.id], (q) => ({ ...q, name: e.target.value })), "Rename"); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEdit(null); }} />
               : <span className="nm">{n.name}{count !== undefined ? <span className="dim"> ({count})</span> : null}</span>}
           </div>
         ))}
         {rows.length > 400 ? <div className="dim">… {rows.length - 400} more</div> : null}
       </div>
+      {hidden || raw ? <label className="chk ol-raw" title="Characters list their parts (Head, Torso, Arms...). Tick to list every shape the drawing is made of."><input type="checkbox" checked={raw} onChange={(e) => setRawLS(e.target.checked)} /> Show the drawing's shapes{!raw ? <span className="dim"> (hidden: {hidden} shapes)</span> : null}</label> : null}
     </div>
   );
 }
@@ -408,6 +420,15 @@ function GradSpread({ shapes }: { shapes: ShapeNode[] }) {
 
 // Properties (right, under the Scene list): tabs like Blender's - Object (only while something is selected), the mode's tabs that fit the
 // selection (Generator...), Scene (always). Deselecting hides the object tabs.
+// UI4: the right side = two tabs, Layers (the scene / character parts) | Properties (only what applies to the picked thing)
+export function RightTabs() {
+  const [tab, setTab] = useState<"layers" | "props">(() => { try { return localStorage.getItem("t2.rtab") === "props" ? "props" : "layers"; } catch { return "layers"; } });
+  const go = (t: "layers" | "props") => { setTab(t); try { localStorage.setItem("t2.rtab", t); } catch { /* fine */ } };
+  return <div className="t2-rtabs" data-rtab={tab}>
+    <div className="rt-head"><button className={"rt-tab" + (tab === "layers" ? " on" : "")} data-rt="layers" onClick={() => go("layers")}>Layers</button><button className={"rt-tab" + (tab === "props" ? " on" : "")} data-rt="props" onClick={() => go("props")}>Properties</button></div>
+    {tab === "layers" ? <Outliner /> : <Properties />}
+  </div>;
+}
 export function Properties() {
   const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;

@@ -157,6 +157,13 @@ export function RailEditors() {
   return <div className="tgroup rail-wins" data-group="Windows"><i className="rail-sep" />{list.map((d) => { const w = L.wins[d.id], shown = w.open && (!w.dock || (w.dock === "right" ? L.right === d.id : L.left === d.id)), covered = shown && !w.dock && w.z < topZ;      // P3: under another window = bring it to the front (not close it)
     return <button key={d.id} className={"rail-btn rail-win" + (w.open ? " on" : "")} data-railwin={d.id} title={`${d.title} - click: ${covered ? "bring it to the front" : shown ? "close it" : "open it"}`} onClick={() => (covered ? wm.focus(d.id) : shown ? wm.close(d.id) : wm.open(d.id))}><span className="ic">{d.icon}</span></button>; })}</div>;
 }
+// the top bar's Windows ▾ menu body (UI1): every editor window of this mode, then dock all / float all / reset
+export function WindowsList() {
+  const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts);
+  const defs = editorsOf(mode); if (!defs.length) return <div className="mh">No editor windows in this mode</div>; const L = layoutOf(mode);
+  return <>{defs.map((d) => <button key={d.id} data-win={d.id} data-railwin={d.id} className={L.wins[d.id].open ? "on" : ""} onClick={() => (L.wins[d.id].open ? wm.close(d.id) : wm.open(d.id))}><span className="ck">{L.wins[d.id].open ? "✓" : ""}</span>{d.icon} {d.title}</button>)}
+    <hr /><button data-win="dock-all" onClick={wm.dockAll}><span className="ck" />Dock all to the left</button><button data-win="float-all" onClick={wm.floatAll}><span className="ck" />Float all</button><button data-win="reset" onClick={wm.reset}><span className="ck" />Reset layout</button></>;
+}
 // the top bar's Windows menu: open / close each editor, dock all, float all, reset the layout
 export function WindowsMenu() {
   const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts); const [open, setOpen] = useState(false);

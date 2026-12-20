@@ -739,11 +739,17 @@ function LookCard() {
   </Card>;
 }
 // a card of the Character panel: a bold heading (+ ▶ demos on the right) and its settings
+// UI5: the cards fold - one open at a time (click its title); none picked = the first card of the step is open
+const useOpenCard = create<{ id: string | null }>(() => ({ id: (() => { try { return localStorage.getItem("t2.openCard"); } catch { return null; } })() }));
 function Card({ id, title, note, demo, children }: { id: string; title: React.ReactNode; note?: string; demo?: string[]; children?: React.ReactNode }) {
-  return <section className="char-card" data-card={id}><h4><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}</h4>{children}</section>;
+  const open = useOpenCard((q) => q.id === id);
+  const flip = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest(".guide-btn, button, input, select, label")) return; const nx = open ? "-" : id; useOpenCard.setState({ id: nx }); try { localStorage.setItem("t2.openCard", nx); } catch { /* fine */ } };
+  return <section className={"char-card fold" + (open ? " open" : "")} data-card={id}><h4 onClick={flip} title="Click: open / fold this group"><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}<span className="cc-arrow">▸</span></h4><div className="cc-body">{children}</div></section>;
 }
-// V2: the canvas modes (ui/charMode.ts) + the face rig
-function ModeBar({ mode }: { mode: CharMode }) {
+// UI5: the step bar replaces the mode buttons; leaving Face (any way) ends a face build
+useCharMode.subscribe((a, b) => { if (a.mode !== b.mode && a.mode !== "face" && useBuild.getState().face) useBuild.setState({ face: null }); });
+// V2: the canvas modes (ui/charMode.ts) + the face rig (kept for reference; the step bar is shown instead)
+export function ModeBar({ mode }: { mode: CharMode }) {
   const pick = (m: CharMode) => { if (m !== "face" && useBuild.getState().face) useBuild.setState({ face: null }); setCharMode(m); };
   return <div className="char-modes"><GuideButton id="char-modes" />{CHAR_MODES.map(([m, ic, l, tip]) => <button key={m} data-cmode={m} className={"char-mode" + (mode === m ? " on" : "")} title={tip} onClick={() => pick(m)}><span className="ic">{ic}</span>{l}</button>)}
     <button data-cmode="face" className={"char-mode face" + (mode === "face" ? " on" : "")} title="The face rig (the head has its own rig and its own views)" onClick={() => pick("face")}><span className="ic">🙂</span>Face</button></div>;
@@ -822,14 +828,10 @@ export async function addBaseChar(which: "max" | "mia"): Promise<Id | null> {
 const basePics: Record<string, string> = {};
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
-let basePic = "", benPic = "";
 const DUMMY_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="11" r="8" fill="#c8c8c8" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 21 H39 L41 46 H19 Z" fill="#bdbdbd" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 23 L13 44 M39 23 L47 44 M24 46 L22 75 M36 46 L38 75" stroke="#a9a9a9" stroke-width="6" stroke-linecap="round"/></svg>';
 function CharLibrary() {
-  const [dum, setDum] = useState(false), list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState(""), [pic, setPic] = useState(basePic);
+  const [dum, setDum] = useState(false), list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState("");
   useEffect(() => { if (!loaded) void loadMyChars(); }, [loaded]);
-  useEffect(() => { if (!basePic) { const r = importCharacter({ ...S().doc.scene, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (r.id) { const c = packCharacter(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id, "Base character", "base"); basePic = c?.thumb ?? ""; setPic(basePic); } } }, []);
-  const [bpic, setBpic] = useState(benPic);
-  useEffect(() => { if (!benPic) void import("./charExamples").then(({ addLayeredCharacter }) => { const b = addLayeredCharacter({ ...S().doc.scene, nodes: {}, root: [] }, { raw: true }), c = packCharacter(b.scene, b.id, "Ben", "ben"); benPic = c?.thumb ?? ""; setBpic(benPic); }); }, []);
   const [mpic, setMpic] = useState(basePics);
   useEffect(() => { if (!basePics.max) void import("./baseChars").then(async (B) => { for (const q of B.BASE_CHARS) { const r = B.addBaseChar({ ...S().doc.scene, nodes: {}, root: [] }, await B.loadBaseChar(q.id), 0, 0); basePics[q.id] = charThumb(r.scene, r.id); } setMpic({ ...basePics }); }); }, []);
   const err = (e: unknown) => S().say((e as Error).message || String(e));
@@ -840,8 +842,6 @@ function CharLibrary() {
       {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
         <button key={k} className="char-lib-item" data-ready={k} title={tip} onClick={() => { void addBaseChar(k).then((id) => id && S().say(`${nm} added (every view drawn, rigged, face ready)`)).catch(err); }}>{mpic[k] ? <img src={svgUrl(mpic[k])} alt="" /> : <i />}<span>{nm}</span></button>)}
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
-      <button className="char-lib-item" data-ready="base" title="The base character (hoodie, jeans): rigged, hand sprites" onClick={() => { if (addBaseCharacter()) S().say("Base character added"); }}>{pic ? <img src={svgUrl(pic)} alt="" /> : <i />}<span>Base character</span></button>
-      <button className="char-lib-item" data-ready="ben" title="Ben, the 360 starting rig: his face turns with every view (360 head), his hips, feet, arms and hands set for every angle, expressions made - ready for 3D motion" onClick={() => { void addBenRig().then((id) => id && S().say("Ben (360 starting rig) added")); }}>{bpic ? <img src={svgUrl(bpic)} alt="" /> : <i />}<span>Ben · 360 rig</span></button>
       <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>
       <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
     </div>
@@ -904,7 +904,6 @@ function Panel() {
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
   return <div className={"char-panel cmode-" + mode}><CharacterEditor />
-    <ModeBar mode={mode} />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}

@@ -28,19 +28,28 @@ function ResetBar() {
 function Slider({ label, value, min, max, step = 0.01, on, k }: { label: string; value: number; min: number; max: number; step?: number; on: (v: number) => void; k: string }) {
   return <label className="prop slider" data-k={k}><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => on(+e.target.value)} /><code>{Math.round(value * 100) / 100}</code></label>;
 }
+// owner 2026-12-20: three tabs - Light (sun, setups, lights, maps) · Look (moods, render, haze / fog / bloom / rays) · Finish (grade, palette)
+const LA_TABS: ["light" | "look" | "finish", string, string][] = [["light", "Light", "Sun & time, light setups, lights, object maps"], ["look", "Look", "Moods, cartoon render, style kit, haze, fog, bloom, rays"], ["finish", "Finish", "Grain, vignette, colour grade, tone mapping, palette"]];
 function Panel() {
+  const [laTab, setLaTab] = useState<"light" | "look" | "finish">(() => { try { const v = localStorage.getItem("t2.laTab"); return v === "look" || v === "finish" ? v : "light"; } catch { return "light"; } });
+  const setTab = (t: "light" | "look" | "finish") => { setLaTab(t); try { localStorage.setItem("t2.laTab", t); } catch { /* fine */ } };
   const scene = useApp((s) => s.doc.scene), setScene = useApp((s) => s.setScene), L = scene.look;
   const [base, setBase] = useState("#4a7bc0"), [scheme, setScheme] = useState<(typeof HARMONIES)[number]>("analogous");
   const set = (k: string, patch: Partial<Look> | ((l: Look) => Look)) => { const s = useApp.getState(), cur = s.doc.scene.look; s.setScene({ ...s.doc.scene, look: typeof patch === "function" ? patch(cur) : { ...cur, ...patch } }, "Look: " + k, "look:" + k); };
   const sub = <K extends keyof Look>(key: K, field: string, v: unknown) => set(key + "." + field, (l) => ({ ...l, [key]: { ...(l[key] as object), [field]: v } }));
   const palette = (p: string[], label: string) => { const s = useApp.getState(); s.setScene({ ...s.doc.scene, palette: p }, label); if (p[0]) useApp.setState({ fillColor: p[Math.min(p.length - 1, 3)] }); };
+  const tab = laTab;
   return (
-    <div className="lightarea">
+    <div className="lightarea" data-latab={tab}>
+      <div className="la-tabs">{LA_TABS.map(([id, label, tip]) => <button key={id} data-latab={id} className={tab === id ? "on" : ""} title={tip} onClick={() => setTab(id)}>{label}</button>)}</div>
       <ResetBar />
+      {tab === "light" ? <>
       <Section id="la-sun" title="☀ Sun & time of day" defaultOpen><SunPanel /></Section>
       <Section id="la-setups" title="💡 Light setups"><LightSetups /></Section>
       <Section id="la-lights" title="🔦 Lights" defaultOpen><LightsEditor /></Section>
       <Section id="la-maps" title="🌗 Object maps lighting (Unity 2D style)"><MapLightPanel /></Section>
+      </> : null}
+      {tab === "look" ? <>
       <Section id="la-moods" title="🎨 Moods, render & style">
       <div className="grid2">{MOODS.map((m) => <button key={m.id} data-mood={m.id} style={{ background: `linear-gradient(90deg, ${m.palette.slice(0, 4).join(",")})` }} onClick={() => { const s = useApp.getState(), sc = withBase(s.doc.scene); s.setScene({ ...sc, look: lookFromMood(m, sc.look.kit), frame: { ...sc.frame, bg: m.bg }, palette: [...m.palette], mapLight: { ...(sc.mapLight ?? {}), tint: m.palette[2] } }, "Mood: " + m.label); }}>{m.label}</button>)}</div>
       <h4>Cartoon render</h4>
@@ -67,6 +76,8 @@ function Panel() {
       <Slider k="raysL" label="Length" value={L.rays.length} min={0.05} max={1} on={(v) => sub("rays", "length", v)} />
       <label className="prop"><span>Colour</span><input type="color" value={L.rays.color} onChange={(e) => sub("rays", "color", e.target.value)} /></label>
       </Section>
+      </> : null}
+      {tab === "finish" ? <>
       <Section id="la-finish" title="🎞 Finish & colour grade">
       <Slider k="grain" label="Grain" value={L.grain.amount} min={0} max={1} on={(v) => sub("grain", "amount", v)} />
       <Slider k="grainSize" label="Grain size" value={L.grain.size} min={0.5} max={8} on={(v) => sub("grain", "size", v)} />
@@ -87,6 +98,7 @@ function Panel() {
       <button className="extract" onClick={() => palette(extractPalette(scene, 8), "Palette from the scene")}>Extract palette from the scene</button>
       <button className="swap" onClick={() => setScene(swapPalette(scene, scene.palette), "Apply palette to the scene")}>Apply palette to the scene (swap colours)</button>
       </Section>
+      </> : null}
     </div>
   );
 }
@@ -94,9 +106,9 @@ function Panel() {
 const mode: ModeModule = {
   id: "look",
   tools: [
-    { id: "select", label: "Select", key: "V", hint: "Select and move shapes" },
-    { id: "gradient", label: "Gradient", key: "G", hint: "Edit the selected shape's gradient on the canvas", handler: gradientTool },
-    { id: "light", label: "Light", key: "L", hint: "Click to add a point light, drag handles to move / resize / aim, Alt+click deletes", handler: lightTool },
+    { id: "select", label: "Select", key: "V", group: "Select", hint: "Select and move shapes" },
+    { id: "gradient", icon: "◐", label: "Gradient", key: "G", group: "Paint", hint: "Edit the selected shape's gradient on the canvas", handler: gradientTool },
+    { id: "light", icon: "💡", label: "Light", key: "L", group: "Light", hint: "Click to add a point light, drag handles to move / resize / aim, Alt+click deletes", handler: lightTool },
   ],
   Panel,
 };

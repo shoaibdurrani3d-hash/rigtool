@@ -123,7 +123,7 @@ export const useApp = create<AppState>((set, get) => ({
 // viewport size in CSS px (set by the Viewport, read by "fit frame" etc.)
 export const vp = { w: 1, h: 1 };
 // live numbers for the status bar and the tests (not React state: no re-render per frame)
-export const live = { frameMs: 0, fps: 0, frames: [] as number[], drawn: 0, items: 0, calls: 0, queued: 0, pages: 0, textures: 0 };
+export const live = { frameMs: 0, fps: 0, frames: [] as number[], drawn: 0, items: 0, calls: 0, queued: 0, pages: 0, textures: 0, toolHint: "" };      // toolHint: the tool's live hint line (shown in the status bar)
 
 // face rig SVG sets load on demand: when they arrive, faces that use them are drawn (not an undo step)
 setFaceSetsListener(() => { const s = useApp.getState(); useApp.setState({ doc: { ...s.doc, scene: applyRigs(s.doc.scene) } }); });

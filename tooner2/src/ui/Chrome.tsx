@@ -1,9 +1,10 @@
 // Top bar (modes, file, undo), left toolbar (the mode's tools), status bar, shortcuts dialog.
 import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
-import { MODES, STRIP_GROUPS, activeMode, loadedModes, modeLog } from "../modes/registry";
+import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, newFile, openDoc, saveDoc } from "./actions";
+import type React from "react";
 import { IMPORT_ACCEPT, importFiles } from "./importArt";
 import { live, useApp } from "./store";
 import { meshView, preview, renderer, setBendMesh, setGpuDraw, setMeshView, setPreviewMode } from "./Viewport";
@@ -11,37 +12,70 @@ import { skinMode } from "../core/skin";
 import { focusStat } from "../core/anim";
 import { onSnapChange, setSnap, snapOpts } from "./snap";
 import { toolsFor, useCharMode } from "./charMode";
-import { RailEditors, WindowsMenu } from "./editorWindows";
+import { STEPS, stepNow, useStep } from "./stepBar";
+import { WindowsList } from "./editorWindows";
 
+// a top-bar menu (File / Edit / View): click = open, a click outside or on an item = close
+function Menu({ label, cls, children }: { label: string; cls: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".t2-menu." + cls)) setOpen(false); }; window.addEventListener("pointerdown", c); return () => window.removeEventListener("pointerdown", c); }, [open, cls]);
+  return <span className={"t2-menu " + cls}><button className={"t2-menubtn" + (open ? " on" : "")} data-menu={cls} onClick={() => setOpen(!open)}>{label} ▾</button>
+    {open ? <div className="t2-menupop" role="menu" onClick={(e) => { if ((e.target as HTMLElement).closest("button:not(.keep), label.mi")) setTimeout(() => setOpen(false), 0); }}>{children}</div> : null}</span>;
+}
+const perfLS = "t2.perf";
+export const perfOn = () => { try { return localStorage.getItem(perfLS) === "1"; } catch { return false; } };
 export function TopBar() {
-  const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history);
-  const s = useApp.getState();
+  const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history), tabs = useApp((s) => s.tabs.length);
+  const tl = useApp((s) => s.timeline), story = useApp((s) => s.story), depth = useApp((s) => s.depthView), [, tick] = useState(0);
+  useEffect(() => onSnapChange(() => tick((v) => v + 1)), []);
+  const s = useApp.getState(), re = () => tick((v) => v + 1);
+  const ck = (on: boolean) => <span className="ck">{on ? "✓" : ""}</span>;
   return (
     <div className="t2-top">
       <span className="logo">Tooner 2</span>
+      <Menu label="File" cls="m-file">
+        <button className="file-new" onClick={newFile}><span className="ck" />New<span className="key">Ctrl+N</span></button>
+        <button className="file-open" onClick={() => void openDoc()}><span className="ck" />Open…<span className="key">Ctrl+O</span></button>
+        <label className="file-import mi" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas"><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} /><span className="ck" />Import…</label>
+        <hr />
+        <button className="save" onClick={() => void saveDoc()}><span className="ck" />Save{dirty ? " •" : ""}<span className="key">Ctrl+S</span></button>
+        <button className="save-as" onClick={() => void saveDoc(true)}><span className="ck" />Save as…<span className="key">Ctrl+Shift+S</span></button>
+        <hr />
+        <button className="file-close" onClick={() => void closeFile(useApp.getState().active)}><span className="ck" />Close file<span className="key">Ctrl+W</span></button>
+      </Menu>
+      <Menu label="Edit" cls="m-edit">
+        <button disabled={!h.past.length} onClick={() => s.undo()}><span className="ck" />Undo<span className="key">Ctrl+Z</span></button>
+        <button disabled={!h.future.length} onClick={() => s.redo()}><span className="ck" />Redo<span className="key">Ctrl+Shift+Z</span></button>
+        <hr />
+        <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })}><span className="ck" />Keyboard shortcuts…<span className="key">F1</span></button>
+      </Menu>
+      <Menu label="View" cls="m-view">
+        <button className={"timeline-toggle" + (tl ? " on" : "")} onClick={() => useApp.setState({ timeline: !tl })}>{ck(tl)}Timeline<span className="key">Shift+T</span></button>
+        <button className={"story-toggle" + (story ? " on" : "")} onClick={() => useApp.setState({ story: !story })}>{ck(story)}Story</button>
+        <button className={"depth-toggle" + (depth ? " on" : "")} onClick={() => useApp.setState({ depthView: !depth })}>{ck(depth)}Depth view<span className="key">Ctrl+Shift+D</span></button>
+        <hr /><div className="mh">Snapping</div>
+        <button className={"snap-toggle keep" + (snapOpts.on ? " on" : "")} onClick={() => { setSnap({ on: !snapOpts.on }); re(); }}>{ck(snapOpts.on)}Snap<span className="key">Ctrl+;</span></button>
+        {(["points", "edges", "centers", "guides", "grid"] as const).map((k) => <button key={k} className={"keep snap-" + k} onClick={() => { setSnap({ [k]: !snapOpts[k] }); re(); }}>{ck(snapOpts[k])}{{ points: "Anchor points", edges: "Edges", centers: "Shape centres", guides: "Alignment guides", grid: "Grid" }[k]}</button>)}
+        <hr /><div className="mh">Drawing</div>
+        <button className="preview-mode keep" onClick={() => { setPreviewMode(preview.mode === "auto" ? "full" : preview.mode === "full" ? "half" : "auto"); re(); }}><span className="ck" />Preview: {preview.mode === "auto" ? "Auto" : preview.mode === "full" ? "Full" : "Half"}</button>
+        <button className={"gpu-draw keep" + (renderer?.gpuOn !== false ? " on" : "")} onClick={() => { setGpuDraw(!(renderer?.gpuOn !== false)); re(); }}>{ck(renderer?.gpuOn !== false)}GPU drawing</button>
+        <button className={"bend-mode keep" + (skinMode.mesh ? " on" : "")} onClick={() => { setBendMesh(!skinMode.mesh); re(); }}>{ck(skinMode.mesh)}Bend on a mesh (fast)</button>
+        <button className={"mesh-view keep" + (meshView.on ? " on" : "")} onClick={() => { setMeshView(!meshView.on); re(); }}>{ck(meshView.on)}Show bend grids</button>
+        <button className="perf-toggle keep" onClick={() => { try { localStorage.setItem(perfLS, perfOn() ? "0" : "1"); } catch { /* */ } re(); }}>{ck(perfOn())}Performance numbers (status bar)</button>
+      </Menu>
+      <Menu label="Windows" cls="m-win"><WindowsList /></Menu>
+      <span className="t2-topsep" />
       <div className="modes" role="tablist">
         {MODES.map((m, i) => (
-          <button key={m.id} role="tab" data-mode={m.id} className={mode === m.id ? "on" : ""} title={`${m.label} (Ctrl+${i + 1}) — ${m.stage}`} onClick={() => useApp.setState({ mode: m.id })}>
-            <span className="ic">{m.icon}</span>{m.label}
-          </button>
+          <button key={m.id} role="tab" data-mode={m.id} className={mode === m.id ? "on" : ""} title={`${m.label} (Ctrl+${i + 1}) — ${m.stage}`} onClick={() => useApp.setState({ mode: m.id })}>{m.label}</button>
         ))}
       </div>
       <div className="file">
-        <WindowsMenu />
-        <button className="file-new" onClick={newFile} title="New file in a new tab (Ctrl+N)">New</button>
-        <button className="file-open" onClick={() => void openDoc()} title="Open one or more files, each in its own tab (Ctrl+O)">Open</button>
-        <label className="file-import" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas - to bend with FFD, bones, warp..."><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />Import</label>
-        <button className="save" onClick={() => void saveDoc()} title="Save (Ctrl+S)">Save{dirty ? " •" : ""}</button>
-        <button className="save-as" onClick={() => void saveDoc(true)} title="Save as a new file (Ctrl+Shift+S)">Save as</button>
-        <button disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
-        <button disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
-        <TimelineToggle />
-        <StoryToggle />
-        <DepthToggle />
-        <SnapControl />
+        {tabs < 2 ? <span className="docname">{name}{dirty ? " •" : ""}</span> : null}
+        <button className="undo" disabled={!h.past.length} onClick={() => s.undo()} title="Undo (Ctrl+Z)">↶</button>
+        <button className="redo" disabled={!h.future.length} onClick={() => s.redo()} title="Redo (Ctrl+Shift+Z)">↷</button>
+        <span className="t2-topsep" />
         <PlayButton />
-        <button className="keys" onClick={() => useApp.setState({ dialog: "shortcuts" })} title="Keyboard shortcuts (F1)">⌨</button>
-        <span className="docname">{name}</span>
       </div>
     </div>
   );
@@ -50,6 +84,7 @@ export function TopBar() {
 // open files: click = show it, × = close (asks to save), + = new file. Copy (Ctrl+C) in one file, paste (Ctrl+V) in another.
 export function FileTabs() {
   const tabs = useApp((s) => s.tabs), active = useApp((s) => s.active), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name);
+  if (tabs.length < 2) return null;      // one file: its name is in the top bar (File > New opens a second tab)
   return (
     <div className="t2-tabs" role="tablist">
       {tabs.map((t, i) => { const on = i === active, d = on ? dirty : t.dirty, nm = on ? name : t.doc.meta.name;
@@ -75,9 +110,6 @@ export function AskDialog() {
   );
 }
 
-function StoryToggle() { const on = useApp((s) => s.story); return <button className={"story-toggle" + (on ? " on" : "")} title="Story: shots, actions, dialogue, camera moves and transitions as nodes or a script; Build writes them into the timeline" onClick={() => useApp.setState({ story: !on })}>🎬 Story</button>; }
-function TimelineToggle() { const on = useApp((s) => s.timeline); return <button className={"timeline-toggle" + (on ? " on" : "")} title="Timeline: keyframes for position, rotation, scale, opacity, depth, colour (Shift+T)" onClick={() => useApp.setState({ timeline: !on })}>⏱ Timeline</button>; }
-function DepthToggle() { const on = useApp((s) => s.depthView); return <button className={"depth-toggle" + (on ? " on" : "")} title="Depth view: see the layers spread by their depth / stacking order (Ctrl+Shift+D)" onClick={() => useApp.setState({ depthView: !on })}>▤ Depth</button>; }
 // Snap on / off + what to snap to (points, edges, centres, guides, grid, distance)
 export function SnapControl() {
   const [, tick] = useState(0), [open, setOpen] = useState(false);
@@ -105,57 +137,59 @@ function PlayButton() {
   </>);
 }
 
-// Tool rail (like Blender / Illustrator): one icon per feature; click = its last-used tool, the small corner = more tools in a flyout
-// (also right-click, or click the active icon again). Hover = name + shortcut.
-const GROUP_ICONS: Record<string, string> = { Pose: "🦴", Points: "◇", Select: "⬉", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Animate: "⏺", Tools: "•", Light: "☀", Lights: "☀" };
-const lastInGroup: Record<string, string> = {};
+// UI2 (owner 2026-12-20 mockup): the tool column - every tool with its icon AND its name, under its group's heading; only the tools of
+// this mode / step. Editor windows are not here any more (Windows ▾ in the top bar).
+const GROUP_LABEL: Record<string, string> = { Generate: "Generate", "Symbol tools": "Symbols" };
+// owner 2026-12-20: the tool column shows FAMILIES - one Shapes button (rectangle, ellipse), one Pen button (every path editing tool),
+// Paint, Deform, and in Animate / Character one Animate, Face and Character button. Click = the family's last tool; the corner ◢
+// (or right-click) opens the list of its tools.
+const FAM_OF: Record<string, string> = { rect: "Shapes", ellipse: "Shapes", direct: "Pen", pen: "Pen", curve: "Pen", freehand: "Pen", width: "Pen", addpt: "Pen", delpt: "Pen",
+  paintbrush: "Paint", eraser: "Paint", gradient: "Paint", xform: "Deform", liquify: "Deform", cage: "Deform", modhandles: "Deform", viewffd: "Deform",
+  fas: "Face", h360: "Face", fke: "Face", hturn: "Face", fpup: "Face", bones: "Character", a360: "Character", stage: "Character",
+  ffd: "Animate", fbones: "Animate", fpose: "Animate", spring: "Animate", pilot: "Animate", cmask: "Animate" };
+const FAM_ICON: Record<string, string> = { Shapes: "▭", Pen: "✒", Paint: "🖌", Deform: "⌇", Face: "🙂", Character: "🦴", Animate: "⏺" };
+export const famOf = (t: { id: string; group?: string }) => FAM_OF[t.id] ?? t.group ?? "Tools";
+const famLast: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem("t2.famLast") || "{}"); } catch { return {}; } })();
 export function Toolbar() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m0 = ready ? activeMode() : null, cm = useCharMode((q) => q.mode);
-  const m = m0 && mode === "character" ? { ...m0, tools: toolsFor(m0.tools, cm) } : m0;      // V2: Character mode shows only the canvas mode's tools
-  const [fly, setFly] = useState<string | null>(null);
-  const [, tick] = useState(0);
+  const m = m0 && mode === "character" ? { ...m0, tools: toolsFor(m0.tools, cm) } : m0;      // Character mode shows only the step's tools
+  const [, tick] = useState(0), [fly, setFly] = useState<{ fam: string; x: number; y: number } | null>(null);
   useEffect(() => onKeymapChange(() => tick((x) => x + 1)), []);
-  useEffect(() => { if (!fly) return; const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".t2-fly, .rail-btn")) setFly(null); }; window.addEventListener("pointerdown", close); return () => window.removeEventListener("pointerdown", close); }, [fly]);
+  useEffect(() => { if (!fly) return; const off = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-fly")) setFly(null); }; window.addEventListener("pointerdown", off, true); return () => window.removeEventListener("pointerdown", off, true); }, [fly]);
   if (!m) return <div className="t2-tools rail"><div className="dim">…</div></div>;
   const key = (id: string) => combosOf("tool." + mode + "." + id)[0] || "";
-  const cur = m.tools.find((t) => t.id === tool);
-  if (cur) lastInGroup[mode + ":" + (cur.group ?? "Tools")] = cur.id;
+  const t0 = m.tools.find((t) => t.id === tool); if (t0 && !t0.hidden) { const f = famOf(t0); if (famLast[mode + ":" + f] !== t0.id) { famLast[mode + ":" + f] = t0.id; try { localStorage.setItem("t2.famLast", JSON.stringify(famLast)); } catch { /* fine */ } } }
+  const fams = [...new Set(m.tools.map(famOf))];
+  const pick = (id: string) => { useApp.setState({ tool: id }); setFly(null); };
+  const open = (fam: string, el: HTMLElement) => { const r = el.getBoundingClientRect(); setFly(fly?.fam === fam ? null : { fam, x: r.right + 4, y: r.top }); };
   return (
-    <div className="t2-tools rail">
-      {[...new Set(m.tools.map((t) => t.group ?? "Tools"))].map((grp) => {
-        const list = m.tools.filter((t) => (t.group ?? "Tools") === grp), hot = list.some((t) => t.id === tool);
-        if (STRIP_GROUPS.has(grp)) return (      // K4: Draw · Paint · Deform - every tool its own button, as in the Character Editor's Create step
-          <div key={grp} className={"tgroup strip" + (hot ? " hot" : "")} data-group={grp}>
-            <i className="rail-sep" title={grp} />
-            {list.filter((t) => !t.hidden).map((t) => <button key={t.id} data-tool={t.id} data-rail={grp} className={"rail-btn rail-tool" + (tool === t.id ? " on" : "")} title={`${t.label}${key(t.id) ? " (" + key(t.id) + ")" : ""} - ${t.hint}`} onClick={() => { useApp.setState({ tool: t.id }); setFly(null); }}><span className="ic">{t.icon ?? t.label[0]}</span></button>)}
-            <span className="rail-hidden">{list.filter((t) => t.hidden).map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => useApp.setState({ tool: t.id })} />)}</span>
-          </div>);
-        const pick = list.find((t) => t.id === lastInGroup[mode + ":" + grp]) ?? list[0];
-        const open = () => setFly(fly === grp ? null : grp);
+    <div className="t2-tools rail labelled fams">
+      {fams.map((fam) => {
+        const list = m.tools.filter((t) => famOf(t) === fam), shown = list.filter((t) => !t.hidden); if (!shown.length) return <span key={fam} className="rail-hidden">{list.map((t) => <button key={t.id} data-tool={t.id} tabIndex={-1} aria-hidden onClick={() => pick(t.id)} />)}</span>;
+        const cur = shown.find((t) => t.id === tool) ?? shown.find((t) => t.id === famLast[mode + ":" + fam]) ?? shown[0], on = list.some((t) => t.id === tool), many = shown.length > 1;
         return (
-          <div key={grp} className={"tgroup" + (hot ? " hot" : "")} data-group={grp}>
-            <button className={"rail-btn" + (hot ? " on" : "")} data-rail={grp} title={`${grp}: ${pick.label}${key(pick.id) ? " (" + key(pick.id) + ")" : ""}${list.length > 1 ? " · more tools: right-click / the corner" : ""}`}
-              onClick={() => { if (hot && list.length > 1) open(); else { useApp.setState({ tool: pick.id }); setFly(null); } }} onContextMenu={(e) => { e.preventDefault(); if (list.length > 1) open(); }}>
-              <span className="ic">{GROUP_ICONS[grp] ?? grp[0]}</span>{list.length > 1 ? <span className="more" onClick={(e) => { e.stopPropagation(); open(); }} /> : null}
+          <div key={fam} className={"tgroup" + (on ? " hot" : "")} data-group={fam} data-fam={fam}>
+            <button data-tool={cur.id} data-rail={fam} className={"rail-btn rail-tool tl-btn" + (on ? " on" : "") + (many ? " many" : "")} title={`${many ? fam + ": " : ""}${cur.label}${key(cur.id) ? " (" + key(cur.id) + ")" : ""} - ${cur.hint}${many ? "\nRight-click or ◢ = all " + fam + " tools" : ""}`}
+              onClick={() => pick(cur.id)} onContextMenu={(e) => { if (many) { e.preventDefault(); open(fam, e.currentTarget); } }}>
+              <span className="ic">{cur.icon ?? FAM_ICON[fam] ?? GROUP_ICONS[cur.group ?? ""] ?? "•"}</span><span className="tl-name">{many ? GROUP_LABEL[fam] ?? fam : cur.label}</span>
+              {many ? <span className="tl-more" title={"All " + fam + " tools"} onClick={(e) => { e.stopPropagation(); open(fam, e.currentTarget.parentElement as HTMLElement); }}>◢</span> : null}
             </button>
-            {fly === grp ? <div className="t2-fly" role="menu"><div className="fly-head">{grp}</div>{list.map((t) => (
-              <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} title={t.hint} onClick={() => { useApp.setState({ tool: t.id }); setFly(null); }}>
-                <span className="tl">{t.label}</span><span className="key">{key(t.id)}</span>
-              </button>))}</div> : null}
-            <span className="rail-hidden">{list.map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => useApp.setState({ tool: t.id })} />)}</span>
+            <span className="rail-hidden">{list.filter((t) => t.id !== cur.id).map((t) => <button key={t.id} data-tool={t.id} className={tool === t.id ? "on" : ""} tabIndex={-1} aria-hidden onClick={() => pick(t.id)} />)}</span>
+            {fly?.fam === fam ? <div className="tl-fly" style={{ left: fly.x, top: fly.y }}><div className="mh">{fam}</div>{shown.map((t) => <button key={t.id} data-fly={t.id} className={tool === t.id ? "on" : ""} onClick={() => pick(t.id)}><span className="ic">{t.icon ?? FAM_ICON[fam] ?? "•"}</span>{t.label}<span className="key">{key(t.id)}</span></button>)}</div> : null}
           </div>);
       })}
-      <RailEditors />
     </div>
   );
 }
+const GROUP_ICONS: Record<string, string> = { Pose: "🦴", Points: "◇", Select: "➤", Shapes: "▭", Pens: "✒", Paint: "🖌", Generate: "🌲", World: "🌐", Transform: "⤧", Ground: "⛰", "Symbol tools": "✳", Animate: "⏺", Tools: "•", Light: "☀", Lights: "☀" };
 // the panel header: the active tool's name + a help toggle (the long help texts are hidden unless "?" is on)
 export function PanelHead() {
   const tool = useApp((s) => s.tool), ready = useApp((s) => s.modeReady), [help, setHelp] = useState(() => { try { return localStorage.getItem("t2.help") === "1"; } catch { return false; } });
   useEffect(() => { document.body.classList.toggle("t2-help", help); try { localStorage.setItem("t2.help", help ? "1" : "0"); } catch { /* fine */ } }, [help]);
-  const t = ready ? activeMode()?.tools.find((q) => q.id === tool) : undefined;
-  return <div className="t2-panelhead"><b>{t?.label ?? "Select"}</b><span className="grp dim">{t?.group ?? ""}</span><button className={"help-toggle" + (help ? " on" : "")} title="Show / hide the help texts" onClick={() => setHelp(!help)}>?</button></div>;
+  const t = ready ? activeMode()?.tools.find((q) => q.id === tool) : undefined, mode = useApp((s) => s.mode), cm = useCharMode((q) => q.mode), step = useStep((q) => q.step);
+  const st = mode === "character" ? STEPS.find((q) => q.id === stepNow(step, cm)) : undefined;      // UI5: in Character mode the panel is the step's own
+  return <div className="t2-panelhead"><b>{st ? st.label : t?.label ?? "Select"}</b><span className="grp dim">{st ? "" : t?.group ?? ""}</span><button className={"help-toggle" + (help ? " on" : "")} title="Show / hide the help texts" onClick={() => setHelp(!help)}>?</button></div>;
 }
 export function ModePanel() {
   const ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
@@ -163,26 +197,22 @@ export function ModePanel() {
   return <div className="t2-modepanel" data-mode={mode}>{m ? <m.Panel /> : null}</div>;
 }
 
+// UI3: a quiet status bar - the tool's hint and the zoom (+ the last message); the drawing numbers only with View > Performance numbers
 export function StatusBar() {
   const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 500); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 400); return () => clearInterval(t); }, []);
   const s = useApp.getState(), mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-  const last = modeLog[modeLog.length - 1];
+  const last = modeLog[modeLog.length - 1], t = s.modeReady ? activeMode()?.tools.find((q) => q.id === s.tool) : undefined;
   return (
     <div className="t2-status">
-      <span>{MODES.find((m) => m.id === s.mode)?.label} · {s.tool}</span>
-      <span data-k="shapes">{live.items} shapes</span>
-      <span>zoom {Math.round(s.view.zoom * 100)}%</span>
-      <span data-k="frame">frame {live.frameMs.toFixed(1)} ms · {live.fps} fps</span>
-      <button className="mini preview-mode" title="Preview resolution: Auto lowers it only while playing / moving when the frame rate drops (exports are always full quality)" onClick={() => { setPreviewMode(preview.mode === "auto" ? "full" : preview.mode === "full" ? "half" : "auto"); tick((v: number) => v + 1); }}>Preview: {preview.mode === "auto" ? `Auto${preview.q < 1 ? " " + Math.round(preview.q * 100) + "%" : ""}` : preview.mode === "full" ? "Full" : "Half"}</button>
-      <button className={"mini gpu-draw" + (renderer?.gpuOn !== false ? " on" : "")} title="GPU vector drawing: shapes that change (sliders, turning, liquify, posing) are drawn by the graphics card in the same frame. Off = the older CPU drawing (to compare)" onClick={() => { setGpuDraw(!(renderer?.gpuOn !== false)); tick((v: number) => v + 1); }}>⚡ GPU drawing: {renderer?.gpuOn !== false ? "on" : "off"}{renderer?.stats.gpu ? ` (${renderer.stats.gpu})` : ""}</button>
-      <button className={"mini bend-mode" + (skinMode.mesh ? " on" : "")} title="How parts that bend with several bones are drawn. Mesh = the fast way (the picture is drawn once and bent on the graphics card, like Cartoon Animator). Outline = the outline is reshaped every time (exact lines, slower)" onClick={() => { setBendMesh(!skinMode.mesh); tick((v: number) => v + 1); }}>Bend: {skinMode.mesh ? "mesh" : "outline"}</button>
-      <button className={"mini mesh-view" + (meshView.on ? " on" : "")} title="Show the bend grids of the parts that bend (mesh mode)" onClick={() => { setMeshView(!meshView.on); tick((v: number) => v + 1); }}>▦ Mesh</button>
-      {focusStat.total ? <span className="focus-stat" title="Solo is on: hidden layers are not calculated while you play or scrub (export still uses everything)">◐ Focus: {focusStat.kept} of {focusStat.total} layers computed</span> : null}
-      <span>{live.calls} draw calls · {live.textures} bitmaps · {live.pages} atlas pages{live.queued ? ` · rasterising ${live.queued}` : ""}</span>
-      {mem ? <span>JS {Math.round(mem.usedJSHeapSize / 1048576)} MB</span> : null}
-      <span title={loadedModes().join(", ")}>modes loaded {loadedModes().length}/7{last ? ` · last switch ${last.ms.toFixed(0)} ms` : ""}</span>
-      <ScrubMult />
+      <span className="st-hint" title={live.toolHint || t?.hint || ""}><b>{t?.label ?? "Select"}</b>{(live.toolHint || t?.hint) ? ": " + (live.toolHint || t?.hint) : ""}</span>
+      <span className="st-zoom">zoom {Math.round(s.view.zoom * 100)}%</span>
+      {focusStat.total ? <span className="focus-stat" title="Solo is on: hidden layers are not calculated while you play or scrub (export still uses everything)">◐ Focus: {focusStat.kept} of {focusStat.total} layers</span> : null}
+      {perfOn() ? <>
+        <span data-k="shapes">{live.items} shapes</span><span data-k="frame">frame {live.frameMs.toFixed(1)} ms · {live.fps} fps</span>
+        <span>{live.calls} draw calls · {live.textures} bitmaps · {live.pages} atlas pages{live.queued ? ` · rasterising ${live.queued}` : ""}</span>
+        {mem ? <span>JS {Math.round(mem.usedJSHeapSize / 1048576)} MB</span> : null}
+        <span title={loadedModes().join(", ")}>modes {loadedModes().length}/7{last ? ` · ${last.ms.toFixed(0)} ms` : ""}</span><ScrubMult /></> : null}
       <span className="msg" title={s.message ?? ""}>{s.message}</span>
     </div>
   );

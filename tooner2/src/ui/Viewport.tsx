@@ -171,7 +171,7 @@ export default function Viewport() {
     const overlay = (sc: Scene, w: number, h: number, dpr: number) => {
       const c = ov.current!, s = useApp.getState(), v = s.view, d0 = drag.current;
       const th = toolRef.current?.h, busy = !!th && (th.busy() || !!th.hovers?.());
-      { const hn = th?.hint?.() ?? "", el = hintRef.current; if (el && el.textContent !== hn) { el.textContent = hn; el.style.display = hn ? "" : "none"; } }      // P1: the tool's hint line
+      { const hn = th?.hint?.() ?? ""; live.toolHint = hn; void hintRef; }      // P1: the tool's hint line
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
       const need = meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
@@ -351,8 +351,6 @@ export default function Viewport() {
         if (h?.dropFiles?.(files, { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, pressure: 0, pen: false, detail: 1, zoom: useApp.getState().view.zoom, buttons: 0 })) return; void importFiles(files, [wx, wy]); }}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
-      <div ref={hintRef} className="t2-hint" style={{ display: "none" }} />
-      {toolDef ? <div key={toolDef.id} className="tool-badge" data-tool={toolDef.id}><b>{toolDef.label}</b><span>{toolDef.hint}</span></div> : null}
       {TurnFloat ? <TurnFloat box={box.current} /> : null}
       {turnSlots.extra.map((W, i) => <W key={i} box={box.current} />)}
     </div>

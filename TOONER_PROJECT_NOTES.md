@@ -3117,3 +3117,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Still different from CTA: Mirror has no options dialog (Mirror Target / Mirror With / Pairing list) - ours mirrors everything with
   automatic name pairing.
 - Max / Mia heads: Up / Down points added (baseChars.ts; hair cap behind the face, hairline-only move).
+
+## PHASE 0.3: NEW INTERFACE AS THE OWNER'S MOCKUP (2026-12-20; owner: "make the UI of app exactly the same as mockup")
+- Top bar (ui/Chrome.tsx): logo, File / Edit / View / Windows menus (`Menu`, `.t2-menu`, `.t2-menupop`), modes, doc name, undo/redo, play.
+  The old top-bar buttons live in the menus now (same classes: .file-new, .timeline-toggle, .snap-toggle, [data-railwin] in Windows).
+  File tabs show only with 2+ files.
+- Tool column: labelled tools (icon + name) under small group headings; editor windows are in Windows ▾, not in the column.
+- Status bar: the tool's hint (live.toolHint) + zoom; perf numbers only with localStorage t2.perf. No hint box on the canvas.
+- Right side (Panels.tsx `RightTabs`): Layers | Properties tabs. Layers lists a character's PARTS; tick "Show the drawing's shapes"
+  (localStorage t2.ol.raw) for every shape.
+- Character step bar (ui/stepBar.tsx): Create (object) › Face (face) › Body (edit) › 360 Views (pose + a360 docked left) › Rig (pose +
+  bones) › 3D Motion (pose + m3d docked right). A window one step opened closes on the next step. Panel title = the step.
+  "Edits go to Setup | Animate" = the Auto-key switch (useBones.autoKey) until Phase 0.5. "View 3D" opens the 🧊 3D View until 0.4.
+  The Object/Edit/Pose/Face buttons are gone (Tab still works). Character cards fold, one open at a time (t2.openCard).
+- Guide: "ui-steps" (📖 on the step bar).
+- Owner 2026-12-20 (later): do NOT work on Ben - Ready-made keeps Max (boy), Mia (girl), Stick person (+ 3D Motion dummies, SVG import).
+  Ben / Base character cards removed from the list (their code + examples stay for old files).
+- Tool column = FAMILIES (Chrome.tsx FAM_OF): Shapes, Pen (all path editing), Paint, Deform, Animate, Face, Character, else the group.
+  Click = family's last tool (t2.famLast), corner ◢ / right-click = flyout list (.tl-fly, [data-fly]). Other members stay as hidden
+  [data-tool] buttons for tests.
+- Look & Light (modes/look.tsx): tabs Light / Look / Finish (t2.laTab), clean type sizes in app.css (.lightarea block).
+- Left side bar default 344 px (the labelled tool column is 84 px).
