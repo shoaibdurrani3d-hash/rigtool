@@ -12,7 +12,8 @@ import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
-import { applyHead360, emptyHead, headPartOrder, type Head360 } from "./head360";
+import { applyHead360, ballYaw, BALL_SMALL, emptyHead, headPartOrder, smoothDeg, type Head360 } from "./head360";
+import { sameWarp, type H360Warp, type Warp } from "./warp";
 import { apply360, aparse, layer360, restore360, rowOf } from "./angle360";
 import { exprOut, FEATS, mergeFrameKeys, propOf, type FaceFx } from "./faceSetup";
 import { lipFk, withLip } from "./lips";
@@ -585,8 +586,19 @@ function xfGeom(g: Geom, m: Aff): Geom {
 // the drawing of a piece at angle a by switching (see above); undefined = not handled here (no plan / one angle) - the caller morphs
 // out: when given, the move / size is NOT baked into the drawing - the drawing itself is returned (unchanged object) and out.A is the
 // shape-space matrix to put on the shape: its bitmap is made once per drawing, not every frame (no blank / stale pictures while turning)
-export function switchedGeom(v: Views, a: number, L: Aff, P: TurnPlan, out?: { A?: Aff }): Geom | null | undefined {
-  if (out) out.A = undefined;
+// Phase 0.8 (opt.z = the piece's depth: turn on a ball): between two drawn angles each drawing is TURNED ON THE HEAD'S BALL toward the angle
+// shown (front points slide, the far side folds away, a small piece moves as a whole and narrows) instead of being moved / sized as a box;
+// the two meet half way and blend over opt.half (Smooth Mode). out.W = the turn as a mesh warp on the drawing (the GPU bends its bitmap:
+// nothing re-drawn, no blank frames); inside the blend the two turned drawings are morphed (baked)
+export interface BallOpt { z?: number; half?: number }
+const BOXX = new WeakMap<object, Map<string, [number, number]>>();
+function xRange(g: Geom, M: Aff): [number, number] {
+  const key = M.map((q) => Math.round(q * 1e3)).join(","); let c = BOXX.get(g); if (!c) BOXX.set(g, (c = new Map())); const hit = c.get(key); if (hit) return hit;
+  let x0 = Infinity, x1 = -Infinity; for (const q of pathsOf(g)) for (const v of q.nodes) { const X = M[0] * v.x + M[2] * v.y + M[4]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); }
+  const r: [number, number] = [x0, x1]; if (c.size > 200) c.clear(); c.set(key, r); return r;
+}
+export function switchedGeom(v: Views, a: number, L: Aff, P: TurnPlan, out?: { A?: Aff; W?: H360Warp }, opt?: BallOpt): Geom | null | undefined {
+  if (out) { out.A = undefined; out.W = undefined; }
   const have = SLOTS.filter((q) => q in v); const r = around(a, have); if (!r) return undefined;
   if (r.u <= 1e-6 || r.s0 === r.s1) return v[r.s0] ?? null;
   if (r.u >= 1 - 1e-6) return v[r.s1] ?? null;
@@ -596,14 +608,30 @@ export function switchedGeom(v: Views, a: number, L: Aff, P: TurnPlan, out?: { A
   const T: Box4 = [0, 1, 2, 3].map((i) => B0[i] + (B1[i] - B0[i]) * r.u) as Box4, Li = affInv(L);
   const mat = (S: Box4, sl: Slot): Aff => { if (P.rigid) return [1, 0, 0, 1, 0, 0]; const sx = (T[2] - T[0]) / Math.max(1e-6, S[2] - S[0]), sy = (T[3] - T[1]) / Math.max(1e-6, S[3] - S[1]); const A: Aff = [sx, 0, 0, sy, T[0] - S[0] * sx, T[1] - S[1] * sy]; const K = preOf(sl); return affMul(Li, affMul(K ? affMul(A, K) : A, L)); };
   const fit = (g: Geom, S: Box4, sl: Slot): Geom => (P.rigid ? g : xfGeom(g, mat(S, sl)));
-  const keep = (g: Geom, S: Box4, sl: Slot): Geom => { if (!out || P.rigid) return fit(g, S, sl); out.A = mat(S, sl); return g; };      // the drawing as it is + its matrix
+  const ball = opt?.z !== undefined && !P.rigid, z = opt?.z ?? 1;
+  // Phase 0.8: the drawing of angle sl turned on the ball toward a (its part's box at sl = the ball)
+  // ... and then fitted so the part's box goes smoothly from one angle's box to the next (as 0.7): the outline never jumps at the switch
+  const turnW = (g: Geom, S: Box4, sl: Slot): H360Warp => {
+    const K = preOf(sl), M = K ? affMul(K, L) : L, cx = (S[0] + S[2]) / 2, R = Math.max(1e-6, (S[2] - S[0]) / 2), xr = xRange(g, M), d = a - sl;
+    const e0 = ballYaw(cx, R, d, z, undefined, S[0], 0)[0], e1 = ballYaw(cx, R, d, z, undefined, S[2], 0)[0], kx = (T[2] - T[0]) / Math.max(1e-6, e1 - e0), ky = (T[3] - T[1]) / Math.max(1e-6, S[3] - S[1]);
+    const Fx: Aff = [kx, 0, 0, ky, T[0] - e0 * kx, T[1] - S[1] * ky];
+    return { kind: "h360", M, Mi: affMul(Li, Fx), bs: [{ t: "ball", cx, R, d, z, ...(xr[1] - xr[0] < BALL_SMALL * R ? { s: xr } : {}) }] };
+  };
+  const bake = (g: Geom, w: H360Warp): Geom => { const b = w.bs[0] as { cx: number; R: number; d: number; z: number; s?: [number, number] }, W = (x: number, y: number): [number, number] => { const [X, Y] = affApply(w.M, x, y), q = ballYaw(b.cx, b.R, b.d, b.z, b.s, X, Y); return affApply(w.Mi, q[0], q[1]) as [number, number]; };
+    const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => { const [x, y] = W(n.x, n.y), [ix, iy] = W(n.x + n.ix, n.y + n.iy), [ox, oy] = W(n.x + n.ox, n.y + n.oy); return { x, y, ix: ix - x, iy: iy - y, ox: ox - x, oy: oy - y }; }) }));
+    return { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) }; };
+  const keep = (g: Geom, S: Box4, sl: Slot): Geom => { if (ball) { const w = turnW(g, S, sl); if (out) { out.W = w; return g; } return bake(g, w); } if (!out || P.rigid) return fit(g, S, sl); out.A = mat(S, sl); return g; };      // the drawing as it is + its matrix (or its ball turn)
   const g0 = shownDrawing(v[r.s0]), g1 = shownDrawing(v[r.s1]);
-  const lo = 0.5 - SW_HALF, hi = 0.5 + SW_HALF;
+  const half = opt?.half ?? SW_HALF, lo = 0.5 - half, hi = 0.5 + half;
   if (!g0 || !g1) return r.u < 0.5 ? (g0 ? keep(g0, B0, r.s0) : null) : g1 ? keep(g1, B1, r.s1) : null;      // seen from one side only: it shows / hides at the switch
-  if (r.u <= lo) return keep(g0, B0, r.s0);
-  if (r.u >= hi) return keep(g1, B1, r.s1);
+  if (r.u <= lo || (half <= 1e-6 && r.u < 0.5)) return keep(g0, B0, r.s0);
+  if (r.u >= hi || half <= 1e-6) return keep(g1, B1, r.s1);
   const t = (r.u - lo) / (hi - lo), k = t * t * (3 - 2 * t);
-  return morphGeom(fit(g0, B0, r.s0), fit(g1, B1, r.s1), k, true);      // the quick blend (8 deg): baked
+  // (one of the two flipped in place - turned left, the front / back drawing - : its points run the other way round, so they are matched by
+  // shape, not by number: a point-by-point blend twisted the hair into spikes)
+  const flipMix = !!preOf(r.s0) !== !!preOf(r.s1), mix = (a0: Geom, a1: Geom) => (flipMix ? autoMorph(a0, a1, k) : morphGeom(a0, a1, k, true));
+  if (ball) return mix(bake(g0, turnW(g0, B0, r.s0)), bake(g1, turnW(g1, B1, r.s1)));      // Smooth Mode: both turned to this angle, blended
+  return mix(fit(g0, B0, r.s0), fit(g1, B1, r.s1));      // the quick blend (8 deg): baked
 }
 export const turnMode = (rig: Rig): "switch" | "morph" => rig.turn ?? (rig.headViews ? "switch" : "morph");
 // the drawing of a shape at view angle a (undefined = it has no views; null = hidden)
@@ -856,6 +884,21 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const user = prev ? affMul(affOf(n.t), affInv(prev)) : affOf(n.t), m = A ? affMul(user, A) : user, { swt: _o, ...rest } = (ex ?? {}) as { swt?: Aff }; void _o;
       put({ ...n, t: decompose(m), extra: (A ? { ...rest, swt: A } : Object.keys(rest).length ? rest : undefined) as never });
     };
+    // Phase 0.8: Max / Mia's drawn head views turn on the ball (the face model's Auto turn; Smooth Mode = the blend's width). ballH = the
+    // head being drawn now (set round its eat), a piece's depth / turn = its own element's or the nearest group's above it (else on the face, ball)
+    let ballH: Head360 | null = null, ballR: Aff | null = null;      // ballR: turned left, the head is mirrored afterwards - its warp is put on mirrored (R W R)
+    const ballOf = (nid: Id): BallOpt | undefined => {
+      const h = ballH; if (!h) return undefined; const half = smoothDeg(h) / 2 / 45;
+      for (let q: SceneNode | undefined = get(nid), d = 0; q && q.id !== ch.id && d < 14; q = q.parent ? get(q.parent) : undefined, d++) { const e = h.el?.[q.id]; if (e) return (e.t ?? "ball") === "ball" ? { z: e.d ?? 1, half } : { half }; }
+      return { z: 1, half };
+    };
+    // the ball turn's mesh warp on a shape (extra.bw keeps the warp it had before, put back when the turn stops)
+    const setBallW = (id: Id, W: H360Warp | undefined) => {
+      const n = get(id); if (!n || n.kind !== "shape") return; const ex = n.extra as { bw?: { w: Warp | null } } | undefined;
+      if (!W) { if (ex?.bw) { const { bw: _b, ...rest } = ex; void _b; put({ ...n, warp: ex.bw.w ?? undefined, extra: (Object.keys(rest).length ? rest : undefined) as never }); } return; }
+      const W2: H360Warp = ballR ? { ...W, M: affMul(W.M, ballR), Mi: affMul(ballR, W.Mi) } : W, base = ex?.bw ? ex.bw.w ?? undefined : n.warp, w: H360Warp = base ? { ...W2, base } : W2;
+      if (sameWarp(n.warp, w)) return; put({ ...n, warp: w, extra: { ...(ex ?? {}), bw: { w: base ?? null } } as never });
+    };
     const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true, plan?: TurnPlan | null) => {
       let n = get(nid); if (!n || isSpriteSlot(n) || h3o(n)) return;      // sprite shapes: the sprite pass draws them (360-head-only layers: the 360 head)
       const Ln = top ? L : affMul(L, ownT(n));      // this node's drawing -> the part's own space (the part's own transform left out)
@@ -872,13 +915,14 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
-      const swo: { A?: Aff } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo) : undefined;      // Phase 0.7: switch, not melt
+      const swo: { A?: Aff; W?: H360Warp } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo, ballOf(nid)) : undefined;      // Phase 0.7: switch, not melt (0.8: turned on the ball)
       const g = auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
-      if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
+      if (g === null) { if (n.visible) put({ ...n, visible: false }); setBallW(nid, undefined); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
       setSwT(nid, sw ? swo.A : undefined);      // Phase 0.7: the switch's move / size on the shape (its own move kept)
+      setBallW(nid, sw ? swo.W : undefined);      // Phase 0.8: the ball turn as a mesh warp
       const hn = get(nid);
       if (P?.hair && hn?.kind === "shape") {      // the back of a head drawn only from the front: its face outline takes the hair's colour as it turns away
         const ex = hn.extra as { fill0?: Paint } | undefined, f0 = ex?.fill0 ?? hn.fill, b0 = d.views?.[0] ? xBounds(Ln, d.views[0]!) : null;
@@ -983,8 +1027,10 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const hc = (q: Id) => { const m = get(q); if (!m) return; if (h3o(m)) { const v = h3vis(m); if (m.visible !== v) put({ ...m, visible: v }); return; } if (m.kind === "group") m.children.forEach(hc); }; hc(c);
         if (h3f && rig0.headViews) {      // (Max / Mia) head shapes drawn in every view: the drawing of the HEAD's own turn (body view + head turn), morphing between views; turned left = the right one mirrored about the head's middle
           const ang = ((((hxE * 90) % 360) + 540) % 360) - 180, pt = rig.parts.find((q) => q.node === c), jx = pt ? affInv(partBind(rig, pt))[4] : 0;
-          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0);
-          if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) { const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; setSwT(id, affMul(R, affMul(A, R))); } }; mir(c); }
+          ballH = rig0.h360 && rig0.h360.auto !== false && swMode ? rig0.h360 : null; ballR = ang < -0.01 && ang > -179.99 ? [-1, 0, 0, 1, 2 * jx, 0] : null;
+          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0); ballH = null; ballR = null;
+          if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) setSwT(id, affMul(R, affMul(A, R)));
+            }; mir(c); }      // (0.8: its ball turn was put on mirrored: setBallW / ballR)
           continue;
         }
         if (h3f) { eat(c, { a: 0, mirror }, rig.shape?.[c] ?? 0); continue; }

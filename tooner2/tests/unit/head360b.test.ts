@@ -1,4 +1,5 @@
 // F2b: 360 Head Creator Deform (lattice 2×2 / 3×3 / 4×4 / Perspective per point, blended), Sprite switch, Weight zones
+import { setSmooth } from "../../src/core/faceModel";
 import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
@@ -54,7 +55,7 @@ describe("F2b on a character", () => {
   it("Sprite: the nose's elements (named groups inside it) switch at the point; Weight moves the switch; clear = all shown", () => {
     const { s, id } = make(), nose = N(s, "nose"), [front, side] = (nose as { children: string[] }).children;
     expect(s.nodes[front].name).toBe("nose_front"); expect(s.nodes[side].name).toBe("nose_side");
-    let s2 = setSpr(s, id, pkey(1, 0), nose.id, 1);
+    let s2 = setSmooth(setSpr(s, id, pkey(1, 0), nose.id, 1), id, 0);      // (Phase 0.8: Smooth Mode off = the hard switch this checks; Smooth Mode: turn08.test.ts)
     let t = applyRigs(setHeadTurn(s2, id, 0, 0)); expect(t.nodes[front].visible).toBe(true); expect(t.nodes[side].visible).toBe(false);      // the front: the first element
     t = applyRigs(setHeadTurn(t, id, 0.7, 0)); expect(t.nodes[front].visible).toBe(false); expect(t.nodes[side].visible).toBe(true);
     s2 = setWeight(t, id, pkey(0, 0), 3); t = applyRigs(setHeadTurn(s2, id, 0.7, 0)); expect(t.nodes[side].visible).toBe(false);      // the front's zone grew

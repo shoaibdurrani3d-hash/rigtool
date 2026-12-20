@@ -1408,3 +1408,21 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .turn-style .seg { display: inline-flex; gap: 2px; }
 .turn-style .turn-strip { display: block; margin: 4px 0 2px; }
 .turn-piece { margin-top: 6px; padding: 4px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+/* Phase 0.8: the face model in the 360 Head Creator */
+.h3-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.h3-chip { padding: 2px 7px; border-radius: 10px; border: 1px solid #3a4258; color: #8a93a6; font-size: 11px; }
+.h3-chip.on { background: #2b4a77; border-color: #5b8ad0; color: #fff; }
+.h3-pt.auto { fill: #5aa9ff; stroke: #5aa9ff; }
+.h3-legend { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+.h3-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #8a96b4; margin-left: 6px; }
+.h3-dot.set { background: #e77ab9; border-color: #e77ab9; } .h3-dot.auto { background: #5aa9ff; border-color: #5aa9ff; }
+.h3-auto, .h3-smooth, .h3-play { align-items: center; gap: 6px; }
+.h3-smooth input[type=range] { width: 90px; }
+.h3-elements summary { cursor: pointer; }
+.h3-el-h, .h3-el-row { display: grid; grid-template-columns: minmax(52px, 1fr) 72px 78px 78px 10px; gap: 4px; align-items: center; font-size: 11px; padding: 2px 2px; }
+.h3-el-h { color: var(--dim); border-bottom: 1px solid var(--line); }
+.h3-el-row { border-bottom: 1px solid #2c3039; } .h3-el-row.sel { background: #2b6fd633; }
+.h3-el-row select { font-size: 11px; padding: 1px 2px; min-width: 0; }
+.h3-el-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.h3-el-d { display: flex; align-items: center; gap: 3px; } .h3-el-d input { width: 50px; } .h3-el-d i { font-style: normal; color: var(--dim); width: 22px; text-align: right; font-size: 10px; }
+.h3-el-m { color: #e77ab9; }

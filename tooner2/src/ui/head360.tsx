@@ -17,9 +17,11 @@ import { clearSprite, resetDv, setDv, setGrid, setSpr, setWeight } from "../core
 import { thumbOf } from "./layerManager";
 import { averagePoint, clearPoint, copyPoint, discard360, ensure360, h360Of, keyHeadTurn, mirrorPoint, mirrorSide, pastePoint, quickSetup, resetXf, setHeadTurn, setLayout, setPointOrder, setPoints, setXf } from "../core/head360Edit";
 import type { ToolHandler } from "./tools";
+import { ROLE_LABEL, SOURCE_LABEL, autoOn, faceElements, faceSource, fillFromAuto, isAutoPoint, setAuto, setEl, setSmooth, smoothDeg, type FaceSource } from "../core/faceModel";
+import type { FaceTurn } from "../core/head360";
 
-interface H3UI { pt: string | null; tab: "xf" | "deform" | "sprite" | "order"; clip: HPoint | null; onion: boolean; quick: QuickSet | null; qbase: Scene | null; set: (p: Partial<H3UI>) => void }
-export const useH360 = create<H3UI>((set) => ({ pt: null, tab: "xf", clip: null, onion: true, quick: null, qbase: null, set: (p) => set(p) }));
+interface H3UI { pt: string | null; tab: "xf" | "deform" | "sprite" | "order"; clip: HPoint | null; onion: boolean; onion2: boolean; quick: QuickSet | null; qbase: Scene | null; playing: boolean; set: (p: Partial<H3UI>) => void }
+export const useH360 = create<H3UI>((set) => ({ pt: null, tab: "xf", clip: null, onion: true, onion2: false, quick: null, qbase: null, playing: false, set: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useH360.getState();
 const FRONT = pkey(0, 0);
 export const charNow = (sc: Scene): Id | null => charOf(sc, S().selection[0])?.id ?? null;
@@ -32,7 +34,7 @@ const edit = (f: (s: Scene) => Scene, label: string) => { const s0 = S().doc.sce
 function Pad({ charId }: { charId: Id }) {
   const sc = useApp((s) => s.doc.scene), pt = useH360((q) => q.pt), h = h360Of(sc, charId)!, r = rigOf(sc.nodes[charId])!, R = padRange(h.layout);
   const W = R === 2 ? 300 : 200, H = 150, m = 16, X = (x: number) => m + ((x + R) / (2 * R)) * (W - 2 * m), Y = (y: number) => m + ((1 - y) / 2) * (H - 2 * m);
-  const ref = useRef<SVGSVGElement>(null), set = setPoints(h), base = useRef<Scene | null>(null);
+  const ref = useRef<SVGSVGElement>(null), set = setPoints(h), base = useRef<Scene | null>(null), auto = autoOn(sc, charId);
   const at = (e: { clientX: number; clientY: number }): [number, number] => { const b = ref.current!.getBoundingClientRect(), sx = W / b.width; const x = ((e.clientX - b.left) * sx - m) / (W - 2 * m) * 2 * R - R, y = 1 - (((e.clientY - b.top) * sx - m) / (H - 2 * m)) * 2; return [Math.max(-R, Math.min(R, x)), Math.max(-1, Math.min(1, y))]; };
   const down = (e: React.PointerEvent) => {
     if ((e.target as Element).closest("[data-pt]")) return;
@@ -50,7 +52,7 @@ function Pad({ charId }: { charId: Id }) {
     {zone.map(([i, j]) => <rect key={i + "_" + j} x={m + (i / 40) * (W - 2 * m)} y={m + (j / 24) * (H - 2 * m)} width={(W - 2 * m) / 40 + 0.3} height={(H - 2 * m) / 24 + 0.3} className="h3-zone" />)}
     {padXs(h.layout).map((x) => <line key={"x" + x} x1={X(x)} x2={X(x)} y1={m} y2={H - m} className={"h3-pad-l" + (x === 0 ? " mid" : "")} />)}
     {padYs(h.layout).map((y) => <line key={"y" + y} y1={Y(y)} y2={Y(y)} x1={m} x2={W - m} className={"h3-pad-l" + (y === 0 ? " mid" : "")} />)}
-    {pts.map(([x, y]) => { const k = pkey(x, y); return <circle key={k} data-pt={k} cx={X(x)} cy={Y(y)} r={k === FRONT ? 6 : 5.5} className={"h3-pt" + (set.has(k) ? " set" : "") + (pt === k ? " on" : "") + (k === FRONT ? " front" : "")} onClick={() => pick(charId, k)}><title>{ptName(k) + (set.has(k) ? " (set)" : k === FRONT ? " (the drawing)" : " (in-between)")}</title></circle>; })}
+    {pts.map(([x, y]) => { const k = pkey(x, y); return <circle key={k} data-pt={k} cx={X(x)} cy={Y(y)} r={k === FRONT ? 6 : 5.5} className={"h3-pt" + (set.has(k) ? " set" : isAutoPoint(h, k, auto) ? " auto" : "") + (pt === k ? " on" : "") + (k === FRONT ? " front" : "")} data-auto={!set.has(k) && isAutoPoint(h, k, auto) ? 1 : undefined} onClick={() => pick(charId, k)}><title>{ptName(k) + (set.has(k) ? " (set)" : k === FRONT ? " (the drawing)" : auto ? " (Auto turn on a ball)" : " (in-between)")}</title></circle>; })}
     <path d={`M${X(r.hx ?? 0) - 5} ${Y(r.hy ?? 0)}h10M${X(r.hx ?? 0)} ${Y(r.hy ?? 0) - 5}v10`} className="h3-now" />
     <text x={m + 2} y={H - 3} className="h3-pad-t">Left</text><text x={W - m - 2} y={H - 3} textAnchor="end" className="h3-pad-t">Right</text><text x={W / 2} y={11} textAnchor="middle" className="h3-pad-t">Up</text>
   </svg>;
@@ -86,6 +88,50 @@ function Quick({ charId }: { charId: Id }) {
   </div>;
 }
 
+// ---- Phase 0.8: the face model's parts (Face source, Auto turn, Elements, Smooth Mode, Play turntable) ----
+function Source({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), src = faceSource(sc, charId);
+  return <div className="h3-new h3-source" data-h3="source" data-source={src}><span className="dim">Face source:</span>{(Object.keys(SOURCE_LABEL) as FaceSource[]).map((k) => <span key={k} className={"h3-chip" + (k === src ? " on" : "")} title={{ views: "Drawn in every view (Max / Mia, made from a 3D model): each drawn view is a sprite at its pad point; between two, both turn on the head's ball and meet half way", face: "A face made in the Face step: its pieces are made from its settings on its own ball; the pad turns it", layers: "A head from your own layers / Photoshop layers: each element turns on the ball from the front (or follows the points you set)" }[k]}>{SOURCE_LABEL[k]}</span>)}</div>;
+}
+function AutoTurn({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), on = autoOn(sc, charId), src = faceSource(sc, charId);
+  return <div className="h3-new h3-auto row wrap" data-h3="auto">
+    <label className="h3-chk" title="Points you have not set are made by turning each element on the head's ball (front slides, the far side folds away, small pieces move whole and narrow). Off: only your points (Max / Mia: the drawn views switch as in 0.7)"><input type="checkbox" checked={on} data-h3="auto-on" onChange={(e) => edit((s) => setAuto(s, charId, e.target.checked), e.target.checked ? "Auto turn on" : "Auto turn off")} /> <b>Auto turn (on a ball)</b></label>
+    <button className="mini" data-h3b="fill" disabled={!on || src === "views"} title={src === "views" ? "Drawn views already have a drawing at every point" : "Write what the Auto turn makes into every point of this layout, to fine-tune any angle by hand"} onClick={() => edit((s) => fillFromAuto(s, charId), "Fill all points from Auto turn")}>Fill all points from Auto turn</button>
+  </div>;
+}
+const TURN_LABEL: Record<FaceTurn, string> = { ball: "Auto ball", sprite: "Points only", fixed: "Stays" };
+function Elements({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), rows = faceElements(sc, charId), on = autoOn(sc, charId);
+  if (faceSource(sc, charId) === "face") return <p className="h3-new dim" data-h3="elements-face">This face is made in the Face step: its pieces come from its settings and sit on its own ball (eyes, nose, ears by angle) - the pad turns it. Change its features with the Face step's sliders.</p>;
+  return <details className="h3-new h3-elements" data-h3="elements" open><summary><b>Elements</b> <span className="dim">({rows.length}) role · depth on the ball · turn</span></summary>
+    <div className="h3-el-h"><span>Element</span><span>Role</span><span>Depth</span><span>Turn</span><span title="✂ clipped by the head shape">✂</span></div>
+    {rows.map((q) => <div key={q.id} className={"h3-el-row" + (sel.includes(q.id) ? " sel" : "")} data-el-row={q.id}>
+      <span className="h3-el-n" title={q.name} onClick={() => S().select([q.id])}>{q.part ? "▸ " : ""}{q.name}</span>
+      <select value={q.role} data-el-role={q.id} onChange={(e) => edit((s) => setEl(s, charId, q.id, { r: e.target.value }), "Element role")}>{Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <span className="h3-el-d"><input type="range" min={-100} max={150} step={5} value={Math.round(q.depth * 100)} data-el-depth={q.id} disabled={q.turn !== "ball" || q.mine} title="Depth on the head's ball: 100 = on the face, more = sticks out (slides further, e.g. the nose), 0 = the rim, below 0 = behind the face (moves the other way, e.g. the back hair)" onChange={(e) => edit((s) => setEl(s, charId, q.id, { d: +e.target.value / 100 }), "Element depth")} /><i>{Math.round(q.depth * 100)}</i></span>
+      <select value={q.mine ? "mine" : q.turn} data-el-turn={q.id} disabled={q.mine} title={q.mine ? "You set it at a point: it follows your points (Reset it there to give it back to the Auto turn)" : "Auto ball = turns on the ball by itself; Points only = only the points / drawings you set; Stays = does not move with the turn (the head shape)"} onChange={(e) => edit((s) => setEl(s, charId, q.id, { t: e.target.value as FaceTurn }), "Element turn")}>{q.mine ? <option value="mine">Your points</option> : null}{(Object.keys(TURN_LABEL) as FaceTurn[]).map((k) => <option key={k} value={k}>{TURN_LABEL[k]}</option>)}</select>
+      <span className="h3-el-m">{q.mask ? "✂" : ""}</span>
+    </div>)}
+    {!on ? <p className="dim">Auto turn is off: depth and turn are used when it is on.</p> : null}
+  </details>;
+}
+function Smooth({ charId }: { charId: Id }) {
+  const sc = useApp((s) => s.doc.scene), h = h360Of(sc, charId), d = smoothDeg(h ?? undefined), [last, setLast] = useState(d || 12);
+  return <div className="h3-new h3-smooth row wrap" data-h3="smooth">
+    <label className="h3-chk" title="Where an element changes into its next drawing (a front ear into a side ear, Max's 45° hair into the 90° one) both are turned to the same angle and blended over these degrees; off = a hard swap"><input type="checkbox" checked={d > 0} data-h3="smooth-on" onChange={(e) => { if (!e.target.checked) setLast(d || last); edit((s) => setSmooth(s, charId, e.target.checked ? last || 12 : 0), "Smooth Mode"); }} /> <b>Smooth Mode</b></label>
+    <span className="dim">blend</span><input type="range" min={1} max={30} value={d || last} disabled={d === 0} data-h3="smooth-w" onChange={(e) => edit((s) => setSmooth(s, charId, +e.target.value), "Smooth Mode width")} /><b data-h3="smooth-v">{d}°</b>
+  </div>;
+}
+function PlayTurn({ charId }: { charId: Id }) {
+  const ui = useH360(), sc = useApp((s) => s.doc.scene), h = h360Of(sc, charId); if (!h) return null; const R = padRange(h.layout);
+  const play = () => { if (U().playing) return; U().set({ playing: true, pt: null }); const base = S().doc.scene, r0 = rigOf(base.nodes[charId]), y0 = r0?.hy ?? 0, t0 = performance.now(), T = R === 2 ? 6000 : 3200;
+    const tick = (t: number) => { const u = (t - t0) / T; if (u >= 1 || !U().playing) { S().preview(base); U().set({ playing: false }); return; } S().preview(setHeadTurn(base, charId, R === 2 ? -2 + 4 * u : Math.sin(u * Math.PI * 2), y0)); requestAnimationFrame(tick); }; requestAnimationFrame(tick); };
+  return <div className="h3-new h3-play row wrap" data-h3="play"><button className="mini" data-h3b="play" onClick={() => (ui.playing ? U().set({ playing: false }) : play())}>{ui.playing ? "■ Stop" : "▶ Play turntable"}</button>
+    <label className="h3-chk" title="Onion skin of the two angle points on both sides of the turn shown (left one blue, right one orange)"><input type="checkbox" checked={ui.onion2} data-h3="onion2" onChange={(e) => U().set({ onion2: e.target.checked })} /> Onion: both neighbours</label>
+    <span className="dim">Up / down rows turn on the same ball.</span></div>;
+}
+
 export function Head360Panel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ui = useH360(), charId = charNow(sc);
   if (!charId) return <div className="h3"><p className="dim">Select a character (or one of its head layers).</p></div>;
@@ -100,8 +146,12 @@ export function Head360Panel() {
   const [px, py] = pt ? pparse(pt) : [0, 0], cur = layer && pt ? gridValue(h, layer.id, px, py) : null, stored = !!(layer && pt && h.pts[pt]?.xf?.[layer.id]);
   const setV = (patch: Record<string, number>) => { if (!layer || !editable || !cur) return; edit((s) => setXf(s, charId, pt!, layer.id, { x: cur.x, y: cur.y, r: cur.r, sx: cur.sx, sy: cur.sy, h: cur.h, ...patch }), "360: " + layer.name); };
   return <div className="h3" data-h3-char={charId}>
+    <Source charId={charId} />
     <div className="h3-layouts">{(["quick", "9", "25", "full"] as HLayout[]).map((l) => <button key={l} data-layout={l} className={"mini" + (h.layout === l ? " on" : "")} title={{ quick: "4 directions (made by Quick Head Turn Setup); the corners follow", "9": "9 points: right / left / up / down and the corners", "25": "25 points: in-betweens too", full: "Full 360: ±1 = the profile, ±2 = the back" }[l]} onClick={() => edit((s) => setLayout(s, charId, l), "360 layout")}>{{ quick: "Quick", "9": "9", "25": "25", full: "Full 360" }[l]}</button>)}</div>
     <Pad charId={charId} />
+    <div className="h3-legend dim"><span className="h3-dot set" /> you set it <span className="h3-dot auto" /> Auto turn <span className="h3-dot" /> in-between</div>
+    <AutoTurn charId={charId} />
+    <Elements charId={charId} />
     <div className="h3-pt-info"><b data-h3="pt">{pt ? ptName(pt) : "▶ Preview (" + (+(r.hx ?? 0).toFixed(2)) + ", " + (+(r.hy ?? 0).toFixed(2)) + ")"}</b><span className="dim">{pt ? (pt === FRONT ? " - the drawing itself (move layers with the Select tool)" : setPoints(h).has(pt) ? " - set" : " - in-between (edit = set it)") : " - drag in the pad to try; click a point to edit it"}</span></div>
     <div className="row wrap h3-turnbtns"><button className="mini" data-h3b="front" onClick={() => pick(charId, FRONT)}>⟲ Front</button><button className="mini" data-h3b="key" title="Key the head turn as it is now at the playhead (rig.hx / rig.hy on the timeline)" onClick={() => edit((s) => keyHeadTurn(s, charId, S().frame), "Key head turn")}>◆ Key head turn</button><label className="h3-chk"><input type="checkbox" checked={ui.onion} onChange={(e) => U().set({ onion: e.target.checked })} /> Onion (front dashed, 🔄 tool)</label></div>
     <div className="h3-tabs">{([["xf", "Transform"], ["deform", "Deform"], ["sprite", "Sprite"], ["order", "Layer order"]] as const).map(([k, l]) => <button key={k} data-h3tab={k} className={ui.tab === k ? "on" : ""} onClick={() => U().set({ tab: k })}>{l}</button>)}</div>
@@ -126,6 +176,7 @@ export function Head360Panel() {
     </div> : <div className="h3-order"><p className="dim">{editable ? <>Drag rows in the 🗂 Layer Manager: the order is kept for <b>{ptName(pt!)}</b>; Weight below sets where it switches.</> : "Click a point on the pad, then drag rows in the 🗂 Layer Manager."}</p>
       <div className="row wrap"><button className="mini" data-h3b="lmgr" onClick={() => wm.open("lmgr")}>🗂 Layer Manager</button><button className="mini" data-h3b="order-reset" disabled={!editable || !h.pts[pt!]?.order} onClick={() => edit((s) => { let o = s; for (const c of Object.keys(h.pts[pt!]?.order ?? {})) o = setPointOrder(o, charId, pt!, c, null); return o; }, "360 order reset")}>↺ Drawing's order here</button></div>
       <Weight charId={charId} /></div>}
+    <Smooth charId={charId} />
     <div className="h3-tools row wrap">
       <button className="mini" data-h3b="copy" disabled={!pt || !h.pts[pt]} title="⧉ Copy this point (every layer + its order)" onClick={() => U().set({ clip: copyPoint(S().doc.scene, charId, pt!) })}>⧉ Copy</button>
       <button className="mini" data-h3b="paste" disabled={!editable || !ui.clip} title="Paste the copied point here" onClick={() => edit((s) => pastePoint(s, charId, pt!, ui.clip!), "360 paste")}>📋 Paste</button>
@@ -135,12 +186,13 @@ export function Head360Panel() {
       <button className="mini" data-h3b="average" disabled={!editable} title="≈ This point = the mix of the points above and below it (or left and right)" onClick={() => edit((s) => averagePoint(s, charId, pt!), "360 average")}>≈ Average</button>
       <button className="mini" data-h3b="clear" disabled={!pt || !h.pts[pt]} title="✕ Clear this point (it becomes an in-between again)" onClick={() => edit((s) => clearPoint(s, charId, pt!), "360 clear point")}>✕ Clear</button>
     </div>
+    <PlayTurn charId={charId} />
     <div className="row wrap h3-foot"><button className="mini" data-h3b="quick" onClick={startQuick}>⚡ Quick Head Turn Setup</button><button className="mini danger" data-h3b="discard" title="Remove every 360 setting of this head (the drawing stays)" onClick={() => { U().set({ pt: null }); edit((s) => discard360(setHeadTurn(s, charId, 0, 0), charId), "Discard 360 settings"); }}>Discard 360</button></div>
   </div>;
 }
 
 // ---- the 🔄 tool: drag a head layer at the picked point (Shift = turn, Alt = size); the front (dashed) as onion ----
-const onionCache = new WeakMap<object, Scene>();
+const onionCache = new WeakMap<object, Scene>(), onion2Cache = new WeakMap<object, Map<string, Scene>>();
 function worldBox(sc: Scene, id: Id): { x0: number; y0: number; x1: number; y1: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const walk = (q: Id) => { const n = sc.nodes[q]; if (!n || n.visible === false) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape") return; const b = geomBox(n.geom), W = worldAff(sc, n); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(W, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } };
@@ -198,6 +250,15 @@ export function head360Tool(): ToolHandler {
         x.save(); x.setLineDash([4 * px, 3 * px]); x.strokeStyle = "rgba(90,160,255,.75)"; x.lineWidth = px;
         for (const q of headLayers(f, charId)) { if (q.kids) continue; const walk = (id: Id) => { const n = f!.nodes[id]; if (!n || n.visible === false) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape") return; const W = worldAff(f!, n); x.save(); x.transform(W[0], W[1], W[2], W[3], W[4], W[5]); const k = Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2])) || 1; x.lineWidth = px / k; x.setLineDash([(4 * px) / k, (3 * px) / k]); x.stroke(pathOf(n.geom)); x.restore(); }; walk(q.id); }
         x.restore();
+      }
+      if (U().onion2) {      // Phase 0.8: the two angle points either side of the turn shown (left blue, right orange)
+        const xs = padXs(h.layout), hx = r.hx ?? 0, hy = r.hy ?? 0, lo = [...xs].filter((q) => q < hx - 1e-6).pop(), hi = xs.find((q) => q > hx + 1e-6);
+        for (const [xv, col] of [[lo, "rgba(90,160,255,.8)"], [hi, "rgba(255,160,60,.85)"]] as const) {
+          if (xv === undefined) continue; const key = xv + ":" + hy; let m = onion2Cache.get(sc.nodes); if (!m) onion2Cache.set(sc.nodes, (m = new Map())); let f = m.get(key); if (!f) { f = applyRigs(setHeadTurn(sc, charId, xv, hy)); m.set(key, f); }
+          x.save(); x.strokeStyle = col;
+          for (const q of headLayers(f, charId)) { if (q.kids) continue; const walk = (id: Id) => { const n = f!.nodes[id]; if (!n || n.visible === false) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape") return; const W = worldAff(f!, n); x.save(); x.transform(W[0], W[1], W[2], W[3], W[4], W[5]); const k = Math.sqrt(Math.abs(W[0] * W[3] - W[1] * W[2])) || 1; x.lineWidth = px / k; x.setLineDash([(3 * px) / k, (3 * px) / k]); x.stroke(pathOf(n.geom)); x.restore(); }; walk(q.id); }
+          x.restore();
+        }
       }
       const sel = S().selection[0], b = sel ? worldBox(sc, sel) : null;      // the picked layer
       if (b && headLayers(sc, charId).some((q) => q.id === sel)) {

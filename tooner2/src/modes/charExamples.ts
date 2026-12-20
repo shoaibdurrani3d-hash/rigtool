@@ -23,6 +23,7 @@ import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
 import { attachRest } from "../core/charImport";
 import { autoFitPerson } from "../ui/charEditor";
 import { quickSetup, setHeadTurn } from "../core/head360Edit";
+import { addQuickFaceChar } from "./quickFace";
 import { QUICK_DEFAULT } from "../core/head360";
 import * as FK from "../core/faceKeys";
 import * as LP from "../core/lips";
@@ -719,6 +720,16 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = note(s, "MOTION PILOT › 🌿 SCENE - Animate › 🕹 Motion Pilot (Ctrl+M) › 🌿 Scene: the mouse drives the scenery; nothing needs to be selected. ● Record + Space, then swipe / click / move; Space stops.\nHere: Wind (Swipe = a gust) 1.2, width 350, calm 30 · Shake (Click = a burst) · Sky (clouds follow, Lazy 80). Play it: the gusts run through the grass the way they were swiped. The events are on the timeline's 🌿 Scene take row (drag a marker to move a gust).");
     { const nid = s.root[s.root.length - 1]; s = { ...s, nodes: { ...s.nodes, [nid]: { ...s.nodes[nid], t: { ...s.nodes[nid].t, y: 110 } } } }; }
     return { scene: applyPose(s, 0), select: a.id }; } },
+  { id: "facemodel", title: "39 · Face model (0.8): one front drawing turns in 360 on a ball (Auto turn) + a face on a cup turns on its ball", make: () => {
+    let s: Scene = { ...base(), anim: { ...newAnim(), fps: 24, frames: 144 } };
+    const q = addQuickFaceChar(s, s.frame.w * 0.36, s.frame.h * 0.95); s = q.scene;
+    s = keys(s, q.id, "rig.hx", [[0, 0], [24, 1], [48, 2], [72, 0], [96, -1], [120, -2], [144, 0]]);      // right to the profile, round the back, back to the front, the left side
+    s = keys(s, q.id, "rig.hy", [[0, 0], [60, 0], [66, 0.7], [76, 0], [130, 0], [136, -0.6], [144, 0]]);
+    const cup: ShapeNode = { id: "cup", kind: "shape", name: "Cup", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: s.frame.w * 0.7, y: s.frame.h * 0.62, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 170, h: 200, r: 18 }, fill: { type: "solid", color: "#e8eef8" }, stroke: { color: "#2a2a30", width: 3 } };
+    s = addNodes(s, [cup]); const c = addFaceTo(s, "cup", "chibi")!; s = c.scene;
+    s = keys(s, c.id, "face.turn", [[0, 0], [36, 60], [72, 0], [108, -60], [144, 0]]);
+    s = note(s, "FACE MODEL - the head on the left is ONE front drawing of named layers (Hair back / front, Ears, Face, Eyes, Brows, Nose, Mouth, Blush), no views drawn:\nFace › 🔄 360 Head Creator › Auto turn (on a ball) turns it round in 360 - the eyes and mouth slide round the head and go behind it, the nose sticks out,\nthe front hair bends round, the ears go behind. Elements: each layer's role / depth / turn. Fill all points from Auto turn = every point set, to fine-tune.\nThe cup's face (Face step on an object) turns on its own ball with its Turn key. Max / Mia: their drawn views turn on the ball between the angles.");
+    return { scene: s, select: q.id }; } },
 ];
 // the example as a document (posed at frame 0)
 export function exampleDoc(ex: CharExample): { doc: Doc; select: Id } {

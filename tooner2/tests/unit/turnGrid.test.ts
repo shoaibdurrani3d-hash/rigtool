@@ -19,6 +19,7 @@ import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { newDoc, subtree } from "../../src/core/doc";
 import { affApply, affMul, worldAff, type Aff } from "../../src/core/geom";
+import { warpPoint } from "../../src/core/warp";
 import { geomToPaths, parseD, type SubPath } from "../../src/core/paths";
 import { rigOf, setRig, turnMode } from "../../src/core/rig";
 import { fromJSON, toJSON } from "../../src/core/serialize";
@@ -46,18 +47,18 @@ function worldPts(sc: Scene, n: ShapeNode): [number, number][][] {
   return pathsOf(n.geom).map((sp) => { const N = sp.nodes, out: [number, number][] = [], segs = sp.closed ? N.length : N.length - 1;
     for (let i = 0; i < segs; i++) { const a = N[i], b = N[(i + 1) % N.length]; for (let t = 0; t < 8; t++) { const u = t / 8, v = 1 - u;
       const x = v * v * v * a.x + 3 * v * v * u * (a.x + a.ox) + 3 * v * u * u * (b.x + b.ix) + u * u * u * b.x, y = v * v * v * a.y + 3 * v * v * u * (a.y + a.oy) + 3 * v * u * u * (b.y + b.iy) + u * u * u * b.y;
-      out.push(affApply(W, x, y) as [number, number]); } }
+      const q = n.warp ? warpPoint(n.warp, x, y) : [x, y]; out.push(affApply(W, q[0], q[1]) as [number, number]); } }
     return out; });
 }
 // the outline with its PART's turn taken out (an arm swinging with its bone is not a melt)
-function partPts(sc: Scene, charId: Id, n: ShapeNode): [number, number][][] {
+function partPts(sc: Scene, charId: Id, n: ShapeNode, noWarp = false): [number, number][][] {
   let top: SceneNode = n; while (top.parent && top.parent !== charId && sc.nodes[top.parent]) top = sc.nodes[top.parent];
   // the part's turn (its y axis) taken out, its mirror kept - so a piece turned left is compared the way it shows
   const P = worldAff(sc, top, false), Wn = worldAff(sc, n, false), th = Math.atan2(P[3], P[2]) - Math.PI / 2, c = Math.cos(-th), sn = Math.sin(-th), M = affMul([c, sn, -sn, c, 0, 0], Wn);
   return pathsOf(n.geom).map((sp) => { const N = sp.nodes, out: [number, number][] = [], segs = sp.closed ? N.length : N.length - 1;
     for (let i = 0; i < segs; i++) { const a = N[i], b = N[(i + 1) % N.length]; for (let t = 0; t < 8; t++) { const u = t / 8, v = 1 - u;
       const x = v * v * v * a.x + 3 * v * v * u * (a.x + a.ox) + 3 * v * u * u * (b.x + b.ix) + u * u * u * b.x, y = v * v * v * a.y + 3 * v * v * u * (a.y + a.oy) + 3 * v * u * u * (b.y + b.iy) + u * u * u * b.y;
-      out.push(affApply(M, x, y) as [number, number]); } }
+      const q = n.warp && !noWarp ? warpPoint(n.warp, x, y) : [x, y]; out.push(affApply(M, q[0], q[1]) as [number, number]); } }
     return out; });
 }
 // total turning of an outline (radians), tiny steps ignored
@@ -132,7 +133,9 @@ describe("Phase 0.7 turn grid", () => {
         // melt: between two drawn angles a piece must look like one of its two drawings (moved / sized), except in the switch blend (at most
         // 2 of the 8 in-between steps); a morph looks like neither for most of the way
         const melts: string[] = [];
-        const maskAt = (q: Id, v: number) => { const e = per.find((x) => x.p === 0 && x.v === v % 360); if (!e || !visibleIn(e.sc, q)) return null; const n0 = e.sc.nodes[q] as ShapeNode, s0g = (n0.extra as { skin0?: Geom } | undefined)?.skin0; const pts = partPts(e.sc, id3, s0g ? { ...n0, geom: s0g } : n0), b = boxOf(pts), k = key.get(q); if (!k || b.w * b.h < 0.1 * k.area) return null; return maskOf(pts); };
+        // (Phase 0.8: a piece turned on the ball shows ITS OWN drawing bent by the GPU: the drawing is compared without that bend - a melt is a
+        // drawing that is neither of its two; the bend itself is checked by "wave" and the 0.8 smoothness grid)
+        const maskAt = (q: Id, v: number) => { const e = per.find((x) => x.p === 0 && x.v === v % 360); if (!e || !visibleIn(e.sc, q)) return null; const n0 = e.sc.nodes[q] as ShapeNode, s0g = (n0.extra as { skin0?: Geom } | undefined)?.skin0; const pts = partPts(e.sc, id3, s0g ? { ...n0, geom: s0g } : n0, !!(n0.extra as { bw?: unknown } | undefined)?.bw), b = boxOf(pts), k = key.get(q); if (!k || b.w * b.h < 0.1 * k.area) return null; return maskOf(pts); };
         for (const q of viewed) { const nm = b3.nodes[q].name, par = b3.nodes[b3.nodes[q].parent!]?.name ?? "";
           const vs = (b3.nodes[q].extra as { views?: Record<string, Geom | null> }).views ?? {}; if (new Set(Object.values(vs).filter(Boolean).map((g) => JSON.stringify(g))).size < 2) continue;      // one drawing turned (bent) - not a blend of two
           for (let v0 = 0; v0 < 360; v0 += 45) { const m0 = maskAt(q, v0), m1 = maskAt(q, v0 + 45); if (!m0 || !m1 || maskDiff(m0, m1) < 0.1) continue; let ch = 0;

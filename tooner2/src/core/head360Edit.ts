@@ -110,13 +110,13 @@ export { padPoints };
 // the drawing's own transform of a node (a turned head keeps it on the node)
 const own = (n: SceneNode) => (n.extra as { h3?: { t: import("./types").Transform } } | undefined)?.h3?.t ?? n.t;
 // a layer's centre and the frame it lives in, in the head part's space
-function centreIn(s: Scene, charId: Id, frame: Id, id: Id): [number, number] | null {
+export function centreIn(s: Scene, charId: Id, frame: Id, id: Id): [number, number] | null {
   const get = (q: Id) => s.nodes[q], n = s.nodes[id], H = s.nodes[frame]; if (!n || !H) return null;
   const Ai = affInv(affOf(own(H))), P = n.parent ? s.nodes[n.parent] : undefined;
   const F: Aff | null = n.parent === frame ? [1, 0, 0, 1, 0, 0] : n.parent === charId ? Ai : P && P.parent === charId ? affMul(Ai, affOf(own(P))) : null; if (!F) return null;
   const b = boxInParent(get, n, own(n)); return b ? affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : null;
 }
-function boxIn(s: Scene, charId: Id, frame: Id, id: Id): { x0: number; y0: number; x1: number; y1: number } | null {
+export function boxIn(s: Scene, charId: Id, frame: Id, id: Id): { x0: number; y0: number; x1: number; y1: number } | null {
   const n = s.nodes[id]; if (!n) return null; const c = centreIn(s, charId, frame, id); const b = boxInParent((q) => s.nodes[q], n, own(n)); if (!c || !b) return null;
   const w = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2; return { x0: c[0] - w, y0: c[1] - hh, x1: c[0] + w, y1: c[1] + hh };
 }

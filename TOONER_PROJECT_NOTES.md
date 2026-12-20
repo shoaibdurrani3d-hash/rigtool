@@ -3237,3 +3237,49 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   into more pieces (the existing hair_front / hair_cap / face / ears switch together per part); per-piece switch markers (the strip
   shows the character's switches + the picked piece's hidden angles); the controls are in Character › Turn, not the 360 Angle Creator;
   no side-by-side with a Cartoon Animator 360 turn video (none in this session).
+
+## PHASE 0.8: FACE MODEL FIRST + HEAD TURN ON A BALL (2026-12-20; owner: "Build Phase 0.8"; plan Tooner2_Phase0.8_plan_v2.pdf)
+  - Owner: "we will create our face rig and use those faces on the body of any object ... don't we need to create our face model first";
+    "exactly the same head turn as Cartoon Animator (smooth eyes, nose, ears, lips, hair) or better". Plan v2 = face model first.
+  - THE FACE MODEL = Head360 (core/head360.ts) grown: el (per head layer: r role, d depth on the head's ball, t turn "ball" | "sprite" |
+    "fixed"), auto (Auto turn on a ball), smooth (Smooth Mode degrees, default 12). Helpers: ROLE_DEPTH / roleTurn / elDepth / elTurn /
+    smoothDeg / autoAngles (pad place -> yaw / pitch: Full 360 ±1 = 90°, else the Quick maxima 40 / 30 / 15). core/faceModel.ts:
+    faceSource ("views" = drawn in every view, Max / Mia; "face" = Face step face; "layers" = own layers / PSD), roleOf (names; blush,
+    hair cap = back hair, shell = head shape), faceElements (rows for the window), setEl, setAuto (entries per head layer, wrap face =
+    the Face layer, Auto Masking), setSmooth, autoElements, isAutoPoint, fillFromAuto (writes the Auto turn into every pad point).
+  - ONE TURN ENGINE (head360.ts): ballXf (a small element's move / width / height / hide on the ball at yaw + pitch, any angle; narrows to
+    almost nothing at the rim before it hides = no pop) and ballYaw + BendD "ball" (a drawn view turned by d degrees on the part's ball;
+    small pieces < 0.45 R move whole and narrow, big ones bend per point with a depth floor 0.3).
+    · Drawn views (rig.ts switchedGeom opt { z, half }): each of the two drawings beside the angle is turned on the ball toward it, then
+      fitted so the part's box goes from one angle's box to the next (0.7's box lerp: the outline never jumps); the turn is a mesh warp
+      (H360Warp, extra.bw keeps the warp before; setBallW) - the GPU bends the bitmap, nothing re-rasterised. Inside the Smooth band both
+      turned drawings are baked and morphed; when exactly one of them is flipped in place (turned left: the front / back drawing, P.pre)
+      they are matched by shape (autoMorph), not point by point (that twisted Max's hair into spikes at body 195-210°, 0.7 too). The head
+      turned left (ang < 0): the warp is put on mirrored (ballR: R W R) so mir() only flips the geometry. Only the head branch (ballH);
+      the body keeps the 0.7 switch (body turn = 0.9). h360.auto === false = the 0.7 switch.
+    · Layer heads (applyHead360): with h.auto, every el with turn "ball" and no Transform of yours anywhere is turned from its front place
+      (autoSmall: ballXf around the Face layer's ball; the front hair: the wrap bend with the continuous yaw, held at ±88° - beyond, its
+      off-ball points jump sides). Back hair: depth -0.6, so it grows out behind the face at the profile. 95-115°: the Face takes the back
+      hair's colour (extra.h3f keeps its fill; restoreHead puts it back) and the front hair + front features fade (FADES); from 115° the
+      back hair is drawn in front (frame order) and the front hair is hidden.
+    · Smooth Mode on sprite layers: near the zone edge the next element fades in over the old (the one on top fades, the one under stays
+      solid; h3s.op keeps the opacities).
+  - Face step faces: face.ts faceView adds the 360 head's yaw (autoAngles) - the pad turns them; their pieces stay made from settings on
+    their own ball (the Elements list says so instead of rows). Object faces turn with their Turn (unchanged, checked in the grid).
+  - UI (ui/head360.tsx): Face source chips, pad points blue = Auto (data-auto), legend, Auto turn (on a ball) + Fill all points from Auto
+    turn, Elements (role select, depth -100..150, turn Auto ball / Points only / Stays, ✂; drawn views: drawn layers are never "Your
+    points"), Smooth Mode (toggle + 1..30°), ▶ Play turntable (preview only) + Onion: both neighbours (blue / orange dashed, overlay of the
+    🔄 tool). CSS .h3-new / .h3-el-*.
+  - Example 39 (modes/quickFace.ts addQuickFaceChar: the stick person with ONE front drawing of named layers - our own vector art, Auto
+    turn, Full 360) + a Face step face on a cup with Turn keys; listed in character.tsx CHAR_EXAMPLES too (the menu's own title list).
+  - Guide ch-head360: Face model, Auto turn, Fill all points, Elements, Smooth Mode, Play + Onion (3 examples each).
+  - Tests: unit turn08 (NEW: the smoothness grid every 1.5° - what is SEEN per cell of a 32 x 32 grid, colours with drawing order and
+    opacity, GPU bend included; a pop = a step > 2.5 % of the head's box and > 3.2 x its neighbours; Max / Mia head turn -180..180, Max
+    whole-body turn 0..360, quick face 360, Face step face on a character, cup face; RED on the 0.7 switch and on a hard swap; + options:
+    Auto off / on, Smooth 0 / 8 / 20, depth / Stays / Points only, Fill all points, sprite cross-fade, save / open). turnGrid (outlines
+    now include the GPU bend; melt compares the drawing without its bend), head360b (the hard-switch check pins Smooth 0), editGrid /
+    blendGrid / turnGrid strict, turn07, head360, faceSetup, faceKeys, faceClips, fclipLib, lips, lipStrength, angle360, h360PictureWarp.
+  - NOT DONE (0.8): body turn (0.9); Max / Mia's views are SHOWN as sprites at their pad points but still stored per shape (views), not
+    converted into h360 sprite points; Face step faces do not read depth / turn from the Elements list; a one-drawing head from 95° to
+    115° is a colour fade, not a drawn back view (draw back / side sprites for a true one, as in CTA); the back of Max's head flips its
+    uneven detail at exactly ±180° (1.4 % of the head, under the pop limit, also in 0.7); not compared side by side with CTA frames yet.

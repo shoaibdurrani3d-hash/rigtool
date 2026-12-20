@@ -7,6 +7,7 @@
 // glasses, freckles, blush) are 0..1 amounts. Lip-sync and blinks are keys on "open" / "blink".
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 import { bindPart, effView, morphGeom, rigOf, viewRig, viewSide } from "./rig";
+import { autoAngles } from "./head360";
 import { affApply, affInv, affMul, affScale, geomBox, worldAff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
@@ -367,7 +368,8 @@ function withDrawn(P: FaceParams, made: Piece[], a: number, hw: number, at: (phi
 export function faceView(s: Scene, faceId: Id): number {
   const n = s.nodes[faceId], ch = n?.parent ? s.nodes[n.parent] : undefined, r = rigOf(ch); if (!n || !r) return 0;
   const p = r.parts.find((q) => q.node === faceId); if (!p) return 0;
-  const vr = viewRig(r), ev = effView(vr, viewSide(r.view).a).get(p.bone); return ev?.a ?? 0;
+  const vr = viewRig(r), ev = effView(vr, viewSide(r.view).a).get(p.bone);
+  return (ev?.a ?? 0) + (r.h360 ? autoAngles(r.h360, r.hx ?? 0, r.hy ?? 0)[0] : 0);      // Phase 0.8: the 360 head's turn (its pad) turns a Face step face too
 }
 // (re)make a face's shapes from its settings + view; the shape nodes keep their ids (and objects when unchanged: the renderer caches them)
 const FACE_KEY = new WeakMap<object, string>(), MADE = new WeakSet<object>();      // MADE = shape nodes this code wrote (anything else = edited by hand)
