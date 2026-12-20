@@ -35,6 +35,7 @@ import { BrushSettingsHost, toggleBrushWin } from "./brushSettings";
 import { BrushBar } from "./brushPanel";
 import { GuideHost } from "./guideView";
 import { StepBar } from "./stepBar";
+import { Orbit3D } from "./orbit3d";
 
 registerGlobalActions();
 const registered = new Set<string>();
@@ -117,7 +118,7 @@ export default function App() {
       <div className="t2-main">
         <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><LeftPanel fallback={<><PanelHead /><ModePanel /></>} /></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><StudioBar />{(tool === "paintbrush" || tool === "eraser") && !createOn ? <BrushBar /> : null}{createOn ? <div className="t2-vp-away" /> : <Viewport />}<MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
+        <div className="t2-center"><StudioBar />{(tool === "paintbrush" || tool === "eraser") && !createOn ? <BrushBar /> : null}<div className="t2-vpwrap">{createOn ? <div className="t2-vp-away" /> : <Viewport />}<Orbit3D /></div><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
         <div className="t2-right" style={{ width: rw }}><RightSide /></div>
       </div>

@@ -3138,3 +3138,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   [data-tool] buttons for tests.
 - Look & Light (modes/look.tsx): tabs Light / Look / Finish (t2.laTab), clean type sizes in app.css (.lightarea block).
 - Left side bar default 344 px (the labelled tool column is 84 px).
+
+## PHASE 0.4: ORBIT 3D VIEW ON THE CANVAS (2026-12-20; owner: "Start Phase 0.4"; mockup p0/mock/v3d.png)
+- ui/orbit3d.tsx `Orbit3D` sits over the viewport (.t2-vpwrap) when `useOrbit.on` (step bar View 3D, View ▾ "3D view (orbit)", Alt+3).
+- Model: every top visible object = a card (`cardsOf`): its drawing as now (shapesOf, screen space) put back on its depth plane
+  (t.z) along the 2D camera's rays: X = cx + (px - cx) / zScale. So the default camera (`backTo2D`) = the 2D picture exactly
+  (tests/unit/orbit3d.test.ts). CSS 3D: perspective = Z_FOCAL * k, world = translateZ(P - dist*k) rotateX(-pitch) rotateY(yaw)
+  scale(k) translate(-T). Floor grid under the lowest character foot, soft shadows, 2D camera frame (Z 0) + 📷 at Z_FOCAL.
+- Cards face the camera (upright billboard, default on) so side views are readable; off = flat as drawn.
+- 3D skeleton (`skeletonOf`): core/motion3d dummy3D (front view x/y + side view depth), turned by rig.view, cards go 35 % see-through.
+- Mouse: drag orbit, right / Shift / middle drag pan, wheel zoom, click a card = select. Frame all = bounding sphere (`frameCards`),
+  also on opening 3D and on the Front / Right / Back / Left / Top buttons; the cube shows the angle (front faces clickable).
+- Known limits: cards are flat (a 2D drawing has no back - seen from behind it is mirrored); picture (texture) fills show their colour
+  only; text objects have no card; the old 🧊 3D View window (Windows ▾) is still there for dragging characters on the 3D world ground.
+- Guide "orbit3d" (📖 on the canvas bar).

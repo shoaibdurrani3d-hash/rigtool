@@ -14,6 +14,7 @@ import { onSnapChange, setSnap, snapOpts } from "./snap";
 import { toolsFor, useCharMode } from "./charMode";
 import { STEPS, stepNow, useStep } from "./stepBar";
 import { WindowsList } from "./editorWindows";
+import { toggleOrbit, useOrbit } from "./orbit3d";
 
 // a top-bar menu (File / Edit / View): click = open, a click outside or on an item = close
 function Menu({ label, cls, children }: { label: string; cls: string; children: React.ReactNode }) {
@@ -26,7 +27,7 @@ const perfLS = "t2.perf";
 export const perfOn = () => { try { return localStorage.getItem(perfLS) === "1"; } catch { return false; } };
 export function TopBar() {
   const mode = useApp((s) => s.mode), dirty = useApp((s) => s.dirty), name = useApp((s) => s.doc.meta.name), h = useApp((s) => s.history), tabs = useApp((s) => s.tabs.length);
-  const tl = useApp((s) => s.timeline), story = useApp((s) => s.story), depth = useApp((s) => s.depthView), [, tick] = useState(0);
+  const tl = useApp((s) => s.timeline), story = useApp((s) => s.story), depth = useApp((s) => s.depthView), o3 = useOrbit((q) => q.on), [, tick] = useState(0);
   useEffect(() => onSnapChange(() => tick((v) => v + 1)), []);
   const s = useApp.getState(), re = () => tick((v) => v + 1);
   const ck = (on: boolean) => <span className="ck">{on ? "✓" : ""}</span>;
@@ -52,6 +53,7 @@ export function TopBar() {
       <Menu label="View" cls="m-view">
         <button className={"timeline-toggle" + (tl ? " on" : "")} onClick={() => useApp.setState({ timeline: !tl })}>{ck(tl)}Timeline<span className="key">Shift+T</span></button>
         <button className={"story-toggle" + (story ? " on" : "")} onClick={() => useApp.setState({ story: !story })}>{ck(story)}Story</button>
+        <button className={"orbit-toggle" + (o3 ? " on" : "")} onClick={() => toggleOrbit()}>{ck(o3)}3D view (orbit)<span className="key">Alt+3</span></button>
         <button className={"depth-toggle" + (depth ? " on" : "")} onClick={() => useApp.setState({ depthView: !depth })}>{ck(depth)}Depth view<span className="key">Ctrl+Shift+D</span></button>
         <hr /><div className="mh">Snapping</div>
         <button className={"snap-toggle keep" + (snapOpts.on ? " on" : "")} onClick={() => { setSnap({ on: !snapOpts.on }); re(); }}>{ck(snapOpts.on)}Snap<span className="key">Ctrl+;</span></button>

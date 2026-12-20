@@ -2,13 +2,14 @@
 // "Edits go to: Setup (base) | Animate (keys)" and "View 2D | 3D". Each step = the canvas mode + the tool / window it needs.
 //   Setup / Animate is today's Auto-key switch (Animate = every character value you change gets a key at the playhead; Setup = no new
 //   keys, only values that already have keys keep keying). The full base / keys split is Phase 0.5.
-//   3D opens the 🧊 3D View window until the orbit view on the canvas (Phase 0.4) is built.
+//   3D = the orbit 3D view on the canvas (ui/orbit3d.tsx, Phase 0.4).
 import { create } from "zustand";
 import { useApp } from "./store";
 import { setCharMode, useCharMode, type CharMode } from "./charMode";
 import { useBones } from "./boneTool";
 import { layoutOf, useWM, wm } from "./editorWindows";
 import { GuideButton } from "./guideView";
+import { toggleOrbit, useOrbit } from "./orbit3d";
 
 export type Step = "create" | "face" | "body" | "views" | "rig" | "motion";
 export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; win?: string; dock?: "left" | "right"; tip: string }[] = [
@@ -39,16 +40,16 @@ export function goStep(id: Step) {
   if (s.dock && ed) requestAnimationFrame(() => wm.dock(ed, s.dock!));
 }
 export function StepBar() {
-  const mode = useApp((s) => s.mode), ready = useApp((s) => s.modeReady), cm = useCharMode((q) => q.mode), step = useStep((q) => q.step), auto = useBones((b) => b.autoKey);
+  const o3 = useOrbit((q) => q.on), mode = useApp((s) => s.mode), ready = useApp((s) => s.modeReady), cm = useCharMode((q) => q.mode), step = useStep((q) => q.step), auto = useBones((b) => b.autoKey);
   useWM((s) => s.layouts);
   if (mode !== "character" || !ready) return null;
-  const on = stepNow(step, cm), v3 = !!layoutOf("character").wins.v3d?.open;
+  const on = stepNow(step, cm);
   return <div className="t2-steps"><GuideButton id="ui-steps" />
     {STEPS.map((s, i) => <span key={s.id} className="st-item">{i ? <span className="st-arrow">›</span> : null}<button className={"st-step" + (on === s.id ? " on" : "")} data-step={s.id} title={s.tip} onClick={() => goStep(s.id)}><b>{i + 1}</b> {s.label}</button></span>)}
     <span className="st-sp" />
     <span className="st-lab">Edits go to</span>
     <div className="st-seg"><button className={!auto ? "on" : ""} data-edits="setup" title="Setup (base): changing a character makes no new keys (values that already have keys still key)" onClick={() => useBones.getState().set({ autoKey: false })}>Setup (base)</button><button className={auto ? "on" : ""} data-edits="animate" title="Animate (keys): every character value you change gets a key at the playhead (Auto-key)" onClick={() => useBones.getState().set({ autoKey: true })}>Animate (keys)</button></div>
     <span className="st-lab">View</span>
-    <div className="st-seg"><button className={!v3 ? "on" : ""} data-view="2d" title="The canvas (2D)" onClick={() => { if (v3) wm.close("v3d"); }}>2D</button><button className={v3 ? "on" : ""} data-view="3d" title="🧊 3D View: the stage from above, depth (the orbit view on the canvas comes in Phase 0.4)" onClick={() => { if (!v3) wm.open("v3d", false); }}>3D</button></div>
+    <div className="st-seg"><button className={!o3 ? "on" : ""} data-view="2d" title="The canvas (2D)" onClick={() => toggleOrbit(false)}>2D</button><button className={o3 ? "on" : ""} data-view="3d" title="The stage in 3D on the canvas: drag = orbit, right-drag = pan, wheel = zoom (Back to the 2D camera on its bar)" onClick={() => toggleOrbit(true)}>3D</button></div>
   </div>;
 }

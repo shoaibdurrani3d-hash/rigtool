@@ -1354,3 +1354,34 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .lightarea .light-xy { gap: 10px; } .lightarea .light-xy .prop { flex: 1 1 0; min-width: 0; }
 .lightarea .light-xy .prop > span { flex: 0 0 14px !important; }
 .lightarea .light-xy .prop input[type=number] { flex: 1 1 auto; min-width: 0; width: 100%; }
+/* Phase 0.4: the orbit 3D view on the canvas (ui/orbit3d.tsx) */
+.t2-vpwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; } .t2-vpwrap > .t2-viewport { flex: 1 1 auto; min-height: 0; }
+.o3 { position: absolute; inset: 0; z-index: 20; overflow: hidden; background: radial-gradient(ellipse at 50% 35%, #2a3040 0%, #1b1e26 70%); perspective-origin: 50% 50%; cursor: grab; user-select: none; }
+.o3:active { cursor: grabbing; }
+.o3-world { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.o3-world > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.o3-grid { background-color: rgba(60, 70, 90, .25); background-image: linear-gradient(rgba(150,165,195,.28) 3px, transparent 3px), linear-gradient(90deg, rgba(150,165,195,.28) 3px, transparent 3px); background-size: 200px 200px; }
+.o3-frame { border: 3px dashed #ffd23f; box-sizing: border-box; pointer-events: none; }
+.o3-frame span { position: absolute; left: 6px; top: 4px; color: #ffd23f; white-space: nowrap; }
+.o3-cam { font-size: 60px; width: 80px; height: 60px; text-align: center; pointer-events: none; }
+.o3-shadow { border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.6) 0%, rgba(0,0,0,.25) 45%, rgba(0,0,0,0) 72%); pointer-events: none; }
+.o3-card { background-size: 100% 100%; background-repeat: no-repeat; outline: 0 solid transparent; cursor: pointer; }
+.o3-card.on { outline-style: solid; outline-color: #ffd23f; outline-offset: 2px; }
+.o3-bone { border-radius: 3px; transform-origin: 0 50% !important; pointer-events: none; background: #e8ecf5; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.o3-bone.l { background: #4aa3ff; } .o3-bone.r { background: #ff8a3d; }
+.o3-ui { position: absolute; z-index: 5; }
+.o3-bar { left: 10px; top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; right: 120px; }
+.o3-bar button { background: #252932; border: 1px solid #353a46; color: #d7dbe3; padding: 5px 11px; border-radius: 6px; font-size: 12.5px; }
+.o3-bar button:hover { background: #2f6fd0; color: #fff; }
+.o3-hint { color: #9aa1ae; font-size: 12px; background: rgba(20,22,28,.7); padding: 5px 10px; border-radius: 6px; }
+.o3-checks { left: 10px; bottom: 10px; display: flex; gap: 14px; background: rgba(20,22,28,.78); padding: 6px 12px; border-radius: 8px; color: #c9ced8; font-size: 12.5px; }
+.o3-checks label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.o3-cube { right: 26px; top: 22px; width: 56px; height: 56px; perspective: 260px; }
+.o3-cubein { position: relative; width: 56px; height: 56px; transform-style: preserve-3d; }
+.o3-face { position: absolute; left: 0; top: 0; width: 56px; height: 56px; padding: 0; border: 1px solid #6c7a96; background: rgba(70,84,112,.92); color: #e6ebf5; font-size: 9px; font-weight: 700; letter-spacing: .04em; backface-visibility: hidden; border-radius: 3px; }
+.o3-face:hover { background: #2f6fd0; }
+.o3-views { right: 96px; top: 30px; display: flex; gap: 3px; }
+.o3-views button { background: #252932; border: 1px solid #353a46; color: #c9ced8; padding: 3px 7px; border-radius: 5px; font-size: 11.5px; }
+.o3-views button:hover { background: #2f6fd0; color: #fff; }
+.o3-bar { right: 330px; flex-wrap: nowrap; } .o3-bar button { white-space: nowrap; } .o3-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.o3-card.ghost { opacity: .35; }
