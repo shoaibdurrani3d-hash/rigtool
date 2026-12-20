@@ -8,7 +8,7 @@ import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
 import { geomToPaths, toD } from "../core/paths";
 import { createDisplay, createOverlay, inCreate, useCreate } from "./createState";
 import { useEffect, useRef, useState } from "react";
-import { clickTarget, duplicateNodes, moveBy, subtree } from "../core/doc";
+import { duplicateNodes, moveBy, subtree } from "../core/doc";
 import { ghostScene, viewAt } from "../core/anim";
 import { tl } from "./Timeline";
 import { drawMotionPath } from "./motionRecord";
@@ -19,6 +19,9 @@ import type { Scene, SceneNode, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
 import { hitTest, inBox } from "./hit";
+import { pickIds, setHover, usePick } from "./pick";
+import { pathOf } from "../core/geom";
+import { charOf } from "../core/rig";
 import { charModeDisplay } from "./charMode";
 import { turnSlots } from "./turnGrid";
 import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
@@ -175,7 +178,8 @@ export default function Viewport() {
       const th = toolRef.current?.h, busy = !!th && (th.busy() || !!th.hovers?.());
       { const hn = th?.hint?.() ?? ""; live.toolHint = hn; void hintRef; }      // P1: the tool's hint line
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
-      const need = meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
+      const hov = usePick.getState().hover.filter((q) => !s.selection.includes(q) && sc.nodes[q]);
+      const need = hov.length > 0 || meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -185,6 +189,13 @@ export default function Viewport() {
       x.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * (w / 2 - v.cx * v.zoom), dpr * (h / 2 - v.cy * v.zoom));
       const px = 1 / v.zoom;
       x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px;
+      if (hov.length) {      // Phase 0.5 hover: the outline of every shape of what a click would pick (blue) + its name
+        let n = 0, lx = Infinity, ly = Infinity; x.save(); x.strokeStyle = "#4da3ff"; x.lineJoin = "round";
+        for (const id of hov) for (const q of subtree(sc, id, [])) { const sh = sc.nodes[q]; if (!sh || sh.kind !== "shape" || !sh.visible || ++n > 600) continue; const m = worldAff(sc, sh), k = Math.max(1e-6, Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
+          x.save(); x.transform(m[0], m[1], m[2], m[3], m[4], m[5]); x.lineWidth = (2 * px) / k; x.stroke(pathOf(sh.geom)); x.restore(); const b = geomBox(sh.geom), c = affApply(m, b.x0, b.y0); lx = Math.min(lx, c[0]); ly = Math.min(ly, c[1]); }
+        const nm = sc.nodes[hov[0]]?.name; if (nm && isFinite(lx)) { x.fillStyle = "#4da3ff"; x.font = `bold ${11 * px}px system-ui, sans-serif`; x.fillText(nm, lx, ly - 6 * px); }
+        x.restore();
+      }
       for (const id of s.selection) {      // a selected group / character: a clear yellow box round all of it (which one you work on)
         const g = sc.nodes[id]; if (!g || g.kind !== "group") continue;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0;
@@ -277,12 +288,12 @@ export default function Viewport() {
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
-      const cr = useCreate.getState(); let item = clickTarget(s.doc.scene, hit, e.ctrlKey || e.metaKey || cr.on);
-      if (e.shiftKey || e.altKey) { const part = partAt(s.doc.scene, hit); if (part) item = [part]; }      // owner 2026-12-08: on a character, Shift / Alt + click work on its PARTS
-      if (e.altKey && item.some((id) => s.selection.includes(id))) { s.select(item, "remove"); return; }      // Alt+click a selected part / object = out of the selection (Alt+drag an unselected one = a copy)      // Create: the shape itself, never the whole draft      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
+      const cr = useCreate.getState(), inChar = !!charOf(s.doc.scene, hit) && !(e.ctrlKey || e.metaKey || cr.on);
+      const item = pickIds(s.doc.scene, hit, { alt: e.altKey, deep: e.ctrlKey || e.metaKey || cr.on });      // Phase 0.5: on a character a click = the part, Alt+click = the whole character (ui/pick.ts)
+      if (e.altKey && !inChar && item.some((id) => s.selection.includes(id))) { s.select(item, "remove"); return; }      // Alt+click a selected part / object = out of the selection (Alt+drag an unselected one = a copy)      // Create: the shape itself, never the whole draft      // its group (Ctrl+click = the shape inside); a generated tree / rock: all its parts
       if (e.shiftKey) { const ch = s.doc.scene.nodes[item[0]]?.parent ?? null; if (ch && partAt(s.doc.scene, item[0]) === item[0] && s.selection.includes(ch)) { s.select([...s.selection.filter((q) => q !== ch), item[0]]); return; } s.select(item, s.selection.includes(item[0]) ? "remove" : "add"); return; }      // (a part of the selected character: the part replaces the whole character)
       if (!item.some((id) => s.selection.includes(id))) s.select(item);
-      drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false, alt: e.altKey };      // Alt + drag = drag out a copy
+      setHover([]); drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: useApp.getState().selection, moved: false, alt: e.altKey && !inChar };      // Alt + drag = drag out a copy (on a character Alt picks the whole character)
     } else drag.current = { kind: "marquee", wx, wy, x1: wx, y1: wy, add: e.shiftKey };
   };
   // the part of a character a hit belongs to (the character's child it is in), or null
@@ -305,7 +316,11 @@ export default function Viewport() {
     const d = drag.current;
     if (!d || d.kind === "tool") {      // tool hover / drag: every coalesced sample (tablets report many per frame)
       const h = handler();
-      if (!h) return;
+      if (!h) {      // Phase 0.5: the Select tool's hover = the outline of what a click picks (part / Alt = character / Ctrl = shape)
+        if (!d) { const s = useApp.getState(); if (s.playing) return; const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
+          if (setHover(hit ? pickIds(s.doc.scene, hit, { alt: e.altKey, deep: e.ctrlKey || e.metaKey || useCreate.getState().on }) : [])) overlayOnly(); }
+        return;
+      }
       const ne = e.nativeEvent as PointerEvent, list = ne.getCoalescedEvents ? ne.getCoalescedEvents() : [];
       const p = ptr(e), samples = list.length ? list.map((q) => ptr({ clientX: q.clientX, clientY: q.clientY, shiftKey: q.shiftKey, altKey: q.altKey, pressure: q.pressure, pointerType: q.pointerType, detail: 0, buttons: q.buttons, tiltX: q.tiltX, tiltY: q.tiltY, twist: q.twist, tangentialPressure: q.tangentialPressure })) : [p];
       h.move(p, samples);
@@ -347,7 +362,7 @@ export default function Viewport() {
   const TurnFloat = turnSlots.canvas;      // V4: the body turn widget next to the selected character (Object mode)
   const [, mounted] = useState(0); useEffect(() => mounted(1), []);      // K2a: the canvas can mount again (the editor's Create step borrows it): one more render so the floating widgets get its box
   return (
-    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
+    <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerLeave={() => { if (setHover([])) overlayOnly(); }} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
       onDrop={(e) => { const files = [...e.dataTransfer.files]; if (!files.length) return; e.preventDefault(); const [wx, wy] = clientToWorld(e.clientX, e.clientY), h = handler();      // P3: drop a PNG / SVG on the canvas = import it there (on a bone in the Bone Editor = Add Image)
         if (h?.dropFiles?.(files, { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, pressure: 0, pen: false, detail: 1, zoom: useApp.getState().view.zoom, buttons: 0 })) return; void importFiles(files, [wx, wy]); }}>

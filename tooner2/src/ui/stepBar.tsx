@@ -42,13 +42,15 @@ export function goStep(id: Step) {
 export function StepBar() {
   const o3 = useOrbit((q) => q.on), mode = useApp((s) => s.mode), ready = useApp((s) => s.modeReady), cm = useCharMode((q) => q.mode), step = useStep((q) => q.step), auto = useBones((b) => b.autoKey);
   useWM((s) => s.layouts);
+  const sel0 = useApp((s) => s.selection[0]), selN = useApp((s) => s.selection.length), selName = useApp((s) => (s.selection[0] ? s.doc.scene.nodes[s.selection[0]]?.name ?? "" : "")), frame = useApp((s) => s.frame);
   if (mode !== "character" || !ready) return null;
   const on = stepNow(step, cm);
+  const chip = !sel0 ? "Nothing picked · click a part (Alt = the character)" : `Editing: ${selName || "?"}${selN > 1 ? ` +${selN - 1}` : ""} · ${auto ? `key at frame ${frame}` : "base drawing · every frame"}`;
   return <div className="t2-steps"><GuideButton id="ui-steps" />
     {STEPS.map((s, i) => <span key={s.id} className="st-item">{i ? <span className="st-arrow">›</span> : null}<button className={"st-step" + (on === s.id ? " on" : "")} data-step={s.id} title={s.tip} onClick={() => goStep(s.id)}><b>{i + 1}</b> {s.label}</button></span>)}
     <span className="st-sp" />
     <span className="st-lab">Edits go to</span>
-    <div className="st-seg"><button className={!auto ? "on" : ""} data-edits="setup" title="Setup (base): changing a character makes no new keys; a value that already has keys moves ALL its keys by the change (the edit shows in every frame)" onClick={() => useBones.getState().set({ autoKey: false })}>Setup (base)</button><button className={auto ? "on" : ""} data-edits="animate" title="Animate (keys): every character value you change gets a key at the playhead (Auto-key)" onClick={() => useBones.getState().set({ autoKey: true })}>Animate (keys)</button></div>
+    <div className="st-seg"><button className={!auto ? "on" : ""} data-edits="setup" title="Setup (base): changing a character makes no new keys; a value that already has keys moves ALL its keys by the change (the edit shows in every frame)" onClick={() => useBones.getState().set({ autoKey: false })}>Setup (base)</button><button className={auto ? "on" : ""} data-edits="animate" title="Animate (keys): every character value you change gets a key at the playhead (Auto-key)" onClick={() => useBones.getState().set({ autoKey: true })}>Animate (keys)</button></div><span className="st-chip" data-editing="1" title="Where the next edit goes: Setup = the base (every frame), Animate = a key at the playhead">{chip}</span>
     <span className="st-lab">View</span>
     <div className="st-seg"><button className={!o3 ? "on" : ""} data-view="2d" title="The canvas (2D)" onClick={() => toggleOrbit(false)}>2D</button><button className={o3 ? "on" : ""} data-view="3d" title="The stage in 3D on the canvas: drag = orbit, right-drag = pan, wheel = zoom (Back to the 2D camera on its bar)" onClick={() => toggleOrbit(true)}>3D</button></div>
   </div>;

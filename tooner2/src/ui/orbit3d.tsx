@@ -21,6 +21,9 @@ import { Renderer } from "../render/renderer";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { register } from "./shortcuts";
 import { GuideButton } from "./guideView";
+import { hitTest } from "./hit";
+import { pickIds, setHover, usePick } from "./pick";
+import { geomToPaths, mapPaths } from "../core/paths";
 
 type Show = { chars: boolean; skel: boolean; frame: boolean; grid: boolean; scenery: boolean; face: boolean };
 type St = { on: boolean; yaw: number; pitch: number; dist: number; T: [number, number, number] | null; show: Show };
@@ -165,10 +168,38 @@ function quadOf(c: Card, face: boolean, yaw: number): number[][] {
   const a = (yaw * Math.PI) / 180, ux = Math.cos(a) * c.w / 2, uz = Math.sin(a) * c.w / 2;
   return [[c.cx - ux, c.y, c.z - uz], [c.cx + ux, c.y, c.z + uz], [c.cx - ux, c.y + c.h, c.z - uz], [c.cx + ux, c.y + c.h, c.z + uz]];
 }
+// Phase 0.5 picking in 3D: a point of the card (u, v in 0..1 across its picture) <-> the drawing's 2D world point
+const onQuad = (Q: number[][], u: number, v: number): number[] => [0, 1, 2].map((i) => (Q[0][i] * (1 - u) + Q[1][i] * u) * (1 - v) + (Q[2][i] * (1 - u) + Q[3][i] * u) * v);
+function uvAt(cam: Cam, Q: number[][], px: number, py: number): [number, number] | null {      // Newton on the projected card (exact for the perspective)
+  let u = 0.5, v = 0.5; const f = (a: number, b: number) => cam.proj(onQuad(Q, a, b));
+  for (let it = 0; it < 12; it++) {
+    const p = f(u, v), pu = f(u + 1e-3, v), pv = f(u, v + 1e-3); if (!p || !pu || !pv) return null;
+    const ex = px - p[0], ey = py - p[1], a = (pu[0] - p[0]) / 1e-3, b = (pv[0] - p[0]) / 1e-3, c = (pu[1] - p[1]) / 1e-3, d = (pv[1] - p[1]) / 1e-3, det = a * d - b * c; if (Math.abs(det) < 1e-9) return null;
+    u += (d * ex - b * ey) / det; v += (a * ey - c * ex) / det; if (Math.abs(ex) + Math.abs(ey) < 0.05) break;
+  }
+  return u >= -0.01 && u <= 1.01 && v >= -0.01 && v <= 1.01 ? [u, v] : null;
+}
+const under = (sc: Scene, id: Id, top: Id) => { for (let n: SceneNode | undefined = sc.nodes[id], d = 0; n && d < 64; n = n.parent ? sc.nodes[n.parent] : undefined, d++) if (n.id === top) return true; return false; };
+// the shape of card c under screen point (px, py), or null
+function shapeAtCard(sc: Scene, cam: Cam, c: Card, Q: number[][], px: number, py: number): Id | null {
+  const uv = uvAt(cam, Q, px, py); if (!uv) return null; const bw = c.box.x1 - c.box.x0, bh = c.box.y1 - c.box.y0;
+  const P0 = cam.proj(Q[0]), P1 = cam.proj(Q[1]), scr = P0 && P1 ? Math.hypot(P1[0] - P0[0], P1[1] - P0[1]) / Math.max(1, bw) : 1;
+  const hit = hitTest(sc, c.box.x0 + uv[0] * bw, c.box.y0 + uv[1] * bh, 4 / Math.max(1e-3, scr));
+  return hit && under(sc, hit, c.id) ? hit : null;
+}
+// the outline of every shape of `id` drawn on its card
+function outlineOnCard(x: CanvasRenderingContext2D, sc: Scene, cam: Cam, c: Card, Q: number[][], id: Id) {
+  const bw = c.box.x1 - c.box.x0 || 1, bh = c.box.y1 - c.box.y0 || 1; let n = 0;
+  for (const q of subtree(sc, id, [])) { const sh = sc.nodes[q]; if (!sh || sh.kind !== "shape" || !sh.visible || ++n > 400) continue; const m = worldAff(sc, sh);
+    const ps = mapPaths(geomToPaths(sh.geom), (a, b) => affApply(m, a, b) as [number, number], 4);
+    for (const sp of ps) { let first = true; for (const nd of [...sp.nodes, ...(sp.closed && sp.nodes.length ? [sp.nodes[0]] : [])]) { const p = cam.proj(onQuad(Q, (nd.x - c.box.x0) / bw, (nd.y - c.box.y0) / bh)); if (!p) { first = true; continue; } if (first) { x.moveTo(p[0], p[1]); first = false; } else x.lineTo(p[0], p[1]); } } }
+}
 const inPoly = (px: number, py: number, P: number[][]) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > py) !== (P[j][1] > py) && px < ((P[j][0] - P[i][0]) * (py - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; };
 
 export function Orbit3D() {
   const on = useOrbit((q) => q.on), st = useOrbit(), sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), xf = useXfDraw();
+  const hov = usePick((q) => q.hover);
+  const quads = useRef<{ c: Card; Q: number[][] }[]>([]);
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 800, h: 600 }), [picGen, setPicGen] = useState(0);
   const hits = useRef<{ id: Id; P: number[][] }[]>([]);
   useEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el); setSize({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect(); }, [on]);
@@ -194,7 +225,7 @@ export function Orbit3D() {
       }
       // cards (+ their bones) far to near; the 2D camera frame sorted among them
       type Item = { d: number; draw: () => void };
-      const items: Item[] = [], newHits: { id: Id; P: number[][] }[] = [];
+      const items: Item[] = [], newHits: { id: Id; P: number[][] }[] = []; quads.current = list.map((q) => ({ c: q, Q: quadOf(q, st.show.face, st.yaw) }));
       for (const q of list) {
         const Q = quadOf(q, st.show.face, st.yaw), mid = cam.proj([(Q[0][0] + Q[3][0]) / 2, (Q[0][1] + Q[3][1]) / 2, (Q[0][2] + Q[3][2]) / 2]); if (!mid) continue;
         items.push({ d: mid[2], draw: () => {
@@ -203,6 +234,8 @@ export function Orbit3D() {
           else { const P = Q.map((v) => cam.proj(v)); if (P.every(Boolean)) { x.fillStyle = "rgba(120,140,180,0.25)"; x.beginPath(); x.moveTo(P[0]![0], P[0]![1]); x.lineTo(P[1]![0], P[1]![1]); x.lineTo(P[3]![0], P[3]![1]); x.lineTo(P[2]![0], P[2]![1]); x.fill(); } }
           const P = [Q[0], Q[1], Q[3], Q[2]].map((v) => cam.proj(v)); if (P.every(Boolean)) { const pp = P as number[][]; newHits.push({ id: q.id, P: pp });
             if (sel.includes(q.id)) { x.strokeStyle = "#ffd23f"; x.lineWidth = 2.5; x.beginPath(); pp.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.stroke(); } }
+          for (const [ids, col] of [[sel, "#ffd23f"], [hov.filter((h) => !sel.includes(h)), "#4da3ff"]] as [Id[], string][]) { const mine = ids.filter((h) => h !== q.id && sc.nodes[h] && under(sc, h, q.id)); if (!mine.length) continue;      // Phase 0.5: a picked / hovered part drawn on its card
+            x.beginPath(); for (const h of mine) outlineOnCard(x, sc, cam, q, Q, h); x.strokeStyle = col; x.lineWidth = 2; x.lineJoin = "round"; x.stroke(); }
           if (st.show.skel && q.char) for (const b of skeletonOf(sc, q.id)) { x.beginPath(); x.strokeStyle = b.side === "L" ? "#4aa3ff" : b.side === "R" ? "#ff8a3d" : "#e8ecf5"; x.lineWidth = 3.5; line3(x, cam, b.a, b.b); x.stroke(); }
         } });
       }
@@ -219,7 +252,7 @@ export function Orbit3D() {
       hits.current = newHits;
     });
     return () => cancelAnimationFrame(id);
-  }, [on, st, sc, sel, size, picGen, xf]);
+  }, [on, st, sc, sel, size, picGen, xf, hov]);
   if (!on) return null;
   const fw = sc.frame.w, fh = sc.frame.h;
   // mouse: drag = orbit, right / Shift / middle drag = pan, wheel = zoom; a click without moving on a card = select it (the nearest on top)
@@ -230,13 +263,22 @@ export function Orbit3D() {
       if (pan) { const u = s0.dist / Z_FOCAL / cam0.k, d = cam0.fromCam([dx * u, dy * u, 0]); useOrbit.setState({ T: [T0[0] - d[0], T0[1] - d[1], T0[2] - d[2]] }); }
       else useOrbit.setState({ yaw: s0.yaw + dx * 0.4, pitch: Math.max(-10, Math.min(89, s0.pitch + dy * 0.3)) }); };
     const up = (ev: PointerEvent) => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved || e.button !== 0) return;
-      const r = box.current!.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, hit = [...hits.current].reverse().find((q) => inPoly(px, py, q.P));
-      S().select(hit ? [hit.id] : [], ev.shiftKey ? "add" : "set"); };
+      const r = box.current!.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+      const ids = pickAt3(px, py, ev.altKey, ev.ctrlKey || ev.metaKey);      // Phase 0.5: the part under the mouse (Alt = the whole character, Ctrl = the shape)
+      S().select(ids, ev.shiftKey ? "add" : "set"); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
+  // the card under the mouse (nearest on top), then the shape of its drawing there -> what a click picks
+  const pickAt3 = (px: number, py: number, alt: boolean, deep: boolean): Id[] => {
+    const hit = [...hits.current].reverse().find((q) => inPoly(px, py, q.P)); if (!hit) return [];
+    const qd = quads.current.find((q) => q.c.id === hit.id); const cam = cameraOf(sc, size.w, size.h, useOrbit.getState());
+    const sh = qd ? shapeAtCard(sc, cam, qd.c, qd.Q, px, py) : null;
+    return sh ? pickIds(sc, sh, { alt, deep }) : [hit.id];
+  };
+  const hover = (e: React.PointerEvent) => { if (e.buttons) return; const r = box.current!.getBoundingClientRect(); setHover(pickAt3(e.clientX - r.left, e.clientY - r.top, e.altKey, e.ctrlKey || e.metaKey)); };
   const wheel = (e: React.WheelEvent) => { const d = useOrbit.getState().dist; useOrbit.setState({ dist: Math.max(150, Math.min(Z_FOCAL * 12, d * (e.deltaY > 0 ? 1.12 : 1 / 1.12))) }); };
   const views: [string, number, number][] = [["Front", 0, 0], ["Right", -90, 0], ["Back", 180, 0], ["Left", 90, 0], ["Top", 0, 89]];
-  return <div ref={box} className="o3" data-orbit="1" onPointerDown={down} onWheel={wheel} onContextMenu={(e) => e.preventDefault()}>
+  return <div ref={box} className="o3" data-orbit="1" onPointerDown={down} onPointerMove={hover} onPointerLeave={() => setHover([])} onWheel={wheel} onContextMenu={(e) => e.preventDefault()}>
     <canvas ref={cv} className="o3-cv" style={{ width: size.w, height: size.h }} />
     <div className="o3-ui o3-bar">
       <GuideButton id="orbit3d" /><span className="o3-hint">Drag = orbit · right-drag = pan · wheel = zoom · G / R / S = move / turn / size</span>

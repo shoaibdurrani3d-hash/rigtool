@@ -34,14 +34,21 @@ const sameNodeBut = (a: SceneNode | undefined, b: SceneNode | undefined) => !!a 
 // animate = Animate (keys): a part move goes into its keyable values (rig.pa -> keys at the playhead) instead of the base (adj)
 export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
   if (prev === next) return next;
-  let out = next, evaluated: Scene | null = null;
+  let out = next;
   for (const id in next.nodes) {
     const ch = next.nodes[id], r = rigOf(ch); if (!r || ch.kind !== "group" || !sameNodeBut(prev.nodes[id], ch)) continue;      // the rig itself untouched (part adjustments aside)
+    let evaluated: Scene | null = null;
     // 1) parts moved / turned / sized by hand
-    const edits: { i: number; node: Id }[] = [];
-    r.parts.forEach((p, i) => { const a = next.nodes[p.node], b = prev.nodes[p.node]; if (a && b && a !== b && a.parent === id && tDiff(a.t, b.t)) edits.push({ i, node: p.node }); });
-    if (edits.length) {
-      evaluated ??= applyRigs({ ...next, nodes: { ...next.nodes, ...Object.fromEntries(edits.map((q) => [q.node, prev.nodes[q.node]])) } });      // where the rig puts them without the edit
+    // (a part is edited when its matrix is not where the rig puts it - compared with the rig's own placing, not with the last preview: a drag
+    // rebuilds every preview from its start, so the last preview can hold the very same values)
+    const cand: { i: number; node: Id }[] = [];
+    r.parts.forEach((p, i) => { const a = next.nodes[p.node], b = prev.nodes[p.node]; if (a && b && a !== b && a.parent === id) cand.push({ i, node: p.node }); });
+    let edits: { i: number; node: Id }[] = [];
+    if (cand.length) {
+      evaluated = applyRigs({ ...next, nodes: { ...next.nodes, ...Object.fromEntries(cand.map((q) => [q.node, prev.nodes[q.node]])) } });      // where the rig puts them without the edit
+      edits = cand.filter((q) => { const ev = evaluated!.nodes[q.node]; return !!ev && tDiff(next.nodes[q.node].t, ev.t); });
+    }
+    if (edits.length && evaluated) {
       const parts = r.parts.slice(), pa = { ...(r.pa ?? {}) };
       for (const q of edits) { const ev = evaluated.nodes[q.node], want = next.nodes[q.node]; if (!ev) continue;
         const D = affMul(affInv(affOf(ev.t)), affOf(want.t)), p = parts[q.i];

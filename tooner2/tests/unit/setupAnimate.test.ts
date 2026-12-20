@@ -63,6 +63,17 @@ describe("Setup / Animate", () => {
     expect(col(20)).toBe("#ff0000"); expect(col(0)).toBe(c0); const m = col(10); expect(m).not.toBe(c0); expect(m).not.toBe("#ff0000");
     useBones.getState().set({ autoKey: false });
   });
+  it("Setup: a G drag (many previews, then commit) moves a part of a waving character in every frame", async () => {
+    useBones.getState().set({ autoKey: false });
+    const id = await maxKeyed(), sc0 = S().doc.scene, hand = (sc0.nodes[id] as { children: Id[] }).children.find((c) => /^hand.?r$/i.test(sc0.nodes[c]?.name ?? ""))!;
+    const wAt = (f: number) => { S().setFrame(f); const sc = S().doc.scene, w = worldAff(sc, sc.nodes[hand], false); return [w[4], w[5]]; };
+    const before = [0, 10, 20].map(wAt); S().setFrame(0);
+    const base = S().doc.scene, P = base.nodes[hand], inv = affInv(worldAff(base, base.nodes[id], false));
+    for (const k of [1, 2, 3, 4, 5, 6, 6]) S().preview({ ...base, nodes: { ...base.nodes, [hand]: { ...P, t: { ...P.t, x: P.t.x + inv[0] * 10 * k, y: P.t.y + inv[1] * 10 * k } } } });
+    S().commitFrom(base, "Move");
+    const after = [0, 10, 20].map(wAt), d = after.map((a, i) => Math.hypot(a[0] - before[i][0], a[1] - before[i][1]));
+    d.forEach((v) => expect(v).toBeGreaterThan(50));
+  });
   it("Setup on a plain shape (not a character): still a key at the playhead", () => {
     useBones.getState().set({ autoKey: false });
     useApp.setState({ doc: newDoc(), history: newHistory(), frame: 0, selection: [] });

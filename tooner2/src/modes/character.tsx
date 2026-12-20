@@ -927,7 +927,7 @@ function ToolOptions({ tool }: { tool: string }) {
 const mode: ModeModule = {
   id: "character",
   tools: [
-    { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Select and move characters (Ctrl+click = a part); double-click = the Character Editor" },
+    { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Click = a part (hand, head...), Alt+click = the whole character, Ctrl+click = one shape, Tab / Shift+Tab = level up / down; double-click = the Character Editor" },
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
     { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
     { id: "h360", label: "360 Head", group: "Pose", sub: ["face"], hint: "360 Head Creator: pick a point on its pad, then drag a head layer = move it there (Shift = turn, Alt = size)", handler: head360Tool },

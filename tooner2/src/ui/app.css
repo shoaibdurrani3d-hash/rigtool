@@ -1328,6 +1328,7 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .t2-steps .st-step.on { background: #2f6fd0; color: #fff; } .t2-steps .st-step.on b { color: #fff; }
 .t2-steps .st-sp { flex: 1 1 auto; }
 .t2-steps .st-lab { color: #7d8594; font-size: 11.5px; margin: 0 4px 0 10px; }
+.t2-steps .st-chip { margin-left: 8px; padding: 3px 9px; border-radius: 6px; background: #243553; color: #cfe0ff; font-size: 11.5px; white-space: nowrap; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 .t2-steps .st-seg { display: inline-flex; border: 1px solid #353a46; border-radius: 6px; overflow: hidden; }
 .t2-steps .st-seg button { border: 0; border-radius: 0; background: #1f2228; color: #aab3c2; padding: 5px 12px; }
 .t2-steps .st-seg button.on { background: #343a47; color: #fff; }
