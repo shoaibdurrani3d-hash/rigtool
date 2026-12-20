@@ -148,6 +148,20 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   };
   feat("blush_l"); feat("blush_r");
   feat("eye_l", { "eye white": "white_l", lash: "lid_l" }); feat("eye_r", { "eye white": "white_r", lash: "lid_r" });
+  // the picture eyes (Cry, Dizzy, Heart, Star): our own drawings in a hidden group inside each eye, shown by the expression (faceSetup:
+  // the eye's own drawing shrinks away, one of these shows; Cry keeps the eye and adds the tear)
+  for (const sd of ["l", "r"] as const) {
+    const eg = featId.get("eye_" + sd), wh = F["eye_" + sd]?.shapes.filter((q: Sh) => q.n.startsWith("eye white")) ?? []; if (!eg || !wh.length) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of wh) { const b = geomBox({ type: "path", d: q.d }); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = Math.max(x1 - x0, y1 - y0) / 2, f2 = (v: number) => +v.toFixed(2), P = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? "L" : "M"} ${f2(cx + x * r)} ${f2(cy + y * r)}`).join(" ") + " Z";
+    const fx = group(eg, "fx_" + sd), ink = { color: "#2a1a14", width: Math.max(0.6, r * 0.12) };
+    shape(fx, "Heart", { type: "path", d: `M ${f2(cx)} ${f2(cy + 0.85 * r)} C ${f2(cx - 1.25 * r)} ${f2(cy)} ${f2(cx - 0.75 * r)} ${f2(cy - 0.95 * r)} ${f2(cx)} ${f2(cy - 0.35 * r)} C ${f2(cx + 0.75 * r)} ${f2(cy - 0.95 * r)} ${f2(cx + 1.25 * r)} ${f2(cy)} ${f2(cx)} ${f2(cy + 0.85 * r)} Z` }, { fill: { type: "solid", color: "#e8406a" }, stroke: ink }, undefined, false);
+    shape(fx, "Star", { type: "path", d: P(Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / 5, k = i % 2 ? 0.42 : 1; return [Math.cos(a) * k, Math.sin(a) * k] as [number, number]; })) }, { fill: { type: "solid", color: "#ffd23f" }, stroke: ink }, undefined, false);
+    const sp: string[] = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 5 * (sd === "l" ? 1 : -1), k = 0.08 + 0.85 * t; sp.push(`${i ? "L" : "M"} ${f2(cx + Math.cos(a) * k * r)} ${f2(cy + Math.sin(a) * k * r)}`); }
+    shape(fx, "Dizzy", { type: "path", d: sp.join(" ") }, { fill: null, stroke: { ...ink, width: Math.max(0.6, r * 0.16) } }, undefined, false);
+    const tx = cx + (sd === "l" ? -0.35 : 0.35) * r, ty = cy + 1.05 * r;
+    shape(fx, "Tear", { type: "path", d: `M ${f2(tx)} ${f2(ty - 0.45 * r)} C ${f2(tx + 0.3 * r)} ${f2(ty)} ${f2(tx + 0.32 * r)} ${f2(ty + 0.42 * r)} ${f2(tx)} ${f2(ty + 0.42 * r)} C ${f2(tx - 0.32 * r)} ${f2(ty + 0.42 * r)} ${f2(tx - 0.3 * r)} ${f2(ty)} ${f2(tx)} ${f2(ty - 0.45 * r)} Z` }, { fill: { type: "solid", color: "#7cc8ff" }, stroke: { color: "#3a7fc0", width: Math.max(0.5, r * 0.08) } }, undefined, false);
+  }
   feat("iris_l"); feat("iris_r");
   { // the mouth: the model's own (closed, at rest) + Ben's Smile and lip-sync mouths fitted to it
     const f = F.mouth, b = f?.at["0"];

@@ -23,8 +23,11 @@ export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Pa
 
 export const VISEMES = ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"];      // the lip-sync set's mouths (12)
 // Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
-const MOUTH_EL: Record<string, string> = { "Smile Open": "Smile", Open: "AEI", Frown: "BMP", Sad: "BMP", Pucker: "U", Surprise: "O", Wide: "EE", Narrow: "BMP", "Sneer L": "CDGKNRSTXYZ", "Sneer R": "CDGKNRSTXYZ" };
-const KEEP_BEND = new Set(["Smile Open", "Frown", "Sad", "Sneer L", "Sneer R"]);
+// (owner 2026-12-21, front face check: Smile was a white crescent with no lips, Frown / Sad a dark pressed blob) Smile = the character's own
+// closed mouth bent up, Smile Open = the open AEI mouth bent up, Frown / Sad = the own mouth turned over (MOUTH_FLIP)
+const MOUTH_EL: Record<string, string> = { Smile: "Neutral", "Smile Open": "AEI", Open: "AEI", Frown: "Neutral", Sad: "Neutral", Pucker: "U", Surprise: "O", Wide: "EE", Narrow: "BMP", "Sneer L": "CDGKNRSTXYZ", "Sneer R": "CDGKNRSTXYZ" };
+const KEEP_BEND = new Set(["Smile", "Smile Open", "Sneer L", "Sneer R"]);
+const MOUTH_FLIP: Record<string, number> = { Frown: -1, Sad: -0.7 };      // the own (smiling) mouth turned over = a frown; Sad flatter
 const EYE_SMOOTH = ["Blink", "Half Close", "Squint", "Wide", "Happy", "Sad", "Angry", "Surprise", "Sleepy", "Look Up", "Look Down", "Disgust"];
 const MOUTH_SMOOTH = ["Open", "Smile", "Smile Open", "Frown", "Sad", "Pucker", "Wide", "Narrow", "Sneer L", "Sneer R", "Surprise"];
 // (assumed: Cartoon Animator's own names are not in the material - only the counts; these follow its thumbnails' kinds)
@@ -113,16 +116,17 @@ function gen(f: FFeat, e: string, inner: number, R: number, bh: number): Gen {
   if (kind === "eye") switch (e) {
     case "Blink": return { dv: (_u, v) => [0, 0.92 * (1 - v)] };
     case "Half Close": return { dv: (_u, v) => [0, 0.45 * (1 - v)] };
-    case "Squint": return { dv: (_u, v) => [0, 0.35 * (1 - v) - 0.25 * v] };
+    case "Squint": return { dv: (_u, v) => [0, 0.4 * (1 - v) - 0.12 * v] };
     case "Wide": case "Shocked": { const k = e === "Wide" ? 1 : 1.6; return { dv: (u, v) => [(u - 0.5) * 0.15 * k, (v - 0.5) * 0.25 * k] }; }
-    case "Happy": case "Closed Happy": { const k = e === "Happy" ? 0.55 : 0.9; return { dv: (u, v) => [0, -k * v * (0.55 + 0.45 * Math.sin(Math.PI * u))] }; }
+    case "Happy": case "Closed Happy": { const k = e === "Happy" ? 0.8 : 0.92;      /* (0.55 left a white half moon with the iris in it) */ return { dv: (u, v) => [0, -k * v * (0.55 + 0.45 * Math.sin(Math.PI * u))] }; }
     case "Sad": return { dv: (u, v) => [0, 0.35 * (1 - v) * out(u)] };
     case "Angry": return { dv: (u, v) => [0, 0.4 * (1 - v) * inn(u)] };
     case "Surprise": return { dv: (u, v) => [(u - 0.5) * 0.2, (v - 0.5) * 0.35] };
     case "Sleepy": return { dv: (_u, v) => [0, 0.6 * (1 - v)] };
     case "Look Up": return { dv: (_u, v) => [0, -0.12 * (1 - v)] };
     case "Look Down": return { dv: (_u, v) => [0, 0.3 * (1 - v)] };
-    case "Disgust": return { dv: (_u, v) => [0, 0.2 * (1 - v) - 0.3 * v] };
+    case "Disgust": return { dv: (_u, v) => [0, 0.3 * (1 - v) - 0.15 * v] };
+    case "Cry": return { dv: (u, v) => [0, 0.3 * (1 - v) * out(u)] };      // the sad eye; its tear is a picture (defaultExp)
     default: return {};      // Cry, Dizzy, Heart, Star: pictures (Sprite Mode) - draw them as elements
   }
   if (kind === "brow") switch (e) {
@@ -183,11 +187,26 @@ export function defaultExp(s: Scene, charId: Id, frame: Id, f: FFeat, e: string)
   if (g.xf) lay.xf = g.xf;
   if (modeKey(f) === "mouth") {      // Sprite Mode: an element named like the mouth shape (or the drawing that suits the expression); a lip-sync drawing is the shape itself (no bend on it)
     const n = s.nodes[L.id], find = (nm: string) => (n?.kind === "group" ? n.children.findIndex((q) => s.nodes[q]?.name.toUpperCase() === nm.toUpperCase()) : -1);
-    const own = find(e), alt = own < 0 && MOUTH_EL[e] ? find(MOUTH_EL[e]) : -1;
+    const pref = (e === "Smile" || MOUTH_FLIP[e] !== undefined) && find("Neutral") >= 0;      // the character's own mouth first (its lips, its colours)
+    const own = pref ? -1 : find(e), alt = own < 0 && MOUTH_EL[e] ? find(MOUTH_EL[e]) : -1;
     if (own >= 0) { lay.spr = own; if (VISEMES.includes(e)) delete lay.dv; }
-    else if (alt >= 0) { lay.spr = alt; if (KEEP_BEND.has(e)) { /* the drawing + a bend */ } else delete lay.dv; }
+    else if (alt >= 0) { lay.spr = alt; if (KEEP_BEND.has(e)) { /* the drawing + a bend */ } else delete lay.dv; if (MOUTH_FLIP[e] !== undefined && s.nodes[n.kind === "group" ? n.children[alt] : ""]?.name.toLowerCase() === "neutral") lay.xf = { sy: MOUTH_FLIP[e] }; }
   }
-  return { layers: Object.keys(lay).length ? { [L.id]: lay } : {} };
+  const layers: Record<Id, ExpLayer> = Object.keys(lay).length ? { [L.id]: lay } : {};
+  if (modeKey(f) === "eye") {
+    const iris = featureLayer(s, charId, f === "eyeL" ? "irisL" : "irisR");
+    // Look Up / Down: the eye's lids AND its iris (the lids alone did not look anywhere)
+    if (iris && (e === "Look Up" || e === "Look Down")) layers[iris.id] = { xf: { y: (e === "Look Up" ? -0.06 : 0.07) * R } };
+    // the picture eyes: a hidden group fx_* in the eye holds Heart / Star / Dizzy / Tear; the eye's own drawing (and iris) shrinks away, the
+    // picture shows (Cry: the sad eye stays and the tear shows)
+    const n = s.nodes[L.id], fx = n?.kind === "group" ? n.children.find((c) => /^fx_/.test(s.nodes[c]?.name ?? "")) : undefined, fg = fx ? s.nodes[fx] : undefined;
+    const pic = e === "Cry" ? "Tear" : e === "Dizzy" || e === "Heart" || e === "Star" ? e : null;
+    if (pic && fg?.kind === "group" && n?.kind === "group") {
+      const k = fg.children.findIndex((c) => s.nodes[c]?.name === pic); if (k >= 0) layers[fx!] = { spr: k };
+      if (pic !== "Tear") { for (const c of n.children) if (c !== fx) layers[c] = { xf: { sx: 0.02, sy: 0.02 } }; if (iris) layers[iris.id] = { xf: { sx: 0.02, sy: 0.02 } }; delete layers[L.id]; }
+    }
+  }
+  return { layers };
 }
 
 // ---- the edits ----
