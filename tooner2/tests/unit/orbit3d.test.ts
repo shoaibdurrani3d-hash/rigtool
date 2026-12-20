@@ -16,13 +16,15 @@ describe("orbit 3D view cards", () => {
     const sc = addNodes(emptyScene(), [a, b]), cards = cardsOf(sc);
     expect(cards.length).toBe(2);
     for (const c of cards) {
-      const n = sc.nodes[c.id], s = Z_FOCAL / (Z_FOCAL - (n.t.z ?? 0)), w = 200 * s, h = 400 * s;      // the 2D box as drawn (scaled by Z about the centre)
+      const n = sc.nodes[c.id], sz = Z_FOCAL / (Z_FOCAL - (n.t.z ?? 0)), w = 200 * sz, h = 400 * sz;      // the 2D box as drawn (scaled by Z about the centre)
       const [x0, y0] = proj(sc, c.x, c.y, c.z), [x1, y1] = proj(sc, c.x + c.w, c.y + c.h, c.z);
-      expect(x0).toBeCloseTo(n.t.x - w / 2, 3); expect(y0).toBeCloseTo(n.t.y - h / 2, 3); expect(x1).toBeCloseTo(n.t.x + w / 2, 3); expect(y1).toBeCloseTo(n.t.y + h / 2, 3);
+      expect(x0).toBeCloseTo(c.box.x0, 3); expect(y0).toBeCloseTo(c.box.y0, 3); expect(x1).toBeCloseTo(c.box.x1, 3); expect(y1).toBeCloseTo(c.box.y1, 3);      // the card = its picture area exactly
+      expect(c.box.x0).toBeLessThan(n.t.x - w / 2); expect(c.box.x1).toBeGreaterThan(n.t.x + w / 2); expect(c.box.y0).toBeLessThan(n.t.y - h / 2); expect(c.box.y1).toBeGreaterThan(n.t.y + h / 2);      // and holds the whole drawing
+      expect(c.box.x0).toBeGreaterThan(n.t.x - w / 2 - 40); expect(c.box.y1).toBeLessThan(n.t.y + h / 2 + 40);
       expect(c.z).toBe(n.t.z);
     }
     const near = cards.find((c) => c.name === "near")!, far = cards.find((c) => c.name === "far")!;
-    expect(near.w).toBeCloseTo(200, 3); expect(far.w).toBeCloseTo(200, 3);      // in 3D both cards are their real size; only the 2D camera makes the near one look bigger
+    expect(Math.abs(near.w - far.w)).toBeLessThan(12);      // in 3D both are their real size (only the margin differs)      // in 3D both cards are their real size; only the 2D camera makes the near one look bigger
   });
   it("hidden objects have no card", () => {
     const a = makeShape({ type: "rect", w: 50, h: 50 }, 100, 100, "#123456"); a.visible = false;

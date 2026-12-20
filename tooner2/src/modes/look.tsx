@@ -107,7 +107,7 @@ const mode: ModeModule = {
   id: "look",
   tools: [
     { id: "select", label: "Select", key: "V", group: "Select", hint: "Select and move shapes" },
-    { id: "gradient", icon: "◐", label: "Gradient", key: "G", group: "Paint", hint: "Edit the selected shape's gradient on the canvas", handler: gradientTool },
+    { id: "gradient", icon: "◐", label: "Gradient", key: "Shift+G", group: "Paint", hint: "Edit the selected shape's gradient on the canvas", handler: gradientTool },
     { id: "light", icon: "💡", label: "Light", key: "L", group: "Light", hint: "Click to add a point light, drag handles to move / resize / aim, Alt+click deletes", handler: lightTool },
   ],
   Panel,

@@ -224,7 +224,7 @@ export const CHAR_EXAMPLES: CharExample[] = [
     s = setRig(s, id, (q) => ({ ...q, step: 3, stage: { on: true, x: g[0] + 260, z: g[1] + 260, h: 180, auto: true } }));
     s = keys(s, id, "rig.stage.x", [[0, g[0] + 260], [40, g[0]], [96, g[0]]]); s = keys(s, id, "rig.stage.z", [[0, g[1] + 260], [40, g[1]], [96, g[1] + 1400]]);
     s = frames(s, 96);
-    s = note(s, "3D STAGE - Character > 3D stage and timing > \"Stand in the 3D world\".\nIt walks diagonally toward the camera (3/4 front view), then away (back view, smaller).\n\"Turn to where it walks\" picks the view from the camera and its motion. It is animated\non THREES (Animate on). Stage tool (G): drag it on the ground, Shift + drag turns it.", true);
+    s = note(s, "3D STAGE - Character > 3D stage and timing > \"Stand in the 3D world\".\nIt walks diagonally toward the camera (3/4 front view), then away (back view, smaller).\n\"Turn to where it walks\" picks the view from the camera and its motion. It is animated\non THREES (Animate on). Stage tool (Alt+G): drag it on the ground, Shift + drag turns it.", true);
     return { scene: s, select: id }; } },
   { id: "rig", title: "7 · Rig your own art (person + animal)", make: () => {
     let s = base(); const ink = "#2b2b33";

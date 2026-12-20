@@ -608,7 +608,7 @@ function StageBox({ id, rig }: { id: Id; rig: Rig }) {
     {!sc.world?.on ? <><p className="dim">No 3D world in this scene.</p><button className="mini char-make-world" onClick={() => S().setScene(applyWorldTemplate(S().doc.scene, "w-street"), "3D street")}>Make a 3D street</button></> : <>
       <label className="prop chk"><input type="checkbox" className="char-stage-on" checked={!!st?.on} onChange={(e) => (e.target.checked ? turnOn() : setSt({ on: false }, "Leave the 3D world"))} /><span>Stand in the 3D world</span></label>
       {st?.on ? <>
-        <p className="dim">Stage tool (G): drag it on the ground, Shift + drag to turn it. Its view comes from the camera and where it faces. <button className="mini char-v3d" title="🧊 3D View (Alt+V): the stage from above - drag the blue arrow for depth" onClick={openView3D}>🧊 3D View</button></p>
+        <p className="dim">Stage tool (Alt+G): drag it on the ground, Shift + drag to turn it. Its view comes from the camera and where it faces. <button className="mini char-v3d" title="🧊 3D View (Alt+V): the stage from above - drag the blue arrow for depth" onClick={openView3D}>🧊 3D View</button></p>
         <Range k="stage-x" label="Ground X" v={st.x} min={-4000} max={4000} on={(v) => setSt({ x: v }, "Stage X", "stx:" + id)}  p="rig.stage.x" />
         <Range k="stage-z" label="Ground Z (away)" v={st.z} min={-4000} max={8000} on={(v) => setSt({ z: v }, "Stage Z", "stz:" + id)}  p="rig.stage.z" />
         <Range k="stage-h" label="Facing (deg)" v={((st.h % 360) + 360) % 360} min={0} max={359} on={(v) => setSt({ h: v }, "Facing", "sth:" + id)}  p="rig.stage.h" />
@@ -932,7 +932,7 @@ const mode: ModeModule = {
     { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
     { id: "h360", label: "360 Head", group: "Pose", sub: ["face"], hint: "360 Head Creator: pick a point on its pad, then drag a head layer = move it there (Shift = turn, Alt = size)", handler: head360Tool },
     { id: "a360", icon: "🔄", label: "360 Angle", group: "Pose", sub: ["pose"], hint: "360 Angle Creator: click a part, pick a point on its pad, then drag the part (Shift = turn, Alt = size) or its lattice handles", handler: angle360Tool },
-    { id: "stage", label: "Stage", key: "G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
+    { id: "stage", label: "Stage", key: "Alt+G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     ...drawTools(["edit", "face"], { direct: "Edit a part's drawing for the current view (its points)", pen: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)" }, { gradient: "Shift+G" }),      // K4: the same Draw · Paint · Deform as every mode
     ...deformTools({ xform: ["object", "edit", "face"], liquify: ["edit", "face"] }),
     { id: "viewffd", icon: "▦", label: "Reshape (FFD)", group: "Deform", sub: ["edit"], studio: true, hint: "Character views: a lattice over the chosen part in this view - drag points (soft falloff), inside = move it, Alt turn, Ctrl scale, FFD shape presets", handler: viewFfdTool },

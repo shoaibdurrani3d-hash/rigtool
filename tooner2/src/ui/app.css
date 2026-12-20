@@ -1385,3 +1385,7 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .o3-views button:hover { background: #2f6fd0; color: #fff; }
 .o3-bar { right: 330px; flex-wrap: nowrap; } .o3-bar button { white-space: nowrap; } .o3-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .o3-card.ghost { opacity: .35; }
+.o3-cv { position: absolute; left: 0; top: 0; display: block; }
+.xf-hud { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 40; background: rgba(16,18,24,.92); border: 1px solid #3a4152; border-radius: 8px; padding: 6px 14px; color: #c9ced8; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; white-space: nowrap; }
+.xf-hud b { color: #fff; font-size: 13.5px; font-weight: 600; }
+.xf-axis { position: absolute; left: 0; top: 0; z-index: 35; pointer-events: none; }

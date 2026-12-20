@@ -3152,3 +3152,14 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Known limits: cards are flat (a 2D drawing has no back - seen from behind it is mirrored); picture (texture) fills show their colour
   only; text objects have no card; the old 🧊 3D View window (Windows ▾) is still there for dragging characters on the 3D world ground.
 - Guide "orbit3d" (📖 on the canvas bar).
+- 0.4 FIX ROUND (owner videos 2026-12-20: 3D cards broke poses / colours, 100 % GPU, nothing editable in 3D):
+  * Cards = the app's own Renderer (one offscreen instance) drawing each object alone on black and on white -> exact colours and
+    alpha (difference matte). The hand-made SVG cards ignored masks / sprite hands + feet / special fills.
+  * The 3D view is ONE 2D canvas drawn by us only on change (camera, scene, pictures, selection, size); cards drawn in perspective as
+    8x8 affine triangles; grid / frame / shadows / bones are lines. No CSS 3D (it composited a 6000-unit grid + cards on every move).
+    Trace (90 orbit moves): 15.0 s -> 3.0 s wall (input-bound), idle 0. The 2D canvas skips drawing while 3D is open.
+  * Picking a drawing tool in 3D goes back to 2D (message). Click a card = select (Shift = add), hit test on the drawn quads.
+- BLENDER KEYS (ui/transformKeys.ts, HUD ui/xfHud.tsx): G / R / S on the selection, X / Y / Z axis (Shift = plane), typed numbers,
+  Enter / click done, Esc / right-click cancel, G/R/S switch, Alt+R clear rotation. 2D: Z = depth only (t.z). 3D: top objects move in
+  world space along the 2D camera ray mapping (t.x/t.y/t.z); free G in the view plane; R+Y on a rigged character = rig.view.
+  Moved keys: Rectangle Shift+A, Gradient Shift+G, Stage tool Alt+G.

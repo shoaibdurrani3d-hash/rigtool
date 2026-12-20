@@ -1,6 +1,7 @@
 // The viewport: GPU canvas (Renderer) + a light 2D overlay (frame border, selection, marquee). Draws only when something changed.
 // Mouse: middle drag or Space + drag = pan, wheel = zoom at the cursor, click = select (Shift = toggle), drag on a shape = move,
 // drag on empty space = marquee (Shift = add), shape tools = drag to create. Esc during a drag cancels it. Pointer capture keeps drags alive outside the canvas.
+import { useOrbit } from "./orbit3d";
 import { importFiles } from "./importArt";
 import { lastPin } from "./boneTool";
 import { studioDisplay, studioOverlay, useStudio } from "./viewStudio";
@@ -153,6 +154,7 @@ export default function Viewport() {
     renderer = rd;
     const draw = () => {
       raf.current = 0;
+      if (useOrbit.getState().on) return;      // Phase 0.4 fix: the 3D view covers the canvas - no GPU frames under it (redrawn on the way back)
       const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1, rdpr = dpr * previewScale(s.playing);
       vp.w = w; vp.h = h;
       const st = rd.render(withGhosts(viewAt(s.doc.scene, s.frame)), s.view, w, h, rdpr, undefined, s.time);      // layers outside their in / out points or not soloed are not drawn
