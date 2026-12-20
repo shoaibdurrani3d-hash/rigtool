@@ -81,3 +81,18 @@ export function ownSprite(s: Scene, partId: Id, name: string): Sprite | null {
   return { name, items, local: true, box: { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) } };
 }
 const geomPaths = (n: ShapeNode) => geomToPaths(n.geom);
+// Phase 0.5 (owner 2026-12-20 "edit anything at any time"): edits made on the shapes a sprite / bone hand shows (its slot shapes are drawn
+// again every frame) are kept on the part (extra.sprEd, by slot): a new fill / line, deleted, or an outline change = how far each number
+// of the outline moved (so the change rides the hand as its fingers curl); an outline with other points = that outline as drawn
+export interface SprEd { fill?: Paint | null; stroke?: Stroke | null; del?: 1; dd?: number[]; d?: string }
+const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+export const numsOfD = (d: string): number[] => (d.match(NUM) ?? []).map(Number);
+const ED = new WeakMap<SpriteItem, Map<SprEd, SpriteItem>>();
+export function sprEdApply(it: SpriteItem | undefined, e: SprEd): SpriteItem | undefined {
+  if (!it) return it; let m = ED.get(it); if (!m) ED.set(it, (m = new Map())); const hit = m.get(e); if (hit) return hit;
+  let d = it.d;
+  if (e.d) d = e.d;
+  else if (e.dd) { const n = numsOfD(d); if (n.length === e.dd.length) { let i = 0; d = d.replace(NUM, (s) => String(Math.round((Number(s) + e.dd![i++]) * 100) / 100)); } }
+  const out: SpriteItem = { ...it, d, ...(e.fill !== undefined ? { fill: e.fill } : {}), ...(e.stroke !== undefined ? { stroke: e.stroke } : {}) };
+  if (m.size > 8) m.clear(); m.set(e, out); return out;
+}

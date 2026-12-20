@@ -20,7 +20,7 @@ import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
 import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, type CurlVals, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
-import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf } from "./sprites";
+import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf, sprEdApply, type SprEd } from "./sprites";
 
 export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
 export type Side = "L" | "R" | "C";
@@ -30,7 +30,7 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit }      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff }      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
 // its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
 // its joint (the bone's start: the ankle, the wrist...). Kept apart from the binding: the values show, Reset is exact, a bone moved later keeps it.
@@ -774,6 +774,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
+      if (p.adj) m = affMul(m, p.adj);      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
       const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
     }
@@ -871,18 +872,21 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         return false;
       }
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;      // the part's own drawing (front), in its space
-      const own = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n)) return; const Ln = top ? L : affMul(L, affOf(n.t));
+      const own = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || (n.extra as { sprKeep?: 1 } | undefined)?.sprKeep) return; const Ln = top ? L : affMul(L, affOf(n.t));
         if (n.kind === "group") { n.children.forEach((q) => own(q, Ln, false)); return; } if (n.kind !== "shape") return;
         const g = drawOf(n)?.views?.[0] ?? n.geom; if (!g) return; const b = boxOfG(g);
         for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const X = Ln[0] * x + Ln[2] * y + Ln[4], Y = Ln[1] * x + Ln[3] * y + Ln[5]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } };
       own(c, [1, 0, 0, 1, 0, 0], true);
       const bi = affInv(partBind(rig, part!)), J: [number, number] = [bi[4], bi[5]], dir = (Math.atan2(bi[1], bi[0]) * 180) / Math.PI;
       const diag = isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50, items = bhO ? boneItems(c, part!, bhO, J, dir, diag) : placeSprite(set!, sp!, J, dir, diag);
-      for (const k of pn.children) { const q = get(k); if (!q || isSpriteSlot(q) || !q.visible) continue; put({ ...q, visible: false, extra: { ...(q.extra as object), sprHid: 1 } as never }); }
+      for (const k of pn.children) { const q = get(k); if (!q || isSpriteSlot(q)) continue; const qx = q.extra as { sprKeep?: 1; sprHid?: number } | undefined;
+        if (qx?.sprKeep) { if (qx.sprHid) { const { sprHid: _h, ...ex } = qx; void _h; put({ ...q, visible: true, extra: ex as never }); } continue; }
+        if (!q.visible) continue; put({ ...q, visible: false, extra: { ...(q.extra as object), sprHid: 1 } as never }); }      // Phase 0.5: a shape drawn onto the hand by the user (sprKeep) stays over it
+      const sed = (pn.extra as { sprEd?: Record<number, SprEd> } | undefined)?.sprEd;      // Phase 0.5: edits made on the drawn hand's shapes (colour, outline, delete)
       let kids = (get(c) as typeof pn).children; const nSlots = Math.max(items.length, kids.filter((k) => isSpriteSlot(get(k))).length);
       for (let k = 0; k < nSlots; k++) {
-        const sid = SLOT(c, k), q = get(sid) as SceneNode | undefined, it = items[k];
-        if (!it) { if (q?.visible) put({ ...q, visible: false }); continue; }
+        const sid = SLOT(c, k), q = get(sid) as SceneNode | undefined, it = sed?.[k] ? sprEdApply(items[k], sed[k]) : items[k];
+        if (!it || sed?.[k]?.del) { if (q?.visible) put({ ...q, visible: false }); continue; }
         const geom: Geom = { type: "path", d: it.d, ...(it.evenodd ? { evenodd: true } : {}) };
         if (!q) { put({ id: sid, kind: "shape", name: "Sprite shape " + (k + 1), parent: c, visible: true, locked: false, opacity: it.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill: it.fill, stroke: it.stroke, extra: { sprSlot: k } } as SceneNode); kids = [...kids, sid]; continue; }
         if (q.kind === "shape" && (q.geom.type !== "path" || q.geom.d !== it.d || q.fill !== it.fill || q.stroke !== it.stroke || !q.visible || q.opacity !== (it.opacity ?? 1))) put({ ...q, geom, fill: it.fill, stroke: it.stroke, opacity: it.opacity ?? 1, visible: true });
