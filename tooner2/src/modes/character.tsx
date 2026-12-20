@@ -210,8 +210,8 @@ function TurnStyle({ id, rig }: { id: Id; rig: Rig }) {
   const hid = (s: Slot) => pieces.length > 0 && pieces.every((q) => !shownDrawing(drawOf(sc.nodes[q])!.views![s]));
   return <div className="turn-style" data-turnstyle={mode}>
     <div className="prop"><span>Turn style</span><div className="seg">
-      <button className={"mini" + (mode === "switch" ? " on" : "")} data-turnmode="switch" title="Cartoon Animator's way: one drawing per drawn angle, moved / sized in between, switched half way with a quick 8° blend - no melting outlines" onClick={() => setMode("switch")}>Switch (CTA)</button>
-      <button className={"mini" + (mode === "morph" ? " on" : "")} data-turnmode="morph" title="The drawings are blended all the way between the drawn angles - for drawings made with matched points" onClick={() => setMode("morph")}>Smooth morph</button></div></div>
+      <button className={"mini" + (mode === "switch" ? " on" : "")} data-turnmode="switch" title="Cartoon Animator's way: one drawing per drawn angle, moved / sized in between, switched half way with a quick 8° blend - no melting outlines" onClick={() => setMode("switch")}>Switch</button>
+      <button className={"mini" + (mode === "morph" ? " on" : "")} data-turnmode="morph" title="The drawings are blended all the way between the drawn angles - for drawings made with matched points" onClick={() => setMode("morph")}>Smooth</button></div></div>
     <svg className="turn-strip" width={W} height={34} viewBox={`0 0 ${W} 34`}>
       <line x1={X(0)} x2={X(180)} y1={14} y2={14} stroke="#556" strokeWidth={4} strokeLinecap="round" />
       {SLOTS.map((q) => <g key={q}><line x1={X(q)} x2={X(q)} y1={6} y2={22} stroke={hid(q) ? "#a55" : "#cfd8ea"} strokeWidth={2} /><text x={X(q)} y={32} fontSize={8} textAnchor="middle" fill="#9aa6bd">{q}°</text></g>)}

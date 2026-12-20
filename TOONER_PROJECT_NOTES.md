@@ -3209,3 +3209,31 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   0.5 edit grid still 736 green / 0 red / 32 n/a. Click-through: scratchpad p06/click.cjs (14 checks, video).
 - NOT DONE: old projects' library keys are NOT turned into a clip on open (they keep playing as keys; Collect makes a clip of them).
   Mirror works on library and 3D clips only (collected / recorded clips: mirror the source first).
+
+## PHASE 0.7: TURNING LIKE CARTOON ANIMATOR (2026-12-20; owner: "Build Phase 0.7"; plan Tooner2_Phase0.7_plan.pdf)
+- Owner report (video): hands blow up after a Turntable preview, hair "wavy" while turning, face blank while it plays.
+- HANDS (rigEdit.ts step 3): the Phase 0.5 hand-edit fold ran while the character itself changed (turn / Turntable preview / pose drag):
+  every frame's redraw was added up as an edit (dd). Now it only runs when the owner rig object is unchanged. serialize.fromJSON ->
+  dropFalseHandEdits: sprEd dd entries with a point moved > 25 units (FALSE_EDIT) are dropped (0.5 / 0.6 files); recolours / small
+  reshapes stay.
+- TURN ENGINE (rig.ts "TURN BY SWITCHING"): rig.turn "switch" | "morph" (turnMode: default switch when rig.headViews = Max / Mia, else
+  morph). Per part a TurnPlan: B[slot] = box of all its drawn pieces (part space); pre[0|180] = (turned left, non-bending parts) the front
+  / back drawings flipped back in place (upright line through their middle) so Max's parting / a back pocket do not jump at 0 / 180;
+  rigid = a bending limb (skin): drawings as drawn, no fit (and no flip back - CTA keeps them mirrored). switchedGeom: between two drawn
+  angles the piece shows ONE drawing fitted to the box lerp(B0, B1, u) (all pieces of a part together), switching at u = 0.5 with a
+  morph blend of SW_HALF (4 deg) each side; a drawing shrunk to a point (shownDrawing) = hidden (no more rings on the cheek). The fit is
+  NOT baked: the drawing object itself stays on the shape and the matrix goes on the shape's t (extra.swt remembers it; ownT() = the
+  shape's own move) - its bitmap is made once per drawing (fixed the stale / sliver / blank pictures while the Turntable plays: the
+  renderer drew lastByNode bitmaps while every outline changed every frame). extra.turn = "smooth" on a part / shape = morph all the way
+  there. Head: ang = -180 at the back no longer mirrors the head (the near ear jumped sides at 180).
+- UI (character.tsx TurnStyle in Character › Turn): Turn style Switch / Smooth (data-turnmode), the switch strip (.turn-strip, yellow
+  .turn-switch blends, blue dot = now, red = picked piece hidden), picked part / Ctrl+click shape: Switch / Smooth (data-piece-turn), Hide
+  at this angle (data-turn-hide; extra.hidV keeps the drawing for Show), Copy this angle -> next (data-turn-copy; same points + Smooth).
+  Guide "ch-turn" rewritten with examples.
+- Tests: turnGrid (Max, Mia, Stick x every 5 deg level / up / down: turntable leaves nothing, typed, wave (outside the blend), melt (a
+  piece looks like one of its two drawings - or their mirror - except in the blend), ring, features, jump, save; TURN_OUT / TURN_STRICT),
+  turn07 (options). 0.5 edit grid + 0.6 blend grid still all green. Click-through scratchpad p07/click7.cjs (16 checks, video).
+- NOT DONE: automatic per-piece switch angle (every piece switches half way: 22.5 / 67.5 / 112.5 / 157.5); Max / Mia heads not re-cut
+  into more pieces (the existing hair_front / hair_cap / face / ears switch together per part); per-piece switch markers (the strip
+  shows the character's switches + the picked piece's hidden angles); the controls are in Character › Turn, not the 360 Angle Creator;
+  no side-by-side with a Cartoon Animator 360 turn video (none in this session).
