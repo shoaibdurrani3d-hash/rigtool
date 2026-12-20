@@ -3163,3 +3163,27 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Enter / click done, Esc / right-click cancel, G/R/S switch, Alt+R clear rotation. 2D: Z = depth only (t.z). 3D: top objects move in
   world space along the 2D camera ray mapping (t.x/t.y/t.z); free G in the view plane; R+Y on a rigged character = rig.view.
   Moved keys: Rectangle Shift+A, Gradient Shift+G, Stage tool Alt+G.
+
+## PHASE 0.5: EDIT ANYTHING AT ANY TIME (2026-12-20; owner: "Build Phase 0.5"; approved mockup Tooner2_Phase0.5_mockup.png)
+- EDIT GRID tests/unit/editGrid.test.ts: 8 edits (move, recolour, reshape, resize, bone fit, add shape into part, delete, order)
+  x 8 moments (none, keys, library Wave, view 45, face slider keys, 3D Walk clip, undo/redo, save/open) x Max, Mia, Stick x 4 parts
+  (hand, arm, head, body) = 768 cells through the real store. GRID_OUT=<json> report, GRID_STRICT=1 fails on red (~100 s).
+  Today's app before 0.5: 395 green / 341 red / 32 n/a. After: 736 green / 0 red / 32 n/a (n/a = the stick person has no face rig).
+- core/rigEdit.ts foldRigEdits(prev, next, animate) runs in store setScene + preview (before autoKey):
+  * part matrix edited by hand -> RigPart.adj (part space, applied last in applyRigs) - Setup; Animate -> rig.pa
+    ("rig.a.<part>.x|y|r|sx|sy", keyable, rigKeyProps lists the set ones). Edited = not where the rig itself puts it (applyRigs with the
+    part restored), NOT compared with the last preview (a drag rebuilds every preview from its start: same values twice = lost move).
+  * children re-ordered -> rig.order of every view re-ordered (reorderLike).
+  * sprite / bone hand slot shapes (drawn again every frame): recolour / outline (number deltas dd, or frozen d) / delete -> part
+    extra.sprEd[slot] (core/sprites.ts sprEdApply in the sprite pass); a shape added into such a part = extra.sprKeep (stays over it).
+- SETUP / ANIMATE (core/anim.ts autoKey): Setup on a character = a keyed value moves ALL its keys by the change (shiftKeys; strings:
+  keys holding the old value). Not a character = key at the playhead as before. Animate: the first key made after frame 0 also keys the
+  frame-0 value (keyFirst); shapes inside a character get fill / opacity keys. Step bar chip [data-editing] says where edits go.
+- PICK ANY PART (ui/pick.ts): click on a character = its part (partOf), Alt = the character, Ctrl = the shape; other objects unchanged
+  (top group). Tab = levelUp (shape -> part -> part on parent bone ... -> character), Shift+Tab = back (stack, else toward last hit);
+  at the character level Tab is still Object / Edit. Hover: usePick.hover, blue outline + name in the Viewport overlay; in 3D the card
+  point is inverted (uvAt, Newton on the projected quad) -> hitTest on the 2D drawing; picked / hovered parts outlined on the card.
+  Alt+drag on a character = Alt-pick (no copy). __t2.pickState / pickAtClient for browser checks.
+- Tests: editGrid, setupAnimate (6), pick (1). Click-through: scratchpad p05/click.cjs (15 checks, video).
+- Known limits: a bone-hand outline edit rides the hand only while its drawing has the same points (else it is frozen as drawn);
+  Animate keys on a bone-hand slot colour go to the base (sprEd) - not keyed; reshape in Animate edits the base drawing.
