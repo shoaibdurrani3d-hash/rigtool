@@ -308,7 +308,7 @@ function ClipBlend({ c, frame }: { c: MClip; frame: number }) {
   const ed = (p: Partial<MClip>, l: string) => editClip(c, { ex: 1, ...p }, l);
   const all = mclipsOf(scene, c.char).sort((a, b) => a.at - b.at), i = all.findIndex((q) => q.id === c.id), w = i >= 0 ? clipWeight(all, i, frame) : 0;
   const inside = frame >= c.at && frame < mend(c), lf = frame - c.at, wkOn = (c.wk ?? []).some((k) => k.f === lf);
-  const keyW = () => { const v = c.weight ?? 1; const wk = [...(c.wk ?? []).filter((k) => k.f !== lf), { f: lf, v, i: "linear" as const, o: "linear" as const }].sort((a, b) => a.f - b.f); ed({ wk, weight: 1 }, `◆ weight key ${Math.round(v * 100)}% at ${frame}`); };
+  const keyW = () => { const v = c.wk?.length ? Number(valueAt(c.wk, lf) ?? 1) : c.weight ?? 1; const wk = [...(c.wk ?? []).filter((k) => k.f !== lf), { f: lf, v, i: "linear" as const, o: "linear" as const }].sort((a, b) => a.f - b.f); ed({ wk, weight: 1 }, `◆ weight key ${Math.round(v * 100)}% at ${frame}`); };
   const curW = c.wk?.length ? Number(valueAt(c.wk, lf) ?? 1) : c.weight ?? 1;
   const setW = (v: number) => { if (c.wk?.length && inside) { const wk = [...c.wk.filter((k) => k.f !== lf), { f: lf, v, i: "linear" as const, o: "linear" as const }].sort((a, b) => a.f - b.f); ed({ wk }, "weight key"); } else ed({ weight: v }, "weight"); };
   const pre = r ? presetOfMask(r, c.mask) : "full";
@@ -328,7 +328,7 @@ function ClipBlend({ c, frame }: { c: MClip; frame: number }) {
       {c.wk?.length ? <button className="mini" data-mcw="wclear" title="Remove all weight keys" onClick={() => ed({ wk: undefined }, "clear weight keys")}>✕</button> : null}</div>
     <p className="dim mc-wnow">At {frame}: shows {Math.round(w * 100)} %{c.wk?.length ? ` · ${c.wk.length} weight key(s)` : ""}</p>
     <div className="ced-row"><span>Blend mode</span>{seg(c.mode ?? "replace", [["replace", "Replace", "The clip's pose replaces what is under it (by its weight)"], ["add", "Add on top", "The clip's change from its first frame is added to what is under it: a nod, a breath, a shrug over any motion"]], (v) => ed({ mode: v === "add" ? "add" : undefined }, "blend mode " + v), "data-mcmode")}</div>
-    <div className="ced-row"><span>Turn blend</span>{seg(c.rb ?? "angle", [["angle", "Angle", "Turns mix by their numbers"], ["arc", "Arc", "Turns mix the shortest way round (no spin through the back)"]], (v) => ed({ rb: v as "angle" | "arc" }, "turn blend " + v), "data-mcrb")}</div>
+    <div className="ced-row"><span>Turn blend</span>{seg(c.rb ?? "angle", [["angle", "Angle", "Turns mix by their numbers"], ["arc", "Arc", "Turns mix the shortest way round (no spin through the back)"], ["ik", "IK hands / feet", "During a fade each hand / foot moves in a straight line between the two motions and the arm / leg is fitted to it"]], (v) => ed({ rb: v as "angle" | "arc" | "ik" }, "turn blend " + v), "data-mcrb")}</div>
     <div className="ced-row"><span>Start</span>{seg(c.align ?? "off", [["off", "In place"], ["hip", "Continue from last clip"], ["feet", "Match foot"]], (v) => ed({ align: v as MAlign }, "start " + v), "data-mcstart")}</div>
     <div className="ced-row"><span>Travel</span>{seg(c.noTravel ? "no" : "keep", [["keep", "Keep the clip's travel"], ["no", "No travel"]], (v) => ed({ noTravel: v === "no" ? 1 : undefined }, "travel " + v), "data-mctravel")}</div>
     <div className="row wrap"><button className={"mini" + (c.rev ? " on" : "")} data-mcw="rev" onClick={() => ed({ rev: c.rev ? undefined : 1 }, c.rev ? "forwards" : "reverse")}>⇄ Reverse</button>

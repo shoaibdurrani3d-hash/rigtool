@@ -36,7 +36,7 @@ export interface MClip {
   mode?: "add";      // Add on top: its change from its own first frame is added to what is under it (a nod over any walk)
   mask?: Record<string, number>;      // body-part mask: bone id / "@<part node>" / "_root" -> 0..1 (missing = 0); undefined = the whole body
   moff?: Record<string, number>;      // per part: its fades start this many frames later (the hand after the shoulder)
-  rev?: 1; noTravel?: 1; rb?: "angle" | "arc";      // play backwards; no travel on the ground; turns blend by number or the shortest way round
+  rev?: 1; noTravel?: 1; rb?: "angle" | "arc" | "ik";      // ik = hands / feet travel in a straight line during a fade (core/anim.ts ikBlend)      // play backwards; no travel on the ground; turns blend by number or the shortest way round
   lo?: { loops?: number; speed?: number; travel?: boolean; exaggerate?: number; mirror?: boolean; u?: number; hold?: number };      // a library clip's settings (made again on Mirror)
 }
 export const FIX = "mfix.";
@@ -121,7 +121,7 @@ export function clipWeight(list: MClip[], i: number, f: number): number {
   return Math.max(0, Math.min(1, w));
 }
 const ANG = /^rig\.(r|f|view|hx|hy|pitch)\b/;
-const mix = (p: string, a: number, b: number, w: number, rb?: "angle" | "arc") => (rb === "arc" && ANG.test(p) ? a + ((((b - a) % 360) + 540) % 360 - 180) * w : a + (b - a) * w);
+const mix = (p: string, a: number, b: number, w: number, rb?: "angle" | "arc" | "ik") => (rb !== "angle" && rb !== undefined && ANG.test(p) ? a + ((((b - a) % 360) + 540) % 360 - 180) * w : a + (b - a) * w);
 export const drivenProps = (list: MClip[]) => [...new Set(list.flatMap((c) => Object.keys(c.keys)))];
 // is a clip of these playing at f
 export const playing = (list: MClip[], f: number) => list.some((c) => f >= c.at && f < mend(c));

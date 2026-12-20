@@ -3,7 +3,7 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
-import { applyRigs, charOf, depthNeighbours, getRigLock, getRigProp, rigKeyProps, rigOf, setRigLock, setRigProp } from "./rig";
+import { applyRigs, charOf, depthNeighbours, getRigLock, getRigProp, ikChain, poseBones, rigKeyProps, rigOf, setRigLock, setRigProp, viewSide, type Rig } from "./rig";
 import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
@@ -12,7 +12,7 @@ import { applyFollow, calloutOf } from "./callout";
 import { PHYS, posePaths } from "./mods";
 import { parseD, toD } from "./paths";
 import { clipVals, type FClip } from "./faceClips";
-import { camTurn, clipBase, FIX, mclipVals, mend, type MClip } from "./motionClips";
+import { byTime, camTurn, clipBase, clipWeight, FIX, maskKey, mclipVals, mend, type MClip } from "./motionClips";
 
 export type Ease = "linear" | "ease" | "hold";
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -223,7 +223,46 @@ function tracksPose(A: Anim, n: SceneNode, f: number): SceneNode {
 function clipPose(A: Anim, id: Id, cl: MClip[], n: SceneNode, f: number): SceneNode {
   const vals = mclipVals(cl, f, A.tracks[id]), ct = camTurn(cl, f, A.tracks[id]?.["rig.m3cam"]); if (ct && vals["rig.view"] !== undefined) vals["rig.view"] += ct;
   let out = n; for (const p in vals) if (getProp(out, p) !== vals[p]) out = setProp(out, p, vals[p]);
+  if (cl.some((c) => c.ex && c.rb === "ik")) out = ikBlend(A, id, cl, n, out, f);
   return out;
+}
+// Phase 0.6 "IK hands / feet" turn blend: while a clip fades, each hand / foot it moves travels in a straight line from where the motion
+// under it puts it to where the clip puts it, and the arm / leg is fitted to that point (no sweep through the side)
+function ikBlend(A: Anim, id: Id, cl: MClip[], n0: SceneNode, out: SceneNode, f: number): SceneNode {
+  const list = byTime(cl), r0 = rigOf(out); if (!r0) return out;
+  const a = viewSide(r0.view).a, put = (vals: Record<string, number>) => { let q = n0; for (const p in vals) if (getProp(q, p) !== vals[p]) q = setProp(q, p, vals[p]); return q; };
+  let res = out;
+  list.forEach((c, i) => {
+    if (!c.ex || c.rb !== "ik") return;
+    for (const b of r0.bones) {
+      if (b.role !== "hand" && b.role !== "foot") continue; const ch = ikChain(r0, b.id); if (!ch) continue; const [up, lo] = ch;
+      const mk = maskKey("rig.r." + up), mw = c.mask ? c.mask[mk] ?? 0 : 1, w = clipWeight(list, i, f - (c.moff?.[mk] ?? 0)) * mw;
+      if (w <= 1e-3 || w >= 1 - 1e-3 || !c.keys["rig.r." + up] && !c.keys["rig.f." + up]) continue;
+      const under = put(mclipVals(list.slice(0, i), f, A.tracks[id])), mine = put(mclipVals([{ ...c, mask: undefined, weight: 1, wk: undefined, blendIn: undefined, fadeOut: undefined, mode: undefined }], f, A.tracks[id]));
+      const ru0 = rigOf(under), rm0 = rigOf(mine), rf = rigOf(res); if (!ru0 || !rm0 || !rf) continue;
+      const chainIds = [up, lo, b.id], swap = (src: Rig): Rig => ({ ...rf, pose: { ...rf.pose, ...Object.fromEntries(chainIds.map((q) => [q, src.pose[q] ?? 0])) }, ...(rf.fw || src.fw ? { fw: { ...(rf.fw ?? {}), ...Object.fromEntries(chainIds.map((q) => [q, src.fw?.[q] ?? 0])) } } : {}) });
+      const pu = poseBones(swap(ru0), a).get(b.id), pm = poseBones(swap(rm0), a).get(b.id); if (!pu || !pm) continue;      // both on the final body (only the arm / leg swapped): the shoulder is where it really is
+      const tx = pu[4] + (pm[4] - pu[4]) * w, ty = pu[5] + (pm[5] - pu[5]) * w;
+      // the angle blend's own arm turned by the least amounts that put its wrist on that point (the elbow bends to the same side);
+      // when the point is where the wrist already is, nothing changes - so nothing jumps where the fade starts / ends
+      let rr = rigOf(res)!;
+      for (let it = 0; it < 3; it++) {
+        const M = poseBones(rr, a), mu = M.get(up), ml = M.get(lo), mh = M.get(b.id); if (!mu || !ml || !mh) break;
+        const Sx = mu[4], Sy = mu[5], Ex = ml[4], Ey = ml[5], Wx = mh[4], Wy = mh[5], L1 = Math.hypot(Ex - Sx, Ey - Sy), L2 = Math.hypot(Wx - Ex, Wy - Ey); if (L1 < 1e-6 || L2 < 1e-6) break;
+        if (Math.hypot(Wx - tx, Wy - ty) < 0.05) break;
+        const D = Math.max(Math.abs(L1 - L2) + 1e-3, Math.min(L1 + L2 - 1e-3, Math.hypot(tx - Sx, ty - Sy))), phi = Math.atan2(ty - Sy, tx - Sx), al = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D))));
+        const sg = Math.sign((Ex - Sx) * (Wy - Ey) - (Ey - Sy) * (Wx - Ex)) || 1, a1 = Math.atan2(Ey - Sy, Ex - Sx), a2 = Math.atan2(Wy - Ey, Wx - Ex);
+        let best: Rig | null = null, bestErr = Infinity;
+        for (const side of [-1, 1]) { const a1n = phi + side * al, En = [Sx + L1 * Math.cos(a1n), Sy + L1 * Math.sin(a1n)], crossN = Math.sign((En[0] - Sx) * (ty - En[1]) - (En[1] - Sy) * (tx - En[0])) || 1; if (crossN !== sg) continue;
+          const a2n = Math.atan2(ty - En[1], tx - En[0]), d1 = (((a1n - a1) * 180 / Math.PI) % 360 + 540) % 360 - 180, d2 = (((a2n - a2) * 180 / Math.PI) % 360 + 540) % 360 - 180;
+          for (const dir of [1, -1]) { const cand = { ...rr, pose: { ...rr.pose, [up]: (rr.pose[up] ?? 0) + dir * d1, [lo]: (rr.pose[lo] ?? 0) + dir * (d2 - d1) } }, h = poseBones(cand, a).get(b.id)!, e = Math.hypot(h[4] - tx, h[5] - ty); if (e < bestErr) { bestErr = e; best = cand; } } }
+        if (!best || bestErr >= Math.hypot(Wx - tx, Wy - ty)) break;
+        rr = best;
+      }
+      res = { ...res, extra: { ...(res.extra as object), rig: rr } } as SceneNode;
+    }
+  });
+  return res;
 }
 // the value of the last key at or before f (the first key before any): a value that only ever jumps (the layer order)
 export function holdAt(keys: Key[], f: number): number | string | undefined { if (!keys.length) return undefined; let v = keys[0].v; for (const k of keys) { if (k.f <= f) v = k.v; else break; } return v; }

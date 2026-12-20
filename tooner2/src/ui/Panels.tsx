@@ -423,8 +423,10 @@ function GradSpread({ shapes }: { shapes: ShapeNode[] }) {
 // Properties (right, under the Scene list): tabs like Blender's - Object (only while something is selected), the mode's tabs that fit the
 // selection (Generator...), Scene (always). Deselecting hides the object tabs.
 // UI4: the right side = two tabs, Layers (the scene / character parts) | Properties (only what applies to the picked thing)
+// Phase 0.6: a clip picked on the Motion row asks for its tab (remembered: the panel may not be showing yet)
+let clipAsk = 0; if (typeof window !== "undefined") window.addEventListener("t2-showclip", () => { clipAsk = Date.now(); });
 export function RightTabs() {
-  const [tab, setTab] = useState<"layers" | "props">(() => { try { return localStorage.getItem("t2.rtab") === "props" ? "props" : "layers"; } catch { return "layers"; } });
+  const [tab, setTab] = useState<"layers" | "props">(() => { if (Date.now() - clipAsk < 2000) return "props"; try { return localStorage.getItem("t2.rtab") === "props" ? "props" : "layers"; } catch { return "layers"; } });
   const go = (t: "layers" | "props") => { setTab(t); try { localStorage.setItem("t2.rtab", t); } catch { /* fine */ } };
   useEffect(() => { const f = () => go("props"); window.addEventListener("t2-showclip", f); return () => window.removeEventListener("t2-showclip", f); }, []);      // Phase 0.6: a clip clicked on the Motion row = its settings here
   return <div className="t2-rtabs" data-rtab={tab}>
@@ -441,7 +443,7 @@ export function Properties() {
   if (clipSel && mclipsOf(scene).some((c) => c.id === clipSel)) tabs.push({ id: "clip", icon: "🎥", title: "Motion clip: time, blend, fades, weight, body parts (Phase 0.6)", body: <MotionClipPanel /> });
   tabs.push({ id: "mods", icon: "🧩", title: "Modifiers: wiggle, wave, orbit, path follow, stagger, flicker, blink, wind (with affect lists)", body: <ModifiersPanel /> });
   tabs.push({ id: "scene", icon: "🎬", title: "Scene: frame, background, wind, samples", body: <><Inspector sceneOnly />{m?.ScenePanel ? <m.ScenePanel /> : null}</> });
-  const [want, setWant] = useState<string>("object");
+  const [want, setWant] = useState<string>(() => (Date.now() - clipAsk < 2000 ? "clip" : "object"));
   useEffect(() => { const f = () => setWant("clip"); window.addEventListener("t2-showclip", f); return () => window.removeEventListener("t2-showclip", f); }, []);
   const prefer = sel.length && tabs.some((t) => t.id === "generator") && want === "object" && !(scene.nodes[sel[0]]?.kind === "shape" && (scene.nodes[sel[0]] as ShapeNode).gi === undefined) ? "generator" : want;      // a generator selected: its settings first
   const cur = tabs.find((t) => t.id === prefer) ?? tabs.find((t) => t.id === want) ?? tabs.find((t) => t.id === (sel.length ? "object" : "scene")) ?? tabs[0];      // a tab that is gone (deselect) falls back to Scene

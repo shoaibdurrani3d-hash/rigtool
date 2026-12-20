@@ -13,7 +13,7 @@ import { newDoc } from "../../src/core/doc";
 import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { applyPose, getProp } from "../../src/core/anim";
-import { rigOf, setRig } from "../../src/core/rig";
+import { poseBones, rigOf, setRig, viewSide } from "../../src/core/rig";
 import { clipWeight, mclipsOf, maskKey, mend, mfadeOut, putMClips, type MClip } from "../../src/core/motionClips";
 import { libAnimClip, libPoseClip, partBones, presetMask, remakeLibClip } from "../../src/core/libClips";
 import { bakeMClip } from "../../src/core/motionClipOps";
@@ -37,7 +37,7 @@ async function makeChar(which: "max" | "mia" | "stick"): Promise<{ s: Scene; id:
 }
 const valsAt = (s: Scene, id: Id, f: number, props: string[]) => { const n = applyPose(s, f).nodes[id]; const o: Record<string, number> = {}; for (const p of props) o[p] = p === "t.x" ? n.t.x : Number(getProp(n, p) ?? 0); return o; };
 
-type Cell = { name: string; make: (s: Scene, id: Id, base: MClip) => MClip | null; base3d?: boolean; expect?: (p: string, a: number, b: number, bref: number) => number; seam?: boolean };
+type Cell = { name: string; make: (s: Scene, id: Id, base: MClip) => MClip | null; base3d?: boolean; ik?: boolean; expect?: (p: string, a: number, b: number, bref: number) => number; seam?: boolean };
 const CELLS: Cell[] = [
   { name: "replace, whole body, fade 8 / 8", make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12); return c && { ...c, blendIn: 8, fadeOut: 8 }; } },
   { name: "mask R arm, fade 8 / 8", make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12), r = rigOf(s.nodes[id])!; return c && { ...c, mask: presetMask(r, "armR"), blendIn: 8, fadeOut: 8 }; } },
@@ -52,6 +52,7 @@ const CELLS: Cell[] = [
   { name: "Mirror (made again mirrored)", make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12); if (!c) return null; const m = remakeLibClip(s, c, A("Wave"), { mirror: true }); return m && { ...m, blendIn: 6, fadeOut: 6 }; } },
   { name: "No travel (base walk travels)", make: (s, id, base) => ({ ...base, id: base.id + "nt", at: base.at, noTravel: 1, blendIn: undefined }) },
   { name: "2D wave on a 3D walk (R arm)", base3d: true, make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12), r = rigOf(s.nodes[id])!; return c && { ...c, mask: presetMask(r, "armR"), blendIn: 8, fadeOut: 8 }; } },
+  { name: "IK hands / feet blend (R arm)", make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12), r = rigOf(s.nodes[id])!; return c && { ...c, mask: presetMask(r, "armR"), rb: "ik", blendIn: 10, fadeOut: 10 }; }, ik: true },
   { name: "Arc turn blend vs angle (whole body)", make: (s, id) => { const c = libAnimClip(s, id, A("Wave"), { loops: 1 }, 12); return c && { ...c, rb: "arc", blendIn: 10, fadeOut: 10 }; } },
 ];
 
@@ -85,10 +86,17 @@ describe("Phase 0.6 blend grid", () => {
             if ((!inMask(p) || !B.keys[p] || (out && (fo || B.mask || B.mode))) && Math.abs(diff(p, Y[p], X[p])) > 1e-6) { if (bad.length < 3) bad.push(`leak f${f} ${p}: ${X[p].toFixed(2)} vs base ${Y[p].toFixed(2)}`); continue; }
             const full = inMask(p) && B.keys[p] && f >= B.at + o + fi && f < E + o - fo - 1 && !B.wk;
             if (full) { const want = cell.expect ? cell.expect(p, Y[p], Z[p], bref[p]) : Z[p]; if (Math.abs(diff(p, want, X[p])) > 1e-4 && p !== "t.x") { if (bad.length < 3) bad.push(`value f${f} ${p}: ${X[p].toFixed(2)} want ${want.toFixed(2)}`); } }
+            if (cell.ik && B.mask && (B.mask[maskKey(p)] ?? 0) > 0) continue;      // IK: the arm's angles may turn fast near a straight arm - its HAND is checked below
             if (prevAll && prevBase && prevB && p !== "t.x") { const list = [base, B].sort((a, b) => a.at - b.at), bi = list.indexOf(B), mw = B.mask ? B.mask[maskKey(p)] ?? 0 : 1, wNow = clipWeight(list, bi, f - o) * mw, wPrev = clipWeight(list, bi, f - 1 - o) * mw;
-              const jump = Math.abs(diff(p, prevAll[p], X[p])), gap = B.mode === "add" ? Math.abs(Z[p] - bref[p]) : Math.abs(diff(p, Y[p], Z[p])), lim = Math.max(Math.abs(diff(p, prevBase[p], Y[p])), Math.abs(diff(p, prevB[p], Z[p]))) + gap * Math.abs(wNow - wPrev) + 1;      // what each motion moves + the gap times the weight's change this frame
+              const jump = Math.abs(diff(p, prevAll[p], X[p])), gap = B.mode === "add" ? Math.abs(Z[p] - bref[p]) : Math.abs(diff(p, Y[p], Z[p])), lim = Math.max(Math.abs(diff(p, prevBase[p], Y[p])), Math.abs(diff(p, prevB[p], Z[p]))) + gap * Math.abs(wNow - wPrev) * (cell.ik ? 2.5 : 1) + (cell.ik ? 4 : 1);      // what each motion moves + the gap times the weight's change this frame
               if (jump > lim && (fi || fo || B.wk || B.mask)) { if (bad.length < 3) bad.push(`pop f${f} ${p}: ${jump.toFixed(1)}° > ${lim.toFixed(1)}°`); } }
           }
+          if (cell.ik && f > 0) {      // the hand moves on smoothly: no jump bigger than the two motions' own hand moves + the line's share
+            const r0 = rigOf(s.nodes[id])!, hand = r0.bones.find((b) => b.role === "hand" && (B.mask?.[b.id] ?? 0) > 0), a = viewSide(r0.view).a;
+            if (hand) { const W = (sc: Scene, g: number) => { const m = poseBones(rigOf(applyPose(sc, g).nodes[id])!, a).get(hand.id)!; return [m[4], m[5]]; };
+              const h1 = W(both, f), h0 = W(both, f - 1), u1 = W(sBase, f), u0 = W(sBase, f - 1), v1 = W(Bsolo, f), v0 = W(Bsolo, f - 1), list = [base, B].sort((q, r) => q.at - r.at), bi = list.indexOf(B);
+              const dw = Math.abs(clipWeight(list, bi, f) - clipWeight(list, bi, f - 1)), lim = Math.hypot(u1[0] - u0[0], u1[1] - u0[1]) + Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) + Math.hypot(v1[0] - u1[0], v1[1] - u1[1]) * dw * 1.5 + 2;
+              const j = Math.hypot(h1[0] - h0[0], h1[1] - h0[1]); if (j > lim && bad.length < 3) bad.push(`hand jump f${f}: ${j.toFixed(1)} px > ${lim.toFixed(1)}`); } }
           prevAll = X; prevBase = Y; prevB = Z;
         }
         if (cell.seam) { const L0 = Math.round(B.len / (B.speed ?? 1)); for (const p of props.filter((q) => B.keys[q] && q !== "t.x")) { const f = B.at + L0, a = valsAt(Bsolo, id, f - 1, [p])[p], b = valsAt(Bsolo, id, f, [p])[p], c = valsAt(Bsolo, id, f + 1, [p])[p]; if (Math.abs(diff(p, a, b)) > Math.abs(diff(p, b, c)) * 3 + 3 && bad.length < 3) bad.push(`seam ${p} at ${f}`); } }

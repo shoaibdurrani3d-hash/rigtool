@@ -5,7 +5,7 @@ import "../../src/core/rig";
 import { newDoc } from "../../src/core/doc";
 import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { applyPose, getProp } from "../../src/core/anim";
-import { rigOf, setRig } from "../../src/core/rig";
+import { poseBones, rigOf, setRig, viewSide } from "../../src/core/rig";
 import { mclipsOf, maskKey, mend, putMClips, type MClip } from "../../src/core/motionClips";
 import { libAnimClip, libPoseClip, presetMask } from "../../src/core/libClips";
 import type { Scene } from "../../src/core/types";
@@ -59,6 +59,18 @@ describe("Phase 0.6 Motion layer", () => {
     expect(Math.abs(rv - fw)).toBeLessThan(1e-6);
     const bone = maskKey(p), late = vals(putMClips(s, [walk, { ...wave, mask, blendIn: 6, moff: { [bone]: 3 } }]), id, 2, [p])[p], W2 = vals(putMClips(s, [walk]), id, 2, [p])[p];
     expect(Math.abs(late - W2)).toBeLessThan(1e-6);      // its fade starts 3 frames later: at frame 2 still the walk
+  });
+  it("IK hands / feet: mid-fade the wrist is on the straight line between the two motions' wrists", async () => {
+    const { s, id } = await mia(); const r = rigOf(s.nodes[id])!;
+    const walk = libAnimClip(s, id, anim("Walk"), { loops: 4 }, 0)!, w0 = libAnimClip(putMClips(s, [walk]), id, anim("Wave"), { loops: 1 }, 12)!;
+    const wave: MClip = { ...w0, mask: presetMask(r, "armR"), blendIn: 10, fadeOut: 10, rb: "ik", curve: "linear" };
+    const hand = r.bones.find((b) => b.role === "hand" && /r\b|_r|right/i.test((b.name ?? "") + " " + b.id) && b.side !== "L") ?? r.bones.find((b) => b.role === "hand" && b.side === "R")!;
+    const a = viewSide(r.view).a, wrist = (sc: Scene, f: number) => { const m = poseBones(rigOf(applyPose(sc, f).nodes[id])!, a).get(hand.id)!; return [m[4], m[5]]; };
+    const both = putMClips(s, [walk, wave]), under = putMClips(s, [walk]), solo = putMClips(s, [{ ...wave, mask: undefined, blendIn: undefined, fadeOut: undefined, rb: undefined }]);
+    let checked = 0;
+    for (const f of [15, 17, 19]) { const W = wrist(both, f), U = wrist(under, f), V = wrist(solo, f), t = (f - 12 + 1) / 11;
+      const want = [U[0] + (V[0] - U[0]) * t, U[1] + (V[1] - U[1]) * t]; expect(Math.hypot(W[0] - want[0], W[1] - want[1])).toBeLessThan(5); checked++; }      // (a point closer to the shoulder than the arm can fold: the nearest it reaches)
+    expect(checked).toBe(3);
   });
   it("a pose is a hold clip; No travel keeps the place", async () => {
     const { s, id } = await mia(); const pose = L.poses.find((q) => /sit/i.test(q.n)) ?? L.poses[0];

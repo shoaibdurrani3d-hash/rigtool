@@ -3187,3 +3187,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Tests: editGrid, setupAnimate (6), pick (1). Click-through: scratchpad p05/click.cjs (15 checks, video).
 - Known limits: a bone-hand outline edit rides the hand only while its drawing has the same points (else it is frozen as drawn);
   Animate keys on a bone-hand slot colour go to the base (sprEd) - not keyed; reshape in Animate edits the base drawing.
+
+## PHASE 0.6: ONE MOTION LAYER + BLENDING PER BODY PART (2026-12-20; owner: "Build Phase 0.6"; approved mockup Tooner2_Phase0.6_mockup.png)
+- Library animations AND poses are now clips on the ONE 🎥 Motion row (no keys on bone rows): core/libClips.ts libAnimClip (one pass of
+  applyLibAnim in a scratch scene -> clip keys, ADD/MUL-relative, ex:1, rb "arc", Blend in 6 when other clips exist, loops/speed/mask from
+  the library settings in c.lo) and libPoseClip (hold clip, 24 f, weight = Blend %). remakeLibClip = mirror / exaggerate again, blend kept.
+  Character mode useAnim / usePose (checkbox "As a clip on the Motion layer") make them; "t2-showclip" opens Properties › 🎥.
+- MClip new fields (core/motionClips.ts): ex (explicit fades: Blend in / fadeOut used as set, no auto-overlap), fadeOut, weight, wk
+  (weight keys, clip frames), mode "add", mask (bone id | "@<part node>" | "_root" -> 0..1; undefined = whole body), moff (per-part delay),
+  rev, noTravel, rb angle|arc|ik, lo. maskKey(prop) maps a rig prop to its mask key; clipWeight(list,i,f) = fade-in curve x fade-out curve
+  x weight x wk. mclipVals: ex clips mix by mask weight (Replace = mix, arc/ik = shortest angle on rig.r/f/view/hx/hy/pitch; Add = value +
+  (clip - clip at its start) x w); a clip holds its last pose only if holds(c) (= not ex, or no fade out and not layered) and no other clip
+  plays that prop. Older clips (ex unset) behave exactly as before.
+- IK blend (anim.ts ikBlend, rb "ik"): per hand / foot chain the wrist target = lerp(wrist under, wrist of this clip, w) measured on the
+  final body (only the chain bones swapped); 3 law-of-cosines passes, same elbow side, smallest error kept.
+- UI (ui/motionClipUI.tsx ClipBlend section "Blend (Phase 0.6)"): Fade out, Weight + ◆ weight key / ✕, Replace / Add on top, Turn blend
+  Angle / Arc / IK, Start, Travel (No travel), Reverse, Mirror L<->R, Body parts presets (Full/Upper/Lower/Head/R arm/L arm/Hands/Legs),
+  "only picked parts" / "remove motion of picked parts", per-part weight + delay rows. Timeline: clip lanes inside the Motion row, badges,
+  fade-out ramp, "◐ Weight · <clip>" row (mweightLane), "✎ Motion layer keys (on top)" = the existing fixes. Guide "an-blend".
+- Tests: motion06 (5), blendGrid (15 cells x Max, Mia, Stick: leak / value / no pop / seams / undo / save; BLEND_OUT, BLEND_STRICT) 45/45.
+  0.5 edit grid still 736 green / 0 red / 32 n/a. Click-through: scratchpad p06/click.cjs (14 checks, video).
+- NOT DONE: old projects' library keys are NOT turned into a clip on open (they keep playing as keys; Collect makes a clip of them).
+  Mirror works on library and 3D clips only (collected / recorded clips: mirror the source first).
