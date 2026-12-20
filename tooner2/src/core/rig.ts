@@ -75,7 +75,7 @@ export const hfFace = (v: number): 0 | 1 | 2 | 3 => (v >= 6 ? 3 : ((v % 3) as 0 
 export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; stretch?: boolean; keepBend?: boolean }
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
-export interface Rig { pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -554,6 +554,58 @@ export function morphGeom(g0: Geom, g1: Geom, u: number, auto = false): Geom {
   const ev = (g0.type === "path" && g0.evenodd) || undefined;
   return { type: "path", d: toD(m), ...(ev ? { evenodd: true } : {}) };
 }
+// ---- Phase 0.7 (owner 2026-12-20 "work as Cartoon Animator or better"): TURN BY SWITCHING, not by melting. Between two drawn angles a
+// piece keeps ONE drawing that is moved / sized with its whole part (the part's box goes smoothly from one angle's box to the next), and
+// switches to the next drawing half way - all pieces of a part together, so hair + its shade + its line stay together (CTA 360 Head /
+// 360 Creator, Character Animator Head Turner, Moho switch layers). Better than a hard switch: a quick blend over 8 deg round the switch
+// (SW_HALF each side). A drawing shrunk to a point (a view that does not see the piece) = hidden, never a ring on the face.
+// Smooth (a true morph all the way) only where the piece is set to it (extra.turn = "smooth", or rig.turn = "morph"): for two drawings
+// with matched points (Copy angle + edit, like CTA's deform / Live2D's warp keys).
+export const SW_HALF = 4 / 45;      // half the switch blend, as a fraction of the 45 deg between two drawn angles
+export type Box4 = [number, number, number, number];
+export interface TurnPlan { B: Partial<Record<Slot, Box4>>; pre?: Partial<Record<0 | 180, Aff>>; rigid?: boolean }      // rigid: a bending limb - its drawings as drawn (no move / size: the bones place it)      // pre: (turned left) the flip back for the front / back drawings, in the part's space
+const isShrunk = (g: Geom) => { if (g.type !== "path") return false; const sp = parseD(g.d); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of sp) for (const v of q.nodes) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); } return !(x1 - x0 > 0.05 || y1 - y0 > 0.05); };
+const SHRUNK = new WeakMap<object, boolean>();
+export const shownDrawing = (g: Geom | null | undefined): Geom | null => { if (!g) return null; let k = SHRUNK.get(g); if (k === undefined) { k = isShrunk(g); SHRUNK.set(g, k); } return k ? null : g; };
+// a drawing's box in its part's space (anchors + handles: the same rule for every angle)
+export function partBox(g: Geom, L: Aff): Box4 | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pathsOf(g)) for (const v of q.nodes) for (const [px, py] of [[v.x, v.y], [v.x + v.ix, v.y + v.iy], [v.x + v.ox, v.y + v.oy]] as [number, number][]) { const [x, y] = affApply(L, px, py); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  return isFinite(x0) ? [x0, y0, x1, y1] : null;
+}
+const boxU = (a: Box4 | undefined, b: Box4 | null): Box4 | undefined => (!b ? a : !a ? b : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+export function addToPlan(P: TurnPlan, d: ShapeDraw, L: Aff) { const v = d.views; if (!v) return; for (const s of SLOTS) { const g = shownDrawing(v[s]); if (g) P.B[s] = boxU(P.B[s], partBox(g, L)); } }
+const XFG = new WeakMap<object, Map<string, Geom>>();
+function xfGeom(g: Geom, m: Aff): Geom {
+  const key = m.map((q) => Math.round(q * 1e4)).join(","); let c = XFG.get(g); if (!c) XFG.set(g, (c = new Map())); const hit = c.get(key); if (hit) return hit;
+  const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => { const [x, y] = affApply(m, v.x, v.y); return { x, y, ix: m[0] * v.ix + m[2] * v.iy, iy: m[1] * v.ix + m[3] * v.iy, ox: m[0] * v.ox + m[2] * v.oy, oy: m[1] * v.ox + m[3] * v.oy }; }) }));
+  const out: Geom = { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) };
+  if (c.size > 300) c.clear(); c.set(key, out); return out;
+}
+// the drawing of a piece at angle a by switching (see above); undefined = not handled here (no plan / one angle) - the caller morphs
+// out: when given, the move / size is NOT baked into the drawing - the drawing itself is returned (unchanged object) and out.A is the
+// shape-space matrix to put on the shape: its bitmap is made once per drawing, not every frame (no blank / stale pictures while turning)
+export function switchedGeom(v: Views, a: number, L: Aff, P: TurnPlan, out?: { A?: Aff }): Geom | null | undefined {
+  if (out) out.A = undefined;
+  const have = SLOTS.filter((q) => q in v); const r = around(a, have); if (!r) return undefined;
+  if (r.u <= 1e-6 || r.s0 === r.s1) return v[r.s0] ?? null;
+  if (r.u >= 1 - 1e-6) return v[r.s1] ?? null;
+  const preOf = (sl: Slot): Aff | undefined => (sl === 0 || sl === 180 ? P.pre?.[sl] : undefined);
+  const flipBox = (b: Box4 | undefined, K: Aff | undefined): Box4 | undefined => { if (!b || !K) return b; const c = [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(([x, y]) => affApply(K, x, y)); return [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]; };
+  const B0 = flipBox(P.B[r.s0], preOf(r.s0)), B1 = flipBox(P.B[r.s1], preOf(r.s1)); if (!B0 || !B1) return undefined;
+  const T: Box4 = [0, 1, 2, 3].map((i) => B0[i] + (B1[i] - B0[i]) * r.u) as Box4, Li = affInv(L);
+  const mat = (S: Box4, sl: Slot): Aff => { if (P.rigid) return [1, 0, 0, 1, 0, 0]; const sx = (T[2] - T[0]) / Math.max(1e-6, S[2] - S[0]), sy = (T[3] - T[1]) / Math.max(1e-6, S[3] - S[1]); const A: Aff = [sx, 0, 0, sy, T[0] - S[0] * sx, T[1] - S[1] * sy]; const K = preOf(sl); return affMul(Li, affMul(K ? affMul(A, K) : A, L)); };
+  const fit = (g: Geom, S: Box4, sl: Slot): Geom => (P.rigid ? g : xfGeom(g, mat(S, sl)));
+  const keep = (g: Geom, S: Box4, sl: Slot): Geom => { if (!out || P.rigid) return fit(g, S, sl); out.A = mat(S, sl); return g; };      // the drawing as it is + its matrix
+  const g0 = shownDrawing(v[r.s0]), g1 = shownDrawing(v[r.s1]);
+  const lo = 0.5 - SW_HALF, hi = 0.5 + SW_HALF;
+  if (!g0 || !g1) return r.u < 0.5 ? (g0 ? keep(g0, B0, r.s0) : null) : g1 ? keep(g1, B1, r.s1) : null;      // seen from one side only: it shows / hides at the switch
+  if (r.u <= lo) return keep(g0, B0, r.s0);
+  if (r.u >= hi) return keep(g1, B1, r.s1);
+  const t = (r.u - lo) / (hi - lo), k = t * t * (3 - 2 * t);
+  return morphGeom(fit(g0, B0, r.s0), fit(g1, B1, r.s1), k, true);      // the quick blend (8 deg): baked
+}
+export const turnMode = (rig: Rig): "switch" | "morph" => rig.turn ?? (rig.headViews ? "switch" : "morph");
 // the drawing of a shape at view angle a (undefined = it has no views; null = hidden)
 const GEO = new WeakMap<object, Map<number, Geom | null>>();
 export function geomAt(v: Views, a: number, auto = false): Geom | null | undefined {
@@ -768,6 +820,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     const EP = elPlan(rig0, rig, a, get);      // 3D-7 sprite keys / Hands Facing / Auto Hand Flip
+    const partM = new Map<Id, Aff>();      // Phase 0.7: each part's matrix (its left-side flip undone for the front / back drawings)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
       const pb = partBind(rig, p); let m = affMul(bm, pb);
@@ -775,15 +828,40 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
       if (p.adj) m = affMul(m, p.adj); { const k = paAff(rig0.pa, p.node); if (k) m = affMul(m, k); }      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
-      const t = decompose(m);
+      partM.set(p.node, m); const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
     }
     // drawings by view (each part in its bone's view), shape set and side
     const partBone = new Map(rig.parts.map((p) => [p.node, p.bone]));
-    const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true) => {
+    const swMode = turnMode(rig0) === "switch";
+    const ownT = (n: SceneNode): Aff => { const A = (n.extra as { swt?: Aff } | undefined)?.swt; return A ? affMul(affOf(n.t), affInv(A)) : affOf(n.t); };      // a shape's own move (the switch's matrix left out)
+    const smoothOf = (n: SceneNode) => (n.extra as { turn?: string } | undefined)?.turn === "smooth";
+    // Phase 0.7: the part's switch plan - the box of all its drawn pieces at every drawn angle (in the part's own space)
+    const planOf = (nid: Id): TurnPlan | undefined => {
+      const P: TurnPlan = { B: {} }; let any = false;
+      const walk = (id: Id, L: Aff, top: boolean) => { const n = get(id); if (!n || isSpriteSlot(n) || h3o(n) || smoothOf(n)) return; const Ln = top ? L : affMul(L, ownT(n));
+        if (n.kind === "group") { n.children.forEach((c) => walk(c, Ln, false)); return; } const d = drawOf(n); if (d?.views && Object.keys(d.views).length > 1) { addToPlan(P, d, Ln); any = true; } };
+      walk(nid, [1, 0, 0, 1, 0, 0], true); if (!any) return undefined;
+      // turned left the whole character is the right side mirrored: the FRONT and BACK drawings (the only ones of their kind) are flipped back
+      // inside the part, so an uneven detail (Max's parting, a back pocket) stays on its own side there; the swap happens at the switch
+      // (each mirrored in its own place: about the upright line through its middle - an arm's drawing stays on its arm)
+      const rp = rig.parts.find((q) => q.node === nid), pm = partM.get(nid); if (rp?.skin?.bones.length) P.rigid = true;
+      if (mirror && pm && rp && !rp.skin?.bones.length) { P.pre = {};      /* a bending limb (arm / leg) keeps the mirrored drawing, as CTA does: flipped inside it would no longer lie along its bones for the bend */ for (const sl of [0, 180] as const) { const b = P.B[sl]; if (!b) continue; const [cx] = affApply(pm, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2); P.pre[sl] = affMul(affInv(pm), affMul([-1, 0, 0, 1, 2 * cx, 0], pm)); } }
+      return P;
+    };
+    // Phase 0.7: put the switch's matrix A on a shape: t = (its own move) x A; extra.swt remembers A so its own move is recovered next time
+    const setSwT = (id: Id, A: Aff | undefined) => {
+      const n = get(id); if (!n) return; const ex = n.extra as { swt?: Aff } | undefined, prev = ex?.swt; if (!prev && !A) return;
+      if (prev && A && prev.every((q, i) => Math.abs(q - A[i]) < 1e-9)) return;
+      const user = prev ? affMul(affOf(n.t), affInv(prev)) : affOf(n.t), m = A ? affMul(user, A) : user, { swt: _o, ...rest } = (ex ?? {}) as { swt?: Aff }; void _o;
+      put({ ...n, t: decompose(m), extra: (A ? { ...rest, swt: A } : Object.keys(rest).length ? rest : undefined) as never });
+    };
+    const eat = (nid: Id, pa: { a: number; mirror: boolean }, sv: number, L: Aff = [1, 0, 0, 1, 0, 0], P?: TurnPart, top = true, plan?: TurnPlan | null) => {
       let n = get(nid); if (!n || isSpriteSlot(n) || h3o(n)) return;      // sprite shapes: the sprite pass draws them (360-head-only layers: the 360 head)
-      const Ln = top ? L : affMul(L, affOf(n.t));      // this node's drawing -> the part's own space (the part's own transform left out)
-      if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false)); return; }
+      const Ln = top ? L : affMul(L, ownT(n));      // this node's drawing -> the part's own space (the part's own transform left out)
+      if (top && plan === undefined) plan = swMode ? planOf(nid) ?? null : null;
+      if (smoothOf(n)) plan = null;      // this piece (and what is in it) morphs all the way
+      if (n.kind === "group") { n.children.forEach((c) => eat(c, pa, sv, Ln, P, false, plan)); return; }
       let d = drawOf(n);
       if (!d && P && n.kind === "shape" && Math.abs(pa.a) > 0.5) { const nd: ShapeDraw = { views: { 0: BENT.get(n.geom) ?? n.geom } }; n = { ...n, extra: { ...(n.extra as object), ...nd } as never }; put(n); d = nd; }      // keep the front drawing (it turns from it)
       if (!d) return;
@@ -794,11 +872,13 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
-      const g = auto ? autoG : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
+      const swo: { A?: Aff } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo) : undefined;      // Phase 0.7: switch, not melt
+      const g = auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
+      setSwT(nid, sw ? swo.A : undefined);      // Phase 0.7: the switch's move / size on the shape (its own move kept)
       const hn = get(nid);
       if (P?.hair && hn?.kind === "shape") {      // the back of a head drawn only from the front: its face outline takes the hair's colour as it turns away
         const ex = hn.extra as { fill0?: Paint } | undefined, f0 = ex?.fill0 ?? hn.fill, b0 = d.views?.[0] ? xBounds(Ln, d.views[0]!) : null;
@@ -904,7 +984,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (h3f && rig0.headViews) {      // (Max / Mia) head shapes drawn in every view: the drawing of the HEAD's own turn (body view + head turn), morphing between views; turned left = the right one mirrored about the head's middle
           const ang = ((((hxE * 90) % 360) + 540) % 360) - 180, pt = rig.parts.find((q) => q.node === c), jx = pt ? affInv(partBind(rig, pt))[4] : 0;
           eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0);
-          if (ang < -0.01) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); }; mir(c); }
+          if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) { const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; setSwT(id, affMul(R, affMul(A, R))); } }; mir(c); }
           continue;
         }
         if (h3f) { eat(c, { a: 0, mirror }, rig.shape?.[c] ?? 0); continue; }

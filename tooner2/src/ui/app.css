@@ -1403,3 +1403,8 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .mc-wnow { margin: 0 0 4px; }
 .mweight-lane { position: relative; } .mw-svg { position: absolute; left: 0; top: 1px; overflow: visible; pointer-events: none; }
 .kf.mwk { background: #b08cff; }
+/* Phase 0.7: turn style (Character › Turn) */
+.turn-style { margin-top: 8px; border-top: 1px solid var(--line, #2a2f3a); padding-top: 6px; }
+.turn-style .seg { display: inline-flex; gap: 2px; }
+.turn-style .turn-strip { display: block; margin: 4px 0 2px; }
+.turn-piece { margin-top: 6px; padding: 4px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }

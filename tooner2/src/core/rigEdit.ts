@@ -69,9 +69,13 @@ export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
   }
   // 3) sprite / bone hand slot shapes edited, deleted, or a shape added to such a hand
   const dOf = (g: Geom) => (g.type === "path" ? g.d : null);
+  // Phase 0.7: only while the character itself did not move - a turn, the Turntable preview, a pose drag or playback redraws the hand
+  // every frame, which is NOT an edit (owner 2026-12-20: the hands blew up after a turntable - every frame's redraw was added up)
+  const ownerRig = (sc: Scene, id: Id) => { for (let n: SceneNode | undefined = sc.nodes[id], k = 0; n && k < 999; n = n.parent ? sc.nodes[n.parent] : undefined, k++) { const r = rigOf(n); if (r) return r; } return undefined; };
   for (const pid in prev.nodes) {
     const pp = prev.nodes[pid]; if (pp.kind !== "group") continue;
     const slots = pp.children.filter((q) => isSpriteSlot(prev.nodes[q])); if (!slots.length) continue;
+    const r0 = ownerRig(prev, pid), r1 = ownerRig(next, pid); if (r0 !== r1) continue;      // the character changed (turned / posed): the hand was redrawn, not edited
     const pn = out.nodes[pid]; if (!pn || pn.kind !== "group") continue;
     const ed: Record<number, SprEd> = { ...((pn.extra as { sprEd?: Record<number, SprEd> } | undefined)?.sprEd ?? {}) }; let ch = false;
     for (const sid of slots) {
@@ -94,3 +98,18 @@ export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
   return out;
 }
 export type { Aff };
+
+// Phase 0.7: files saved by the 0.5 / 0.6 builds after a turn can hold false hand "edits" (every frame's redraw added up: outline points
+// moved by tens of units). On open they are dropped; a real edit (a recolour, a delete, a small reshape) stays.
+export const FALSE_EDIT = 25;
+export function dropFalseHandEdits(s: Scene): Scene {
+  let nodes: Record<Id, SceneNode> | null = null;
+  for (const id in s.nodes) {
+    const n = s.nodes[id], ed = (n.extra as { sprEd?: Record<number, SprEd> } | undefined)?.sprEd; if (!ed) continue;
+    let ch = false; const out: Record<number, SprEd> = {};
+    for (const [k, e] of Object.entries(ed)) { if (e.dd && e.dd.some((v) => Math.abs(v) > FALSE_EDIT)) { const { dd: _d, ...rest } = e; void _d; ch = true; if (Object.keys(rest).length) out[+k] = rest; } else out[+k] = e; }
+    if (!ch) continue;
+    nodes ??= { ...s.nodes }; const ex = { ...(n.extra as object) } as { sprEd?: Record<number, SprEd> }; if (Object.keys(out).length) ex.sprEd = out; else delete ex.sprEd; nodes[id] = { ...n, extra: ex as never };
+  }
+  return nodes ? { ...s, nodes } : s;
+}

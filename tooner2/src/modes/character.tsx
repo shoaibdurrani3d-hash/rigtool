@@ -45,7 +45,7 @@ import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
+import { mirrorPose, SLOTS, SW_HALF, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, normView, shownDrawing, turnMode, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
@@ -177,6 +177,59 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
     <div className="ced-btns"><button className={"mini char-spin" + (spinning ? " on" : "")} disabled={spinning} onClick={spin}>{spinning ? "⟳ Turning…" : "⟳ Turntable preview"}</button>
       <label className="ced-check" title="The same widget next to the selected character on the canvas"><input type="checkbox" className="char-turn-canvas" checked={onCanvas} onChange={(e) => turnSlots.show(e.target.checked)} /> On the canvas</label></div>
   </>;
+}
+// Phase 0.7 (owner 2026-12-20 "work as Cartoon Animator or better"): how the drawings change as the character turns. Switch (CTA 360
+// Creator): one drawing per drawn angle, moved / sized in between, switched half way (an 8 deg blend). Smooth: blended all the way (for
+// drawings with matched points). For the picked part / piece (Ctrl+click = one shape): its own style, Hide at this angle, Copy this angle
+// to the next one (the same points - then reshape it there: it morphs smoothly, like CTA's deform / Live2D's warp keys).
+function TurnStyle({ id, rig }: { id: Id; rig: Rig }) {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), mode = turnMode(rig), { a, mirror } = viewSide(rig.view);
+  const setMode = (m: "switch" | "morph") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, turn: m })), m === "switch" ? "Turn style: Switch (CTA)" : "Turn style: Smooth morph");
+  const under = new Set(subtree(sc, id, []));
+  const target = sel.find((q) => q !== id && under.has(q) && sc.nodes[q]);
+  const viewShapes = (root: Id) => subtree(sc, root, []).filter((q) => { const n = sc.nodes[q]; return n?.kind === "shape" && !!drawOf(n)?.views && Object.keys(drawOf(n)!.views!).length > 1; });
+  const pieces = target ? viewShapes(target) : [];
+  const tn = target ? sc.nodes[target] : undefined, pStyle = (tn?.extra as { turn?: string } | undefined)?.turn === "smooth" ? "smooth" : "switch";
+  const slot = SLOTS.find((q) => Math.abs(q - a) < 0.01) as Slot | undefined, next = slot !== undefined && slot < 180 ? (slot + 45) as Slot : undefined;
+  const hiddenHere = slot !== undefined && pieces.length > 0 && pieces.every((q) => !shownDrawing(drawOf(sc.nodes[q])!.views![slot]));
+  const editViews = (label: string, f: (v: Views, ex: Record<string, unknown>) => Views | null, extra?: (ex: Record<string, unknown>) => Record<string, unknown>) => {
+    const s0 = S().doc.scene, nodes = { ...s0.nodes }; let n = 0;
+    for (const q of pieces) { const nd = s0.nodes[q], ex = { ...((nd.extra as Record<string, unknown>) ?? {}) }, v = f({ ...((ex.views as Views) ?? {}) }, ex); if (!v) continue; nodes[q] = { ...nd, extra: { ...ex, views: v } as never }; n++; }
+    if (target && extra) { const nd = nodes[target]; nodes[target] = { ...nd, extra: extra({ ...((nd.extra as Record<string, unknown>) ?? {}) }) as never }; }
+    if (n || extra) S().setScene({ ...s0, nodes }, label);
+  };
+  const setPiece = (st: "switch" | "smooth") => { if (!target) return; const s0 = S().doc.scene, nd = s0.nodes[target], ex = { ...((nd.extra as Record<string, unknown>) ?? {}) }; if (st === "smooth") ex.turn = "smooth"; else delete ex.turn; S().setScene({ ...s0, nodes: { ...s0.nodes, [target]: { ...nd, extra: (Object.keys(ex).length ? ex : undefined) as never } } }, `"${nd.name}": ${st === "smooth" ? "smooth morph" : "switch"} when turning`); };
+  const hide = () => { if (slot === undefined) return; editViews(hiddenHere ? `Show "${tn?.name}" at ${slot}°` : `Hide "${tn?.name}" at ${slot}°`, (v, ex) => {
+    const st = { ...((ex.hidV as Record<string, unknown>) ?? {}) };
+    if (hiddenHere) { if (!(String(slot) in st)) return null; v[slot] = st[slot] as never; delete st[slot]; } else { if (!shownDrawing(v[slot])) return null; st[slot] = v[slot]; v[slot] = null; }
+    ex.hidV = Object.keys(st).length ? st : undefined; return v; }); };
+  const copyNext = () => { if (slot === undefined || next === undefined) return; editViews(`Copy "${tn?.name}" ${slot}° to ${next}° (same points: reshape it at ${next}°)`, (v) => { if (!v[slot]) return null; v[next] = v[slot]; return v; }, (ex) => ({ ...ex, turn: "smooth" }));
+    S().say(`Copied: turn to ${next}° and reshape it with Edit points - the points match, so it morphs smoothly between ${slot}° and ${next}°`); };
+  // the switch strip: 0..180 (turned left = the same, mirrored); the drawn angles, the switch blends, where the picked piece is hidden, the angle now
+  const W = 228, X = (deg: number) => 6 + (deg / 180) * (W - 12);
+  const hid = (s: Slot) => pieces.length > 0 && pieces.every((q) => !shownDrawing(drawOf(sc.nodes[q])!.views![s]));
+  return <div className="turn-style" data-turnstyle={mode}>
+    <div className="prop"><span>Turn style</span><div className="seg">
+      <button className={"mini" + (mode === "switch" ? " on" : "")} data-turnmode="switch" title="Cartoon Animator's way: one drawing per drawn angle, moved / sized in between, switched half way with a quick 8° blend - no melting outlines" onClick={() => setMode("switch")}>Switch (CTA)</button>
+      <button className={"mini" + (mode === "morph" ? " on" : "")} data-turnmode="morph" title="The drawings are blended all the way between the drawn angles - for drawings made with matched points" onClick={() => setMode("morph")}>Smooth morph</button></div></div>
+    <svg className="turn-strip" width={W} height={34} viewBox={`0 0 ${W} 34`}>
+      <line x1={X(0)} x2={X(180)} y1={14} y2={14} stroke="#556" strokeWidth={4} strokeLinecap="round" />
+      {SLOTS.map((q) => <g key={q}><line x1={X(q)} x2={X(q)} y1={6} y2={22} stroke={hid(q) ? "#a55" : "#cfd8ea"} strokeWidth={2} /><text x={X(q)} y={32} fontSize={8} textAnchor="middle" fill="#9aa6bd">{q}°</text></g>)}
+      {mode === "switch" ? [22.5, 67.5, 112.5, 157.5].map((m) => <rect key={m} className="turn-switch" x={X(m - SW_HALF * 45)} y={10} width={X(m + SW_HALF * 45) - X(m - SW_HALF * 45)} height={8} rx={2} fill="#f5b942" opacity={0.85}><title>switch at {m}° (blend {Math.round(m - SW_HALF * 45)}-{Math.round(m + SW_HALF * 45)}°)</title></rect>) : null}
+      <circle cx={X(a)} cy={14} r={5} fill="#5aa9ff" stroke="#fff" strokeWidth={1.5}><title>now: {Math.round(normView(rig.view))}°{mirror ? " (turned left: the right side mirrored)" : ""}</title></circle>
+    </svg>
+    <p className="dim">{mode === "switch" ? "Yellow = where a drawing switches to the next (a quick blend); in between each drawing is only moved / sized." : "Blended all the way between the drawn angles."}{mirror ? " Turned left: the right side's drawings mirrored; the front / back stay the right way round." : ""}</p>
+    {target ? <div className="turn-piece" data-turnpiece={target}>
+      <div className="prop"><span title={pieces.length + " drawn pieces"}>{tn?.name}</span><div className="seg">
+        <button className={"mini" + (pStyle === "switch" ? " on" : "")} data-piece-turn="switch" disabled={!pieces.length} onClick={() => setPiece("switch")} title="Like the character (Switch)">Switch</button>
+        <button className={"mini" + (pStyle === "smooth" ? " on" : "")} data-piece-turn="smooth" disabled={!pieces.length} onClick={() => setPiece("smooth")} title="Only this part / piece blends all the way (its drawings have matched points)">Smooth</button></div></div>
+      <div className="ced-btns">
+        <button className="mini" data-turn-hide disabled={slot === undefined || !pieces.length} title={slot === undefined ? "Turn to a drawn angle first (0, 45, 90, 135, 180)" : "Not shown at this drawn angle (a far ear behind the head); it hides / shows at the switch"} onClick={hide}>{hiddenHere ? `Show at ${slot}°` : `Hide at ${slot ?? "—"}°`}</button>
+        <button className="mini" data-turn-copy disabled={next === undefined || !pieces.length} title={next === undefined ? "Turn to 0, 45, 90 or 135 first" : `Copies this drawing to ${next}° with the same points - reshape it there: it morphs smoothly`} onClick={copyNext}>Copy {slot ?? "—"}° → {next ?? "—"}°</button>
+      </div>
+      {!pieces.length ? <p className="dim">This part has one drawing (it turns by the bones / auto turn).</p> : null}
+    </div> : <p className="dim">Click a part (Ctrl+click: one shape) for its own turn settings.</p>}
+  </div>;
 }
 // Object mode, a character selected: its turn widget on the canvas, next to it (drag = turn / up-down; Auto-key keys it at the playhead)
 function CanvasTurn({ box }: { box: HTMLDivElement | null }) {
@@ -780,7 +833,7 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
     </Card>
     {id && rig ? <>
-      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /></Card>
+      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><TurnStyle id={id} rig={rig} /></Card>
       <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
     </> : null}
   </>;
