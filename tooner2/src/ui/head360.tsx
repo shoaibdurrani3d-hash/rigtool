@@ -168,6 +168,9 @@ export function head360Tool(): ToolHandler {
       }
       const rows = headLayers(sc, charId).filter((q) => !q.kids); let best: Id | null = null, ba = Infinity;
       for (const q of rows) { const b = worldBox(sc, q.id); if (!b || p.wx < b.x0 || p.wx > b.x1 || p.wy < b.y0 || p.wy > b.y1) continue; const a = (b.x1 - b.x0) * (b.y1 - b.y0); if (a < ba) { ba = a; best = q.id; } }
+      // CTA: the layer picked in the Layer Manager stays the one dragged while the press is inside its box (a big layer under small ones)
+      const was = S().selection.length === 1 ? rows.find((q) => q.id === S().selection[0]) : undefined, wb = was ? worldBox(sc, was.id) : null;
+      if (was && wb && p.wx >= wb.x0 && p.wx <= wb.x1 && p.wy >= wb.y0 && p.wy <= wb.y1) best = was.id;
       if (!best) return; S().select([best]); if (U().tab === "deform" || U().tab === "sprite") return;      // there a click only picks the layer
       const h = h360Of(sc, charId), pt = U().pt, b = worldBox(sc, best)!;
       if (!h || !pt) { S().say(h ? "Pick a point on the 🔄 360 Head Creator's pad first (the canvas edits that point)" : "Start the 🔄 360 Head Creator first (⚡ Quick setup or 9 points)"); return; }

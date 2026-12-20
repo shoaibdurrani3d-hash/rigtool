@@ -66,7 +66,7 @@ function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas
   for (const m of items) {
     x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
     x.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
-    paintShape(x, m.geom, white ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);
+    paintShape(x, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
   }
   x.filter = "none";
   return c;

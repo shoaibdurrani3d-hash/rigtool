@@ -22,10 +22,19 @@ export interface BendWarp { kind: "bend"; L: Aff; Li: Aff; c: number[]; z: numbe
 // ls = the layers' point moves now (box units, intensity applied); they add up
 // fb (V6b Free Bones): the target's bones first (10 numbers per bone: rest -> posed, rest head, rest tip; pins = identity), then the lattice
 export interface CageWarp { kind: "cage"; base?: Warp; M: Aff; Mi: Aff; B: number[]; ls: FfdPart[]; fb?: { b: number[]; k: number; eps: number; q?: number; ids?: string[]; pars?: string[]; mesh?: SubMesh } }
-export type Warp = SkinWarp | BendWarp | CageWarp;
+// kind "h360" (360 Head Creator Deform on a PICTURE layer - CTA's cat is a PSD): the head turn's bends (lattice / wrap / expression) moved
+// onto the picture's mesh instead of rewriting a path. M = shape-local -> the head's space, Mi = its inverse, bs = plain bend data that
+// head360 evaluates (a hook: no import cycle)
+export interface H360Warp { kind: "h360"; base?: Warp; M: Aff; Mi: Aff; bs: unknown[] }
+export const h360Hook: { f?: (bs: unknown[], X: number, Y: number) => [number, number] } = {};
+export type Warp = SkinWarp | BendWarp | CageWarp | H360Warp;
 
 // a point of the shape (its own local units, as drawn) -> where the warp puts it (same local units)
 export function warpPoint(w: Warp, x: number, y: number): [number, number] {
+  if (w.kind === "h360") {
+    const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M, X = M[0] * bx + M[2] * by + M[4], Y = M[1] * bx + M[3] * by + M[5];
+    const r = h360Hook.f ? h360Hook.f(w.bs, X, Y) : [X, Y]; return affApply(w.Mi, r[0], r[1]);
+  }
   if (w.kind === "cage") {
     const [bx, by] = w.base ? warpPoint(w.base, x, y) : [x, y], M = w.M; let tx = M[0] * bx + M[2] * by + M[4], ty = M[1] * bx + M[3] * by + M[5];
     if (w.fb) { const r = skinAt(w.fb, tx, ty); tx = r[0]; ty = r[1]; }      // owner 2026-12-11: the fast blend (same result)
@@ -51,6 +60,7 @@ export function warpBox(w: Warp, x0: number, y0: number, x1: number, y1: number)
 // two warps that would draw the same (so applyRigs can keep the node object and the renderer its caches)
 export function sameWarp(a: Warp | undefined, b: Warp | undefined): boolean {
   if (!a || !b) return a === b;
+  if (a.kind === "h360" || b.kind === "h360") return a.kind === b.kind && JSON.stringify(a) === JSON.stringify(b);
   if (a.kind === "cage" || b.kind === "cage") return a.kind === "cage" && b.kind === "cage" && sameWarp(a.base, b.base) && JSON.stringify([a.M, a.Mi, a.B, a.ls, a.fb]) === JSON.stringify([b.M, b.Mi, b.B, b.ls, b.fb]);
   const near = (p: ArrayLike<number>, q: ArrayLike<number>) => { if (p.length !== q.length) return false; for (let i = 0; i < p.length; i++) if (Math.abs(p[i] - q[i]) > 1e-7) return false; return true; };
   if (a.kind === "bend" || b.kind === "bend") {

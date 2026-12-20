@@ -3106,3 +3106,14 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     m3-bones (old alias m3-body -> m3 removed). Tests: unit body3d2 (3); browser a3d2body (13); a3dlbones updated (toes mapped now).
   - Not done: a toe-on / 3-4 shoe drawing (still the profile narrowed at 3/4), limbs pointing straight at the camera still look short /
     folded from the front, the kneeling back shoe from the front still stands on its side.
+
+## 360 HEAD: CTA CAT CHECK (owner 2026-12-20)
+- Owner: make the 360 Head Creator work as in CTA's "360 Head Creation" video, on OUR OWN similar cat drawn in vector (never CTA's pixels).
+- The CTA steps were run by clicks on a vector cat (Face, Color patch, Ear L/R, Eye L/R, Nose, Mouth): 9 points, ✂ mask, Left point moves,
+  3x3 Deform of the near ear, Copy/Paste Left -> Up-Left / Down-Left, Up / Down with the onion, ◫ All L->R, pad Preview, keyed head turn.
+- Gaps found and fixed: alpha masks cut by a picture's own alpha (render/raster.ts); the Deform / wrap / expression bends ride a picture's
+  mesh as warp kind "h360" (core/warp.ts + head360.ts bendD, h360Hook) instead of only bending vector paths; the 🔄 tool drags the layer
+  picked in the Layer Manager while the press is inside its box; Layer Manager thumbnails for a group holding one picture.
+- Still different from CTA: Mirror has no options dialog (Mirror Target / Mirror With / Pairing list) - ours mirrors everything with
+  automatic name pairing.
+- Max / Mia heads: Up / Down points added (baseChars.ts; hair cap behind the face, hairline-only move).

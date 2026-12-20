@@ -10,6 +10,7 @@ import type { Id, SceneNode, Transform } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
 import { expDisp, type ExprOut } from "./faceSetup";
+import { h360Hook, sameWarp, type Warp } from "./warp";
 import type { Geom } from "./types";
 
 export type HLayout = "quick" | "9" | "25" | "full";
@@ -168,6 +169,16 @@ interface H3G { geom: Geom; d: string }      // a shape's own drawing under a De
 // a shape's own drawing (not the bent one a Deform put on it)
 export const baseGeom = (n: SceneNode & { kind: "shape" }): Geom => { const g = (n.extra as { h3g?: H3G } | undefined)?.h3g; return g && n.geom.type === "path" && n.geom.d === g.d ? g.geom : n.geom; };
 const SUBDIV = 8;
+// a head-turn bend as plain data (so a picture can carry it in its mesh warp): lattice (Deform tab), wrap (Quick setup's hair), expression
+export type BendD = { t: "lat"; x0: number; y0: number; bw: number; bh: number; g: HGrid; D: number[] } | { t: "wrap"; cx: number; cy: number; R: number; Ry: number; yaw: number; pitch: number } | { t: "exp"; cx: number; cy: number; bw: number; bh: number; eb: { w: number; area: number; dv32: number[] }[] };
+export function bendD(b: BendD, X: number, Y: number): [number, number] {
+  if (b.t === "lat") { const d = latticeAt(b.g, b.D, (X - b.x0) / b.bw, (Y - b.y0) / b.bh); return [X + d[0] * b.bw, Y + d[1] * b.bh]; }
+  if (b.t === "wrap") { const [u, v] = wrapPoint((X - b.cx) / b.R, (Y - b.cy) / b.Ry, b.yaw, b.pitch); return [b.cx + u * b.R, b.cy + v * b.Ry]; }
+  let dx = 0, dy = 0; for (const q of b.eb) { const w = b.bw * q.area, hh = b.bh * q.area, d = expDisp(q.dv32, (X - (b.cx - w / 2)) / w, (Y - (b.cy - hh / 2)) / hh); dx += d[0] * w * q.w; dy += d[1] * hh * q.w; } return [X + dx, Y + dy];
+}
+h360Hook.f = (bs, X, Y) => { let p: [number, number] = [X, Y]; for (const b of bs as BendD[]) p = bendD(b, p[0], p[1]); return p; };
+const isPicture = (s: SceneNode & { kind: "shape" }) => s.fill?.type === "texture" && baseGeom(s).type === "rect";
+function unWarp(s: SceneNode & { kind: "shape" }, put: (n: SceneNode) => void) { const hw = (s.extra as { h3w?: { w: Warp | null } } | undefined)?.h3w; if (hw) put({ ...s, warp: hw.w ?? undefined, extra: dropKey(s.extra as Record<string, unknown>, "h3w") as never }); }
 const shapesUnder = (get: (id: Id) => SceneNode | undefined, id: Id): (SceneNode & { kind: "shape" })[] => { const out: (SceneNode & { kind: "shape" })[] = []; const walk = (q: Id, d: number) => { const n = get(q); if (!n || d > 12) return; if (n.kind === "shape") out.push(n); else if (n.kind === "group") n.children.forEach((c) => walk(c, d + 1)); }; walk(id, 0); return out; };
 const dropKey = (ex: Record<string, unknown> | undefined, k: string) => { if (!ex) return undefined; const { [k]: _x, ...rest } = ex; void _x; return Object.keys(rest).length ? rest : undefined; };
 // the drawing as it is without the head turn (Discard 360 / a layer whose settings were removed): every node of the character back to its own
@@ -176,6 +187,7 @@ export function restoreHead(get: (id: Id) => SceneNode | undefined, put: (n: Sce
     const n = get(id); if (!n || d > 14) return; let ex = n.extra as Record<string, unknown> | undefined, m: SceneNode = n, hit = false;
     const h3 = ex?.h3 as H3 | undefined; if (h3 && !keep?.xf.has(id)) { m = { ...m, t: sameT(n.t, h3.at) ? h3.t : n.t, opacity: h3.o }; ex = dropKey(ex, "h3"); hit = true; }
     const g = ex?.h3g as H3G | undefined; if (g && n.kind === "shape" && !keep?.dv.has(id)) { m = { ...m, geom: baseGeom(n) } as SceneNode; ex = dropKey(ex, "h3g"); hit = true; }
+    const hw = ex?.h3w as { w: Warp | null } | undefined; if (hw && n.kind === "shape" && !keep?.dv.has(id)) { m = { ...m, warp: hw.w ?? undefined } as SceneNode; ex = dropKey(ex, "h3w"); hit = true; }
     const o = ex?.h3o as { base: Id[]; at: Id[] } | undefined; if (o && n.kind === "group" && !keep?.ord.has(id)) { const same = o.at.length === n.children.length && o.at.every((q, i) => q === n.children[i]); m = { ...m, children: same ? o.base : n.children } as SceneNode; ex = dropKey(ex, "h3o"); hit = true; }
     const sv = ex?.h3s as { base: Record<Id, boolean> } | undefined; if (sv && n.kind === "group" && !keep?.spr.has(id)) { for (const [c, v] of Object.entries(sv.base)) { const k = get(c); if (k && k.visible !== v) put({ ...k, visible: v }); } ex = dropKey(ex, "h3s"); hit = true; }
     if (hit) put({ ...m, extra: ex as never });
@@ -217,24 +229,29 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
   restoreHead(get, put, charId, { xf: xfs, dv: keepDv, spr: sprs, ord: new Set(ords) });
   // Deform: every bend of a layer, in the head's space on its box as drawn: the expressions' (F3) first, then the head turn's (F2b);
   // a shape takes the bends of its own layer and of the layers above it (an eyelid inside the eye), deepest first
-  type Bend = (X: number, Y: number) => [number, number];
+  type Bend = BendD;
   const exB = new Map<Id, Bend>(), hB = new Map<Id, Bend>(), wB = new Map<Id, Bend>();
-  for (const id of wrapIds) { const B = ball!; wB.set(id, (X, Y) => { const [u, v] = wrapPoint((X - B.cx) / B.R, (Y - B.cy) / B.Ry, yaw, pitch); return [B.cx + u * B.R, B.cy + v * B.Ry]; }); }
+  for (const id of wrapIds) { const B = ball!; wB.set(id, { t: "wrap", cx: B.cx, cy: B.cy, R: B.R, Ry: B.Ry, yaw, pitch }); }
   for (const id of dvs) {
     const L = get(id); if (!L || id === h.frame) continue; const F = frameOf(L); if (!F) continue;
     const b = boxInParent(get, L, baseT(L)); if (!b) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
     const bw = x1 - x0 || 1, bh = y1 - y0 || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    if (hDv.has(id)) { const D = dvAt(h, id, hx, hy), g = gridOf(h, id); if (D.some((q) => Math.abs(q) > 1e-9)) hB.set(id, (X, Y) => { const d = latticeAt(g, D, (X - x0) / bw, (Y - y0) / bh); return [X + d[0] * bw, Y + d[1] * bh]; }); }
-    const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, (X, Y) => { let dx = 0, dy = 0; for (const q of eb) { const w = bw * q.area, hh = bh * q.area, d = expDisp(q.dv32, (X - (cx - w / 2)) / w, (Y - (cy - hh / 2)) / hh); dx += d[0] * w * q.w; dy += d[1] * hh * q.w; } return [X + dx, Y + dy]; });
+    if (hDv.has(id)) { const D = dvAt(h, id, hx, hy), g = gridOf(h, id); if (D.some((q) => Math.abs(q) > 1e-9)) hB.set(id, { t: "lat", x0, y0, bw, bh, g, D: [...D] }); }
+    const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, { t: "exp", cx, cy, bw, bh, eb: eb.map((q) => ({ w: q.w, area: q.area, dv32: Array.from(q.dv32) })) });
   }
   const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...wB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
   for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape" && (s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: baseGeom(s), extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); }      // nothing bends it now
+  for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape") unWarp(s, put); }
   for (const sid of bentShapes) {
     const s = get(sid); if (!s || s.kind !== "shape") continue; const M = toHead(sid); if (!M) continue; const Mi = affInv(M);
     const chain: Id[] = []; for (let q: SceneNode | undefined = s, d = 0; q && q.id !== h.frame && q.id !== charId && d < 14; q = q.parent ? get(q.parent) : undefined, d++) chain.push(q.id);      // the shape, then up
     const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => wB.get(q)), ...chain.map((q) => hB.get(q))].filter((q): q is Bend => !!q);
-    const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { let [X, Y] = affApply(M, x, y); for (const f of fns) [X, Y] = f(X, Y); return affApply(Mi, X, Y); }, SUBDIV));
+    if (isPicture(s)) {      // a picture (CTA: PSD layers): its bitmap bends on a mesh, the rect stays
+      const e3 = s.extra as { h3w?: { w: Warp | null } } | undefined, w0 = e3?.h3w ? e3.h3w.w ?? undefined : s.warp, w: Warp = { kind: "h360", ...(w0 ? { base: w0 } : {}), M, Mi, bs: fns };
+      if (!sameWarp(s.warp, w)) put({ ...s, warp: w, extra: { ...((s.extra as object) ?? {}), h3w: { w: w0 ?? null } } as never }); continue;
+    }
+    const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { let [X, Y] = affApply(M, x, y); for (const f of fns) [X, Y] = bendD(f, X, Y); return affApply(Mi, X, Y); }, SUBDIV));
     if (s.geom.type === "path" && s.geom.d === d) continue;
     put({ ...s, geom: { type: "path", d, ...(base.type === "path" && base.evenodd ? { evenodd: true } : {}) }, extra: { ...((s.extra as object) ?? {}), h3g: { geom: base, d } } as never });
   }

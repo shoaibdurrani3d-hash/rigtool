@@ -135,6 +135,9 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
 
   // ---- the head: skull + ears + shade and the hair drawn in every view (they follow the head's own turn: rig.headViews), the face features
   const hid = group(cid, "head"), HF = (v: (typeof VW)[number], flip: boolean): Aff => (flip ? affMul(FLIPX, frame("head", v)) : frame("head", v));
+  // the hair cap behind the face (no back hair drawn): the skull under the hair, so a lifted hairline (looking up) shows hair, not the
+  // background - CTA's 360 heads keep a back-hair layer behind the face for the same reason
+  if (!D.parts.hair_back) viewShapes(group(hid, "hair_cap"), D.head.hair, "head");
   const faceId = group(hid, "face"); viewShapes(faceId, D.head.shell, "head");
   const F = D.head.feats, featId = new Map<string, Id>();
   const feat = (name: string, sub?: Record<string, string>): void => {
@@ -154,7 +157,7 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
       for (const el of benMouths()) { const e = group(g, el.name, false); el.shapes.forEach((q, i) => shape(e, `${el.name} ${i + 1}`, { type: "path", d: xfD(q.d, M) }, { fill: q.fill, stroke: q.stroke ? { ...q.stroke, width: q.stroke.width * k } : null })); } }
   }
   feat("brow_l"); feat("brow_r");
-  viewShapes(group(hid, "hair_front"), D.head.hair, "head");
+  const hairF = group(hid, "hair_front"); viewShapes(hairF, D.head.hair, "head");
   bind("head", hid, "head");
   if (D.parts.hair_back) { const hb = group(cid, "hair_back"); viewShapes(hb, D.parts.hair_back, "head"); bind("hair_back", hb, "head"); }
 
@@ -170,6 +173,35 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
       }
       p.xf = xf; }
     pts[`${hx}:0`] = p; } });
+  // (owner 2026-12-20, CTA's 9 / 25 angle points: up, down and the corners) looking up / down: every feature at every turn sits on the head's
+  // ball and turns with it round the ear-to-ear axis - it slides, flattens toward the edge and hides past it; the front hair goes along
+  // (down: it covers more forehead, up: it shows more). 25 deg at Up / Down, half at the half points. The ball: the head shell + hair at
+  // the front view (eyes on its middle line, as drawn).
+  { const nums = (vs: VSh[]) => vs.flatMap((q) => (q.views["0"] ? (q.views["0"].match(/-?\d+\.?\d*/g) ?? []).map(Number) : []));
+    const all = nums([...D.head.shell, ...D.head.hair]), X = all.filter((_, i) => i % 2 === 0), Y = all.filter((_, i) => i % 2 === 1);
+    const Cx = (Math.min(...X) + Math.max(...X)) / 2, Cy = (Math.min(...Y) + Math.max(...Y)) / 2, Rx = (Math.max(...X) - Math.min(...X)) / 2, Ry = (Math.max(...Y) - Math.min(...Y)) / 2;
+    const hb = (() => { const n = nums(D.head.hair), hx = n.filter((_, i) => i % 2 === 0), hy = n.filter((_, i) => i % 2 === 1); return [(Math.min(...hx) + Math.max(...hx)) / 2, Math.min(...hy), Math.max(...hy)] as [number, number, number]; })();      // the front hair: middle x, top, hairline
+    // a point (x, y) on the ball, facing the camera by fz (1 front, 0 edge, -1 back), turned by th (rad, + = up): its new y, its height factor, hidden
+    const tilt = (x: number, y: number, fz: number, th: number): [number, number, boolean] => {
+      const nx = Math.max(-1, Math.min(1, (x - Cx) / Rx)), ny = Math.max(-1, Math.min(1, (y - Cy) / Ry)), r = Math.sqrt(Math.max(1e-6, 1 - nx * nx)), nz = Math.sign(fz || 1) * Math.sqrt(Math.max(0, r * r - ny * ny)) * Math.max(0.05, Math.abs(fz));
+      const a = Math.atan2(ny, nz), a2 = a - th, rr = Math.hypot(ny, nz);
+      return [Cy + Math.sin(a2) * rr * Ry, Math.abs(Math.cos(a)) > 0.05 ? Math.max(0.25, Math.min(1.6, Math.cos(a2) / Math.cos(a))) : 1, Math.cos(a2) < 0.17];
+    };
+    const xs = Object.keys(pts).map((k) => +k.split(":")[0]);
+    for (const hx of xs) for (const hy of [1, 0.5, -0.5, -1]) {
+      const base = pts[`${hx}:0`] ?? {}, th = (hy * 25 * Math.PI) / 180, fz = Math.cos((hx * Math.PI) / 2), xf: Record<Id, HXf> = {};
+      for (const [name, id] of featId) {
+        const own = F[name].at["0"]; if (!own) continue; const o = base.xf?.[id] ?? {}, x = own[0] + (o.x ?? 0), y = own[1] + (o.y ?? 0);
+        if (o.h) { xf[id] = { ...o }; continue; }
+        const [y2, k, hide] = tilt(x, y, fz, th);
+        xf[id] = { x: r2(x - own[0]), y: r2(y2 - own[1]), sx: r2(o.sx ?? 1), sy: r2(Math.max(0.2, (o.sy ?? 1) * k)), ...(hide ? { h: 1 } : {}) };
+      }
+      // the front hair keeps its top (it covers the crown at every angle); only its hairline moves with the ball, and only on the face side
+      // (seen from the side / back the hair is the back hair: it stays)
+      if (fz > 0.05) { const [y2] = tilt(hb[0], hb[2], fz, th), H = hb[2] - hb[1], d = (y2 - hb[2]) * fz, sy = Math.max(0.7, Math.min(1.4, (H + d) / H)); xf[hairF] = { y: r2(d / 2), sy: r2(sy) }; }
+      else xf[hairF] = { y: 0, sy: 1 };      // set (not left out): a point without it would take the face side's move along its row
+      pts[`${hx}:${hy}`] = { xf };
+    } }
   const h360: Head360 = { layout: "full", frame: hid, pts };
 
   // ---- the part order per view (back to front), as the model has it

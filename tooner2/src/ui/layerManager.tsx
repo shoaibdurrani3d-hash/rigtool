@@ -34,7 +34,7 @@ const PX: Record<Size, number> = { s: 22, m: 34, l: 52 };
 const thumbs = new WeakMap<object, Map<Id, string>>();
 export function thumbOf(sc: Scene, id: Id): string {
   let m = thumbs.get(sc.nodes); if (!m) thumbs.set(sc.nodes, (m = new Map())); const hit = m.get(id); if (hit !== undefined) return hit;
-  const pic = pictureOf(sc, id), n = sc.nodes[id], s2 = n && !n.visible ? { ...sc, nodes: { ...sc.nodes, [id]: { ...n, visible: true } } } : sc;      // a hidden layer still shows its picture
+  const n = sc.nodes[id], pic = pictureOf(sc, id) ?? (n?.kind === "group" && n.children.length === 1 ? pictureOf(sc, n.children[0]) : null), s2 = n && !n.visible ? { ...sc, nodes: { ...sc.nodes, [id]: { ...n, visible: true } } } : sc;      // a hidden layer still shows its picture
   const v = pic ? pic.tex.data : "data:image/svg+xml;utf8," + encodeURIComponent(charThumb(s2, id)); m.set(id, v); return v;
 }
 const setNode = (id: Id, patch: Record<string, unknown>, label: string) => { const sc = S().doc.scene, n = sc.nodes[id]; if (n) S().setScene({ ...sc, nodes: { ...sc.nodes, [id]: { ...n, ...patch } as typeof n } }, label); };
