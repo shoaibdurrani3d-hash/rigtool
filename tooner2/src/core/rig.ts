@@ -75,7 +75,7 @@ export const hfFace = (v: number): 0 | 1 | 2 | 3 => (v >= 6 ? 3 : ((v % 3) as 0 
 export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; stretch?: boolean; keepBend?: boolean }
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
-export interface Rig { a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
+export interface Rig { pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
@@ -774,7 +774,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
-      if (p.adj) m = affMul(m, p.adj);      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
+      if (p.adj) m = affMul(m, p.adj); { const k = paAff(rig0.pa, p.node); if (k) m = affMul(m, k); }      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
       const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
     }
@@ -1037,6 +1037,18 @@ export function setRig(s: Scene, charId: Id, f: (r: Rig) => Rig): Scene {
 // "rig.f.<bone>" (forward / back swing, persons)
 const RK: Record<string, "pose" | "fw" | "z" | "vo" | "shape" | "sprite" | "flip"> = { r: "pose", f: "fw", z: "z", v: "vo", s: "shape", p: "sprite", x: "flip" };      // p = "rig.p.<part>": the sprite (hold keys)
 // every keyable value of a character (Auto-key compares them, "Key pose" keys them). The view is left out while the 3D stage camera turns it
+// Phase 0.5 Animate (keys): a part moved / turned / sized by hand = keyable values in its own space, "rig.a.<part>.x|y|r|sx|sy" (rig.pa)
+const PA0: Record<string, number> = { x: 0, y: 0, r: 0, sx: 1, sy: 1 };
+export const PA_KEYS = ["x", "y", "r", "sx", "sy"] as const;
+export function paAff(pa: Record<string, number> | undefined, part: Id): Aff | null {
+  if (!pa) return null; const v = (k: string) => pa[part + "." + k] ?? PA0[k], x = v("x"), y = v("y"), r = (v("r") * Math.PI) / 180, sx = v("sx"), sy = v("sy");
+  if (!x && !y && !r && sx === 1 && sy === 1) return null; const c = Math.cos(r), si = Math.sin(r);
+  return [c * sx, si * sx, -si * sy, c * sy, x, y];
+}
+export function paFromAff(m: Aff): Record<string, number> {
+  const sx = Math.hypot(m[0], m[1]), r = Math.atan2(m[1], m[0]), sy = (m[0] * m[3] - m[1] * m[2]) / (sx || 1), q = (v: number) => Math.round(v * 1e5) / 1e5;
+  return { x: q(m[4]), y: q(m[5]), r: q((r * 180) / Math.PI), sx: q(sx), sy: q(sy) };
+}
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
   if (!camView) out.push("rig.view");
@@ -1044,6 +1056,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   if (r.h360) out.push("rig.hx", "rig.hy");      // F2: the head's own turn (360 Head Creator)
   if (r.fx) for (const f of FEATS) for (const e of Object.keys(r.fx.exp[f] ?? {})) out.push(propOf(f, e));      // F3: the facial expressions' strengths
   for (const k of Object.keys(r.fk ?? {})) out.push("rig." + k);
+  for (const k of Object.keys(r.pa ?? {})) out.push("rig.a." + k);      // Phase 0.5 part moves keyed in Animate
   if (r.fx) out.push("rig.lip");      // F5: the Lips track (mouth shape, hold keys)      // F4: per-frame face Transform / Deform keys
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
@@ -1064,6 +1077,7 @@ export function getRigProp(n: SceneNode, p: string): number | undefined {
   if (p.startsWith("rig.stage.")) { const v = (r.stage as unknown as Record<string, number> | undefined)?.[p.slice(10)]; return typeof v === "number" ? v : undefined; }
   if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
   if (p === "rig.fh") return r.fh ?? 0;
+  if (p.startsWith("rig.a.")) { const k = p.slice(6); return r.pa?.[k] ?? PA0[k.slice(k.lastIndexOf(".") + 1)] ?? 0; }
   if (p.startsWith("rig.hf.")) return r.hf?.[p.slice(7)] ?? 0;
   if (p.startsWith("rig.fc.")) { const k = p.slice(7), f = k.slice(k.lastIndexOf(".") + 1) as keyof CurlVals; return r.fc?.[k] ?? (BH_REST0[f] ?? 0) * 100; }      // 3D-5 a bone hand's finger curl (0..100)      // 3D-7 Hands Facing      // 3D-6 Flip Hip
   if (p.startsWith("rig.mx.") || p.startsWith("rig.my.")) return r.mv?.[p.slice(7)]?.[p[5] === "x" ? 0 : 1] ?? 0;      // 3D-6 E: a bone's own move
@@ -1078,6 +1092,7 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   if (p === "rig.view") nr = { ...r, view: v };
   else if (p === "rig.pitch") nr = { ...r, pitch: v };
   else if (p === "rig.hx") nr = { ...r, hx: v };
+  else if (p.startsWith("rig.a.")) nr = { ...r, pa: { ...(r.pa ?? {}), [p.slice(6)]: v } };
   else if (p === "rig.hy") nr = { ...r, hy: v };
   else if (p.startsWith("rig.e.")) nr = { ...r, fv: { ...(r.fv ?? {}), [p.slice(6)]: v } };
   else if (p.startsWith("rig.k.") || p.startsWith("rig.d.")) nr = { ...r, fk: { ...(r.fk ?? {}), [p.slice(4)]: v } };

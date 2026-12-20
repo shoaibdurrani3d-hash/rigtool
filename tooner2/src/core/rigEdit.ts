@@ -10,7 +10,7 @@
 // Only edits that leave the character node itself alone are folded (a tool that rebinds parts changes the rig in the same step).
 import type { Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, type Aff } from "./geom";
-import { applyRigs, rigOf, setRig, type Rig } from "./rig";
+import { applyRigs, paAff, paFromAff, PA_KEYS, rigOf, setRig, type Rig } from "./rig";
 import { isSpriteSlot, numsOfD, type SprEd } from "./sprites";
 import type { Geom } from "./types";
 
@@ -26,12 +26,13 @@ function reorderLike(l: Id[], want: Id[], moved: Set<Id>): Id[] {
 // the same rig except for the parts' hand adjustments (a drag's previews: each is built from the start of the drag)
 function sameRigBut(a: Rig | null | undefined, b: Rig | null | undefined): boolean {
   if (a === b) return true; if (!a || !b) return false;
-  const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return false;
-  for (const k of ka) { if (k === "parts") continue; if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false; }
+  const ka = Object.keys(a).filter((k) => k !== "pa"), kb = Object.keys(b).filter((k) => k !== "pa"); if (ka.length !== kb.length) return false;
+  for (const k of ka) { if (k === "parts" || k === "pa") continue; if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false; }
   return a.parts.length === b.parts.length && a.parts.every((p, i) => { const q = b.parts[i]; return p === q || (p.node === q.node && p.bone === q.bone && p.bind === q.bind && p.skin === q.skin && p.fit === q.fit); });
 }
 const sameNodeBut = (a: SceneNode | undefined, b: SceneNode | undefined) => !!a && !!b && (a === b || (a.kind === "group" && b.kind === "group" && a.children === b.children && sameRigBut(rigOf(a), rigOf(b))));
-export function foldRigEdits(prev: Scene, next: Scene): Scene {
+// animate = Animate (keys): a part move goes into its keyable values (rig.pa -> keys at the playhead) instead of the base (adj)
+export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
   if (prev === next) return next;
   let out = next, evaluated: Scene | null = null;
   for (const id in next.nodes) {
@@ -41,10 +42,12 @@ export function foldRigEdits(prev: Scene, next: Scene): Scene {
     r.parts.forEach((p, i) => { const a = next.nodes[p.node], b = prev.nodes[p.node]; if (a && b && a !== b && a.parent === id && tDiff(a.t, b.t)) edits.push({ i, node: p.node }); });
     if (edits.length) {
       evaluated ??= applyRigs({ ...next, nodes: { ...next.nodes, ...Object.fromEntries(edits.map((q) => [q.node, prev.nodes[q.node]])) } });      // where the rig puts them without the edit
-      const parts = r.parts.slice();
+      const parts = r.parts.slice(), pa = { ...(r.pa ?? {}) };
       for (const q of edits) { const ev = evaluated.nodes[q.node], want = next.nodes[q.node]; if (!ev) continue;
-        const D = affMul(affInv(affOf(ev.t)), affOf(want.t)), p = parts[q.i]; parts[q.i] = { ...p, adj: p.adj ? affMul(p.adj, D) : D }; }
-      out = setRig(out, id, (rr) => ({ ...rr, parts }));
+        const D = affMul(affInv(affOf(ev.t)), affOf(want.t)), p = parts[q.i];
+        if (animate) { const v = paFromAff(affMul(paAff(r.pa, q.node) ?? [1, 0, 0, 1, 0, 0], D)); for (const k of PA_KEYS) pa[q.node + "." + k] = v[k]; }
+        else parts[q.i] = { ...p, adj: p.adj ? affMul(p.adj, D) : D }; }
+      out = setRig(out, id, (rr) => (animate ? { ...rr, pa } : { ...rr, parts }));
     }
   }
   // 2) a new order of the character's parts (the character node changes: its children list - only the order)

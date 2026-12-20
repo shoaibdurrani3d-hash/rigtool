@@ -422,13 +422,20 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
     for (const p of Object.keys(c.keys)) { const k = c.char + "\u0000" + p; if (routed.has(k)) continue; routed.add(k); if (a === b) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof va !== "number" || typeof vb !== "number" || Math.abs(va - vb) < 1e-9 || base?.[p] === undefined) continue;
       out = setKey(out, c.char, FIX + p, f, Math.round((vb - base[p]) * 1e4) / 1e4); } }
+  const A0 = before.anim;
+  // Phase 0.5 Animate: the first key of a value made after frame 0 also keys the value it had at frame 0 (it changes FROM there, Cartoon Animator style)
+  const keyFirst = (s: Scene, id: Id, p: string, f: number, va: number | string | undefined, vb: number | string): Scene => (f > 0 && va !== undefined && !s.anim?.tracks[id]?.[p]?.length ? setKey(setKey(s, id, p, 0, va), id, p, f, vb) : setKey(s, id, p, f, vb));
   const fixed = (id: Id, p: string) => routed.has(id + "\u0000" + p) || !!clipEdit?.has(id);
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
     for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
       if (fixed(id, p)) continue;
-      const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = setKey(out, id, p, f, vb);
+      const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = keyFirst(out, id, p, f, va, vb);
     }
+  }
+  if (rigAuto.on) for (const id in after.nodes) {      // Phase 0.5 Animate: a shape / part of a character recoloured or faded = a key (the colour / opacity before stays at frame 0)
+    const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b || rigOf(b) || A0?.tracks[id] || !charOf(after, id)) continue;
+    for (const p of ["fill", "opacity"]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== undefined && va !== vb) out = keyFirst(out, id, p, f, va, vb); }
   }
   if (rigAuto.on) for (const id in after.nodes) {      // faces: every face slider that changed
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b || !faceOf(b) || !faceOf(a)) continue;
@@ -444,9 +451,18 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
       continue;
     }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
-    for (const p in A.tracks[id]) { if (fixed(id, p)) continue; const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setKey(out, id, p, f, vb); }
+    const setup = !rigAuto.on && !!charOf(after, id);      // Phase 0.5 Setup (base) on a character: a value that has keys moves ALL its keys by the change
+    for (const p in A.tracks[id]) { if (fixed(id, p)) continue; const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setup && va !== undefined ? shiftKeys(out, id, p, va, vb) : setKey(out, id, p, f, vb); }
   }
   return out;
+}
+// Phase 0.5 (owner 2026-12-20 "Setup / Animate for real"): a Setup edit on a keyed value = the same change on every key (numbers: + the
+// difference, so the motion keeps its shape and the edit shows at every frame; switches / names: the keys that held the old value)
+export function shiftKeys(s: Scene, id: Id, p: string, from: number | string, to: number | string): Scene {
+  const ks = s.anim?.tracks[id]?.[p]; if (!ks?.length) return s;
+  const d = typeof from === "number" && typeof to === "number" ? to - from : null;
+  const nk = ks.map((k) => (d !== null && typeof k.v === "number" ? { ...k, v: Math.round((k.v + d) * 1e6) / 1e6 } : k.v === from ? { ...k, v: to } : k));
+  return withTracks(s, id, { ...s.anim!.tracks[id], [p]: nk });
 }
 // the frames that have keys (for a node, or everywhere): prev / next key navigation
 export function keyFrames(s: Scene, id?: Id): number[] {
