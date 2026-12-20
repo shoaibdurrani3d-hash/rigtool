@@ -112,7 +112,7 @@ export function probeOverlay(wx: number, wy: number): number[] {
 }
 
 // tools whose pointer snaps; tools that edit the selection do not snap to it while dragging
-const SNAP_TOOLS = new Set(["pen", "curve", "rect", "ellipse", "polygon", "star", "direct", "addpt", "delpt", "path", "xform", "gradient", "place", "wplace"]);
+const SNAP_TOOLS = new Set(["pen", "curve", "rect", "ellipse", "direct", "addpt", "delpt", "path", "xform", "gradient", "place", "wplace"]);
 const EDITS_SEL = new Set(["direct", "xform"]);
 const snapRef: { scene: Scene | null; exclude: Set<string>; hit: SnapHit | null } = { scene: null, exclude: new Set(), hit: null };
 export default function Viewport() {

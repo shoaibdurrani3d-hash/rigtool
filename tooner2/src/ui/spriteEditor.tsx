@@ -218,7 +218,7 @@ export function HandTab({ id }: { id: Id }) {
     <p className="dim spr-note">Palm Facing Back = this hand's Palm and Back drawings trade places (art drawn the other way). Fingers up = the drawing mirrored about the wrist for the whole motion.</p>
   </div>;
 }
-// Alt+S / Alt+H (S = the Star tool, H = Head Turn): the windows in Character and Animate
+// Alt+S / Alt+H (H = Head Turn): the windows in Character and Animate
 export const openSprite = () => wm.open("spr", false), openHandPose = () => wm.open("hpose", false);
 for (const m of ["character", "animate"]) {
   register({ id: "spr." + m, label: "Sprite Editor (hands / feet drawings)", scope: m, defaults: ["Alt+S"], run: openSprite });

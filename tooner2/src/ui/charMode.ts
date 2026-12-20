@@ -54,7 +54,7 @@ export function charModeDisplay(sc: Scene): Scene {
 }
 
 // ---- wiring (once, when Character mode loads) ----
-const DRAW = new Set(["pen", "curve", "freehand", "paintbrush", "rect", "ellipse", "polygon", "star"]);
+const DRAW = new Set(["pen", "curve", "freehand", "paintbrush", "rect", "ellipse"]);
 let wired = false, known: Set<Id> | null = null;
 function adoptCheck() {      // shapes drawn while a part is chosen go into that part, only in this view (like the views studio)
   const s = useApp.getState(), cm = useCharMode.getState();

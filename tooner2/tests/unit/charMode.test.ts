@@ -14,7 +14,7 @@ describe("V2 character canvas modes", () => {
     expect(ids("object")).toEqual(["select", "stage", "xform"]);
     expect(ids("pose")).toEqual(["bones", "a360", "stage"]);      // 3D-A: the 360 Angle Creator tool
     const e = ids("edit");
-    for (const t of ["direct", "pen", "curve", "freehand", "paintbrush", "rect", "ellipse", "polygon", "star", "addpt", "delpt", "liquify", "gradient", "xform"]) expect(e).toContain(t);
+    for (const t of ["direct", "pen", "curve", "freehand", "paintbrush", "rect", "ellipse", "addpt", "delpt", "liquify", "gradient", "xform"]) expect(e).toContain(t);
     expect(e).not.toContain("bones"); expect(e).not.toContain("select");
     expect(mode.tools.map((t) => t.id)).not.toContain("fitjoints"); expect(mode.tools.map((t) => t.id)).not.toContain("addbones");
     expect(mode.tools.every((t) => t.sub && t.sub.length && t.group)).toBe(true);      // every tool says its modes and its rail group
