@@ -1390,3 +1390,16 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .xf-hud { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 40; background: rgba(16,18,24,.92); border: 1px solid #3a4152; border-radius: 8px; padding: 6px 14px; color: #c9ced8; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; white-space: nowrap; }
 .xf-hud b { color: #fff; font-size: 13.5px; font-weight: 600; }
 .xf-axis { position: absolute; left: 0; top: 0; z-index: 35; pointer-events: none; }
+/* Phase 0.6 Motion layer: lanes, fade out, badges, 2D library clips, the clip's Blend / Body parts section */
+.mc-ramp.out { left: auto; right: 0; background: linear-gradient(to left, rgba(255, 207, 74, .55), rgba(255, 207, 74, 0)); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.mc-bar.lib2d { background: linear-gradient(#2f6fd0, #2557a8); } .mc-bar.pose2d { background: linear-gradient(#2f9a6a, #237a52); border-color: #6fe0a8; }
+.mc-badge { font-style: normal; margin-left: 6px; padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, .35); color: #ffe3a8; font-size: 9.5px; }
+.mclip-lane { min-height: 22px; }
+.mc-blendsec .ced-seg button { padding: 2px 7px; }
+.mc-parts { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.mc-part { display: grid; grid-template-columns: 74px 1fr 34px 40px 18px; gap: 4px; align-items: center; font-size: 11.5px; }
+.mc-part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9ced8; } .mc-part em { font-style: normal; color: #8a92a2; font-size: 10.5px; }
+.mc-part .mc-po { width: 40px; }
+.mc-wnow { margin: 0 0 4px; }
+.mweight-lane { position: relative; } .mw-svg { position: absolute; left: 0; top: 1px; overflow: visible; pointer-events: none; }
+.kf.mwk { background: #b08cff; }

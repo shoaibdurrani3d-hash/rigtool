@@ -30,8 +30,9 @@ import { Anim3DCards, BoneMapCard, Import3DPanel, useM3 } from "../ui/motion3dPa
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
 import { LayerManagerPanel } from "../ui/layerManager";
-import { MotionClipPanel } from "../ui/motionClipUI";
-import { mclipsOf, putMClips } from "../core/motionClips";
+import { MotionClipPanel, commitClips, useMC } from "../ui/motionClipUI";
+import { libAnimClip, libPoseClip } from "../core/libClips";
+import { mclipsOf, mend, putMClips } from "../core/motionClips";
 import { bakeMClip, settleClips } from "../core/motionClipOps";
 import { LayerEditorPanel } from "../ui/layerEditor";
 import { SpriteEditorPanel, HandPosePanel, openSprite, openHandPose } from "../ui/spriteEditor";
@@ -49,7 +50,7 @@ import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
 import { deleteNodes } from "../core/doc";
-import { captureAnim, applyLibAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
+import { captureAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
@@ -541,9 +542,17 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
   const ql = q.trim().toLowerCase(), shown = list.filter((x) => (!cat || x.cat === cat) && (!ql || (x.n + " " + x.cat + " " + x.id + " " + ((x as unknown as MyPose).tags ?? "")).toLowerCase().includes(ql))), N = 60 * more;
   const popt = { exaggerate: exag, mirror, groups };
   const parts = groups.length === 6 ? "" : " (" + groups.map((g) => GROUP_LABEL[g]).join(", ") + ")";
-  const usePose = (p: LibPose | MyPose) => { const fr = S().frame; S().setScene(applyLibPose(atAngle(S().doc.scene, id, angle, drawnView(p), keyIt, fr), id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
+  const usePose = (p: LibPose | MyPose) => { const fr = S().frame;
+    if (keyIt) {      // Phase 0.6: a keyed pose = a hold clip on the 🎥 Motion layer (Blend % = its weight, body parts = its mask)
+      const s0 = atAngle(S().doc.scene, id, angle, drawnView(p), true, fr), c = libPoseClip(s0, id, p as LibPose, { u: blend / 100, ...popt, hold: 24 }, fr); if (!c) return;
+      commitClips(putMClips(s0, [...mclipsOf(s0), c]), id, "Pose: " + p.n); useMC.setState({ sel: c.id }); window.dispatchEvent(new Event("t2-showclip")); setLast(p.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true });
+      S().say(`Pose "${p.n}"${parts} is a hold clip on the 🎥 Motion row (frames ${c.at} - ${mend(c) - 1}${blend < 100 ? ", weight " + blend + "%" : ""}) - drag its right edge to hold longer`); return; }
+    S().setScene(applyLibPose(atAngle(S().doc.scene, id, angle, drawnView(p), keyIt, fr), id, p as LibPose, { u: blend / 100, key: keyIt, frame: fr, beh: useBeh ? beh : undefined, ...popt }), "Pose: " + p.n, null, true); setLast(p.id); if (S().tool !== "bones") S().setTool("bones");
     S().say(`Pose "${p.n}"${parts}${blend < 100 ? ", " + blend + "% blend" : ""}${exag !== 1 ? ", exaggerate " + exag.toFixed(2) : ""}${mirror ? ", mirrored" : ""}${keyIt ? " keyed at frame " + fr + (useBeh ? " (" + beh.style + " in-between)" : "") : ""}`); };
-  const useAnim = (a: LibAnim) => { const fr = S().frame, r = applyLibAnim(atAngle(S().doc.scene, id, angle, drawnView(a.keys[0]?.[1]), true, fr), id, a, { start: fr, loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }); S().setScene(r.scene, "Animation: " + a.n, null, true); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true }); S().say(`Animation "${a.n}"${parts}: frames ${fr} - ${r.end}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - press Space to play`); };
+  const useAnim = (a: LibAnim) => {      // Phase 0.6: an animation = ONE clip on the character's 🎥 Motion layer (not keys on every bone row)
+    const fr = S().frame, s0 = atAngle(S().doc.scene, id, angle, drawnView(a.keys[0]?.[1]), true, fr), c = libAnimClip(s0, id, a, { loops, speed, travel, beh: animBeh ? beh : undefined, ...popt }, fr); if (!c) return;
+    commitClips(putMClips(s0, [...mclipsOf(s0), c]), id, "Animation: " + a.n); useMC.setState({ sel: c.id }); window.dispatchEvent(new Event("t2-showclip")); setLast(a.id); if (S().tool !== "bones") S().setTool("bones"); if (!S().timeline) useApp.setState({ timeline: true });
+    S().say(`Animation "${a.n}"${parts} is a clip on the 🎥 Motion row: frames ${c.at} - ${mend(c) - 1}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - drag it, fade it, mask it to body parts (Motion clip window); Space = play`); };
   const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "", n: nm, cat: USER_CAT, tags: saveTags.trim(), native: capturePose(r) }; void savePreset("pose", nm, item).then(() => S().say(`"${nm}" saved (${USER_CAT}; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); };
   const saveAnim = () => { const nm = saveName.trim() || "My animation", a = captureAnim(S().doc.scene, id, nm, applyPose); if (!a) { S().say("Key the character at two frames or more first (its bones on the timeline)"); return; } void savePreset("anim", nm, a).then(() => S().say(`Animation "${nm}" saved (${a.keys.length} keys, ${a.len} frames) - in Animations › ${USER_CAT}`)).catch((e) => S().say(String(e))); };
   const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
@@ -559,7 +568,7 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
     <div className="lib-groups" title="Only these body parts take the pose / animation (the others keep theirs)">{(Object.keys(GROUPS) as Group[]).map((g) => <button key={g} data-g={g} className={"mini" + (groups.includes(g) ? " on" : "")} onClick={() => { const n = groups.includes(g) ? groups.filter((x) => x !== g) : [...groups, g]; setGroups(n.length ? n : groups); }}>{GROUP_LABEL[g]}</button>)}</div>
     <div className="lib-angle" title="The angle the character is seen from. Keep = as it is now; As drawn = the view the pose / animation was drawn in (front or side); a number = that view (0 front, 90 side, 180 back, 270 other side). With Key it on (animations always) the turn is keyed too."><span>Angle</span><div className="lib-angle-btns">{ANGLES.map(([v, l, t]) => <button key={v} data-angle={v} title={t} className={angle === v ? "on" : ""} onClick={() => setAngle(v)}>{l}</button>)}</div></div>
     {tab === "poses" ? <>
-      <label className="prop chk"><input type="checkbox" className="lib-key" checked={keyIt} onChange={(e) => setKeyIt(e.target.checked)} /><span>Key it at the playhead</span></label>
+      <label className="prop chk"><input type="checkbox" className="lib-key" checked={keyIt} onChange={(e) => setKeyIt(e.target.checked)} /><span title="On: the pose is a hold clip on the 🎥 Motion layer at the playhead (it can be moved, faded, masked). Off: the pose goes into the base (Setup), no clip">As a clip on the Motion layer</span></label>
       <div className="row"><button className="mini lib-rest" onClick={restPose}>↺ Rest pose</button></div>
     </> : <>
       <label className="prop slider"><span>Loops</span><input type="range" className="lib-loops" min={1} max={12} value={loops} onChange={(e) => setLoops(+e.target.value)} /><code>{loops}</code></label>

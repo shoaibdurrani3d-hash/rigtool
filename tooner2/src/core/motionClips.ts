@@ -15,7 +15,7 @@ import { valueAt, type Key } from "./anim";
 export type MCurve = "linear" | "smooth" | "accelerate" | "decelerate" | "pausemove" | "momentum" | "damping" | "bounce" | "elastic" | "step";
 export const MCURVES: [MCurve, string][] = [["linear", "Linear"], ["smooth", "Smooth"], ["accelerate", "Accelerate"], ["decelerate", "Decelerate"], ["pausemove", "Pause and Move"], ["momentum", "Gain momentum before Move"], ["damping", "Damping"], ["bounce", "End in a Bounce"], ["elastic", "Elastic End"], ["step", "Step"]];
 export type MAlign = "off" | "feet" | "hip";
-export type MSrc = { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
+export type MSrc = { kind: "lib2d"; id: string; pose?: 1; name?: string } | { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
 export const baked = (c: { src: MSrc }) => c.src.kind === "lib" || c.src.kind === "bvh";      // made from a 3D motion (it opens in Import 3D Motion)
 export interface MClip {
   id: string; char: Id; name: string; at: number;
@@ -29,6 +29,15 @@ export interface MClip {
   pin?: 1;      // MP-1: a Motion Pilot take - its place (ax / ay) and size are its own (never re-aligned), it does not crossfade over an overlap
   tk?: 1;      // MP-2: a Motion Pilot "Puppet Clip" - while it plays, the object's own transform keys (the take's keys) rule over every clip
   fb?: 1;      // 3D-B: on a free-bone character (its bones' props "@mod:<modifier>|p.r_<bone>", core/fbMotion.ts)
+  // ---- Phase 0.6 blending (owner 2026-12-20 "a single motion layer with advanced motion blending options with every part") ----
+  ex?: 1;      // fades are explicit (Blend in / Fade out only - an overlap does not fade by itself): every 0.6 clip
+  fadeOut?: number;      // frames it fades back out to what is under it (then it does not hold its last pose)
+  weight?: number; wk?: Key[];      // how much it shows (0..1) and keys of it (clip frames from its start)
+  mode?: "add";      // Add on top: its change from its own first frame is added to what is under it (a nod over any walk)
+  mask?: Record<string, number>;      // body-part mask: bone id / "@<part node>" / "_root" -> 0..1 (missing = 0); undefined = the whole body
+  moff?: Record<string, number>;      // per part: its fades start this many frames later (the hand after the shoulder)
+  rev?: 1; noTravel?: 1; rb?: "angle" | "arc";      // play backwards; no travel on the ground; turns blend by number or the shortest way round
+  lo?: { loops?: number; speed?: number; travel?: boolean; exaggerate?: number; mirror?: boolean; u?: number; hold?: number };      // a library clip's settings (made again on Mirror)
 }
 export const FIX = "mfix.";
 export const ADD = new Set(["t.x", "t.y"]), MUL = new Set(["t.sx", "t.sy"]), ACC = new Set(["t.x", "t.y", "rig.view"]);      // added to a base / size factor / adds up pass after pass
@@ -51,8 +60,9 @@ export const byTime = (l: MClip[]) => [...l].sort((a, b) => a.at - b.at);
 export function ownAt(c: MClip, f: number): [number, number] | null {
   if (f < c.at || f >= mend(c)) return null;
   const u = (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1), L = Math.max(1e-6, c.len), k = Math.floor(u / L + 1e-9);
-  if (k > 0 && u - k * L < 1e-9) return [c.off + L, k - 1];      // the seam between passes: the pass that ends (as one long bake has it)
-  return [c.off + Math.min(L, Math.max(0, u - k * L)), k];
+  const r: [number, number] = k > 0 && u - k * L < 1e-9 ? [c.off + L, k - 1] : [c.off + Math.min(L, Math.max(0, u - k * L)), k];      // the seam between passes: the pass that ends (as one long bake has it)
+  if (c.rev) r[0] = c.off + L - (r[0] - c.off);      // 0.6 Reverse
+  return r;
 }
 const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
 // the clip's own value of p at timeline frame f (outside: its first / last frame); base = the character's own place / size there
@@ -63,6 +73,7 @@ export function clipValue(c: MClip, p: string, f: number, base: number): number 
   if (MUL.has(p) && c.pin) return base * kv(ks, lf);      // a pilot take: the size it recorded (a flip = a negative factor)
   if (MUL.has(p)) { const a = kv(ks, c.off), b = kv(ks, c.off + c.len), g = Math.abs(a) > 1e-9 ? b / a : 1; return base * (kv(ks, lf) / (Math.abs(a) > 1e-9 ? a : 1)) * Math.pow(g, k); }
   const v = kv(ks, lf), acc = ACC.has(p) ? kv(ks, c.off + c.len) - kv(ks, c.off) : 0;
+  if (ADD.has(p) && c.noTravel) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0);      // 0.6 No travel
   if (ADD.has(p)) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0) + v - kv(ks, c.off) + acc * k;
   if (p === "rig.view") { const pk = c.o?.pk; const pd = pk?.length ? Number(valueAt(pk, c.off + c.len)) - Number(valueAt(pk, c.off)) : 0; return v + (acc - pd) * k + (c.av ?? 0); }      // 3D-9: a pass carries on the body's turn, not the projection keys' turn
   return v;
@@ -86,10 +97,31 @@ export function curveAt(t0: number, c: MCurve = "smooth", st = 0.5): number {
 // the fade-in length: its Blend in, or the overlap with an older clip still playing when it starts (the longer)
 export function mfadeIn(list: MClip[], i: number): number {
   const c = list[i]; let n = c.blendIn ?? 0;
+  if (c.ex) return Math.min(n, mdur(c));      // 0.6: only its own Blend in
   if (!c.pin) for (let j = 0; j < i; j++) { const o = list[j]; if (o.at < c.at && mend(o) > c.at) n = Math.max(n, Math.min(mend(o), mend(c)) - c.at); }
   return Math.min(n, mdur(c));
 }
 export const mweight = (list: MClip[], i: number, f: number) => { const fi = mfadeIn(list, i), c = list[i]; return fi > 0 ? curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength) : 1; };
+// ---- 0.6 ----
+export const layered = (c: MClip) => !!(c.mask || c.mode === "add");
+export const mfadeOut = (c: MClip) => Math.min(Math.max(0, Math.round(c.fadeOut ?? 0)), mdur(c));
+// does a clip keep its last pose after it ends (a whole-body clip with no fade out, as Cartoon Animator)
+export const holds = (c: MClip) => !c.ex || (!mfadeOut(c) && !layered(c));
+// the mask key of a value: its bone ("rig.r.<bone>" ...), its part ("rig.fc.<part>.<finger>", "rig.p.<part>" ...) or "_root" (place, turn, body)
+const BONE_P = /^rig\.(r|f|z|v|mx|my|ls)\.(.+)$/, PART_P = /^rig\.(fc|hf|p|s|x|a)\.([^.]+)/;
+export function maskKey(p: string): string { const b = BONE_P.exec(p); if (b) return b[2]; const q = PART_P.exec(p); if (q) return "@" + q[2]; return "_root"; }
+// how much clip i shows at f (fades in / out, weight, its weight keys); f = the frame on the timeline (a part's offset already taken off)
+export function clipWeight(list: MClip[], i: number, f: number): number {
+  const c = list[i]; if (f < c.at || f >= mend(c) + (c.moff ? Math.max(0, ...Object.values(c.moff)) : 0)) return 0;
+  const fi = mfadeIn(list, i), fo = mfadeOut(c), e = mend(c);
+  let w = fi > 0 ? curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength) : 1;
+  if (fo > 0) w *= f >= e ? 0 : curveAt((e - f) / (fo + 1), c.curve, c.strength);
+  w *= c.weight ?? 1;
+  if (c.wk?.length) w *= Math.max(0, Math.min(1, Number(valueAt(c.wk, f - c.at) ?? 1)));
+  return Math.max(0, Math.min(1, w));
+}
+const ANG = /^rig\.(r|f|view|hx|hy|pitch)\b/;
+const mix = (p: string, a: number, b: number, w: number, rb?: "angle" | "arc") => (rb === "arc" && ANG.test(p) ? a + ((((b - a) % 360) + 540) % 360 - 180) * w : a + (b - a) * w);
 export const drivenProps = (list: MClip[]) => [...new Set(list.flatMap((c) => Object.keys(c.keys)))];
 // is a clip of these playing at f
 export const playing = (list: MClip[], f: number) => list.some((c) => f >= c.at && f < mend(c));
@@ -104,9 +136,19 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
     if (own) v = kv(own, f);      // its own keys (outside the clips they rule; a clip fades in over them)
     else if (addP) v = b0;
     else if (f < first.at) v = first.pre?.[p];
-    let lastEnd = -Infinity;
+    let lastEnd = -Infinity; const mk = maskKey(p);
+    const plays = (c: MClip) => { const o = c.moff?.[mk] ?? 0; return f >= c.at + o && (f < mend(c) || (o > 0 && f < mend(c) + o && c.ex && (!!c.fadeOut || layered(c)))); };
     list.forEach((c, i) => {
-      if (!c.keys[p]) return; const base = addP ? baseOf() : 0;
+      if (!c.keys[p]) return; const base = addP ? baseOf() : 0, mw = c.mask ? c.mask[mk] ?? 0 : 1; if (mw <= 0) return;
+      const o = c.moff?.[mk] ?? 0;
+      if (c.ex) {      // 0.6 clips: weight (fades, mask, weight keys), Replace / Add, the turn blend
+        if (plays(c)) { const w = clipWeight(list, i, f - o) * mw, cv = clipValue(c, p, Math.min(f, mend(c) - 1), base); if (w <= 0) return;
+          if (c.mode === "add") { const ref = clipValue(c, p, c.at, base); v = (v ?? (addP ? base : 0)) + (cv - ref) * w; }
+          else v = v === undefined ? cv : mix(p, v, cv, w, c.rb); }
+        else if (holds(c) && f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c)) && !list.some((q) => q !== c && q.keys[p] && f >= q.at && f < mend(q))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }
+        else if (f < c.at && v === undefined && holds(c)) v = clipValue(c, p, c.at, base);
+        return;
+      }
       if (f >= c.at && f < mend(c)) { const cv = clipValue(c, p, f, base), w = mweight(list, i, f); v = v === undefined ? cv : v + (cv - v) * w; }
       else if (f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }      // holding its last pose / place
       else if (f < c.at && v === undefined) v = clipValue(c, p, c.at, base);

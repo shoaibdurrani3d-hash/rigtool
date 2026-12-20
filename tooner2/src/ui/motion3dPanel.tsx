@@ -73,7 +73,7 @@ const is3D = (a: LibAnim) => a.keys.some(([, k]) => !!k.d3);      // G3a: a moti
 const newBandId = () => "mc" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 // 3D-4: what a clip was made from, and that source again (null = gone, or a collected clip)
 const refOf = (src: M3Source): MSrc => (src.kind === "lib" ? { kind: "lib", id: src.anim.id, ...(is3D(src.anim) ? { d3: true } : {}) } : { kind: "bvh", id: src.clip.id, name: src.clip.name });
-const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" || c.src.kind === "my" || c.src.kind === "pilot" ? null : resolve({ src: c.src }));
+const resolveClip = (c: MClip): M3Source | null => (c.src.kind === "collect" || c.src.kind === "my" || c.src.kind === "pilot" || c.src.kind === "lib2d" ? null : resolve({ src: c.src }));
 const clipOf = (s: Scene, id: string) => mclipsOf(s).find((c) => c.id === id);
 export const clipSource = async (c: MClip): Promise<M3Source | null> => { await loadLib(); return resolveClip(c); };
 // a motion clip made again from its 3D motion (after toe bones / bone mapping changed): its place, trims, speed, loops, joins kept

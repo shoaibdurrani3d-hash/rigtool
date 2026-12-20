@@ -8,7 +8,10 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt } from "../core/anim";
 import type { Id, Scene } from "../core/types";
-import { baked, breakMClip, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
+import { baked, breakMClip, clipWeight, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, mfadeOut, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
+import { allMask, MASK_PRESETS, partBones, presetMask, presetOfMask, remakeLibClip } from "../core/libClips";
+import { editBand as _eb, loadLib, rebakeClip as _rb } from "./motion3dPanel";
+import { presetsOf } from "./presetStore";
 import { clipFromMotion, MINC_ALL, motionFromClip, type MInc, type MyMotion } from "../core/myMotions";
 import { exportPreset, savePreset } from "./presetStore";
 import { duplicateNodes } from "../core/doc";
@@ -105,33 +108,50 @@ export function removeFixAt(char: Id, f: number) { const s = S().doc.scene, sel 
 
 // ---- the 🎥 Motion row (Timeline): bars + gestures ----
 type LaneCtx = { X: (f: number) => number; pxF: number; scene: Scene; laneDown: (e: React.PointerEvent) => void; frameAt: (cx: number) => number };
-function dragClip(e: React.PointerEvent, c: MClip, mode: "move" | "edge" | "left" | "bin", pxF: number) {
-  e.stopPropagation(); if (e.button !== 0) return; useMC.setState({ sel: c.id }); const base = S().doc.scene, x0 = e.clientX, alt = e.ctrlKey || e.metaKey; let df = 0;
+function dragClip(e: React.PointerEvent, c: MClip, mode: "move" | "edge" | "left" | "bin" | "bout", pxF: number) {
+  e.stopPropagation(); if (e.button !== 0) return; useMC.setState({ sel: c.id }); window.dispatchEvent(new Event("t2-showclip")); const base = S().doc.scene, x0 = e.clientX, alt = e.ctrlKey || e.metaKey; let df = 0;
   const em = mode === "edge" ? ((MC().mode === "speed") !== alt ? "speed" : "loop") : mode;
   const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / pxF); if (d === df) return; df = d;
-    const p: Partial<MClip> = em === "move" ? { at: Math.max(0, c.at + df) } : em === "bin" ? { blendIn: Math.max(0, Math.min(mdur(c), (c.blendIn ?? 0) + df)) || undefined } : edgeMClip(c, em as "loop" | "speed" | "left", df);
+    const p: Partial<MClip> = em === "move" ? { at: Math.max(0, c.at + df) } : em === "bin" ? { blendIn: Math.max(0, Math.min(mdur(c), (c.blendIn ?? 0) + df)) || undefined, ex: c.ex } : em === "bout" ? { fadeOut: Math.max(0, Math.min(mdur(c), (c.fadeOut ?? 0) - df)) || undefined, ex: 1 } : edgeMClip(c, em as "loop" | "speed" | "left", df);
     S().preview(settleClips(setMClip(base, c.id, p), c.char)); S().setFrame(S().frame); };
-  const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Motion clip: " + (em === "move" ? "move" : em === "bin" ? "blend in" : em === "left" ? "trim the start" : em)); };
+  const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Motion clip: " + (em === "move" ? "move" : em === "bin" ? "blend in" : em === "bout" ? "fade out" : em === "left" ? "trim the start" : em)); };
   window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
 }
 export function mclipLane(id: Id, k: LaneCtx, sel: string | null) {
   const all = mclipsOf(k.scene, id).sort((a, b) => a.at - b.at);
+  // Phase 0.6: clips that overlap stack in lanes inside the one Motion row (the later one blends over the earlier)
+  const laneOf = new Map<string, number>(), ends: number[] = [];
+  for (const c of all) { let L = ends.findIndex((e) => e <= c.at); if (L < 0) { L = ends.length; ends.push(0); } ends[L] = mend(c); laneOf.set(c.id, L); }
+  const nL = Math.max(1, ends.length), lh = 100 / nL;
   return <div key={"mclip" + id} className="tl-lane tlprop grp mclip-lane" data-mclane={id} onPointerDown={k.laneDown}
     onContextMenu={(e) => { if (!MC().clip) return; e.preventDefault(); useMC.setState({ menu: { x: e.clientX, y: e.clientY, id: "", char: id, f: k.frameAt(e.clientX) } }); }}>
     {all.map((c, i) => { const w = Math.max(12, k.X(mend(c)) - k.X(c.at)), L = c.len / (c.speed ?? 1) * k.pxF, u0 = (c.u0 ?? 0) / (c.speed ?? 1) * k.pxF, fi = mfadeIn(all, i), pr = c.o?.proj;
       const loops = (c.loop ?? 1) + ((c.u0 ?? 0) / Math.max(1e-6, c.len)), lines: number[] = []; for (let q = 1; q < Math.ceil(loops - 1e-6); q++) { const x = q * L - u0; if (x > 2 && x < w - 2) lines.push(x); }
-      const label = `${c.src.kind === "pilot" ? "" : "🎥 "}${c.name}${pr !== undefined && c.src.kind !== "collect" ? ` · ${Math.round(pr)}°` : ""}${(c.loop ?? 1) > 1.01 ? ` · ×${+(c.loop ?? 1).toFixed(2)}` : ""}${Math.abs((c.speed ?? 1) - 1) > 0.005 ? ` · ${Math.round((c.speed ?? 1) * 100)}%` : ""}`;
-      return <div key={c.id} className={"mc-bar" + (c.id === sel ? " on" : "") + (c.src.kind === "collect" ? " col" : c.src.kind === "pilot" ? " pilot" : "")} data-mcbar={c.id} style={{ left: k.X(c.at), width: w }}
+      const label = `${c.src.kind === "pilot" ? "" : c.src.kind === "lib2d" ? (c.src.pose ? "🧍 " : "🎬 ") : "🎥 "}${c.name}${pr !== undefined && c.src.kind !== "collect" ? ` · ${Math.round(pr)}°` : ""}${(c.loop ?? 1) > 1.01 ? ` · ×${+(c.loop ?? 1).toFixed(2)}` : ""}${Math.abs((c.speed ?? 1) - 1) > 0.005 ? ` · ${Math.round((c.speed ?? 1) * 100)}%` : ""}`;
+      const fo = mfadeOut(c), Ln = laneOf.get(c.id) ?? 0, badges = [c.mask ? "◐ parts" : "", c.mode === "add" ? "+ add" : "", (c.weight ?? 1) < 0.999 || c.wk?.length ? `${Math.round((c.weight ?? 1) * 100)}%${c.wk?.length ? "◆" : ""}` : "", c.rev ? "⇄" : ""].filter(Boolean);
+      return <div key={c.id} className={"mc-bar" + (c.id === sel ? " on" : "") + (c.src.kind === "collect" ? " col" : c.src.kind === "pilot" ? " pilot" : c.src.kind === "lib2d" ? (c.src.pose ? " pose2d" : " lib2d") : "")} data-mcbar={c.id} data-mclane-i={Ln} style={{ left: k.X(c.at), width: w, ...(nL > 1 ? { top: `calc(${Ln * lh}% + 1px)`, bottom: "auto", height: `calc(${lh}% - 2px)` } : {}) }}
         title={`${c.name}: frames ${c.at} - ${mend(c) - 1} · speed ${Math.round((c.speed ?? 1) * 100)} % · loops ${+(c.loop ?? 1).toFixed(2)}${c.align && c.align !== "off" ? " · aligned by " + c.align : ""}\nDrag = move · right edge = ${MC().mode} (Ctrl = ${MC().mode === "loop" ? "speed" : "loop"}) · left edge = trim the start · gold dot = Blend in · double-click = Import 3D Motion · right-click = menu`}
         onPointerDown={(e) => dragClip(e, c, "move", k.pxF)} onDoubleClick={() => void editBand(c.char, c.id)}
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useMC.setState({ sel: c.id, menu: { x: e.clientX, y: e.clientY, id: c.id, char: c.char, f: k.frameAt(e.clientX) } }); }}>
         {fi > 0 ? <i className="mc-ramp" style={{ width: fi * k.pxF }} /> : null}
         <b className="mc-bh" data-mcbin={c.id} style={{ left: Math.max(4, fi * k.pxF - 4) }} title={`Blend in: ${fi} frames from what is under it - drag`} onPointerDown={(e) => dragClip(e, c, "bin", k.pxF)} />
-        <span>{label}</span>{lines.map((x) => <i key={x} className="mc-loop" style={{ left: x }} />)}
+        {fo > 0 ? <i className="mc-ramp out" data-mcfo={c.id} style={{ width: fo * k.pxF }} /> : null}
+        <b className="mc-bh out" data-mcbout={c.id} style={{ left: "auto", right: Math.max(4, fo * k.pxF - 4) }} title={`Fade out: ${fo} frames back to what is under it - drag`} onPointerDown={(e) => dragClip(e, c, "bout", k.pxF)} />
+        <span>{label}{badges.map((b) => <em key={b} className="mc-badge">{b}</em>)}</span>{lines.map((x) => <i key={x} className="mc-loop" style={{ left: x }} />)}
         {(c.o?.pk ?? []).filter((q) => q.f >= c.off && q.f <= c.off + c.len).map((q) => { const x = ((q.f - c.off - (c.u0 ?? 0)) / (c.speed ?? 1)) * k.pxF; return x >= 0 && x <= w ? <i key={"pk" + q.f} className="mc-pk" data-mcpk={q.f} style={{ left: x }} title={`◆ Projection ${Math.round(Number(q.v))}° (clip frame ${q.f})`} /> : null; })}
         <b className="mc-ledge" data-mcledge={c.id} title="Drag: trim the start" onPointerDown={(e) => dragClip(e, c, "left", k.pxF)} />
         <b className="mc-edge" data-mcedge={c.id} title={`Drag: ${MC().mode} (Ctrl: ${MC().mode === "loop" ? "speed" : "loop"})`} onPointerDown={(e) => dragClip(e, c, "edge", k.pxF)} /></div>; })}
     {(() => { const [a, b] = MC().mark; return <>{a !== null ? <i className="mc-mark in" style={{ left: k.X(a) }} title={`Mark in ${a}`} /> : null}{b !== null ? <i className="mc-mark out" style={{ left: k.X(b) }} title={`Mark out ${b}`} /> : null}</>; })()}
+  </div>;
+}
+// ---- Phase 0.6: the ◐ Weight row of the picked clip (its fades, weight and weight keys as a curve) ----
+export function mweightLane(id: Id, k: LaneCtx) {
+  const c = pickedClip(k.scene); if (!c || c.char !== id) return <div key={"mw" + id} className="tl-lane tlprop" onPointerDown={k.laneDown} />;
+  const all = mclipsOf(k.scene, id).sort((a, b) => a.at - b.at), i = all.findIndex((q) => q.id === c.id), e = mend(c) + Math.max(0, ...Object.values(c.moff ?? {})), pts: string[] = [];
+  for (let f = Math.max(0, c.at - 1); f <= e + 1; f++) pts.push(`${k.X(f).toFixed(1)},${(2 + (1 - clipWeight(all, i, f)) * 16).toFixed(1)}`);
+  return <div key={"mw" + id} className="tl-lane tlprop mweight-lane" data-mwlane={id} onPointerDown={k.laneDown}>
+    <svg className="mw-svg" width="100%" height="20"><polyline points={pts.join(" ")} fill="none" stroke="#b08cff" strokeWidth="1.6" /></svg>
+    {(c.wk ?? []).map((q) => <span key={q.f} className="kf mwk" data-mwk={q.f} style={{ left: k.X(c.at + q.f) }} title={`Weight key ${Math.round(Number(q.v) * 100)}% at ${c.at + q.f}`} />)}
   </div>;
 }
 // ---- the ✎ Fixes row: red = a fix, grey = back to the clip; drag = move it, click = go there, right-click = menu ----
@@ -207,7 +227,7 @@ export function MotionClipPanel() {
   const ed = (p: Partial<MClip>, l: string) => editClip(c, p, l), fixes = fixFrames(scene.anim?.tracks[c.char]).filter((q) => q.f >= c.at && q.f < mend(c));
   return <div className="mc-win" data-mcwin={c.id}>
     <div className="ced-row"><span>Name</span><input className="mc-name" value={c.name} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => ed({ name: e.target.value }, "rename")} /></div>
-    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : c.src.kind === "pilot" ? (c.tk ? "🕹 Motion Pilot Puppet Clip (the blended motion of a take; its transform keys are on the object's own rows)" : "🕹 Motion Pilot take (its place, turn, size and motion frames, recorded from the mouse)") : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.kind === "my" ? "★ My 3D motion " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
+    <p className="dim mc-from">{c.src.kind === "collect" ? "Collected clips (one clip)" : c.src.kind === "pilot" ? (c.tk ? "🕹 Motion Pilot Puppet Clip (the blended motion of a take; its transform keys are on the object's own rows)" : "🕹 Motion Pilot take (its place, turn, size and motion frames, recorded from the mouse)") : c.src.kind === "lib2d" ? `${c.src.pose ? "Library pose" : "Library animation"} (2D) · ${c.src.name ?? c.src.id}` : `${c.src.kind === "bvh" ? "BVH " + c.src.name : c.src.kind === "my" ? "★ My 3D motion " + c.src.name : c.src.d3 ? "3D library" : "Library"} · ${Math.round(c.o?.proj ?? 0)}°`} · on {scene.nodes[c.char]?.name}</p>
     <div className="row"><button className="mini" data-mcw="open" disabled={!baked(c)} onClick={() => void editBand(c.char, c.id)}>⚙ Open in Import 3D Motion</button></div>
     <h4 className="mc-h"><GuideButton id="an-mclips" />Time</h4>
     <div className="ced-row"><span>Starts at</span><Num cls="mc-at" v={c.at} min={0} set={(v) => ed({ at: Math.max(0, Math.round(v)) }, "move")} /><span className="dim">ends {mend(c) - 1}</span></div>
@@ -220,7 +240,8 @@ export function MotionClipPanel() {
     {["smooth", "accelerate", "decelerate", "pausemove"].includes(c.curve ?? "smooth") ? <div className="ced-row"><span>Strength</span><input type="range" className="mc-strength" min={0} max={100} value={Math.round((c.strength ?? 0.5) * 100)} onChange={(e) => ed({ strength: +e.target.value / 100 }, "curve strength")} /></div> : null}
     <div className="ced-row"><span>Align</span><span className="ced-seg mc-alignseg">{(["off", "feet", "hip"] as MAlign[]).map((a) => <button key={a} data-al={a} className={(c.align ?? "off") === a ? "on" : ""} onClick={() => ed({ align: a }, "align " + a)}>{a === "off" ? "Off" : a === "feet" ? "Feet" : "Hip"}</button>)}</span></div>
     {c.align === "feet" ? <div className="ced-row"><span>Planted foot</span><span className="ced-seg mc-footseg">{(["auto", "L", "R"] as const).map((a) => <button key={a} data-ft={a} className={(c.foot ?? "auto") === a ? "on" : ""} onClick={() => ed({ foot: a }, "planted foot " + a)}>{a === "auto" ? "Auto" : a === "L" ? "Left" : "Right"}</button>)}</span></div> : null}
-    <h4 className="mc-h">✎ Fixes on top</h4>
+    <ClipBlend key={"bl" + c.id} c={c} frame={frame} />
+    <h4 className="mc-h">✎ Fixes on top (Motion layer keys)</h4>
     <p className="dim">{fixes.length ? `${fixes.length} fix key(s) in this clip. Pose the character at any frame inside it: the change rides on the clip.` : "Pose the character at a frame inside the clip: the change is a fix on top of it (red key on the ✎ Fixes row)."}</p>
     <div className="row"><button className="mini" data-mcw="back" disabled={!fixProps(scene, c.char).length} onClick={() => backToClip(c.char, frame)}>Back to the clip at {frame}</button></div>
     <ProjKeys c={c} frame={frame} />
@@ -271,3 +292,54 @@ export function MultiAnglePop() {
     <div className="row"><button className="mini pri" data-ma="go" disabled={!sel.filter((a) => a !== own).length && !flip} onClick={() => { close(); void multiAngleCopies(c, sel.filter((a) => a !== own), flip); }}>Make copies</button><button className="mini" onClick={close}>Cancel</button></div>
   </div>;
 }
+
+// ---- Phase 0.6: blending with every part (fade out, weight + keys, Replace / Add, turn blend, travel, reverse, mirror, body-part mask) ----
+const seg = (cur: string, opts: [string, string, string?][], on: (v: string) => void, attr: string) => <span className="ced-seg">{opts.map(([v, l, t]) => <button key={v} data-v={v} {...{ [attr]: v }} title={t} className={cur === v ? "on" : ""} onClick={() => on(v)}>{l}</button>)}</span>;
+async function mirrorClip(c: MClip) {
+  const s = S().doc.scene;
+  if (c.src.kind === "lib2d") { const lib = (await loadLib()).lib, mine = [...presetsOf<{ id: string }>("anim"), ...presetsOf<{ id: string }>("pose")].map((p) => ({ ...(p.data as object), id: p.id }) as never);
+    const item = [...lib.anims, ...lib.poses, ...mine].find((q: { id: string }) => q.id === (c.src as { id: string }).id); if (!item) { S().say("The library item of this clip is gone"); return; }
+    const n = remakeLibClip(s, c, item as never, { mirror: !c.lo?.mirror }); if (n) commitClips(setMClip(s, c.id, n), c.char, `Motion clip: mirror ${n.lo?.mirror ? "on" : "off"}`); return; }
+  if (baked(c) && c.o) { const src = await clipSource(c); if (!src) return; commitClips(_rb(s, c, { ...c.o, flip: !c.o.flip }, src), c.char, "Motion clip: flip body"); return; }
+  S().say(`"${c.name}" is collected / recorded: mirror its source clip before collecting`);
+}
+function ClipBlend({ c, frame }: { c: MClip; frame: number }) {
+  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), r = rigOf(scene.nodes[c.char]);
+  const ed = (p: Partial<MClip>, l: string) => editClip(c, { ex: 1, ...p }, l);
+  const all = mclipsOf(scene, c.char).sort((a, b) => a.at - b.at), i = all.findIndex((q) => q.id === c.id), w = i >= 0 ? clipWeight(all, i, frame) : 0;
+  const inside = frame >= c.at && frame < mend(c), lf = frame - c.at, wkOn = (c.wk ?? []).some((k) => k.f === lf);
+  const keyW = () => { const v = c.weight ?? 1; const wk = [...(c.wk ?? []).filter((k) => k.f !== lf), { f: lf, v, i: "linear" as const, o: "linear" as const }].sort((a, b) => a.f - b.f); ed({ wk, weight: 1 }, `◆ weight key ${Math.round(v * 100)}% at ${frame}`); };
+  const curW = c.wk?.length ? Number(valueAt(c.wk, lf) ?? 1) : c.weight ?? 1;
+  const setW = (v: number) => { if (c.wk?.length && inside) { const wk = [...c.wk.filter((k) => k.f !== lf), { f: lf, v, i: "linear" as const, o: "linear" as const }].sort((a, b) => a.f - b.f); ed({ wk }, "weight key"); } else ed({ weight: v }, "weight"); };
+  const pre = r ? presetOfMask(r, c.mask) : "full";
+  const picked = r ? sel.filter((id) => r.parts.some((p) => p.node === id)) : [];
+  const fromPicked = (keep: boolean) => { if (!r || !picked.length) { S().say("Click parts of the character on the canvas first (click = a part, Shift+click = add one), then press this"); return; }
+    const m: Record<string, number> = keep ? {} : allMask(r); for (const id of picked) { for (const b of partBones(r, id)) { if (keep) m[b] = 1; else delete m[b]; } if (keep) m["@" + id] = 1; else delete m["@" + id]; }
+    ed({ mask: m }, keep ? `body parts: ${picked.length} picked` : `remove motion of ${picked.length} part(s)`); };
+  const partW = (node: string) => { if (!r) return 1; const pt = r.parts.find((p) => p.node === node); if (!pt) return 1; return c.mask ? c.mask[pt.bone] ?? 0 : 1; };
+  const setPartW = (node: string, v: number) => { if (!r) return; const m = { ...(c.mask ?? allMask(r)) }; for (const b of [...partBones(r, node), "@" + node]) { if (v <= 0) delete m[b]; else m[b] = v; } ed({ mask: m }, "part weight"); };
+  const setOff = (node: string, v: number) => { if (!r) return; const o = { ...(c.moff ?? {}) }; for (const b of [...partBones(r, node), "@" + node]) { if (v > 0) o[b] = v; else delete o[b]; } ed({ moff: Object.keys(o).length ? o : undefined }, "part fade offset"); };
+  const parts = r ? r.parts.filter((p) => scene.nodes[p.node]?.parent === c.char) : [];
+  return <div className="mc-blendsec" data-mcblend={c.id}>
+    <h4 className="mc-h"><GuideButton id="an-blend" />Blend (Phase 0.6){c.ex ? null : <span className="ced-h-note">older clip: an overlap fades by itself until you change a setting here</span>}</h4>
+    <div className="ced-row"><span>Fade out</span><input type="range" className="mc-fadeout" min={0} max={Math.min(48, mdur(c))} value={mfadeOut(c)} onChange={(e) => ed({ fadeOut: +e.target.value || undefined }, "fade out")} /><span className="dim">{mfadeOut(c)} f</span></div>
+    <div className="ced-row"><span>Weight</span><input type="range" className="mc-weight" min={0} max={100} value={Math.round(curW * 100)} onChange={(e) => setW(+e.target.value / 100)} /><span className="dim">{Math.round(curW * 100)} %</span>
+      <button className={"mini" + (wkOn ? " on" : "")} data-mcw="wkey" disabled={!inside} title="A weight key at the playhead: the clip's weight changes from key to key (a dotted line on its bar)" onClick={keyW}>◆</button>
+      {c.wk?.length ? <button className="mini" data-mcw="wclear" title="Remove all weight keys" onClick={() => ed({ wk: undefined }, "clear weight keys")}>✕</button> : null}</div>
+    <p className="dim mc-wnow">At {frame}: shows {Math.round(w * 100)} %{c.wk?.length ? ` · ${c.wk.length} weight key(s)` : ""}</p>
+    <div className="ced-row"><span>Blend mode</span>{seg(c.mode ?? "replace", [["replace", "Replace", "The clip's pose replaces what is under it (by its weight)"], ["add", "Add on top", "The clip's change from its first frame is added to what is under it: a nod, a breath, a shrug over any motion"]], (v) => ed({ mode: v === "add" ? "add" : undefined }, "blend mode " + v), "data-mcmode")}</div>
+    <div className="ced-row"><span>Turn blend</span>{seg(c.rb ?? "angle", [["angle", "Angle", "Turns mix by their numbers"], ["arc", "Arc", "Turns mix the shortest way round (no spin through the back)"]], (v) => ed({ rb: v as "angle" | "arc" }, "turn blend " + v), "data-mcrb")}</div>
+    <div className="ced-row"><span>Start</span>{seg(c.align ?? "off", [["off", "In place"], ["hip", "Continue from last clip"], ["feet", "Match foot"]], (v) => ed({ align: v as MAlign }, "start " + v), "data-mcstart")}</div>
+    <div className="ced-row"><span>Travel</span>{seg(c.noTravel ? "no" : "keep", [["keep", "Keep the clip's travel"], ["no", "No travel"]], (v) => ed({ noTravel: v === "no" ? 1 : undefined }, "travel " + v), "data-mctravel")}</div>
+    <div className="row wrap"><button className={"mini" + (c.rev ? " on" : "")} data-mcw="rev" onClick={() => ed({ rev: c.rev ? undefined : 1 }, c.rev ? "forwards" : "reverse")}>⇄ Reverse</button>
+      <button className={"mini" + (c.lo?.mirror || c.o?.flip ? " on" : "")} data-mcw="mirror" title="Left and right exchanged (a library clip is made again mirrored; a 3D clip flips its body)" onClick={() => void mirrorClip(c)}>⇋ Mirror L↔R</button></div>
+    <h4 className="mc-h">Body parts {pre === null ? <span className="ced-h-note">custom</span> : null}</h4>
+    <div className="row wrap mc-masks">{r ? MASK_PRESETS.map(([id, l]) => <button key={id} className={"mini" + (pre === id ? " on" : "")} data-mcmask={id} onClick={() => ed({ mask: presetMask(r, id) }, "body parts " + l)}>{l}</button>) : null}</div>
+    <div className="row wrap"><button className="mini" data-mcw="maskpick" title="Only the parts picked on the canvas take this clip" onClick={() => fromPicked(true)}>Use picked parts ({picked.length})</button>
+      <button className="mini" data-mcw="maskremove" title="Remove motion of parts: the picked parts keep what is under the clip" onClick={() => fromPicked(false)}>Remove motion of picked parts</button></div>
+    <div className="mc-parts">{parts.map((p) => { const nm = scene.nodes[p.node]?.name ?? p.node, pw = partW(p.node), po = c.moff?.[p.bone] ?? 0;
+      return <div key={p.node} className="mc-part" data-mcpart={nm}><span title={nm}>{nm}</span><input type="range" className="mc-pw" min={0} max={100} value={Math.round(pw * 100)} onChange={(e) => setPartW(p.node, +e.target.value / 100)} /><em>{Math.round(pw * 100)}%</em>
+        <input type="number" className="num mc-po" title="Its fades start this many frames later (follow-through: the hand after the shoulder)" min={0} max={24} value={po} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setOff(p.node, Math.max(0, Math.round(+e.target.value || 0)))} /><em>+f</em></div>; })}</div>
+  </div>;
+}
+void _eb;

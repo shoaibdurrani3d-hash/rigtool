@@ -29,6 +29,8 @@ import { GuideButton } from "./guideView";
 import { isLinkHolder, linkInfo, linkTargets, linkTo, unlink } from "../core/link";
 import { fbDef, isBoneChar } from "../core/freeBones";
 import { objectToBone } from "../core/layerMask";
+import { MotionClipPanel, useMC } from "./motionClipUI";
+import { mclipsOf } from "../core/motionClips";
 import { worldAff } from "../core/geom";
 import { rigOf } from "../core/rig";
 
@@ -424,20 +426,23 @@ function GradSpread({ shapes }: { shapes: ShapeNode[] }) {
 export function RightTabs() {
   const [tab, setTab] = useState<"layers" | "props">(() => { try { return localStorage.getItem("t2.rtab") === "props" ? "props" : "layers"; } catch { return "layers"; } });
   const go = (t: "layers" | "props") => { setTab(t); try { localStorage.setItem("t2.rtab", t); } catch { /* fine */ } };
+  useEffect(() => { const f = () => go("props"); window.addEventListener("t2-showclip", f); return () => window.removeEventListener("t2-showclip", f); }, []);      // Phase 0.6: a clip clicked on the Motion row = its settings here
   return <div className="t2-rtabs" data-rtab={tab}>
     <div className="rt-head"><button className={"rt-tab" + (tab === "layers" ? " on" : "")} data-rt="layers" onClick={() => go("layers")}>Layers</button><button className={"rt-tab" + (tab === "props" ? " on" : "")} data-rt="props" onClick={() => go("props")}>Properties</button></div>
     {tab === "layers" ? <Outliner /> : <Properties />}
   </div>;
 }
 export function Properties() {
-  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
+  const scene = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode), clipSel = useMC((q) => q.sel);
   const m = ready ? activeMode() : null;
   const tabs: { id: string; icon: string; title: string; body: JSX.Element }[] = [];
   if (sel.length) tabs.push({ id: "object", icon: "◆", title: "Object: transform, shape, fill, look", body: <Inspector /> });
   for (const t of m?.tabs ?? []) if (t.show(scene, sel)) tabs.push({ id: t.id, icon: t.icon, title: t.title, body: <t.Body /> });
+  if (clipSel && mclipsOf(scene).some((c) => c.id === clipSel)) tabs.push({ id: "clip", icon: "🎥", title: "Motion clip: time, blend, fades, weight, body parts (Phase 0.6)", body: <MotionClipPanel /> });
   tabs.push({ id: "mods", icon: "🧩", title: "Modifiers: wiggle, wave, orbit, path follow, stagger, flicker, blink, wind (with affect lists)", body: <ModifiersPanel /> });
   tabs.push({ id: "scene", icon: "🎬", title: "Scene: frame, background, wind, samples", body: <><Inspector sceneOnly />{m?.ScenePanel ? <m.ScenePanel /> : null}</> });
   const [want, setWant] = useState<string>("object");
+  useEffect(() => { const f = () => setWant("clip"); window.addEventListener("t2-showclip", f); return () => window.removeEventListener("t2-showclip", f); }, []);
   const prefer = sel.length && tabs.some((t) => t.id === "generator") && want === "object" && !(scene.nodes[sel[0]]?.kind === "shape" && (scene.nodes[sel[0]] as ShapeNode).gi === undefined) ? "generator" : want;      // a generator selected: its settings first
   const cur = tabs.find((t) => t.id === prefer) ?? tabs.find((t) => t.id === want) ?? tabs.find((t) => t.id === (sel.length ? "object" : "scene")) ?? tabs[0];      // a tab that is gone (deselect) falls back to Scene
   return (
