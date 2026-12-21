@@ -7,7 +7,9 @@ import type { Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "..
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
 import { engine, type FaceParams } from "./index";
 import { addStickPerson } from "../stickPerson";
-import { applyRigs, rigOf, setRig } from "../rig";
+import { applyRigs, bindPart, rigOf, setRig } from "../rig";
+import { affApply, affInv, affMul, geomBox, worldAff } from "../geom";
+import { headBone } from "../headLayers";
 import { setAuto } from "../faceModel";
 import { ensure360, setLayout } from "../head360Edit";
 
@@ -172,4 +174,90 @@ export function applyFace(s: Scene, charId: Id, P: FaceParams): Scene {
 export function addFaceCreatorChar(s: Scene, x: number, y: number, P: FaceParams, name = "Face Creator character"): { scene: Scene; id: Id } {
   const r = addStickPerson(s, x, y, 300, name);
   return { scene: applyFace(r.scene, r.id, P), id: r.id };
+}
+
+// ---- the face on ANY object (owner 2026-12-21: "face could be created and assign or attach to any object") ----
+export type FaceWhat = "head" | "features";
+/** Face only = the features for an object (a cup, a rock, a tree): no skin, hair, ears or neck. */
+const FEATURES = new Set(["Eye L", "Eye R", "Eyes", "Brow L", "Brow R", "Brows", "Nose", "Mouth", "Marks", "Glasses", "Beard"]);
+interface FcExtra { faceCreator: FaceParams; fcWhat?: FaceWhat; fcW?: number }
+const fcOf = (n: SceneNode | undefined) => (n?.extra as Partial<FcExtra> | undefined)?.faceCreator ? (n!.extra as unknown as FcExtra) : null;
+/** The Face Creator face an object / selection means: the face group itself, a part in it, the object wrapped with it, or a character's. */
+export function fcFaceIn(s: Scene, id: Id | null | undefined): Id | null {
+  for (let q = id ? s.nodes[id] : undefined, i = 0; q && i < 12; q = q.parent ? s.nodes[q.parent] : undefined, i++) {
+    if (fcOf(q)) return q.id;
+    if (q.kind === "group") { const c = q.children.find((k) => fcOf(s.nodes[k])); if (c) return c; }
+  }
+  return null;
+}
+/** What Apply does with this object: replace its stick head, put the face on a character's head bone, or on a plain object. */
+export function targetOf(s: Scene, id: Id | null): { kind: "replace" | "rig" | "object" | "none"; id: Id | null; name: string } {
+  if (!id || !s.nodes[id]) return { kind: "none", id: null, name: "" };
+  let ch: SceneNode | undefined = s.nodes[id]; while (ch && !rigOf(ch) && ch.parent) ch = s.nodes[ch.parent];
+  if (ch && rigOf(ch)) return { kind: canTakeFace(s, ch.id) ? "replace" : "rig", id: ch.id, name: ch.name };
+  const f = fcFaceIn(s, id), host = f ? s.nodes[f].parent : null;
+  if (f && host) { const w = s.nodes[host] as SceneNode & { children: Id[] }; const obj = w.children.find((c) => c !== f); return { kind: "object", id: obj ?? f, name: (obj ? s.nodes[obj].name : s.nodes[f].name) }; }
+  return { kind: "object", id, name: s.nodes[id].name };
+}
+const boxOf = (s: Scene, ids: Id[], to: ReturnType<typeof affInv>) => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const walk = (k: Id) => { const n = s.nodes[k]; if (!n || !n.visible) return; if (n.kind === "group") { n.children.forEach(walk); return; } if (n.kind !== "shape" || (n.extra as { isMask?: boolean } | undefined)?.isMask) return;
+    const b = geomBox(n.geom), M = affMul(to, worldAff(s, n, false)); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const q = affApply(M, x, y); x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); } };
+  ids.forEach(walk); return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+};
+/** Fill (or refill) a face group with the face's layers; `what` = whole head or face only. */
+function fillFace(s: Scene, gid: Id, P: FaceParams, what: FaceWhat, width: number): Scene {
+  const nodes = { ...s.nodes }, g = nodes[gid] as SceneNode & { children: Id[] };
+  const drop = (id: Id) => { const q = nodes[id]; if (!q) return; if (q.kind === "group") q.children.forEach(drop); delete nodes[id]; };
+  g.children.forEach(drop);
+  const L = faceToLayers(P, gid, width, 0);
+  let kids = L.kids;
+  if (what === "features") { kids = L.kids.filter((k) => FEATURES.has(L.nodes[k].name)); const keep = new Set<Id>(); const mark = (k: Id) => { keep.add(k); const q = L.nodes[k]; if (q?.kind === "group") q.children.forEach(mark); }; kids.forEach(mark); for (const k of Object.keys(L.nodes)) if (!keep.has(k)) delete L.nodes[k]; }
+  Object.assign(nodes, L.nodes);
+  nodes[gid] = { ...g, children: kids, extra: { ...(g.extra ?? {}), faceCreator: { ...P }, fcWhat: what, fcW: width } } as SceneNode;
+  return { ...s, nodes, textures: { ...(s.textures ?? {}), ...Object.fromEntries(L.textures.map((x) => [x.id, x])) } };
+}
+let FN = 0; const fid = (p: string) => p + Date.now().toString(36) + (++FN).toString(36);
+/** Put the face on whatever is picked: a stick head is replaced; any other character gets it on its head bone; any object is wrapped with
+ *  it (the object's place, keys and modifiers move to the group, as the Face step's object faces); a face made here before is refilled. */
+export function attachFace(s: Scene, id: Id, P: FaceParams, what: FaceWhat): { scene: Scene; face: Id | null } {
+  const tg = targetOf(s, id); if (!tg.id) return { scene: s, face: null };
+  if (tg.kind === "replace" && what === "head") { const out = applyFace(s, tg.id, P); return { scene: out, face: fcHeadOf(out, tg.id) }; }
+  const prev = fcFaceIn(s, tg.id);
+  if (prev && (tg.kind !== "replace" || !fcHeadOf(s, tg.id))) { const w = (s.nodes[prev].extra as unknown as FcExtra).fcW ?? 60; let out = fillFace(s, prev, P, what, w); if (tg.kind !== "object") out = applyRigs(out); return { scene: out, face: prev }; }
+  if (tg.kind === "replace" || tg.kind === "rig") {      // on the head bone, over the head's own drawing
+    const ch = s.nodes[tg.id] as SceneNode & { children: Id[] }, r = rigOf(ch)!, hb = headBone(s, tg.id); if (!hb) return { scene: s, face: null };
+    const heads = r.parts.filter((q) => q.bone === hb).map((q) => q.node), inv = affInv(worldAff(s, ch, false)), b = boxOf(s, heads, inv); if (!b) return { scene: s, face: null };
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, gid = fid(tg.id + "_fc"), width = Math.min(w, h) * (what === "head" ? 1 : 0.95);
+    let out: Scene = { ...s, nodes: { ...s.nodes, [gid]: { id: gid, kind: "group", name: what === "head" ? "head (Face Creator)" : "Face (Face Creator)", parent: tg.id, visible: true, locked: false, opacity: 1, depth: 1, t: { x: (b.x0 + b.x1) / 2, y: b.y0 + h * (what === "head" ? 0.52 : 0.56), rot: 0, sx: 1, sy: 1 }, children: [] } as SceneNode, [tg.id]: { ...ch, children: [...ch.children, gid] } as SceneNode } };
+    if (what === "head") for (const k of heads) out = { ...out, nodes: { ...out.nodes, [k]: { ...out.nodes[k], visible: false } } };      // the old head drawing is hidden (show it again in Layers)
+    out = fillFace(out, gid, P, what, width);
+    out = bindPart(out, tg.id, gid, hb);
+    return { scene: applyRigs(out), face: gid };
+  }
+  // any object: wrap it with the face
+  const n = s.nodes[tg.id], b = boxOf(s, [tg.id], affInv(worldAff(s, n, false))); if (!b) return { scene: s, face: null };
+  const w = b.x1 - b.x0, h = b.y1 - b.y0, wid = fid("fcw"), gid = fid("fc");
+  const width = what === "head" ? Math.min(w, h) * 0.8 : Math.min(w, h * 1.1) * 0.85;
+  const W: SceneNode = { id: wid, kind: "group", name: n.name + " (with face)", parent: n.parent, visible: n.visible, locked: false, opacity: 1, depth: n.depth, t: n.t, children: [tg.id, gid] } as SceneNode;
+  const F: SceneNode = { id: gid, kind: "group", name: what === "head" ? "head (Face Creator)" : "Face (Face Creator)", parent: wid, visible: true, locked: false, opacity: 1, depth: n.depth, t: { x: (b.x0 + b.x1) / 2, y: b.y0 + h * (h > w * 1.4 ? 0.38 : 0.5), rot: 0, sx: 1, sy: 1 }, children: [] } as SceneNode;
+  const nodes: Record<Id, SceneNode> = { ...s.nodes, [wid]: W, [gid]: F, [tg.id]: { ...n, parent: wid, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } as SceneNode };
+  let root = s.root;
+  if (n.parent) { const pg = nodes[n.parent] as SceneNode & { children: Id[] }; nodes[n.parent] = { ...pg, children: pg.children.map((c) => (c === tg.id ? wid : c)) } as SceneNode; }
+  else root = root.map((c) => (c === tg.id ? wid : c));
+  let out: Scene = { ...s, nodes, root };
+  const tr = s.anim?.tracks[tg.id];      // its move / turn / size keys now move the group (face and all)
+  if (tr && Object.keys(tr).some((k) => k.startsWith("t."))) { const mine = Object.fromEntries(Object.entries(tr).filter(([k]) => k.startsWith("t."))), rest = Object.fromEntries(Object.entries(tr).filter(([k]) => !k.startsWith("t."))); out = { ...out, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [tg.id]: rest, [wid]: { ...(s.anim!.tracks[wid] ?? {}), ...mine } } } }; }
+  if (s.mods?.some((m) => m.targets.includes(tg.id!))) out = { ...out, mods: s.mods.map((m) => (m.targets.includes(tg.id!) ? { ...m, targets: m.targets.map((x) => (x === tg.id ? wid : x)) } : m)) };
+  return { scene: fillFace(out, gid, P, what, width), face: gid };
+}
+/** The face as an object of its own (nothing picked): a group of its layers at (x, y), `width` wide. */
+export function addFaceObject(s: Scene, x: number, y: number, P: FaceParams, what: FaceWhat, width = 220): { scene: Scene; id: Id } {
+  const gid = fid("fc"), out: Scene = { ...s, nodes: { ...s.nodes, [gid]: { id: gid, kind: "group", name: P.kind === "creature" ? "Creature face" : "Face", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: [] } as SceneNode }, root: [...s.root, gid] };
+  return { scene: fillFace(out, gid, P, what, width), id: gid };
+}
+/** The sliders of the Face Creator face this object / character carries (to edit it again). */
+export function faceParamsFor(s: Scene, id: Id | null): FaceParams | null {
+  if (!id) return null; const tg = targetOf(s, id), f = tg.id ? (tg.kind === "object" ? fcFaceIn(s, tg.id) : fcHeadOf(s, tg.id) ?? fcFaceIn(s, tg.id)) : null;
+  return f ? (s.nodes[f].extra as unknown as FcExtra).faceCreator : null;
 }

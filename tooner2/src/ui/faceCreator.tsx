@@ -6,13 +6,13 @@ import { create } from "zustand";
 import type { Id } from "../core/types";
 import { useApp } from "./store";
 import { rigOf } from "../core/rig";
-import { addFaceCreatorChar, applyFace, canTakeFace, faceParamsOf } from "../core/faceCreator/toScene";
+import { addFaceCreatorChar, addFaceObject, attachFace, faceParamsFor, fcFaceIn, fcHeadOf, targetOf, type FaceWhat } from "../core/faceCreator/toScene";
 import type { FaceParams } from "../core/faceCreator";
 import { FC_CSS, FC_HTML, mountFaceCreator } from "./faceCreatorUI";
 import { openGuide } from "./guideView";
 
 export const useFaceCreator = create<{ open: boolean; charId: Id | null }>(() => ({ open: false, charId: null }));
-/** Open the Face Creator for this character (its own face if it was made here), or for a new character. */
+/** Open the Face Creator for this object / character (its own face if it was made here), or with nothing picked. */
 export function openFaceCreator(charId: Id | null = null) { useFaceCreator.setState({ open: true, charId }); }
 export const closeFaceCreator = () => useFaceCreator.setState({ open: false });
 const S = () => useApp.getState();
@@ -30,23 +30,29 @@ export function FaceCreatorWindow() {
   const { open, charId } = useFaceCreator(), box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open || !box.current) return;
-    if (!styled) { const st = document.createElement("style"); st.dataset.fcx = "1"; st.textContent = FC_CSS; document.head.appendChild(st); styled = true; }
-    const root = box.current; root.innerHTML = FC_HTML;
-    const sc = S().doc.scene, target = charId && sc.nodes[charId] && canTakeFace(sc, charId) ? charId : null;
-    const P0 = target ? faceParamsOf(sc, target) : null;
-    const apply = (P: FaceParams) => {
+    // its own sealed style space (Shadow DOM): the app's panel styles (.row, .sw, .seg, buttons...) cannot reach the window's controls
+    if (!styled) { const st = document.createElement("style"); st.dataset.fcx = "1"; st.textContent = "[data-fc-window]{position:fixed;inset:0;z-index:950}body:has([data-fc-window]) .guide-bg{z-index:1000}"; document.head.appendChild(st); styled = true; }
+    const sh = box.current.shadowRoot ?? box.current.attachShadow({ mode: "open" });
+    sh.innerHTML = `<style>${FC_CSS}</style><div class="fcx">${FC_HTML}</div>`;
+    const root = sh.querySelector(".fcx") as HTMLElement;
+    const sc = S().doc.scene, tg = targetOf(sc, charId), P0 = faceParamsFor(sc, charId);
+    const had = tg.id ? (tg.kind === "object" ? fcFaceIn(sc, tg.id) : fcHeadOf(sc, tg.id) ?? fcFaceIn(sc, tg.id)) : null;
+    const what0: FaceWhat = ((had && (sc.nodes[had].extra as { fcWhat?: FaceWhat }).fcWhat) || (tg.kind === "object" ? "features" : "head")) as FaceWhat;
+    const newChar = (P: FaceParams) => { const s0 = S().doc.scene, [x, y] = spot(), r = addFaceCreatorChar(s0, x, y, P, P.kind === "creature" ? "Creature" : "Face Creator character"); S().setScene(r.scene, "Face Creator: new character"); S().select([r.id]); S().say("New character with this face"); closeFaceCreator(); };
+    const apply = (P: FaceParams, what: FaceWhat) => {
       const s0 = S().doc.scene;
-      if (target && s0.nodes[target]) { S().setScene(applyFace(s0, target, P), "Face Creator: apply face"); S().select([target]); S().say("Face on " + s0.nodes[target].name + ": named head layers, ready to turn (Face › 360 Head Creator)"); }
-      else { const [x, y] = spot(), r = addFaceCreatorChar(s0, x, y, P, P.kind === "creature" ? "Creature" : "Face Creator character"); S().setScene(r.scene, "Face Creator: new character"); S().select([r.id]); S().say("New character with this face"); }
+      if (tg.id && s0.nodes[tg.id]) {
+        const r = attachFace(s0, tg.id, P, what); if (!r.face) { S().say("Could not put the face on " + tg.name + " (it has no visible shapes)"); return; }
+        S().setScene(r.scene, "Face Creator: face on " + tg.name); S().select([r.face]); S().say("Face on " + tg.name + (what === "head" ? " (whole head)" : " (face only)") + ": named layers, it moves with it");
+      } else { const v = S().view, r = addFaceObject(s0, v.cx, v.cy, P, what); S().setScene(r.scene, "Face Creator: face"); S().select([r.id]); S().say("The face is an object of its own: drag it onto anything, or pick an object and Apply again"); }
       closeFaceCreator();
     };
     const off = mountFaceCreator(root, {
-      P: P0, onApply: apply, applyLabel: target ? "✔ Apply to " + sc.nodes[target].name : "✔ Make character",
-      onNew: (P: FaceParams) => { const s0 = S().doc.scene, [x, y] = spot(), r = addFaceCreatorChar(s0, x, y, P, P.kind === "creature" ? "Creature" : "Face Creator character"); S().setScene(r.scene, "Face Creator: new character"); S().select([r.id]); S().say("New character with this face"); closeFaceCreator(); },
-      onClose: closeFaceCreator, guide: () => openGuide("ch-facecreator"),
+      P: P0, what: what0, onApply: apply, applyLabel: tg.id ? "✔ Put on " + tg.name : "✔ Make face object",
+      onNew: newChar, onClose: closeFaceCreator, guide: () => openGuide("ch-facecreator"),
     });
     return off;
   }, [open, charId]);
   if (!open) return null;
-  return <div className="fcx" ref={box} data-fc-window="1" />;
+  return <div ref={box} data-fc-window="1" />;
 }

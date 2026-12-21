@@ -43,7 +43,7 @@ import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
-import { canTakeFace, faceParamsOf } from "../core/faceCreator/toScene";
+import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -986,11 +986,12 @@ function Panel() {
 // 🙂 Face Creator (owner 2026-12-21): make a human (or creature) face with sliders like MetaHuman, bend any part with FFD, then put it on
 // the character as named head layers that turn in 360
 function FaceCreatorCard({ id }: { id: Id | null }) {
-  const sc = useApp((s) => s.doc.scene), ok = !!id && canTakeFace(sc, id), made = !!id && !!faceParamsOf(sc, id);
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), pick = sel[0] ?? id, tg = targetOf(sc, pick), made = !!faceParamsFor(sc, pick);
+  const what = tg.kind === "none" ? "Nothing picked: the face becomes an object of its own (or ➕ New character in the window)." : tg.kind === "replace" ? `${tg.name}: ✔ Put on replaces its stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...).` : tg.kind === "rig" ? `${tg.name}: the face goes on its head bone (Whole head hides the old head drawing; Face only puts the features on it).` : `${tg.name}: the face goes on this object and moves with it (Face only = eyes, brows, nose, mouth; Whole head = a full head).`;
   return <div className="fc-card">
-    <p className="ced-hint">{!id ? "Make a face with sliders (human or creature), then ➕ a new character with it, or select a stick person first to give it this face." : made ? "This character's face was made in the Face Creator: open it to change any slider; ✔ Apply replaces the head layers." : ok ? "Opens with a new face; ✔ Apply replaces this character's stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...)." : "This character has drawn head views: the Face Creator makes a new character instead."}</p>
+    <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
-      <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(ok ? id : null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
+      <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
     </div>
   </div>;
 }

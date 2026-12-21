@@ -3326,3 +3326,15 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     layers) = later; reference characters from the Hachi Li sheet = later; one-side-only drag; brush pad has no pen pressure; hair is not
     painted strand by strand; hats do not flatten hair; no gradients on hair / skin / brows / beard; FFD lattice is a Bernstein (smooth,
     points sit off the shape) not an interpolating cage; pictures (custom art) do not bend with FFD.
+
+### Face Creator fix round 2026-12-21 (owner: "UI is messed up and not showing up properly"; "face could be created and assign or attach to any object. currently it's just stick on stickman body")
+  - UI: the window sat inside .t2-modepanel, so the app's .sw / .seg / .row / button rules squashed the swatches and labels. Now the
+    window lives in a Shadow DOM (faceCreator.tsx: host [data-fc-window] fixed z 950; the shadow holds <style>FC_CSS</style> + .fcx);
+    keys use composedPath() for the typing check; the guide sits over it (body:has([data-fc-window]) .guide-bg z 1000).
+  - ANY OBJECT (toScene.ts): targetOf (replace = stick / made-here head, rig = any other character, object, none), attachFace(s, id, P,
+    "head" | "features"): rig = a face group bound to the head bone with bindPart (Whole head hides the old head parts); object = wrapped
+    like face.ts addFaceTo (keys / modifiers move to the wrapper); a face made before is refilled in place (extra fcWhat / fcW);
+    addFaceObject = the face on its own. fcFaceIn / faceParamsFor find it again. UI: #fc-what (Whole head / Face only, default Face
+    only for objects), ✔ Put on <name> / Make face object; Face step card works on any picked object.
+  - OWNER RULE FOR THE 360 PHASE: "when made 360 new model remove all the clutter and old settings you have for 360 face model because
+    they are all useless" -> the new 360 replaces the 0.8 face-model settings / 360 Head Creator clutter; do not keep both.

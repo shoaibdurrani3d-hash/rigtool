@@ -95,3 +95,34 @@ describe("Face Creator -> character", () => {
     expect(headLayers(scene, id).map((r) => r.name)).toContain("Horns");
   });
 });
+
+import { addNodes } from "../../src/core/doc";
+import { attachFace, addFaceObject, faceParamsFor, fcFaceIn, targetOf } from "../../src/core/faceCreator/toScene";
+
+describe("Face Creator on any object", () => {
+  const cup = () => addNodes(emptyScene(), [{ id: "cup", kind: "shape", name: "Cup", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 500, y: 400, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 160, h: 200 }, fill: { type: "solid", color: "#c04030" }, stroke: null } as never]);
+  it("face only goes on a plain object and moves with it", () => {
+    const E = engine(), s0 = cup(); expect(targetOf(s0, "cup").kind).toBe("object");
+    const r = attachFace(s0, "cup", E.defaults(), "features"); expect(r.face).toBeTruthy();
+    const f = r.scene.nodes[r.face!], w = r.scene.nodes[f.parent!] as { children: string[]; name: string };
+    expect(w.children).toContain("cup"); expect(w.name).toBe("Cup (with face)");
+    const names = (f as { children: string[] }).children.map((c) => r.scene.nodes[c].name);
+    expect(names).toEqual(expect.arrayContaining(["Eye L", "Eye R", "Nose", "Mouth"])); expect(names).not.toContain("Hair front"); expect(names).not.toContain("Face");
+    expect(fcFaceIn(r.scene, "cup")).toBe(r.face); expect(faceParamsFor(r.scene, "cup")?.eyeSize).toBe(E.defaults().eyeSize);
+    // Apply again on the same object = the same face group refilled, no second wrapper
+    const r2 = attachFace(r.scene, "cup", { ...E.defaults(), eyeSize: 1.4 }, "head"); expect(r2.face).toBe(r.face);
+    expect(r2.scene.root.length).toBe(1); expect((r2.scene.nodes[r.face!] as { children: string[] }).children.map((c) => r2.scene.nodes[c].name)).toContain("Face");
+  });
+  it("face only on a stick person rides its head bone; whole head replaces it", () => {
+    const E = engine(), st = addStickPerson(emptyScene(), 0, 0, 300, "Stick");
+    const r = attachFace(st.scene, st.id, E.defaults(), "features"); expect(r.face).toBeTruthy();
+    expect(rigOfParts(r.scene, st.id)).toContain(r.face);
+    const h = attachFace(st.scene, st.id, E.defaults(), "head"); expect(headLayers(h.scene, st.id).map((q) => q.name)).toContain("Eye L");
+  });
+  it("nothing picked: the face is an object of its own", () => {
+    const E = engine(), r = addFaceObject(emptyScene(), 100, 100, E.defaults(), "head");
+    expect(r.scene.root).toContain(r.id); expect((r.scene.nodes[r.id] as { children: string[] }).children.length).toBeGreaterThan(5);
+  });
+});
+import { rigOf } from "../../src/core/rig";
+const rigOfParts = (s: ReturnType<typeof emptyScene>, id: string) => rigOf(s.nodes[id])!.parts.map((p) => p.node);
