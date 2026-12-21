@@ -59,10 +59,12 @@ export function warpPoint(x: number, y: number, box: Box, L: Lattice): [number, 
 }
 const f2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Bend an absolute M/L/C/Z path: lines become curves and every curve is split in two, so the bend stays smooth. */
-export function warpPath(d: string, box: Box, L: Lattice): string {
+export function warpPath(d: string, box: Box, L: Lattice): string { return warpPathFn(d, (x, y) => warpPoint(x, y, box, L)); }
+/** The same for any point function (the 360 Turn's lattice / move). */
+export function warpPathFn(d: string, fn: (x: number, y: number) => [number, number]): string {
   const t = d.match(/[MLCZ]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || [], out: string[] = [];
   let i = 0, cx = 0, cy = 0, sx = 0, sy = 0;
-  const W = (x: number, y: number) => { const p = warpPoint(x, y, box, L); return f2(p[0]) + " " + f2(p[1]); };
+  const W = (x: number, y: number) => { const p = fn(x, y); return f2(p[0]) + " " + f2(p[1]); };
   const cub = (a: number[], b: number[], c: number[], e: number[]) => {      // split at 0.5 and warp both halves' points
     const m = (p: number[], q: number[]) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const ab = m(a, b), bc = m(b, c), ce = m(c, e), abc = m(ab, bc), bce = m(bc, ce), mid = m(abc, bce);
@@ -84,12 +86,14 @@ const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").repl
 const attrs = (a: Record<string, string>, skip?: Set<string>) => Object.entries(a).filter(([k]) => !skip || !skip.has(k)).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
 
 /** The fragment with every shape bent by the lattice (transforms inside it are baked into the paths). */
-export function warpFrag(frag: string, box: Box, L: Lattice): string {
+export function warpFrag(frag: string, box: Box, L: Lattice): string { return warpFragFn(frag, (x, y) => warpPoint(x, y, box, L)); }
+/** A fragment with every shape moved by a point function (transforms baked; pictures keep their place). */
+export function warpFragFn(frag: string, fn: (x: number, y: number) => [number, number]): string {
   const emit = (e: El, m: M): string => {
     if (SHAPES.has(e.tag)) {
       const d = shapeD(e); if (!d) return "";
       const mm = mul(m, parseTransform(e.attrs.transform));
-      return `<path d="${warpPath(normalizePath(d, mm), box, L)}"${attrs(e.attrs, GEOM_ATTRS)}>${e.kids.map((k) => emit(k, mm)).join("")}</path>`;
+      return `<path d="${warpPathFn(normalizePath(d, mm), fn)}"${attrs(e.attrs, GEOM_ATTRS)}>${e.kids.map((k) => emit(k, mm)).join("")}</path>`;
     }
     if (e.tag === "image" || e.tag === "text") {      // cannot bend: keep it where it is (its own transform plus the baked ones)
       const mm = mul(m, parseTransform(e.attrs.transform));

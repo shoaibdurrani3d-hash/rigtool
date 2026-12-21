@@ -8,12 +8,15 @@ import { useApp } from "./store";
 import { rigOf } from "../core/rig";
 import { addFaceCreatorChar, addFaceObject, attachFace, faceParamsFor, fcFaceIn, fcHeadOf, targetOf, type FaceWhat } from "../core/faceCreator/toScene";
 import type { FaceParams } from "../core/faceCreator";
+import type { FcTurn } from "../core/faceCreator/turn";
+import { setKey } from "../core/anim";
 import { FC_CSS, FC_HTML, mountFaceCreator } from "./faceCreatorUI";
+import { TURN_CSS } from "./faceTurnUI";
 import { openGuide } from "./guideView";
 
-export const useFaceCreator = create<{ open: boolean; charId: Id | null }>(() => ({ open: false, charId: null }));
+export const useFaceCreator = create<{ open: boolean; charId: Id | null; view?: "edit" | "turn" }>(() => ({ open: false, charId: null }));
 /** Open the Face Creator for this object / character (its own face if it was made here), or with nothing picked. */
-export function openFaceCreator(charId: Id | null = null) { useFaceCreator.setState({ open: true, charId }); }
+export function openFaceCreator(charId: Id | null = null, view: "edit" | "turn" = "edit") { useFaceCreator.setState({ open: true, charId, view }); }
 export const closeFaceCreator = () => useFaceCreator.setState({ open: false });
 const S = () => useApp.getState();
 
@@ -33,7 +36,7 @@ export function FaceCreatorWindow() {
     // its own sealed style space (Shadow DOM): the app's panel styles (.row, .sw, .seg, buttons...) cannot reach the window's controls
     if (!styled) { const st = document.createElement("style"); st.dataset.fcx = "1"; st.textContent = "[data-fc-window]{position:fixed;inset:0;z-index:950}body:has([data-fc-window]) .guide-bg{z-index:1000}"; document.head.appendChild(st); styled = true; }
     const sh = box.current.shadowRoot ?? box.current.attachShadow({ mode: "open" });
-    sh.innerHTML = `<style>${FC_CSS}</style><div class="fcx">${FC_HTML}</div>`;
+    sh.innerHTML = `<style>${FC_CSS}${TURN_CSS}</style><div class="fcx">${FC_HTML}</div>`;
     const root = sh.querySelector(".fcx") as HTMLElement;
     const sc = S().doc.scene, tg = targetOf(sc, charId), P0 = faceParamsFor(sc, charId);
     const had = tg.id ? (tg.kind === "object" ? fcFaceIn(sc, tg.id) : fcHeadOf(sc, tg.id) ?? fcFaceIn(sc, tg.id)) : null;
@@ -43,13 +46,18 @@ export function FaceCreatorWindow() {
       const s0 = S().doc.scene;
       if (tg.id && s0.nodes[tg.id]) {
         const r = attachFace(s0, tg.id, P, what); if (!r.face) { S().say("Could not put the face on " + tg.name + " (it has no visible shapes)"); return; }
-        S().setScene(r.scene, "Face Creator: face on " + tg.name); S().select([r.face]); S().say("Face on " + tg.name + (what === "head" ? " (whole head)" : " (face only)") + ": named layers, it moves with it");
+        let sc = r.scene; const tk = (P.turn as FcTurn | undefined)?.take;
+        if (tk && tk.hx.length > 1 && what === "head" && (tg.kind === "replace" || tg.kind === "rig")) {      // ● Record: the mouse turn as Head keys from the playhead
+          const fps = sc.anim?.fps ?? 24, f0 = S().frame, n = Math.round((tk.hx.length / tk.fps) * fps);
+          for (let i = 0; i <= n; i += 2) { const j = Math.min(tk.hx.length - 1, Math.round((i / fps) * tk.fps)); sc = setKey(setKey(sc, tg.id, "rig.hx", f0 + i, tk.hx[j]), tg.id, "rig.hy", f0 + i, tk.hy[j]); }
+        }
+        S().setScene(sc, "Face Creator: face on " + tg.name); S().select([r.face]); S().say("Face on " + tg.name + (what === "head" ? " (whole head)" : " (face only)") + ": named layers, it moves with it");
       } else { const v = S().view, r = addFaceObject(s0, v.cx, v.cy, P, what); S().setScene(r.scene, "Face Creator: face"); S().select([r.id]); S().say("The face is an object of its own: drag it onto anything, or pick an object and Apply again"); }
       closeFaceCreator();
     };
     const off = mountFaceCreator(root, {
       P: P0, what: what0, onApply: apply, applyLabel: tg.id ? "✔ Put on " + tg.name : "✔ Make face object",
-      onNew: newChar, onClose: closeFaceCreator, guide: () => openGuide("ch-facecreator"),
+      onNew: newChar, onClose: closeFaceCreator, guide: () => openGuide("ch-facecreator"), view: useFaceCreator.getState().view,
     });
     return off;
   }, [open, charId]);

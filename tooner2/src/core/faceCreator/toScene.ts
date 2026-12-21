@@ -2,16 +2,17 @@
 // layers (quickFace / F1): Hair back, Ear L / R, Face (skin, shading, outline: the mask for the features), Marks, Nose, Mouth, Eye L / R,
 // Brow L / R, Beard, Hair front, Hat, Glasses, Horns... Fills / gradients / lines / blur / glow are kept; SVG clips become Tooner masks
 // (extra.mask on a group, the clip shape hidden as extra.isMask); pictures become picture rects. The face's sliders are stored on the head
-// group (extra.faceCreator) so "Edit face" opens them again. The head is 360-ready at once (ensure360 + Auto turn, as example 39).
+// group (extra.faceCreator) so "Edit face" opens them again. The head turns with the face's 360 Turn (its angle points become the
+// character's head settings: rig.h360, played by core/head360.ts), Quick Head Turn Setup made if the face has none.
 import type { Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "../types";
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
 import { engine, type FaceParams } from "./index";
 import { addStickPerson } from "../stickPerson";
 import { applyRigs, bindPart, rigOf, setRig } from "../rig";
 import { affApply, affInv, affMul, geomBox, worldAff } from "../geom";
-import { headBone } from "../headLayers";
-import { setAuto } from "../faceModel";
-import { ensure360, setLayout } from "../head360Edit";
+import { ensure360 } from "../head360Edit";
+import { headBone, headLayers, setMasked } from "../headLayers";
+import { defaultTurn, quickTurn, toCharHead, type FcTurn } from "./turn";
 
 type El = ReturnType<typeof parseXML>;
 type M = [number, number, number, number, number, number];
@@ -166,8 +167,7 @@ export function applyFace(s: Scene, charId: Id, P: FaceParams): Scene {
   nodes[charId] = { ...ch, children: ch.children.flatMap((c) => (c === headId ? [hid] : old.includes(c) ? [] : [c])) } as SceneNode;
   let out: Scene = { ...s, nodes, textures: { ...(s.textures ?? {}), ...Object.fromEntries(L.textures.map((t) => [t.id, t])) } };
   if (!prev) out = setRig(out, charId, (q) => ({ ...q, parts: [...q.parts.filter((p) => !old.includes(p.node)), { node: hid, bone: part.bone, bind: part.bind }], order: q.order ? Object.fromEntries(Object.entries(q.order).map(([k, v]) => [k, (v ?? []).flatMap((c) => (c === headId ? [hid] : old.includes(c) ? [] : [c]))])) : q.order }));
-  const e = ensure360(out, charId); out = setLayout(e.scene, charId, "full");
-  out = setAuto(out, charId, true);
+  out = turnOnChar(ensure360(out, charId).scene, charId, hid, P, R * 1.9);
   return applyRigs(out);
 }
 /** A new stick person with this face as its head. */
@@ -233,6 +233,7 @@ export function attachFace(s: Scene, id: Id, P: FaceParams, what: FaceWhat): { s
     if (what === "head") for (const k of heads) out = { ...out, nodes: { ...out.nodes, [k]: { ...out.nodes[k], visible: false } } };      // the old head drawing is hidden (show it again in Layers)
     out = fillFace(out, gid, P, what, width);
     out = bindPart(out, tg.id, gid, hb);
+    if (what === "head") out = turnOnChar(ensure360(out, tg.id).scene, tg.id, gid, P, width);      // the whole head turns with the face's 360 Turn
     return { scene: applyRigs(out), face: gid };
   }
   // any object: wrap it with the face
@@ -260,4 +261,16 @@ export function addFaceObject(s: Scene, x: number, y: number, P: FaceParams, wha
 export function faceParamsFor(s: Scene, id: Id | null): FaceParams | null {
   if (!id) return null; const tg = targetOf(s, id), f = tg.id ? (tg.kind === "object" ? fcFaceIn(s, tg.id) : fcHeadOf(s, tg.id) ?? fcFaceIn(s, tg.id)) : null;
   return f ? (s.nodes[f].extra as unknown as FcExtra).faceCreator : null;
+}
+
+/** The face's 360 Turn on the character: its angle points, lattices and orders as the head's settings (Quick setup made if none), and its
+ *  ✂ masks (clipped by the Face in every view - Cartoon Animator's masks are the same at every point). */
+export function turnOnChar(s: Scene, charId: Id, hid: Id, P: FaceParams, width: number): Scene {
+  const T: FcTurn = P.turn && Object.keys((P.turn as FcTurn).pts ?? {}).length ? (P.turn as FcTurn) : quickTurn(P, (P.turn as FcTurn) ?? defaultTurn());
+  const g = s.nodes[hid] as SceneNode & { children: Id[] }; if (!g) return s;
+  const ids: Record<string, Id> = {}; for (const c of g.children) { const n = s.nodes[c]; if (n && !ids[n.name]) ids[n.name] = c; }
+  let out = setRig(s, charId, (r) => ({ ...r, h360: toCharHead(T, hid, ids, width), hx: r.hx ?? 0, hy: r.hy ?? 0 }));
+  const masked = Object.entries(T.mask ?? {}).filter(([, on]) => on).map(([n]) => ids[n]).filter(Boolean), face = ids.Face;
+  if (face && headLayers(out, charId).length) { const all = Object.values(ids).filter((q) => q !== face); out = setMasked(out, charId, all, false, face); if (masked.length) out = setMasked(out, charId, masked, true, face); }
+  return out;
 }

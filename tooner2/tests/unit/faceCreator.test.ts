@@ -126,3 +126,46 @@ describe("Face Creator on any object", () => {
 });
 import { rigOf } from "../../src/core/rig";
 const rigOfParts = (s: ReturnType<typeof emptyScene>, id: string) => rigOf(s.nodes[id])!.parts.map((p) => p.node);
+
+import { defaultTurn, quickTurn, turnSVG, layersAt, mirrorTurnPoint, layerCentre, setPointXf, toCharHead } from "../../src/core/faceCreator/turn";
+import { padPoints, pkey } from "../../src/core/head360";
+import { applyRigs, setRig } from "../../src/core/rig";
+
+describe("360 Turn", () => {
+  const face = (more = {}) => { const E = engine(), P: any = { ...E.defaults(), ...HUMAN_STARTS[6].p, ...more }; return P; };
+  it("Quick Head Turn Setup fills every point of every layout; frames draw clean (ball optional)", () => {
+    for (const layout of ["quick", "9", "25", "full"] as const) for (const ball of [false, true]) {
+      const P = face(); P.turn = quickTurn(P, { ...defaultTurn(), layout, ball });
+      for (const [x, y] of padPoints(layout)) if (pkey(x, y) !== "0:0") expect(P.turn.pts[pkey(x, y)], layout + pkey(x, y)).toBeTruthy();
+      for (const hx of [-2, -1, -0.5, 0, 0.3, 1, 2]) for (const hy of [-1, 0, 1]) expect(/NaN|undefined|Infinity/.test(turnSVG(P, hx, hy, { id: "q" })), `${layout} ${ball} ${hx} ${hy}`).toBe(false);
+    }
+  });
+  it("turns smoothly: no part jumps between two angles 1% apart (no flipping drawings)", () => {
+    const P = face(); P.turn = quickTurn(P, defaultTurn());
+    for (const n of ["Eye L", "Eye R", "Nose", "Mouth", "Brow R", "Hair front", "Ear L"]) {
+      let prev = layerCentre(P, -1, 0.3, n)!, worst = 0;
+      for (let i = 1; i <= 200; i++) { const c = layerCentre(P, -1 + i / 100, 0.3, n)!; worst = Math.max(worst, Math.hypot(c[0] - prev[0], c[1] - prev[1])); prev = c; }
+      expect(worst, n).toBeLessThan(2.5);      // svg units (the face is ~200 wide): small even steps
+    }
+  });
+  it("the far eye narrows, the near ear comes over the face, the eyes are clipped by the Face", () => {
+    const P = face(); P.turn = quickTurn(P, defaultTurn());
+    const r = layersAt(P, P.turn, 1, 0); expect(r.at["Eye R"].T![0]).toBeLessThan(r.at["Eye L"].T![0]);
+    expect(r.order.indexOf("Ear L")).toBeGreaterThan(r.order.indexOf("Face"));
+    expect(turnSVG(P, 0.8, 0, { id: "m" })).toContain('clip-path="url(#m_fm)"');
+    expect(turnSVG(P, 0.8, 0, { id: "m", masked: false })).not.toContain('clip-path="url(#m_fm)"');
+  });
+  it("Mirror copies a point to the other side with left / right swapped", () => {
+    const P = face(); let t = setPointXf(quickTurn(P, defaultTurn()), "1:0", "Eye L", { x: 0.3 });
+    t = mirrorTurnPoint(t, "1:0"); expect(t.pts["-1:0"].xf!["Eye R"].x).toBeCloseTo(-0.3);
+  });
+  it("Apply: the character's head gets the face's points (layer ids, head units) and turns with rig.hx", () => {
+    const P = face(); P.turn = quickTurn(P, defaultTurn());
+    const { scene, id } = addFaceCreatorChar(emptyScene(), 0, 0, P);
+    const h = rigOf(scene.nodes[id])!.h360!; expect(h.auto).toBe(false); expect(h.layout).toBe("9");
+    const eyeL = headLayers(scene, id).find((q) => q.name === "Eye L")!.id; expect(h.pts["1:0"].xf![eyeL]).toBeTruthy();
+    const at = (hx: number) => { const s = applyRigs(setRig(scene, id, (r) => ({ ...r, hx }))); return s.nodes[eyeL].t.x; };
+    const a = at(0), b = at(0.5), c = at(0.51); expect(b).not.toBeCloseTo(a, 3); expect(Math.abs(c - b)).toBeLessThan(0.5);
+    expect(toCharHead(P.turn, "h", { "Eye L": "e" }, 60).pts["1:0"].xf!.e.x).toBeCloseTo(P.turn.pts["1:0"].xf["Eye L"].x * 60);
+  });
+});

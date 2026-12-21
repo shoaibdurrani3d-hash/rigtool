@@ -3351,3 +3351,32 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     Transform / Deform (lattice or Perspective) / Sprite, Mirror / Copy / Paste / Average, Weight (swap timing), Quick 4 / Normal 9 /
     Advanced 25.
   - Remove all the old 360 face-model clutter (one tab replaces it).
+  - NEXT (owner 2026-12-21, after the 360 Turn): hair made from 2 layers (front + back) with a creation pad like the brows' brush pad,
+    with better options for all kinds of hair: wavy, frizzy, random shapes. Starts with a mockup for the owner's OK.
+    "one for front and one for back side, then I can manage them and fix in different views with FFD and morphing" (the 360 Turn's
+    per-point Transform / Deform on Hair front / Hair back is where they are fixed per view).
+
+### 360 Turn v2 BUILD (2026-12-21; owner: "Build 360 Turn v2")
+  Files: core/faceCreator/turn.ts (the turn model: FcTurn on P.turn by layer NAME, moves in face widths; splitFace, quickTurn =
+  Quick Head Turn Setup rules, layersAt / turnSVG = one frame with ✂ masks clipped by the warped Face, set/reset/mirror/average point,
+  toCharHead = into the character's Head360), ui/faceTurnUI.ts (the 🔄 360 Turn tab inside the Face Creator window: angle pad + yaw /
+  pitch, Layout Quick / Normal / Adv. 25 / 360°, ▶ Preview (Space), ● Record, Onion, Masked view; the face with drag / wheel / Alt+wheel /
+  H on parts and Deform handles; Head track; this face's cards only; Quick setup; Layers (✂ mask, 👁 hide at point, drag = order at
+  point); Fix this point Transform / Deform + Mirror / Copy / Paste / Average / ↺), ffdWarp.ts (warpPathFn / warpFragFn).
+  - ✔ Put on: toScene.turnOnChar writes rig.h360 (auto off, Face Creator layout) from the face's turn (or Quick setup when none) and the
+    ✂ masks; a recorded take is written as rig.hx / rig.hy keys from the playhead (faceCreator.tsx apply).
+  - Old clutter removed from the 360 Head Creator panel (ui/head360.tsx): Face source chips, Auto turn on a ball + Fill all points,
+    Elements table, Smooth Mode, Play turntable / Onion both neighbours, Wrap hair checkbox. A Face Creator head shows only
+    "🔄 Open 360 Turn" (opens the Face Creator on its 360 Turn tab: openFaceCreator(id, "turn")) + ◆ Key head turn. The engine parts
+    stay (Max / Mia / Ben and layered heads still play as before).
+  - Guides: ch-facecreator +7 options (360 Turn tab, pad / layout, Quick setup, Layers ✂ 👁, Fix this point, Mirror..., Preview / Record);
+    ch-head360 lost the 7 removed options.
+  - Checked: unit tests faceCreator + headLayers 23/23; tsc clean; click-through in the app (scratchpad t360/click.cjs) 23/23, 0 page
+    errors, video Tooner2_360Turn_v2_clickthrough.mp4; the turn on the stick person at 8 angles (t360/out/char_sheet.png).
+  - Fixed during the click-through: setT called a missing draw() (every point edit threw after saving), Layout buttons did not switch,
+    yaw / pitch / quick slider tracks were invisible, wheel now sizes the part under the mouse, the edit-only notes bar is hidden in the
+    Turn view, no Deform handles on the Front point.
+  - NOT DONE: Sprite (a drawing swap per point) and ⚖ Weight are not in the Face Creator's 360 Turn (its parts are single drawings);
+    Turn view keys / buttons all click-tested (t360/extra.cjs 12/12: 👁, row drag order, Copy / Paste, Average, Alt+wheel, H, ↺ Part,
+    ↺ Point, Space / Escape);
+    browser test tests/browser/f2head360.cjs and the full suite not run (owner rule); Electron app only through the CI installer.
