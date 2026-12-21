@@ -3338,3 +3338,16 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     only for objects), ✔ Put on <name> / Make face object; Face step card works on any picked object.
   - OWNER RULE FOR THE 360 PHASE: "when made 360 new model remove all the clutter and old settings you have for 360 face model because
     they are all useless" -> the new 360 replaces the 0.8 face-model settings / 360 Head Creator clutter; do not keep both.
+
+### 360 Turn mockup v2 (2026-12-21, waiting for the owner's OK; scratchpad m360/Tooner2_360Turn_mockup_v2.png + preview video)
+  Owner rules for the 360 Turn build:
+  - In 360 mode show only THIS face's small view cards (no other faces).
+  - Smooth transition between views like Cartoon Animator: set points, press Preview, move the mouse = a clean animation with no
+    flipping drawings; Record = the mouse motion as Head keys (like Face Puppet / motion record).
+  - Shape clipping exactly as Cartoon Animator: per-layer ✂ mask clipped by the Face shape, Auto Masking (brows, eyes, mouth),
+    masks the same at every angle point, Masked view.
+  - The sphere (features turning on a ball) is NOT in Cartoon Animator -> optional, OFF by default ("not all faces are spheres").
+    Default = Cartoon Animator's way: Quick Head Turn Setup (max angle per direction, Auto Masking, Auto Layering) + per-point
+    Transform / Deform (lattice or Perspective) / Sprite, Mirror / Copy / Paste / Average, Weight (swap timing), Quick 4 / Normal 9 /
+    Advanced 25.
+  - Remove all the old 360 face-model clutter (one tab replaces it).
