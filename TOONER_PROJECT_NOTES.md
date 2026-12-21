@@ -3380,3 +3380,14 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     Turn view keys / buttons all click-tested (t360/extra.cjs 12/12: 👁, row drag order, Copy / Paste, Average, Alt+wheel, H, ↺ Part,
     ↺ Point, Space / Escape);
     browser test tests/browser/f2head360.cjs and the full suite not run (owner rule); Electron app only through the CI installer.
+
+### Hair mockup (2026-12-21, waiting for the owner's OK; scratchpad hairm/ + Tooner2_Hair_mockup.png + _turn.mp4)
+  Owner: "2 layer creation option like you have for eye brows ... wavy, frizzy and random shapes"; "one for front and one for back side,
+  then I can manage them and fix in different views with FFD and morphing".
+  Design shown: Hair front (cap + fringe + side locks) and Hair back (mass + clumps), each a list of LOCKS (guide stroke root -> tip +
+  shape). Lock pad (like the brow pad: draw = new lock, Move / Delete / ⇋ Mirror / Undo / Clear), 〰 Lock guides tool on the face,
+  Lock shape Straight / Wavy / Curly / Frizzy / Spiky / Zigzag / Random, Tip Pointed / Round / Blunt / Split / Curl, layer settings
+  (wave, wave size, curl, frizz, flyaways, random 🎲, width, taper, volume, length, shine, parting), picked-lock overrides, the 26
+  styles kept as "Start from" presets. 360 Turn: both layers turn; per point ▦ Deform (FFD) and ✎ Lock morph, blended between points.
+  Prototype generator: scratchpad hairm/hairgen.ts (plugs into X.hairParts). Known in the prototype: side-lock roots show a small knot
+  at the temple when turned (to hide under the cap in the build).
