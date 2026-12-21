@@ -54,7 +54,7 @@ function parseCSS(text: string): { sel: string; decl: Record<string, string> }[]
 const parseDecl = (s: string) => { const d: Record<string, string> = {}; for (const kv of s.split(";")) { const i = kv.indexOf(":"); if (i > 0) d[kv.slice(0, i).trim().toLowerCase()] = kv.slice(i + 1).trim(); } return d; };
 
 // ---- transforms ------------------------------------------------------------------------------------------------
-function parseTransform(s: string | undefined): M {
+export function parseTransform(s: string | undefined): M {
   let m = I;
   if (!s) return m;
   for (const t of s.matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
@@ -131,8 +131,8 @@ export function normalizePath(d: string, m: M = I): string {
   return out.join(" ");
 }
 const K = 0.5523;
-function ellipseD(cx: number, cy: number, rx: number, ry: number) { return `M ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * K} ${cx + rx * K} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * K} ${cy + ry} ${cx - rx} ${cy + ry * K} ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * K} ${cx - rx * K} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * K} ${cy - ry} ${cx + rx} ${cy - ry * K} ${cx + rx} ${cy} Z`; }
-function rectD(x: number, y: number, w: number, h: number, rx: number, ry: number) {
+export function ellipseD(cx: number, cy: number, rx: number, ry: number) { return `M ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * K} ${cx + rx * K} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * K} ${cy + ry} ${cx - rx} ${cy + ry * K} ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * K} ${cx - rx * K} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * K} ${cy - ry} ${cx + rx} ${cy - ry * K} ${cx + rx} ${cy} Z`; }
+export function rectD(x: number, y: number, w: number, h: number, rx: number, ry: number) {
   rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
   if (!rx && !ry) return `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;
   const kx = rx * K, ky = ry * K;

@@ -3283,3 +3283,46 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     converted into h360 sprite points; Face step faces do not read depth / turn from the Elements list; a one-drawing head from 95° to
     115° is a colour fade, not a drawn back view (draw back / side sprites for a true one, as in CTA); the back of Max's head flips its
     uneven detail at exactly ±180° (1.4 % of the head, under the pop limit, also in 0.7); not compared side by side with CTA frames yet.
+
+## FACE CREATOR: SLIDER FACE MAKER IN THE APP (2026-12-21; owner: "Build Face Creator"; approved mockup v3, scratchpad fcm2)
+  - Owner direction: first a powerful slider / option front face creator like MetaHuman for 2D, then 360, then expressions. Mid-build:
+    "add FFD modifier so any part that not align we can make it just few clicks"; "the creature ... make it separate, with its own
+    randomizer and settings, the main one should only work with human faces"; "randomizer now giving very distorted unrealistic result,
+    make it as it was working before. and also the caricature slider should work as it was before".
+  - ENGINE src/core/faceCreator/: parts/*.ts = the mockup v3 engine kept as plain JS (// @ts-nocheck, each file install(X) in order
+    lib, core, eyes, brows, nose, mouth, ears, hair, beard, extras; 463 controls in 12 groups). index.ts = typed facade engine(),
+    HUMAN_STARTS (14), CREATURE_STARTS (Zombie, Vampire, Demon, Ghost, Goblin, Ghoul), randomHuman, randomCreature.
+    · Human / Creature: P.kind ("human" default). derive() puts every creature key (X.CREATURE_KEYS = group Creature FX + iris / pupil /
+      eye glows + teethSharp + fangs) and creature options (X.CREATURE_OPTS: pupil slit / cross / star, mouth monster, ear sharp) back to
+      default unless kind = creature.
+    · Random + Caricature as v1: X.CLASSIC = the v1 slider keys. randomHuman randomises only those, inside their ORIGINAL ranges (a0 / b0,
+      before the v2 doubling) = realistic faces. Caricature scales only CLASSIC keys; after the macros every slider is clamped to its
+      original range +50% (v1's rule) unless the user typed a bigger value.
+    · FFD (ffdWarp.ts): P.ffd[part] = { n, d[(n+1)^2] } Bernstein lattice offsets in units of the part's box (+8% pad) in the part's own
+      space; X.ffd(P, part, body) hook in X.place and the per-side eyes / brows / ears groups (both sides share it, mirrored); hair = one
+      box over back + front (X.ffdFix). Shapes are rebuilt as paths (transforms baked, lines -> curves, each curve split in 2); images keep
+      their place. X.WANT_BOX makes the render report boxes (X.FFD_BOX) for the UI.
+    · render(P, { layers: true }) wraps each layer in <g data-layer> (Hat back, Aura, Hair back, Neck, Shirt, Ears, Face, Marks, Nose,
+      Mouth, Eyes, Brows, Beard, Hair front, Accessories, Creature FX).
+  - APPLY (faceCreator/toScene.ts): faceToLayers converts the layered SVG to Tooner nodes: fills / linear + radial gradients (bbox units ->
+    local), strokes, opacity, blur (feGaussianBlur), glow (feFlood filters), evenodd, pictures (rect + texture fill), SVG clip -> a hidden
+    extra.isMask shape + extra.mask on a "(masked)" group. Head layers: Hair back, Ear L / R, Face (skin + shading + outline in ONE group:
+    it stays when the head turns and is the features' mask), Marks, Nose, Mouth, Eye L / R, Brow L / R, Beard, Hair front, Hat, Glasses,
+    Horns, Creature FX (neck + shirt left out). applyFace(scene, charId, P): replaces a stick head (Head / Face nodes) or the face made
+    here before (head group extra.faceCreator = P, re-edit), rig part rebound, ensure360 + Full 360 + Auto turn (as example 39).
+    addFaceCreatorChar = a new stick person with it. canTakeFace / faceParamsOf / fcHeadOf.
+  - UI: src/ui/faceCreatorUI.ts = the mockup UI (DOM, ids fc-*, CSS scoped .fcx, // @ts-nocheck) + 🙂 Human face / 🧟 Creature tabs
+    (each mode keeps its own face + undo; Creature rail: Skin & rot, Eyes FX, Mouth & teeth, Horns & ears, Blood, Ghost & aura, More),
+    ▦ FFD (click a part, drag lattice points; 3x3 / 4x4 / 5x5, ↺ Part / ↺ All; window pointer listeners), ➕ New character, ✔ Apply to
+    <character> / Make character, ✕ (Esc). Keys stay inside the window (capture listener, F5 / Ctrl+R still blocked by the app).
+    src/ui/faceCreator.tsx = React host (useFaceCreator, openFaceCreator(charId)), mounted in Character Panel; Face step card
+    "🙂 Face Creator" (FaceCreatorCard in modes/character.tsx: Open / Edit face). 📖 opens guide ch-facecreator over the window.
+  - gen/svg.ts: parseTransform, ellipseD, rectD now exported (no change in behaviour).
+  - Tests: unit faceCreator (engine renders every start face, human never shows creature keys, random within classic ranges, caricature
+    bound, random creature keeps the face, FFD identity + bend, layers mode, Apply named / masked / 360 layers, re-apply, stick person,
+    creature horns). Click-through in the app (scratchpad fcb/click.cjs, 29 checks, 0 page errors) + process video.
+  - NOT DONE (Face Creator): 360 views of the made face are only the existing Auto turn (nose / mouth / beard are not masked at the edge,
+    the beard role is a guess, no side / back drawings) = next phase; expressions (Face Key Editor / Puppet / Sprite Editor on these
+    layers) = later; reference characters from the Hachi Li sheet = later; one-side-only drag; brush pad has no pen pressure; hair is not
+    painted strand by strand; hats do not flatten hair; no gradients on hair / skin / brows / beard; FFD lattice is a Bernstein (smooth,
+    points sit off the shape) not an interpolating cage; pictures (custom art) do not bend with FFD.

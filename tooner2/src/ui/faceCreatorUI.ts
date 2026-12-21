@@ -1,0 +1,354 @@
+// @ts-nocheck
+// Face Creator window (Character › Face): the approved mockup v3 UI in the app (full screen, scoped under .fcx), plus Human / Creature
+// modes (owner 2026-12-21: the main creator is human only; creatures have their own settings, start faces and 🎲), the per-part FFD
+// lattice and Apply to character. Plain DOM like the mockup: the window builds and binds its own controls.
+import { engine, HUMAN_STARTS, CREATURE_STARTS, randomHuman, randomCreature, latticeZero, latticeUsed } from "../core/faceCreator";
+
+export const CRE_ICON: Record<string, string> = { "Skin & rot": "🧟", "Eyes FX": "👁", "Mouth & teeth": "🦷", "Horns & ears": "😈", Blood: "🩸", "Ghost & aura": "👻", "More (lines, position, art)": "✎" };
+export const CRE_GROUPS: { n: string; keys: string[] }[] = [
+  { n: "Skin & rot", keys: ["skin", "sockets", "socketCol", "veinsFace", "veinFaceCol", "cracks", "spots", "spotCol", "stitches"] },
+  { n: "Eyes FX", keys: ["sclera", "eyeCol", "pupil", "pupilShape", "pupilCol", "irisGlowIn", "irisGlowOut", "irisGlowR", "irisGlowCol", "pupilGlowIn", "pupilGlowOut", "pupilGlowR", "pupilGlowCol", "eyeGlow", "eyeGlowCol", "veins", "veinCol"] },
+  { n: "Mouth & teeth", keys: ["mouthOpen", "openRound", "mouthIn", "teethH", "teethN", "teethSharp", "fangs", "lowerTeeth", "teethRand", "teethCrooked", "teethMissing", "teethDirt", "gums", "tongueSize", "tongueOut", "insideCol", "teethCol", "gumCol", "tongueCol", "lipCol"] },
+  { n: "Horns & ears", keys: ["horns", "hornSize", "hornCol", "earStyle", "earSize", "earOut", "earPoint", "earSharp"] },
+  { n: "Blood", keys: ["blood", "bloodFrom", "bloodCol"] },
+  { n: "Ghost & aura", keys: ["ghost", "aura", "auraCol"] },
+];
+export const FC_CSS = '.fcx{--bg:#15161a;--pan:#1d1f25;--pan2:#24272f;--line:#30343d;--tx:#e6e7ea;--mut:#9095a0;--acc:#3b82f6;--acc2:#2563eb;--ok:#36c08a;--warn:#e5484d}\n.fcx *{box-sizing:border-box}\n\n.fcx{background:var(--bg);color:var(--tx);font:13px/1.35 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;overflow:hidden}\n.fcx button{font:inherit;color:inherit;background:var(--pan2);border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}\n.fcx button:hover{border-color:#4a5060}\n.fcx button.on{background:var(--acc2);border-color:var(--acc)}\n.fcx #fc-top{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--pan);border-bottom:1px solid var(--line)}\n.fcx #fc-top h1{font-size:14px;margin:0 10px 0 2px;font-weight:600}\n.fcx #fc-top h1 small{color:var(--mut);font-weight:400;margin-left:6px}\n.fcx #fc-top .sp{flex:1}\n.fcx #fc-top .tab{border-radius:6px 6px 0 0;border-bottom:none;background:transparent;color:var(--mut)}\n.fcx #fc-top .tab.on{background:var(--pan2);color:var(--tx);border-color:var(--line)}\n.fcx #fc-top .tab.off{opacity:.45;cursor:default}\n.fcx #fc-main{flex:1;display:flex;min-height:0}\n.fcx #fc-rail{width:176px;background:var(--pan);border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:3px;overflow:auto}\n.fcx .sec{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid transparent;background:transparent;padding:7px 8px}\n.fcx .sec .ic{width:20px;text-align:center}\n.fcx .sec .nm{flex:1}\n.fcx .sec .ct{background:#3a3f4b;border-radius:9px;padding:0 6px;font-size:11px;color:#cfd3da}\n.fcx .sec.on{background:var(--pan2);border-color:var(--line)}\n.fcx .sec.on .nm{color:#fff;font-weight:600}\n.fcx #fc-centre{flex:1;display:flex;flex-direction:column;min-width:0}\n.fcx #fc-tools{display:flex;gap:5px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;overflow-x:auto}\n.fcx #fc-tools button{padding:5px 8px}\n.fcx #fc-tools .sep{width:1px;height:20px;background:var(--line);margin:0 3px}\n.fcx #fc-stage{flex:1;position:relative;min-height:0;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px;background:radial-gradient(ellipse at 50% 40%,#2b2e36,#191b20 70%)}\n.fcx #fc-canvas{position:relative;height:100%;aspect-ratio:400/470;max-width:100%}\n.fcx #fc-face,.fcx #fc-hand{position:absolute;inset:0;width:100%;height:100%}\n.fcx #fc-face svg{width:100%;height:100%;display:block}\n.fcx #fc-hand{overflow:visible;pointer-events:none}\n.fcx #fc-hand .hd{pointer-events:all}\n.fcx #fc-face [data-part]{cursor:move}\n.fcx #fc-face [data-part]:hover{filter:drop-shadow(0 0 2px #3b82f6)}\n.fcx .hd .hit{fill:transparent;cursor:grab}\n.fcx .hd .dot{fill:#fff;stroke:var(--acc2);stroke-width:2;pointer-events:none}\n.fcx .hd .ghost{fill:none;stroke:#fff;stroke-width:1;opacity:.35;pointer-events:none}\n.fcx .hd:hover .dot{fill:var(--acc)}\n.fcx #fc-tip{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#000a;padding:4px 10px;border-radius:12px;opacity:0;transition:opacity .15s;pointer-events:none}\n.fcx #fc-refImg{display:none;height:100%;max-width:45%;object-fit:contain;border-radius:6px;border:1px solid var(--line)}\n.fcx #fc-stage.hasref #fc-refImg{display:block}\n.fcx #fc-stage.over #fc-refImg{position:absolute;max-width:none;left:50%;transform:translateX(-50%);pointer-events:none;z-index:2;border:none}\n.fcx #fc-refBar{display:none;gap:6px;align-items:center;position:absolute;right:12px;top:10px;background:#000a;padding:4px 6px;border-radius:8px;z-index:3}\n.fcx #fc-strip{border-top:1px solid var(--line);background:var(--pan);padding:6px 10px 8px}\n.fcx #fc-strip .t{color:var(--mut);font-size:12px;margin-bottom:4px}\n.fcx #fc-strip .t b{color:var(--tx);font-weight:600}\n.fcx #fc-starts{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}\n.fcx .st{padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:94px;background:#d9d3c8;color:#222;border:2px solid transparent}\n.fcx .st.on{border-color:var(--acc)}\n.fcx .st span{font-size:11px}\n.fcx .st svg{display:block}\n.fcx #fc-panel{width:340px;background:var(--pan);border-left:1px solid var(--line);overflow:auto;padding:8px}\n.fcx .card{background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:6px 10px 8px;margin-bottom:8px}\n.fcx .card .ch{display:flex;align-items:center;gap:6px;font-weight:600;padding:2px 0 6px;border-bottom:1px solid var(--line);margin-bottom:4px}\n.fcx .card .ch span{flex:1}\n.fcx .card .ch small{color:var(--mut);font-weight:400}\n.fcx .card .ch .gd,.fcx .card .ch .mini{padding:1px 6px}\n.fcx .glob{border-color:#3b4a66;background:#222a38}\n.fcx .row{padding:5px 0 3px}\n.fcx .row .lab{display:flex;justify-content:space-between;align-items:center}\n.fcx .row .val{font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums}\n.fcx .row.mod .val{color:#8fb7ff}\n.fcx .trk{position:relative;height:18px;display:flex;align-items:center}\n.fcx .trk .def{position:absolute;top:3px;width:2px;height:12px;background:#596071;margin-left:-1px;pointer-events:none}\n.fcx input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--p),#3a3f4b var(--p));outline:none;position:relative}\n.fcx input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--acc2);cursor:pointer}\n.fcx input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--acc2)}\n.fcx .ends{display:flex;justify-content:space-between;font-size:10.5px;color:#737a87;margin-top:-1px}\n.fcx .seg{display:flex;gap:3px;margin-top:4px;flex-wrap:wrap}\n.fcx .seg button{flex:1;padding:4px 4px;font-size:12px}\n.fcx .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:4px}\n.fcx .grid button{padding:4px 2px;font-size:12px}\n.fcx .sw{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}\n.fcx .sw button{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid #0006}\n.fcx .sw button.on{outline:2px solid #fff;outline-offset:1px}\n.fcx input[type=color]{width:30px;height:20px;border:none;background:none;padding:0}\n.fcx #fc-notes{display:flex;gap:8px;padding:6px 10px;background:#111216;border-top:1px solid var(--line);font-size:12px;color:#b8bcc6}\n.fcx #fc-notes div{flex:1}\n.fcx #fc-notes b{display:inline-block;background:var(--warn);color:#fff;border-radius:50%;width:17px;height:17px;text-align:center;font-size:11px;line-height:17px;margin-right:5px}\n.fcx #fc-side{width:350px;display:flex;flex-direction:column;background:var(--pan);border-left:1px solid var(--line)}\n.fcx #fc-side #fc-panel{width:auto;border-left:none;flex:1}\n.fcx #fc-findbox{padding:8px 8px 0}\n.fcx #fc-find{width:100%;background:#111318;border:1px solid var(--line);border-radius:6px;color:var(--tx);padding:7px 10px;font:inherit}\n.fcx .sub{font-weight:600;color:#cfd6e4;background:#2c303a;margin:8px -10px 2px;padding:5px 10px;cursor:pointer;font-size:12.5px;letter-spacing:.2px}\n.fcx .sub.cl{color:#9aa1ad}\n.fcx .subb.cl{display:none}\n.fcx .seg.small{margin:2px 0 4px}\n.fcx .seg.small button{padding:3px 4px;font-size:11.5px}\n.fcx .hairgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:4px}\n.fcx .hth{padding:2px;background:#d9d3c8;color:#222;display:flex;flex-direction:column;align-items:center;font-size:10px;line-height:1.1;border:2px solid transparent}\n.fcx .hth.on{border-color:var(--acc)}\n.fcx .hth svg{display:block;width:100%;height:auto}\n.fcx .sw .auto{width:auto;height:22px;border-radius:11px;padding:0 7px;font-size:11px;background:#30343d}\n.fcx .artbox{display:flex;gap:6px;align-items:center;margin-top:4px}\n.fcx .artbox img{width:44px;height:44px;object-fit:contain;background:#fff3;border-radius:4px}\n.fcx .artbox .wide{flex:1;border-style:dashed}\n.fcx .pad{width:100%;height:110px;border-radius:6px;cursor:crosshair;margin:4px 0;touch-action:none;background:#f2e6da}\n.fcx .empty{color:var(--mut)}\n.fcx #fc-fam{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20}\n.fcx #fc-famIn{background:var(--pan);border:1px solid var(--line);border-radius:10px;width:min(1240px,96vw);height:min(760px,92vh);display:flex;overflow:hidden}\n.fcx .famL{width:300px;padding:12px;border-right:1px solid var(--line);overflow:auto}\n.fcx .ft{font-weight:600;font-size:15px;margin-bottom:8px}\n.fcx .fbase{background:#d9d3c8;border-radius:8px;display:flex;flex-direction:column;align-items:center;color:#333;padding:4px;margin-bottom:8px}\n.fcx .fbase small{font-size:11px}\n.fcx .lk{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;font-size:12px;margin-bottom:8px}\n.fcx .lk b{grid-column:1/3;margin-bottom:2px}\n.fcx .famR{flex:1;padding:12px;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;overflow:auto;align-content:start}\n.fcx .fv{background:#d9d3c8;padding:2px;border:2px solid transparent}\n.fcx .fv.on{border-color:var(--acc)}\n.fcx .fv svg{width:100%;height:auto;display:block}\n.fcx .fhint{grid-column:1/-1;color:var(--mut);font-size:12px}\n.fcx .vr{display:flex;align-items:center;gap:4px}\n.fcx .mul{padding:0 5px;font-size:10.5px;line-height:16px;border-radius:4px;color:var(--mut)}\n.fcx .mul.on{color:#fff}\n.fcx .num{width:58px;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--mut);font:inherit;font-weight:500;text-align:right;padding:0 2px}\n.fcx .num:hover,.fcx .num:focus{border-color:var(--line);background:#111318;outline:none;color:var(--tx)}\n.fcx .row.mod .num{color:#8fb7ff}\n.fcx .mulsel{color:var(--mut);font-size:12px;display:flex;align-items:center;gap:4px}\n.fcx .mulsel select{background:var(--pan2);color:var(--tx);border:1px solid var(--line);border-radius:5px;padding:3px}\n.fcx{position:fixed;inset:0;z-index:950;height:100vh;width:100vw}\n.fcx .sep2{width:10px}\n.fcx #fc-top #fc-close{padding:5px 11px}\n.fcx #fc-ffdbar select{background:var(--pan2);color:var(--tx);border:1px solid var(--line);border-radius:5px;padding:3px}\n.fcx #fc-ffdbar b{color:#8fb7ff;font-weight:600}\n.fcx.cre #fc-rail .sec.on{border-color:#6a3a7a;background:#2a2230}\n.fcx #fc-hand .fp .dot{fill:#fff;stroke:#3b82f6}\nbody:has(.fcx) .guide-bg{z-index:1000}\n';
+export const FC_HTML = '\n<div id="fc-top">\n  <h1>🙂 Face Creator <small>Character › Face · front</small></h1>\n  <button class="tab on" data-mode="human" title="Human faces: every slider, start face and 🎲 Random makes a human face">🙂 Human face</button><button class="tab" data-mode="creature" title="Creatures: their own settings, start faces and 🎲 Random, on top of the human face">🧟 Creature</button><button class="tab off" title="Next step, after your OK">360 views (next)</button><button class="tab off" title="Later step">Expressions (later)</button>\n  <span class="sp"></span>\n  <button id="fc-load">📂 Open face</button><button id="fc-save">💾 Save face</button><button id="fc-svg">⬇ Export SVG</button><span class="sep2"></span><button id="fc-new" title="A new stick person with this face as its head (360-ready layers)">➕ New character</button><button id="fc-apply" class="on" title="Put this face on the character as its head">✔ Apply to character</button><button id="fc-close" title="Close (Esc)">✕</button>\n</div>\n<div id="fc-main">\n  <nav id="fc-rail"></nav>\n  <section id="fc-centre">\n    <div id="fc-tools">\n      <button id="fc-undo" title="Undo (Ctrl+Z)">↶</button><button id="fc-redo" title="Redo (Ctrl+Y)">↷</button><span class="sep"></span>\n      <button id="fc-rnd" title="A random human face">🎲 Random</button><button id="fc-rndAll" title="A new random face with a random creature on it" style="display:none">🎲 Face + creature</button><button id="fc-rst" title="Reset all">↺ Reset</button><button id="fc-fambtn" title="Lock parts of this face and make look-alike characters">👪 Look-alikes</button><span class="sep"></span>\n      <button id="fc-hnd" class="on" title="Drag the dots on the face">✥ Handles</button><button id="fc-sym" class="on" title="Symmetry on: both sides move together">⇋ Symmetry</button>\n      <button id="fc-cmp" title="Hold to see the default face">◐ Compare</button><span class="sep"></span><button id="fc-ffd" title="FFD: click a part, drag the lattice points to bend it (stays on the part when sliders change)">▦ FFD</button><span id="fc-ffdbar" style="display:none;align-items:center;gap:5px">Part: <b id="fc-ffdpart">click a part</b><select id="fc-ffdn" title="Lattice points"><option value="2">3×3</option><option value="3" selected>4×4</option><option value="4">5×5</option></select><button id="fc-ffdreset" title="Take the bend off this part">↺ Part</button><button id="fc-ffdall" title="Take every bend off">↺ All</button></span><span class="sep"></span>\n      <button id="fc-refBtn" title="Put your reference picture next to or over the face">🖼 Reference</button><span class="sep"></span><label class="mulsel" title="Make every slider reach further">Slider range <select id="fc-mulAll"><option value="1">×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select></label>\n    </div>\n    <div id="fc-stage">\n      <img id="fc-refImg" alt="">\n      <div id="fc-canvas"><div id="fc-face"></div><svg id="fc-hand"></svg></div>\n      <div id="fc-tip"></div>\n      <div id="fc-refBar"><button data-m="side" class="on">Side by side</button><button data-m="over">Over</button><input id="fc-refOp" type="range" min="0.1" max="0.9" step="0.05" value="0.5" style="--p:50%;width:80px"><button id="fc-refX">✕</button></div>\n    </div>\n    <div id="fc-strip"><div class="t"><b>Start from</b> — each one is only slider values; pick one, then change anything.</div><div id="fc-starts"></div></div>\n  </section>\n  <aside id="fc-side"><div id="fc-findbox"><input id="fc-find" type="text" placeholder="🔍 Find a setting (e.g. teeth, glow, hat)…"></div><div id="fc-panel"></div></aside>\n</div>\n<div id="fc-notes">\n  <div><b>1</b>Drag any part on the face to move it (wheel = size, Alt+wheel = rotate, double-click = reset). Every slider: ×1/×2/×5/×10 range or type any value.</div>\n  <div><b>2</b>▦ FFD: click a part, drag the lattice points to bend it into place; the bend stays when you change sliders and goes onto the character.</div>\n  <div><b>3</b>🧟 Creature is its own mode (its own settings, start faces and 🎲). ✔ Apply puts the face on the character as named head layers, ready to turn in 360.</div>\n</div>\n<input id="fc-refFile" type="file" accept="image/*" hidden><input id="fc-loadFile" type="file" accept=".json" hidden><div id="fc-fam"><div id="fc-famIn"></div></div>\n';
+
+export function mountFaceCreator(root, opts) {
+'use strict';
+const E = engine(), FC = { SCHEMA: E.S, BY: E.BY, GROUPS: E.GROUPS, ICON: E.ICON, HAIR: E.HAIR, defaults: E.defaults, render: E.render, handles: E.handles, X: E }, S = FC.SCHEMA, BY = FC.BY, X = FC.X, ICON = Object.assign({}, FC.ICON, CRE_ICON);
+// Human / Creature (owner 2026-12-21): the main creator is human faces only; creatures are their own mode with their own settings,
+// start faces and 🎲 randomizer
+let mode = opts.P && opts.P.kind === 'creature' ? 'creature' : 'human';
+const HUMAN_GROUPS = FC.GROUPS.filter(g => g !== 'Global' && g !== 'Creature FX');
+const CRE_SET = new Set(X.CREATURE_KEYS);
+const creList = g => { const used = new Set(CRE_GROUPS.flatMap(c => c.keys)); const keys = g === 'More (lines, position, art)' ? S.filter(s => s.grp === 'Creature FX' && !used.has(s.k)).map(s => s.k) : (CRE_GROUPS.find(c => c.n === g) || { keys: [] }).keys; return keys.map(k => BY[k]).filter(Boolean).map((s, i) => (i === 0 ? s : Object.assign({}, s, { h: undefined }))); };
+const GROUPS_NOW = () => (mode === 'creature' ? CRE_GROUPS.map(c => c.n).concat(['More (lines, position, art)']) : HUMAN_GROUPS);
+const inGroup = g => (mode === 'creature' ? creList(g) : S.filter(s => s.grp === g));
+const START_NOW = () => (mode === 'creature' ? CREATURE_STARTS : HUMAN_STARTS);
+let ffdOn = false, ffdN = 3, other = null;
+const LOCKS = [
+  { n: 'Face shape', test: s => s.grp === 'Head' && s.t !== 'c' }, { n: 'Eyes', test: s => s.grp === 'Eyes' && s.t !== 'c' }, { n: 'Brows', test: s => s.grp === 'Brows' && s.t !== 'c' },
+  { n: 'Nose', test: s => s.grp === 'Nose' && s.t !== 'c' }, { n: 'Mouth', test: s => s.grp === 'Mouth' && s.t !== 'c' }, { n: 'Ears', test: s => s.grp === 'Ears' && s.t !== 'c' },
+  { n: 'Hair style', test: s => s.grp === 'Hair' && s.t !== 'c' }, { n: 'Facial hair', test: s => s.grp === 'Facial hair' && s.t !== 'c' }, { n: 'Accessories & marks', test: s => s.grp === 'Marks & accessories' },
+  { n: 'Creature FX', test: s => s.grp === 'Creature FX' }, { n: 'Skin colour', test: s => s.k === 'skin' }, { n: 'Hair colour', test: s => ['hairCol', 'browCol', 'beardCol', 'hairHi'].includes(s.k) },
+  { n: 'Eye colour', test: s => s.grp === 'Eyes' && s.t === 'c' }, { n: 'Shading & lines', test: s => s.grp === 'Colour & shading' }, { n: 'Age', test: s => s.k === 'age' }, { n: 'Gender', test: s => s.k === 'gender' },
+];
+
+let mulAll = 1, mulRow = {}, sel = null;
+let P = Object.assign(FC.defaults(), opts.P ? JSON.parse(JSON.stringify(opts.P)) : {}), cur = mode === 'creature' ? CRE_GROUPS[0].n : 'Head', hist = [], fut = [], showHandles = true, refImg = null, refMode = 'side', refOp = 0.5, startIdx = -1, query = '', closed = new Set(), hairSex = 'all', hairLvl = 'all';
+let famLocks = new Set(['Skin colour', 'Hair colour', 'Eye colour', 'Shading & lines', 'Creature FX', 'Gender', 'Face shape']), famAmt = 0.45, famCol = 0.35, famAge = 0.3, famRes = [], famBase = null;
+const $ = s => root.querySelector(s);
+const clone = o => JSON.parse(JSON.stringify(o));
+const snap = () => JSON.stringify(P);
+function push() { hist.push(snap()); if (hist.length > 200) hist.shift(); fut = []; }
+function undo() { if (!hist.length) return; fut.push(snap()); P = JSON.parse(hist.pop()); all(); }
+function redo() { if (!fut.length) return; hist.push(snap()); P = JSON.parse(fut.pop()); all(); }
+const MULS = [1, 2, 5, 10];
+function rangeOf(s) {
+  const m = mulRow[s.k] || mulAll; let a = s.a, b = s.b;
+  if (m !== 1) { a = s.d - (s.d - s.a) * m; b = s.d + (s.b - s.d) * m; if ((s.a0 ?? s.a) >= 0) a = Math.max(a, 0); }
+  if (s.min != null) a = Math.max(a, s.min); if (s.max != null) b = Math.min(b, s.max);
+  if (s.step === 1) { a = Math.round(a); b = Math.round(b); }
+  return { a, b, m };
+}
+const hardClamp = (s, v) => { if (s.min != null) v = Math.max(v, s.min); if (s.max != null) v = Math.min(v, s.max); if ((s.a0 ?? s.a) >= 0 && v < 0) v = 0; return v; };
+const fmt = (s, v) => (s.step === 1 ? String(Math.round(v)) : Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2));
+const isMod = s => JSON.stringify(P[s.k]) !== JSON.stringify(s.d);
+const visible = s => (!s.vis || s.vis(P)) && (mode === 'creature' || !CRE_SET.has(s.k));
+
+function rail() {
+  $('#fc-rail').innerHTML = GROUPS_NOW().map(g => { const c = inGroup(g).filter(isMod).length; return `<button class="sec${g === cur && !query ? ' on' : ''}" data-g="${g}"><span class="ic">${ICON[g]}</span><span class="nm">${g}</span>${c ? `<span class="ct">${c}</span>` : ''}</button>`; }).join('');
+  root.querySelectorAll('#fc-rail .sec').forEach(b => (b.onclick = () => { cur = b.dataset.g; query = ''; $('#fc-find').value = ''; rail(); panel(); $('#fc-panel').scrollTop = 0; }));
+}
+function ctl(s) {
+  const v = P[s.k], mod = isMod(s) ? ' mod' : '';
+  if (s.t === 'r') {
+    const Rg = rangeOf(s), pct = Math.max(0, Math.min(100, (v - Rg.a) / (Rg.b - Rg.a) * 100)), dpct = (s.d - Rg.a) / (Rg.b - Rg.a) * 100;
+    return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span><span class="vr"><button class="mul${Rg.m > 1 ? ' on' : ''}" title="Range multiplier: click for ×1 / ×2 / ×5 / ×10">×${Rg.m}</button><input class="val num" type="number" step="any" value="${fmt(s, v)}" title="Type any value"></span></div><div class="trk"><i class="def" style="left:${dpct}%"></i><input type="range" min="${Rg.a}" max="${Rg.b}" step="${s.step || 0.01}" value="${v}" style="--p:${pct}%"></div><div class="ends"><span>${s.lo}</span><span>${s.hi}</span></div></div>`;
+  }
+  if (s.t === 's') { const oo = mode === 'creature' ? s.o : s.o.filter(o => !(X.CREATURE_OPTS[s.k] || []).includes(o)); return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><div class="${oo.length <= 4 ? 'seg' : 'grid'}">${oo.map(o => `<button class="${o === v ? 'on' : ''}" data-v="${o}">${o}</button>`).join('')}</div></div>`; }
+  if (s.t === 'c') return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span><input type="color" value="${v || '#888888'}"></div><div class="sw">${s.auto ? `<button class="auto${!v ? ' on' : ''}" data-v="">auto</button>` : ''}${s.sw.map(c => `<button class="${c === v ? 'on' : ''}" data-v="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
+  if (s.t === 'art') return `<div class="row art" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><div class="artbox">${v ? `<img src="${v}"><button data-a="up">Replace</button><button data-a="rm">✕ Remove</button>` : `<button data-a="up" class="wide">⬆ Upload SVG / PNG for this part</button>`}</div></div>`;
+  if (s.t === 'pad') return `<div class="row padrow" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><canvas class="pad" width="600" height="220"></canvas><div class="seg"><button data-a="undo">↶ Undo stroke</button><button data-a="clear">Clear</button><button data-a="reset">Default arc</button></div></div>`;
+  if (s.t === 'hair') {
+    const list = FC.HAIR.filter(h => (hairSex === 'all' || h.sex === hairSex || h.sex === 'u') && (hairLvl === 'all' || h.lvl === hairLvl));
+    const thumbs = list.map(h => `<button class="hth${h.n === v ? ' on' : ''}" data-v="${h.n}" title="${h.n}">${FC.render(Object.assign({}, P, { hairStyle: h.n, hat: 'none' }), { id: 'h' + h.n.replace(/\W/g, ''), w: 72, h: 80, vb: '-185 -265 370 410' }).svg}<span>${h.n}${h.lvl === 'c' ? ' ★' : ''}</span></button>`).join('');
+    return `<div class="row" data-k="${s.k}"><div class="seg small" data-f="sex">${['all', 'f', 'm'].map(x => `<button class="${x === hairSex ? 'on' : ''}" data-x="${x}">${{ all: 'All', f: 'Female', m: 'Male' }[x]}</button>`).join('')}</div><div class="seg small" data-f="lvl">${['all', 's', 'c'].map(x => `<button class="${x === hairLvl ? 'on' : ''}" data-x="${x}">${{ all: 'All', s: 'Simple', c: 'Complex ★' }[x]}</button>`).join('')}</div><div class="hairgrid">${thumbs}</div></div>`;
+  }
+  return '';
+}
+function section(list) {
+  let out = '', head = null, buf = '';
+  const flush = () => { if (head === null && !buf) return; const id = head || ''; const isC = closed.has(cur + '|' + id); out += head ? (buf ? `<div class="sub${isC ? ' cl' : ''}" data-h="${id}">${isC ? '▸' : '▾'} ${id}</div><div class="subb${isC ? ' cl' : ''}">${buf}</div>` : '') : buf; buf = ''; };
+  for (const s of list) { if (s.h) { flush(); head = s.h; } if (visible(s)) buf += ctl(s); }
+  flush();
+  return out;
+}
+function bind(root) {
+  root.querySelectorAll('.row').forEach(row => {
+    const s = BY[row.dataset.k]; if (!s) return;
+    const inp = row.querySelector('input[type=range]');
+    if (inp) {
+      inp.onpointerdown = () => push();
+      inp.oninput = () => { const Rg = rangeOf(s); P[s.k] = +inp.value; inp.style.setProperty('--p', ((P[s.k] - Rg.a) / (Rg.b - Rg.a) * 100) + '%'); row.querySelector('.val').value = fmt(s, P[s.k]); row.classList.toggle('mod', isMod(s)); draw(); };
+      const num = row.querySelector('.num'); num.onchange = () => { const v = parseFloat(num.value); if (isNaN(v)) return; push(); P[s.k] = hardClamp(s, v); const Rg = rangeOf(s); if (P[s.k] > Rg.b || P[s.k] < Rg.a) { const need = Math.max((P[s.k] - s.d) / ((s.b - s.d) || 1), (s.d - P[s.k]) / ((s.d - s.a) || 1)); mulRow[s.k] = MULS.find(m => m >= need) || 10; } all(); };
+      num.onpointerdown = e => e.stopPropagation();
+      row.querySelector('.mul').onclick = () => { const Rg = rangeOf(s); mulRow[s.k] = MULS[(MULS.indexOf(Rg.m) + 1) % MULS.length] || 1; panel(); };
+      inp.onchange = () => { rail(); if (S.some(x => x.vis && String(x.vis).includes(s.k))) panel(); };
+      row.querySelector('.trk').ondblclick = () => { push(); P[s.k] = s.d; all(); };
+    }
+    row.querySelectorAll('.seg:not(.small) button[data-v],.grid button,.sw button,.hth').forEach(b => (b.onclick = () => { push(); P[s.k] = b.dataset.v; all(); }));
+    row.querySelectorAll('.seg.small button').forEach(b => (b.onclick = () => { if (b.parentNode.dataset.f === 'sex') hairSex = b.dataset.x; else hairLvl = b.dataset.x; panel(); }));
+    const col = row.querySelector('input[type=color]');
+    if (col) { col.onpointerdown = () => push(); col.oninput = () => { P[s.k] = col.value; draw(); }; col.onchange = () => panel(); }
+    if (s.t === 'art') row.querySelectorAll('button[data-a]').forEach(b => (b.onclick = () => {
+      if (b.dataset.a === 'rm') { push(); P[s.k] = ''; all(); return; }
+      const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/png,image/svg+xml,image/jpeg,image/webp';
+      fi.onchange = () => { const fl = fi.files[0]; if (!fl) return; const rd = new FileReader(); rd.onload = () => { const im = new Image(); im.onload = () => { push(); P[s.k] = rd.result; P[s.k + '_w'] = im.naturalWidth || 100; P[s.k + '_h'] = im.naturalHeight || 100; all(); }; im.src = rd.result; }; rd.readAsDataURL(fl); };
+      fi.click();
+    }));
+    if (s.t === 'pad') padBind(row, s);
+  });
+  root.querySelectorAll('.sub').forEach(h => (h.onclick = () => { const id = cur + '|' + h.dataset.h; closed.has(id) ? closed.delete(id) : closed.add(id); panel(); }));
+}
+function padBind(row, s) {
+  const cv = row.querySelector('canvas'), cx = cv.getContext('2d');
+  const strokes = () => (Array.isArray(P[s.k]) ? P[s.k] : clone(X.BROW_DEFAULT));
+  const paint = () => {
+    const W = cv.width, H = cv.height; cx.clearRect(0, 0, W, H); cx.fillStyle = '#f2e6da'; cx.fillRect(0, 0, W, H);
+    cx.strokeStyle = '#d8c8b8'; cx.lineWidth = 1; for (let i = 1; i < 6; i++) { cx.beginPath(); cx.moveTo(i * W / 6, 0); cx.lineTo(i * W / 6, H); cx.stroke(); }
+    cx.strokeStyle = '#b8a090'; cx.lineWidth = 3; cx.beginPath(); cx.ellipse(W * 0.5, H * 1.05, W * 0.32, H * 0.28, 0, Math.PI, 0); cx.stroke();
+    cx.fillStyle = '#9a8070'; cx.font = '20px sans-serif'; cx.fillText('inner', 8, H - 10); cx.fillText('outer', W - 60, H - 10);
+    cx.strokeStyle = P.browCol; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.lineWidth = 4 + P.browBrush * 3;
+    for (const sk of strokes()) { cx.beginPath(); sk.forEach(([u, v], i) => (i ? cx.lineTo(u * W, v * H) : cx.moveTo(u * W, v * H))); cx.stroke(); }
+  };
+  paint();
+  let drawing = null;
+  cv.onpointerdown = e => { push(); cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(); drawing = [[(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]]; P[s.k] = [...strokes(), drawing]; if (P[s.k].length === 2 && JSON.stringify(P[s.k][0]) === JSON.stringify(X.BROW_DEFAULT[0])) P[s.k] = [drawing]; };
+  cv.onpointermove = e => { if (!drawing) return; const r = cv.getBoundingClientRect(); const u = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), v = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)), l = drawing[drawing.length - 1]; if (Math.hypot(u - l[0], v - l[1]) > 0.015) { drawing.push([u, v]); paint(); draw(); } };
+  cv.onpointerup = () => { drawing = null; paint(); draw(); rail(); };
+  row.querySelectorAll('button[data-a]').forEach(b => (b.onclick = () => { push(); const a = b.dataset.a; if (a === 'clear') P[s.k] = []; else if (a === 'reset') P[s.k] = clone(X.BROW_DEFAULT); else P[s.k] = strokes().slice(0, -1); paint(); draw(); }));
+}
+function panel() {
+  const sc = $('#fc-panel').scrollTop;
+  const glob = S.filter(s => s.grp === 'Global').map(ctl).join('');
+  let body;
+  if (query) {
+    const q = query.toLowerCase(), pool = mode === 'creature' ? GROUPS_NOW().flatMap(g => creList(g).map(s => Object.assign({}, s, { grp: g }))) : S.filter(s => s.grp !== 'Creature FX'), hits = pool.filter(s => s.grp !== 'Global' && s.l && (s.l.toLowerCase().includes(q) || (s.h || '').toLowerCase().includes(q) || s.grp.toLowerCase().includes(q)) && visible(s));
+    const byG = {}; hits.forEach(s => (byG[s.grp] = byG[s.grp] || []).push(s));
+    body = Object.keys(byG).length ? Object.entries(byG).map(([g, l]) => `<div class="card"><div class="ch"><span>${ICON[g]} ${g}</span></div>${l.map(ctl).join('')}</div>`).join('') : `<div class="card empty">No setting matches “${query}”.</div>`;
+  } else body = `<div class="card"><div class="ch"><span>${ICON[cur]} ${cur}</span><button class="mini" id="fc-rndSec" title="Random values for this section">🎲</button><button class="mini" id="fc-rstSec" title="Reset this section">↺</button><button class="gd" title="Guide">📖</button></div>${section(inGroup(cur))}</div>`;
+  $('#fc-panel').innerHTML = mode === 'creature' ? body : `<div class="card glob"><div class="ch"><span>🌐 Global</span><small>move many features at once</small><button class="gd" title="Guide">📖</button></div>${glob}</div>${body}`;
+  bind($('#fc-panel'));
+  if ($('#fc-rndSec')) { $('#fc-rndSec').onclick = () => { push(); randomize(cur); all(); }; $('#fc-rstSec').onclick = () => { push(); inGroup(cur).forEach(s => (P[s.k] = clone(s.d))); all(); }; }
+  root.querySelectorAll('.gd').forEach(b => (b.onclick = () => opts.guide && opts.guide()));
+  $('#fc-panel').scrollTop = sc;
+}
+function randomize(g) {
+  // as v1: only the classic sliders, each a little either side of its default inside its own range (no distorted faces)
+  if (mode === 'creature') { const R = randomCreature(P); if (g === 'all') P = R; else inGroup(g).forEach(s => (P[s.k] = R[s.k])); return; }
+  const R = randomHuman();
+  if (g === 'all') { const keep = { ffd: P.ffd }; P = Object.assign(R, keep, { kind: 'human' }); return; }
+  inGroup(g).forEach(s => { if (X.CLASSIC.has(s.k)) P[s.k] = R[s.k]; });
+}
+
+// ---- look-alike family generator ----
+function variant(base, seed) {
+  let a = seed * 9301 + 49297; const r = () => ((a = (a * 9301 + 49297) % 233280) / 233280);
+  const V = clone(base), lockOf = s => LOCKS.find(L => L.test(s));
+  for (const s of S) {
+    if (s.t === 'art' || s.t === 'pad' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
+    const L = lockOf(s), locked = L && famLocks.has(L.n);
+    if (s.t === 'c') { const v = base[s.k]; if (!v) continue; if (!locked && r() < famAmt * 0.6) { V[s.k] = s.sw[Math.floor(r() * s.sw.length)]; continue; } V[s.k] = X.adj(v, (r() - 0.5) * 0.14 * famCol, (r() - 0.5) * 24 * famCol, (r() - 0.5) * 0.16 * famCol); continue; }
+    if (s.k === 'age') { V.age = Math.min(1.2, Math.max(0, base.age + (r() - 0.5) * famAge * 1.2)); continue; }
+    if (locked) continue;
+    if (s.t === 'r') { const span = (s.b0 ?? s.b) - (s.a0 ?? s.a); V[s.k] = Math.round(Math.min(s.b, Math.max(s.a, base[s.k] + X.gauss(r) * span * 0.25 * famAmt)) * 100) / 100; if (s.step === 1) V[s.k] = Math.round(V[s.k]); }
+    else if ((s.t === 's' || s.t === 'hair') && r() < famAmt * 0.35) {
+      if (s.k === 'hairStyle') { const sx = V.gender < -0.2 ? 'f' : V.gender > 0.2 ? 'm' : null; const pool = FC.HAIR.filter(h => !sx || h.sex === sx || h.sex === 'u'); V.hairStyle = pool[Math.floor(r() * pool.length)].n; }
+      else if (s.grp === 'Marks & accessories' && r() < 0.6) V[s.k] = s.o[0];
+      else V[s.k] = s.o[Math.floor(r() * s.o.length)];
+    }
+  }
+  if (V.gender < 0.1) { V.beardStyle = 'none'; V.stache = 'none'; V.stubble = 0; }
+  return V;
+}
+function famOpen() {
+  famBase = clone(P); famRes = [];
+  for (let i = 0; i < 12; i++) famRes.push(variant(famBase, Math.floor(Math.random() * 1e6)));
+  famDraw();
+  $('#fc-fam').style.display = 'flex';
+}
+function famDraw() {
+  const slider = (id, l, v) => `<div class="row"><div class="lab"><span>${l}</span><b class="val">${v.toFixed(2)}</b></div><div class="trk"><input id="fc-${id}" type="range" min="0" max="1" step="0.01" value="${v}" style="--p:${v * 100}%"></div></div>`;
+  $('#fc-famIn').innerHTML = `<div class="famL"><div class="ft">👪 Look-alikes from this face</div><div class="fbase">${FC.render(famBase, { id: 'fb', w: 150, h: 170, vb: '-175 -255 350 400' }).svg}<small>Base face (locked parts stay the same)</small></div>
+    <div class="lk"><b>Keep the same (lock):</b>${LOCKS.map(L => `<label><input type="checkbox" data-l="${L.n}"${famLocks.has(L.n) ? ' checked' : ''}> ${L.n}</label>`).join('')}</div>
+    ${slider('famAmt', 'How different', famAmt)}${slider('famCol', 'Colour spread (slightly up / down)', famCol)}${slider('famAge', 'Age spread', famAge)}
+    <div class="seg"><button id="fc-famGo" class="on">🎲 Generate 12 more</button><button id="fc-famX">Close</button></div></div>
+    <div class="famR">${famRes.map((v, i) => `<button class="fv" data-i="${i}" title="Use this face">${FC.render(v, { id: 'fv' + i, w: 150, h: 170, vb: '-175 -255 350 400' }).svg}</button>`).join('')}<div class="fhint">Click a face to use it. The base stays in Undo.</div></div>`;
+  root.querySelectorAll('#fc-famIn [data-l]').forEach(c => (c.onchange = () => { c.checked ? famLocks.add(c.dataset.l) : famLocks.delete(c.dataset.l); }));
+  [['famAmt', v => (famAmt = v)], ['famCol', v => (famCol = v)], ['famAge', v => (famAge = v)]].forEach(([id, set]) => { const el = $('#fc-' + id); el.oninput = () => { set(+el.value); el.style.setProperty('--p', el.value * 100 + '%'); el.closest('.row').querySelector('.val').textContent = (+el.value).toFixed(2); }; });
+  $('#fc-famGo').onclick = () => { famRes = []; for (let i = 0; i < 12; i++) famRes.push(variant(famBase, Math.floor(Math.random() * 1e6))); famDraw(); };
+  $('#fc-famX').onclick = () => ($('#fc-fam').style.display = 'none');
+  root.querySelectorAll('#fc-famIn .fv').forEach(b => (b.onclick = () => { push(); P = clone(famRes[+b.dataset.i]); all(); root.querySelectorAll('#fc-famIn .fv').forEach(x => x.classList.toggle('on', x === b)); }));
+}
+
+// ---- canvas ----
+const VB = [-200, -250, 400, 470];
+let boxes = {};
+function draw() { X.WANT_BOX = ffdOn; $('#fc-face').innerHTML = FC.render(P, { id: 'main', w: '100%', h: '100%', vb: VB.join(' ') }).svg; boxes = Object.assign({}, X.FFD_BOX); X.WANT_BOX = false; drawHandles(); drawSel(); if (ffdOn) drawLattice(); if (refImg) $('#fc-refImg').style.opacity = refMode === 'over' ? refOp : 1; ffdBadge(); }
+const PAIR = { eyes: 1, brows: 1, ears: 1 };
+function drawSel() {
+  const old = $('#fc-hand .selbox'); old && old.remove();
+  if (!sel) return;
+  const els = [...root.querySelectorAll(`#fc-face [data-part="${sel}"]`)]; if (!els.length) return;
+  const fr = $('#fc-face').getBoundingClientRect(), k = VB[2] / fr.width; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  els.forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); });
+  if (x0 > x1) return;
+  const X0 = VB[0] + (x0 - fr.left) * k, Y0 = VB[1] + (y0 - fr.top) * k, W = (x1 - x0) * k, H = (y1 - y0) * k;
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'selbox');
+  g.innerHTML = `<rect x="${X0 - 3}" y="${Y0 - 3}" width="${W + 6}" height="${H + 6}" fill="none" stroke="#3b82f6" stroke-width="1.2" stroke-dasharray="4 3"/><rect x="${X0 - 3}" y="${Y0 - 17}" width="${Math.max(60, FC.X.POS_NAME[sel].length * 6.5 + 12)}" height="13" rx="3" fill="#3b82f6"/><text x="${X0 + 3}" y="${Y0 - 7}" fill="#fff" font-size="9" font-family="Segoe UI,sans-serif">✥ ${FC.X.POS_NAME[sel]}</text>`;
+  $('#fc-hand').appendChild(g);
+}
+function partDrag() {
+  const face = $('#fc-face');
+  face.addEventListener('pointerdown', e => {
+    const el = e.target.closest('[data-part]'); if (!el) { if (!ffdOn) { sel = null; drawSel(); } return; }
+    if (ffdOn) { e.preventDefault(); sel = el.dataset.part; draw(); return; }
+    e.preventDefault(); const p = el.dataset.part, side = +(el.dataset.side || 1); sel = p; push();
+    const k = VB[2] / face.getBoundingClientRect().width; let lx = e.clientX, ly = e.clientY, moved = 0;
+    $('#fc-tip').textContent = `${FC.X.POS_NAME[p]}: drag to move · wheel = size · Alt+wheel = rotate · double-click = reset`; $('#fc-tip').style.opacity = 1;
+    const mv = ev => { const dx = (ev.clientX - lx) * k, dy = (ev.clientY - ly) * k; lx = ev.clientX; ly = ev.clientY; moved += Math.abs(dx) + Math.abs(dy); P[p + '_mx'] += PAIR[p] && side < 0 ? -dx : dx; P[p + '_my'] += dy; draw(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); $('#fc-tip').style.opacity = 0; if (moved < 2) { hist.pop(); const g = FC.X.POS_GROUP[p]; if (g && g !== cur) { cur = g; query = ''; $('#fc-find').value = ''; } } rail(); panel(); drawSel(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  });
+  face.addEventListener('wheel', e => {
+    if (ffdOn) return;
+    const el = e.target.closest('[data-part]'); const p = el ? el.dataset.part : sel; if (!p) return;
+    e.preventDefault(); sel = p;
+    if (e.altKey) P[p + '_mr'] = Math.max(-180, Math.min(180, P[p + '_mr'] + e.deltaY * 0.05)); else P[p + '_ms'] = Math.max(0.05, Math.min(5, P[p + '_ms'] * (1 - e.deltaY * 0.001)));
+    draw(); panelValues();
+  }, { passive: false });
+  face.addEventListener('dblclick', e => { if (ffdOn) return; const el = e.target.closest('[data-part]'); if (!el) return; const p = el.dataset.part; push(); P[p + '_mx'] = 0; P[p + '_my'] = 0; P[p + '_ms'] = 1; P[p + '_mr'] = 0; all(); });
+}
+function drawHandles() {
+  const hs = FC.handles(P), svg = $('#fc-hand');
+  svg.setAttribute('viewBox', VB.join(' '));
+  if (!showHandles || ffdOn) { svg.innerHTML = ''; return; }
+  svg.innerHTML = hs.map(h => `<g class="hd" data-id="${h.id}"><circle cx="${-h.at[0]}" cy="${h.at[1]}" r="4" class="ghost"/><circle cx="${h.at[0]}" cy="${h.at[1]}" r="12" class="hit"/><circle cx="${h.at[0]}" cy="${h.at[1]}" r="4.5" class="dot"/><title>${h.tip}</title></g>`).join('');
+  svg.querySelectorAll('.hd').forEach(g => {
+    const h = hs.find(x => x.id === g.dataset.id);
+    g.onpointerdown = e => {
+      e.preventDefault(); push(); g.setPointerCapture(e.pointerId);
+      const k = VB[2] / svg.getBoundingClientRect().width; let lx = e.clientX, ly = e.clientY;
+      $('#fc-tip').textContent = h.tip; $('#fc-tip').style.opacity = 1;
+      g.onpointermove = ev => { const dx = (ev.clientX - lx) * k, dy = (ev.clientY - ly) * k; lx = ev.clientX; ly = ev.clientY; const mv = (ax, d) => { if (!ax) return; const s = BY[ax[0]], Rg = rangeOf(s); P[ax[0]] = Math.min(Rg.b, Math.max(Rg.a, P[ax[0]] + d * ax[1])); }; mv(h.x, dx); mv(h.y, dy); draw(); panelValues(); };
+      g.onpointerup = () => { g.onpointermove = null; $('#fc-tip').style.opacity = 0; rail(); panel(); };
+    };
+  });
+}
+function panelValues() { root.querySelectorAll('#fc-panel .row').forEach(row => { const s = BY[row.dataset.k], inp = row.querySelector('input[type=range]'); if (s && inp) { const Rg = rangeOf(s); inp.value = P[s.k]; inp.style.setProperty('--p', ((P[s.k] - Rg.a) / (Rg.b - Rg.a) * 100) + '%'); row.querySelector('.val').value = fmt(s, P[s.k]); row.classList.toggle('mod', isMod(s)); } }); }
+function starts() {
+  const START = START_NOW();
+  $('#fc-starts').innerHTML = START.map((st, i) => `<button class="st${i === startIdx ? ' on' : ''}" data-i="${i}" title="Start from ${st.n} (just slider values)">${FC.render(Object.assign(FC.defaults(), st.p, { kind: mode }), { id: 's' + i, w: 80, h: 88, vb: '-165 -250 330 360' }).svg}<span>${st.n}</span></button>`).join('');
+  root.querySelectorAll('#fc-starts .st').forEach(b => (b.onclick = () => { push(); startIdx = +b.dataset.i; P = Object.assign(FC.defaults(), clone(START[startIdx].p), { kind: mode }); all(); starts(); }));
+}
+function all() { rail(); panel(); draw(); }
+
+function setup() {
+  $('#fc-undo').onclick = undo; $('#fc-redo').onclick = redo;
+  $('#fc-rnd').onclick = () => { push(); randomize('all'); startIdx = -1; all(); starts(); };
+  $('#fc-rndAll').onclick = () => { push(); P = randomCreature(randomHuman()); startIdx = -1; all(); starts(); };
+  $('#fc-rst').onclick = () => { push(); if (mode === 'creature') { const D = FC.defaults(); X.CREATURE_KEYS.forEach(k => (P[k] = D[k])); for (const k of Object.keys(X.CREATURE_OPTS)) if (X.CREATURE_OPTS[k].includes(P[k])) P[k] = D[k]; } else P = Object.assign(FC.defaults(), { kind: 'human' }); startIdx = -1; all(); starts(); };
+  root.querySelectorAll('#fc-top [data-mode]').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));
+  $('#fc-apply').onclick = () => opts.onApply && opts.onApply(clone(P));
+  $('#fc-new').onclick = () => opts.onNew && opts.onNew(clone(P));
+  $('#fc-close').onclick = () => opts.onClose && opts.onClose();
+  $('#fc-ffd').onclick = () => { ffdOn = !ffdOn; $('#fc-ffd').classList.toggle('on', ffdOn); $('#fc-ffdbar').style.display = ffdOn ? 'flex' : 'none'; if (ffdOn && !sel) sel = 'mouth'; draw(); };
+  $('#fc-ffdn').onchange = e => { ffdN = +e.target.value; if (sel) { push(); P.ffd = Object.assign({}, P.ffd, { [sel]: latticeZero(ffdN) }); } draw(); };
+  $('#fc-ffdreset').onclick = () => { if (!sel || !P.ffd || !P.ffd[sel]) return; push(); const f = Object.assign({}, P.ffd); delete f[sel]; P.ffd = f; draw(); };
+  $('#fc-ffdall').onclick = () => { if (!P.ffd) return; push(); delete P.ffd; draw(); };
+  if (opts.applyLabel) $('#fc-apply').textContent = opts.applyLabel; if (!opts.onApply) $('#fc-apply').style.display = 'none';
+  $('#fc-fambtn').onclick = famOpen;
+  $('#fc-hnd').onclick = e => { showHandles = !showHandles; e.currentTarget.classList.toggle('on', showHandles); drawHandles(); };
+  $('#fc-sym').onclick = e => { const on = !e.currentTarget.classList.contains('on'); e.currentTarget.classList.toggle('on', on); if (!on) { cur = 'Head'; closed.delete('Head|Asymmetry (Symmetry off)'); all(); setTimeout(() => { const el = root.querySelector('[data-h="Asymmetry (Symmetry off)"]'); el && el.scrollIntoView(); }, 30); } };
+  $('#fc-find').oninput = e => { query = e.target.value.trim(); rail(); panel(); };
+  $('#fc-refBtn').onclick = () => $('#fc-refFile').click();
+  $('#fc-refFile').onchange = e => { const fl = e.target.files[0]; if (!fl) return; refImg = URL.createObjectURL(fl); $('#fc-refImg').src = refImg; $('#fc-stage').classList.add('hasref'); $('#fc-refBar').style.display = 'flex'; draw(); };
+  root.querySelectorAll('#fc-refBar [data-m]').forEach(b => (b.onclick = () => { refMode = b.dataset.m; $('#fc-stage').classList.toggle('over', refMode === 'over'); root.querySelectorAll('#fc-refBar [data-m]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
+  $('#fc-refOp').oninput = e => { refOp = +e.target.value; draw(); };
+  $('#fc-refX').onclick = () => { refImg = null; $('#fc-stage').classList.remove('hasref', 'over'); $('#fc-refBar').style.display = 'none'; };
+  $('#fc-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(P, null, 1)], { type: 'application/json' })); a.download = 'face.json'; a.click(); };
+  $('#fc-svg').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([FC.render(P, { id: 'x' }).svg], { type: 'image/svg+xml' })); a.download = 'face.svg'; a.click(); };
+  $('#fc-load').onclick = () => $('#fc-loadFile').click();
+  $('#fc-loadFile').onchange = e => { const fl = e.target.files[0]; if (!fl) return; fl.text().then(t => { push(); P = Object.assign(FC.defaults(), JSON.parse(t)); all(); }); };
+  $('#fc-cmp').onpointerdown = () => { $('#fc-face').innerHTML = FC.render(FC.defaults(), { id: 'cmp', w: '100%', h: '100%', vb: VB.join(' ') }).svg; };
+  $('#fc-cmp').onpointerup = $('#fc-cmp').onpointerleave = () => draw();
+  // keys stay in the Face Creator while it is open (the app's own shortcuts wait)
+  addEventListener('keydown', keys, true);
+  partDrag();
+  $('#fc-mulAll').onchange = e => { mulAll = +e.target.value; panel(); };
+  starts(); all();
+  setMode(mode, true);
+  window.__fc = { set: (p, sec) => { P = Object.assign(FC.defaults(), p); if (sec) cur = sec; all(); }, get: () => P, mode: m => setMode(m), pick: i => { startIdx = i; P = Object.assign(FC.defaults(), clone(START_NOW()[i].p), { kind: mode }); all(); starts(); }, ffd: (on, part) => { if (on !== ffdOn) $('#fc-ffd').click(); if (part) { sel = part; draw(); } }, lattice: () => latticePts(), sec: g => { cur = g; query = ''; all(); }, fam: famOpen, sel: p => { sel = p; drawSel(); }, mul: m => { mulAll = m; panel(); } };
+}
+function keys(e) {
+  const t = e.target, typing = t && t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'number');
+  if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) return;
+  if (document.querySelector('.guide-bg')) return;      // the guide is open over the window
+  e.stopImmediatePropagation();
+  if (e.key === 'Escape') { if ($('#fc-fam').style.display === 'flex') { $('#fc-fam').style.display = 'none'; return; } if (ffdOn) { $('#fc-ffd').click(); return; } opts.onClose && opts.onClose(); return; }
+  if (typing) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+}
+function setMode(m, quiet) {
+  if (!quiet && m === mode) return;
+  if (!quiet) {      // each mode keeps its own face + undo: creature edits never change the human face
+    const mine = { P, hist, fut };
+    if (other) { P = other.P; hist = other.hist; fut = other.fut; } else { P = Object.assign(clone(P), { kind: m }); hist = []; fut = []; }
+    other = mine;
+  }
+  mode = m; P.kind = m; cur = GROUPS_NOW()[0]; query = ''; startIdx = -1; $('#fc-find').value = '';
+  root.querySelectorAll('#fc-top [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  $('#fc-rndAll').style.display = m === 'creature' ? '' : 'none';
+  $('#fc-rnd').title = m === 'creature' ? 'A random creature layer on this face (the face stays)' : 'A random human face (realistic, as v1)';
+  $('#fc-strip .t').innerHTML = m === 'creature' ? '<b>Creature start</b> — a creature layer with its own settings; switch to 🙂 Human face to change the face under it.' : '<b>Start from</b> — each one is only slider values; pick one, then change anything.';
+  root.classList.toggle('cre', m === 'creature');
+  all(); starts();
+}
+// ---- FFD lattice (owner: "any part that does not align, fix it in a few clicks") ----
+function partEl(p) { const l = [...root.querySelectorAll(`#fc-face [data-part="${p}"]`)]; return l.find(e => e.dataset.side === '1') || l[l.length - 1] || null; }
+function latticePts() {
+  if (!sel || !boxes[sel]) return null; const el = partEl(sel); if (!el) return null;
+  const b = boxes[sel], L = (P.ffd && P.ffd[sel]) || latticeZero(ffdN), n = L.n, w = b[2] - b[0], h = b[3] - b[1];
+  const m = $('#fc-hand').getScreenCTM().inverse().multiply(el.getScreenCTM()), pt = (x, y) => { const q = new DOMPoint(x, y).matrixTransform(m); return [q.x, q.y]; };
+  const pts = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const d = L.d[j * (n + 1) + i] || [0, 0]; pts.push(pt(b[0] + (i / n + d[0]) * w, b[1] + (j / n + d[1]) * h)); }
+  return { pts, n, L, b, el, frame: [pt(b[0], b[1]), pt(b[2], b[1]), pt(b[2], b[3]), pt(b[0], b[3])] };
+}
+function drawLattice() {
+  const svg = $('#fc-hand'); svg.setAttribute('viewBox', VB.join(' '));
+  const Q = latticePts(); $('#fc-ffdpart').textContent = sel ? (X.POS_NAME[sel] || sel) + (sel === 'eyes' || sel === 'brows' || sel === 'ears' ? ' (both sides)' : '') : 'click a part';
+  if (!Q) { svg.innerHTML = ''; return; }
+  const { pts, n } = Q, line = [];
+  for (let j = 0; j <= n; j++) line.push('M' + pts.slice(j * (n + 1), j * (n + 1) + n + 1).map(p => p.join(' ')).join('L'));
+  for (let i = 0; i <= n; i++) { const col = []; for (let j = 0; j <= n; j++) col.push(pts[j * (n + 1) + i].join(' ')); line.push('M' + col.join('L')); }
+  svg.innerHTML = `<path d="M${Q.frame.map(p => p.join(' ')).join('L')}Z" fill="none" stroke="#fff" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.5"/><path d="${line.join('')}" fill="none" stroke="#3b82f6" stroke-width="1.2"/>` + pts.map((p, k) => `<g class="hd fp" data-k="${k}"><circle cx="${p[0]}" cy="${p[1]}" r="9" class="hit"/><circle cx="${p[0]}" cy="${p[1]}" r="3.6" class="dot"/></g>`).join('');
+  svg.querySelectorAll('.fp').forEach(g => (g.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); push();
+    const k = +g.dataset.k, part = sel, Q0 = latticePts(); if (!Q0) return;
+    const L = JSON.parse(JSON.stringify((P.ffd && P.ffd[part] && P.ffd[part].n === Q0.n) ? P.ffd[part] : latticeZero(Q0.n)));
+    const inv = Q0.el.getScreenCTM().inverse(), w = Q0.b[2] - Q0.b[0], h = Q0.b[3] - Q0.b[1];
+    let last = new DOMPoint(e.clientX, e.clientY).matrixTransform(inv);
+    // window listeners: the lattice is redrawn on every move, so the dot under the mouse is a new element each time
+    const mv = ev => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv), d = L.d[k]; d[0] += (q.x - last.x) / w; d[1] += (q.y - last.y) / h; last = q; P.ffd = Object.assign({}, P.ffd, { [part]: JSON.parse(JSON.stringify(L)) }); draw(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); rail(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }));
+}
+function ffdBadge() { const used = Object.keys(P.ffd || {}).filter(p => latticeUsed(P.ffd[p])); const b = $('#fc-ffd'); if (b) b.textContent = '▦ FFD' + (used.length ? ` (${used.length})` : ''); }
+setup();
+return () => { removeEventListener('keydown', keys, true); if (window.__fc) delete window.__fc; root.innerHTML = ''; };
+}

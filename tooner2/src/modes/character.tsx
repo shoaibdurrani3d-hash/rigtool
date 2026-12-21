@@ -42,6 +42,8 @@ import { Head360Panel, head360Tool } from "../ui/head360";
 import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
+import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
+import { canTakeFace, faceParamsOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -966,7 +968,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
@@ -974,9 +976,21 @@ function Panel() {
       {mode === "pose" || all ? <PoseCards id={id} rig={rig} /> : null}
       {mode === "face" || all ? <>
         {building ? <Card id="build" title="Build the face (draw your own parts)" demo={["faceany"]}><BuildBox /></Card> : null}
+        <Card id="facecreator" title="🙂 Face Creator" note="sliders · FFD"><FaceCreatorCard id={id} /></Card>
         <Card id="face" title="Face rig" demo={["facev2", "faceany", "face"]}><FaceBox charId={id} /></Card>
         <Card id="headlayers" title="Head from your own layers" note="masks"><HeadLayersCard id={id} /></Card>
       </> : null}
+    </div>
+  </div>;
+}
+// 🙂 Face Creator (owner 2026-12-21): make a human (or creature) face with sliders like MetaHuman, bend any part with FFD, then put it on
+// the character as named head layers that turn in 360
+function FaceCreatorCard({ id }: { id: Id | null }) {
+  const sc = useApp((s) => s.doc.scene), ok = !!id && canTakeFace(sc, id), made = !!id && !!faceParamsOf(sc, id);
+  return <div className="fc-card">
+    <p className="ced-hint">{!id ? "Make a face with sliders (human or creature), then ➕ a new character with it, or select a stick person first to give it this face." : made ? "This character's face was made in the Face Creator: open it to change any slider; ✔ Apply replaces the head layers." : ok ? "Opens with a new face; ✔ Apply replaces this character's stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...)." : "This character has drawn head views: the Face Creator makes a new character instead."}</p>
+    <div className="fc-card-btns">
+      <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(ok ? id : null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
     </div>
   </div>;
 }
