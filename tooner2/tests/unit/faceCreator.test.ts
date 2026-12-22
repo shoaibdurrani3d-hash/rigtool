@@ -233,4 +233,23 @@ describe("Face Creator round 2", () => {
     expect(s({ shades: [sh("drawn", { pts: [[-0.5, 0.5], [-0.2, 0.5], [-0.3, 0.7]] })] })).toContain("shd_a");
     expect(s({ shades: [sh("temple", { hide: true })] })).not.toContain("shd_a");
   });
+  it("hair locks: 3 layers (back / strands / front), every preset, own locks and per-lock changes", () => {
+    const X = E as unknown as { HL_PRESETS: Record<string, unknown>; hlApplyPreset(P: object, n: string): Record<string, any>; derive(P: object): object; geom(P: object): object; hlPresetRel(P: object, G: object, k: string): { g: number[][] }[] };
+    const s = (q: object) => E.render({ ...E.defaults(), ...q }, { id: "h", layers: true }).svg;
+    expect(layer(s({}), "Hair strands")).toBeNull();                                         // the old style system is unchanged
+    for (const k of Object.keys(X.HL_PRESETS)) {
+      const P = X.hlApplyPreset({ ...E.defaults(), hairSys: "locks" }, k), v = s(P);
+      expect(bad(v), k).toBe(false);
+      for (const n of ["Hair back", "Hair front"]) expect(layer(v, n), k + " " + n).toBeTruthy();
+    }
+    const P = X.hlApplyPreset({ ...E.defaults(), hairSys: "locks" }, "long"), base = s(P);
+    expect(layer(base, "Hair strands")).toBeTruthy();
+    const D = X.derive(P), G = X.geom(D), fr = X.hlPresetRel(D, G, "front");
+    expect(fr.length).toBeGreaterThan(2);
+    const moved = fr.map((l, i) => (i === 0 ? { g: l.g.map(([x, y]) => [x + 0.2, y + 0.1]) } : l));
+    const v2 = s({ ...P, hlFront: moved });
+    expect(layer(v2, "Hair front")).not.toBe(layer(base, "Hair front")); expect(layer(v2, "Hair back")).toBe(layer(base, "Hair back"));
+    expect(layer(s({ ...P, hlFront: fr.map((l, i) => (i === 0 ? { ...l, len: 2, w: 2, tip: "split" } : l)) }), "Hair front")).not.toBe(layer(base, "Hair front"));
+    expect(layer(s({ ...P, hlStrands: [] }), "Hair strands")).toBeNull();                    // a cleared layer draws nothing
+  });
 });

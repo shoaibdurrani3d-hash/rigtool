@@ -29,7 +29,7 @@ const creList = g => { const used = new Set(CRE_GROUPS.flatMap(c => c.keys)); co
 const GROUPS_NOW = () => (mode === 'creature' ? CRE_GROUPS.map(c => c.n).concat(['More (lines, position, art)']) : HUMAN_GROUPS);
 const inGroup = g => (mode === 'creature' ? creList(g) : S.filter(s => s.grp === g));
 const START_NOW = () => (mode === 'creature' ? CREATURE_STARTS : HUMAN_STARTS);
-let ffdOn = false, ffdN = 3, other = null, lashTab = 'up', skinEdit = false, skinSel = 0, lastG = null, shadeDraw = false, shadeSel = 0;
+let ffdOn = false, ffdN = 3, other = null, lashTab = 'up', skinEdit = false, skinSel = 0, lastG = null, shadeDraw = false, shadeSel = 0, hlTool = 'draw', hlSel = -1;
 const LOCKS = [
   { n: 'Face shape', test: s => s.grp === 'Head' && s.t !== 'c' }, { n: 'Eyes', test: s => s.grp === 'Eyes' && s.t !== 'c' }, { n: 'Brows', test: s => s.grp === 'Brows' && s.t !== 'c' },
   { n: 'Nose', test: s => s.grp === 'Nose' && s.t !== 'c' }, { n: 'Mouth', test: s => s.grp === 'Mouth' && s.t !== 'c' }, { n: 'Ears', test: s => s.grp === 'Ears' && s.t !== 'c' },
@@ -74,6 +74,9 @@ function ctl(s) {
   if (s.t === 'c') return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span><input type="color" value="${v || '#888888'}"></div><div class="sw">${s.auto ? `<button class="auto${!v ? ' on' : ''}" data-v="">auto</button>` : ''}${s.sw.map(c => `<button class="${c === v ? 'on' : ''}" data-v="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
   if (s.t === 'art') return `<div class="row art" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><div class="artbox">${v ? `<img src="${v}"><button data-a="up">Replace</button><button data-a="rm">✕ Remove</button>` : `<button data-a="up" class="wide">⬆ Upload SVG / PNG for this part</button>`}</div></div>`;
   if (s.t === 'lashdata') return '';
+  if (s.t === 'hairpad') { const key = { front: 'hlFront', strands: 'hlStrands', back: 'hlBack' }[P.hlLayer || 'front'], L = Array.isArray(P[key]) ? P[key] : null, lk = L && hlSel >= 0 ? L[hlSel] : null, opt = (a, v, lab) => a.map(o => `<option value="${o}"${o === v ? ' selected' : ''}>${o || lab}</option>`).join('');
+    return `<div class="row hairrow" data-k="${s.k}"><div class="lab"><span>✏ Lock pad · ${{ front: 'Hair front', strands: 'Strands', back: 'Hair back' }[P.hlLayer || 'front']}</span></div><div class="seg"><button data-t="draw" class="${hlTool === 'draw' ? 'on' : ''}">✏ Draw lock</button><button data-t="move" class="${hlTool === 'move' ? 'on' : ''}">✥ Move</button><button data-t="del" class="${hlTool === 'del' ? 'on' : ''}">⌫ Delete</button></div><svg class="lpad hairpad" xmlns="http://www.w3.org/2000/svg" style="aspect-ratio:0.85"></svg><div class="ends" style="margin:2px 0 4px">${s.l}</div><div class="seg"><button data-a="preset">↺ Preset locks</button><button data-a="clear">Clear layer</button></div>` +
+      (lk ? `<div class="card" style="margin-top:6px;padding:6px 8px"><div class="lab"><b style="color:#ff8fc0">Picked lock ${hlSel + 1}</b><button data-a="lkreset" style="padding:1px 6px">↺ Lock</button></div>${[['len', 'Length', 0.2, 2.5, 1], ['w', 'Width', 0.2, 3, 1], ['wave', 'Wave (own)', 0, 1.5, null]].map(([k2, l, a, b, d]) => { const v = lk[k2] ?? (d ?? P[{ front: 'hf', strands: 'hs', back: 'hb' }[P.hlLayer || 'front'] + 'Wave'] ?? 0); return `<label style="display:block;font-size:11.5px">${l} <b class="val">${Math.round(v * 100) / 100}</b><input type="range" data-lk="${k2}" min="${a}" max="${b}" step="0.01" value="${v}" style="--p:${(v - a) / (b - a) * 100}%"></label>`; }).join('')}<div class="vr" style="gap:6px;margin-top:4px">Tip <select data-lk="tip">${opt(['', ...X.HL_TIPS], lk.tip || '', 'layer')}</select> Shape <select data-lk="shape">${opt(['', ...X.HL_SHAPES], lk.shape || '', 'layer')}</select></div></div>` : '') + `</div>`; }
   if (s.t === 'shades') { const L = Array.isArray(P.shades) ? P.shades : [], nm = sh => sh.kind === 'drawn' ? 'Drawn shade' : sh.kind[0].toUpperCase() + sh.kind.slice(1), sl = (f2, l, v, a, b, st) => `<label style="font-size:11.5px;display:block">${l} <b class="val">${Math.round(v * 100) / 100}</b><input type="range" data-f="${f2}" min="${a}" max="${b}" step="${st}" value="${v}" style="--p:${(v - a) / (b - a) * 100}%"></label>`;
     return `<div class="row shaderow" data-k="${s.k}"><div class="seg"><select data-a="add" style="flex:1;background:var(--pan2);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:4px"><option value="">＋ Add a shade…</option>${X.SHADE_KINDS.map(k => `<option value="${k}">${k}</option>`).join('')}</select><button data-a="draw" class="${shadeDraw ? 'on' : ''}">✏ Draw one on the face</button></div>` +
       L.map((sh, i) => `<div class="shr" data-i="${i}" style="display:grid;grid-template-columns:26px 1fr 74px 26px 28px 24px;gap:4px;align-items:center;padding:3px 2px;border-radius:5px;${i === shadeSel ? 'background:#2c3a55' : ''}"><button data-f="hide" title="Show / hide" style="padding:2px">${sh.hide ? '🚫' : '👁'}</button><span>${nm(sh)}</span><select data-f="clip" title="Clipped by this part" style="background:var(--pan2);color:var(--tx);border:1px solid var(--line);border-radius:5px;padding:2px">${X.SHADE_CLIPS.map(c => `<option${(sh.clip || 'Face') === c ? ' selected' : ''}>${c}</option>`).join('')}</select><input type="color" data-f="col" value="${sh.col || X.adj(P.skin, -0.35)}" title="Colour"><button data-f="mirror" class="${sh.mirror ? 'on' : ''}" title="Both sides (mirrored)" style="padding:2px">⇋</button><button data-f="del" title="Delete" style="padding:2px">✕</button></div>` + (i === shadeSel ? `<div style="padding:2px 4px 6px 30px">${sl('op', 'Strength', sh.op ?? 0.5, 0, 1, 0.01)}${sl('blur', 'Softness (blur)', sh.blur ?? 4, 0, 15, 0.1)}<button data-f="resetmove" style="margin-top:3px">↺ Move / size / turn</button></div>` : '')).join('') +
@@ -99,7 +102,7 @@ function section(list) {
 function bind(root) {
   root.querySelectorAll('.row').forEach(row => {
     const s = BY[row.dataset.k]; if (!s) return;
-    const inp = row.querySelector('input[type=range]');
+    const inp = s.t === 'hairpad' ? null : row.querySelector('input[type=range]');
     if (inp) {
       inp.onpointerdown = () => push();
       inp.oninput = () => { const Rg = rangeOf(s); P[s.k] = +inp.value; inp.style.setProperty('--p', ((P[s.k] - Rg.a) / (Rg.b - Rg.a) * 100) + '%'); row.querySelector('.val').value = fmt(s, P[s.k]); row.classList.toggle('mod', isMod(s)); draw(); };
@@ -109,7 +112,7 @@ function bind(root) {
       inp.onchange = () => { rail(); if (S.some(x => x.vis && String(x.vis).includes(s.k))) panel(); };
       row.querySelector('.trk').ondblclick = () => { push(); P[s.k] = s.d; all(); };
     }
-    row.querySelectorAll('.seg:not(.small) button[data-v],.grid button,.sw button,.hth').forEach(b => (b.onclick = () => { push(); P[s.k] = b.dataset.v; all(); }));
+    row.querySelectorAll('.seg:not(.small) button[data-v],.grid button,.sw button,.hth').forEach(b => (b.onclick = () => { push(); if (s.k === 'hlStart') { X.hlApplyPreset(P, b.dataset.v); hlSel = -1; } else P[s.k] = b.dataset.v; if (s.k === 'hlLayer') hlSel = -1; all(); }));
     row.querySelectorAll('.seg.small button').forEach(b => (b.onclick = () => { if (b.parentNode.dataset.f === 'sex') hairSex = b.dataset.x; else hairLvl = b.dataset.x; panel(); }));
     const col = row.querySelector('input[type=color]');
     if (col) { col.onpointerdown = () => push(); col.oninput = () => { P[s.k] = col.value; draw(); }; col.onchange = () => panel(); }
@@ -124,6 +127,7 @@ function bind(root) {
     if (s.t === 'lippad') lipBind(row, s);
     if (s.t === 'skinpts') skinBind(row, s);
     if (s.t === 'shades') shadeBind(row, s);
+    if (s.t === 'hairpad') hairBind(row, s);
   });
   root.querySelectorAll('.sub').forEach(h => (h.onclick = () => { const id = cur + '|' + h.dataset.h; closed.has(id) ? closed.delete(id) : closed.add(id); panel(); }));
 }
@@ -274,6 +278,45 @@ function shadeDrawStart(e) {
     panel(); draw(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
+// ---- hair lock pad (round 2): draw / move / delete the current layer's locks; the other layers show faintly ----
+function hairBind(row, s) {
+  const svg = row.querySelector('svg.hairpad'), layer = () => P.hlLayer || 'front', KEY = { front: 'hlFront', strands: 'hlStrands', back: 'hlBack' };
+  const geo = () => { const D = X.derive(P), G = X.geom(D); return { D, G, gd: X.hlGuides(D, G) }; };
+  const own = () => { const k = KEY[layer()]; if (!Array.isArray(P[k])) { const { D, G } = geo(); P[k] = X.hlPresetRel(D, G, layer()).map(l => JSON.parse(JSON.stringify(l))); } return P[k]; };
+  const f2 = n => Math.round(n * 10) / 10;
+  const paint = () => {
+    const { G, gd } = geo(); svg.setAttribute('viewBox', `${f2(-G.cx * 2)} ${f2(G.top - 60)} ${f2(G.cx * 4)} ${f2(G.chinY + 170 - (G.top - 60))}`);
+    let h = `<rect x="-999" y="-999" width="1998" height="1998" fill="#f2e6da"/><path d="${G.facePath}" fill="#ecd6c2" stroke="#c9b09a" stroke-width="1.2"/>`;
+    for (const k of ['back', 'strands', 'front']) if (k !== layer()) h += gd[k].map(l => `<polyline fill="none" stroke="#b8a596" stroke-width="2" points="${l.g.map(p => p.map(f2).join(',')).join(' ')}"/>`).join('');
+    gd[layer()].forEach((l, i) => { const pts = l.g.map(p => p.map(f2).join(',')).join(' '), on = i === hlSel;
+      h += `<polyline data-lock="${i}" fill="none" stroke="transparent" stroke-width="14" points="${pts}" style="cursor:pointer"/><polyline fill="none" stroke="${on ? '#e0408a' : '#2563eb'}" stroke-width="${on ? 3.4 : 2.4}" stroke-linecap="round" points="${pts}" pointer-events="none"/>`; });
+    gd[layer()].forEach((l, i) => { l.g.forEach((p, j) => (h += `<circle data-lk="${i}:${j}" cx="${f2(p[0])}" cy="${f2(p[1])}" r="${j === 0 ? 5 : 4}" fill="${j === 0 ? '#2563eb' : '#fff'}" stroke="#2563eb" stroke-width="1.5" style="cursor:grab"/>`)); });
+    svg.innerHTML = h;
+  };
+  paint();
+  row.querySelectorAll('[data-t]').forEach(b => (b.onclick = () => { hlTool = b.dataset.t; row.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); }));
+  row.querySelector('[data-a="preset"]').onclick = () => { push(); P[KEY[layer()]] = null; hlSel = -1; panel(); draw(); };
+  row.querySelector('[data-a="clear"]').onclick = () => { push(); P[KEY[layer()]] = []; hlSel = -1; panel(); draw(); };
+  const toSvg = e => { const m = svg.getScreenCTM().inverse(), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(m); return [q.x, q.y]; };
+  svg.onpointerdown = e => {
+    const dot = e.target.closest('[data-lk]'), ln = e.target.closest('[data-lock]'), { G } = geo();
+    if (hlTool === 'del' && (dot || ln)) { const i = +(dot ? dot.dataset.lk.split(':')[0] : ln.dataset.lock); push(); own().splice(i, 1); hlSel = -1; panel(); draw(); return; }
+    if (dot && hlTool !== 'del') { e.preventDefault(); push(); svg.setPointerCapture(e.pointerId); const [i, j] = dot.dataset.lk.split(':').map(Number); hlSel = i;
+      svg.onpointermove = ev => { const a = own(); a[i] = Object.assign({}, a[i], { g: a[i].g.map((q, k) => (k === j ? X.hlToRel(G, toSvg(ev)) : q)) }); paint(); draw(); };
+      svg.onpointerup = () => { svg.onpointermove = null; svg.onpointerup = null; panel(); }; return; }
+    if (ln) { own(); hlSel = +ln.dataset.lock; panel(); return; }
+    if (hlTool !== 'draw') return;
+    e.preventDefault(); svg.setPointerCapture(e.pointerId); const pts = [toSvg(e)];
+    svg.onpointermove = ev => { const q = toSvg(ev), l = pts[pts.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 4) { pts.push(q); paint(); svg.insertAdjacentHTML('beforeend', `<polyline fill="none" stroke="#16a34a" stroke-width="2.4" stroke-dasharray="5 3" points="${pts.map(p => p.map(f2).join(',')).join(' ')}"/>`); } };
+    svg.onpointerup = () => { svg.onpointermove = null; svg.onpointerup = null; if (pts.length < 3) { paint(); return; }
+      push(); const n = pts.length, pick = [0, Math.round(n / 3), Math.round(2 * n / 3), n - 1].map(k => pts[Math.min(n - 1, k)]), rel = pick.map(p => X.hlToRel(G, p)), a = own();
+      a.push({ g: rel }); if (P.hlMirror !== 'one side' && Math.abs(rel[0][0]) > 0.05) a.push({ g: rel.map(q => [-q[0], q[1]]) });
+      hlSel = a.length - 1; panel(); draw(); };
+  };
+  row.querySelectorAll('input[data-lk]').forEach(inp => { inp.onpointerdown = () => push(); inp.oninput = () => { const a = own(); a[hlSel] = Object.assign({}, a[hlSel], { [inp.dataset.lk]: +inp.value }); inp.style.setProperty('--p', ((+inp.value - +inp.min) / (+inp.max - +inp.min) * 100) + '%'); inp.parentElement.querySelector('.val').textContent = Math.round(+inp.value * 100) / 100; draw(); }; });
+  row.querySelectorAll('select[data-lk]').forEach(se => (se.onchange = () => { push(); const a = own(), o = Object.assign({}, a[hlSel]); if (se.value) o[se.dataset.lk] = se.value; else delete o[se.dataset.lk]; a[hlSel] = o; draw(); }));
+  const rb = row.querySelector('[data-a="lkreset"]'); if (rb) rb.onclick = () => { push(); const a = own(); a[hlSel] = { g: a[hlSel].g }; panel(); draw(); };
+}
 function padBind(row, s) {
   const cv = row.querySelector('canvas'), cx = cv.getContext('2d');
   const strokes = () => (Array.isArray(P[s.k]) ? P[s.k] : clone(X.BROW_DEFAULT));
@@ -320,7 +363,7 @@ function variant(base, seed) {
   let a = seed * 9301 + 49297; const r = () => ((a = (a * 9301 + 49297) % 233280) / 233280);
   const V = clone(base), lockOf = s => LOCKS.find(L => L.test(s));
   for (const s of S) {
-    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.t === 'lippad' || s.t === 'skinpts' || s.t === 'shades' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
+    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.t === 'lippad' || s.t === 'skinpts' || s.t === 'shades' || s.t === 'hairpad' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
     const L = lockOf(s), locked = L && famLocks.has(L.n);
     if (s.t === 'c') { const v = base[s.k]; if (!v) continue; if (!locked && r() < famAmt * 0.6) { V[s.k] = s.sw[Math.floor(r() * s.sw.length)]; continue; } V[s.k] = X.adj(v, (r() - 0.5) * 0.14 * famCol, (r() - 0.5) * 24 * famCol, (r() - 0.5) * 0.16 * famCol); continue; }
     if (s.k === 'age') { V.age = Math.min(1.2, Math.max(0, base.age + (r() - 0.5) * famAge * 1.2)); continue; }

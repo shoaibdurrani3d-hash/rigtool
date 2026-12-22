@@ -57,11 +57,11 @@ export function splitFace(P: FaceParams): Split {
 }
 
 // ---- Quick Head Turn Setup ----
-const ROLE: Record<string, string> = { "Eye L": "eye", "Eye R": "eye", "Brow L": "brow", "Brow R": "brow", Nose: "nose", Mouth: "mouth", Marks: "blush", Beard: "mouth", Moustache: "mouth", "Hair front": "hairF", "Hair back": "hairB", Glasses: "extra", Hat: "extra", Horns: "extra", "Ear L": "ear", "Ear R": "ear", Face: "face" };
+const ROLE: Record<string, string> = { "Eye L": "eye", "Eye R": "eye", "Brow L": "brow", "Brow R": "brow", Nose: "nose", Mouth: "mouth", Marks: "blush", Beard: "mouth", Moustache: "mouth", "Hair front": "hairF", "Hair strands": "hairF", "Hair back": "hairB", Glasses: "extra", Hat: "extra", Horns: "extra", "Ear L": "ear", "Ear R": "ear", Face: "face" };
 // how far each layer slides (face widths at the full turn), how far up / down, how much it narrows on the far side
 const RULE: Record<string, { k: number; ky: number; sq?: number; sqn?: number }> = {
   Eye: { k: 0.25, ky: 0.18, sq: 0.55, sqn: 0.08 }, Brow: { k: 0.25, ky: 0.19, sq: 0.5, sqn: 0.08 }, Nose: { k: 0.36, ky: 0.22, sqn: 0.12 }, Mouth: { k: 0.23, ky: 0.18, sqn: 0.3 },
-  Marks: { k: 0.15, ky: 0.15, sqn: 0.2 }, Beard: { k: 0.12, ky: 0.12, sqn: 0.15 }, Moustache: { k: 0.21, ky: 0.17, sqn: 0.25 }, "Hair front": { k: 0.09, ky: 0.07, sqn: 0.04 }, "Hair back": { k: -0.05, ky: -0.03 },
+  Marks: { k: 0.15, ky: 0.15, sqn: 0.2 }, Beard: { k: 0.12, ky: 0.12, sqn: 0.15 }, Moustache: { k: 0.21, ky: 0.17, sqn: 0.25 }, "Hair front": { k: 0.09, ky: 0.07, sqn: 0.04 }, "Hair strands": { k: 0.07, ky: 0.05, sqn: 0.04 }, "Hair back": { k: -0.05, ky: -0.03 },
   Glasses: { k: 0.21, ky: 0.18, sqn: 0.2 }, Hat: { k: 0.05, ky: 0.05 }, "Hat back": { k: -0.03, ky: -0.02 }, Horns: { k: 0.1, ky: 0.08 }, "Creature FX": { k: 0.1, ky: 0.08 }, Accessories: { k: 0.2, ky: 0.15 },
 };
 const FEATURES = ["Eye L", "Eye R", "Brow L", "Brow R", "Nose", "Mouth", "Marks", "Beard", "Moustache", "Glasses", "Hair front"];

@@ -275,9 +275,9 @@ X.render = function (P0, opt = {}) {
   o.push(`<defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter><filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter><clipPath id="facec"><path d="${G.facePath}"/></clipPath></defs>`);
   const covered = X.hatCoversHair ? X.hatCoversHair(P) : false;
   const hairRep = X.artMode(P, 'hair') === 'replace';
-  const hair = covered || hairRep ? { back: '', front: '' } : X.hairParts(P, G, lc);
+  const hair = covered || hairRep ? { back: '', front: '' } : P.hairSys === 'locks' && X.hairLocks ? X.hairLocks(P, G, lc) : X.hairParts(P, G, lc);      // round 2: hair from locks in 3 layers
   const hairFr = { cx: 0, cy: G.top + 30, size: 260, mask: hair.capPath };
-  X.FFD_FIX = {}; X.FFD_BOX = {}; if (X.ffdFix) X.ffdFix(P, 'hair', [hair.back, hair.front]);
+  X.FFD_FIX = {}; X.FFD_BOX = {}; if (X.ffdFix) X.ffdFix(P, 'hair', [hair.back, hair.front, hair.strands || '']);
   LY('Hat back'); o.push(X.accBack ? X.accBack(P, G, lc) : '');
   LY('Aura'); o.push(X.fxBack ? X.fxBack(P, G, lc) : '');
   LY('Hair back'); o.push(X.artLayer(P, 'hair', 'pre', hairFr));
@@ -339,6 +339,7 @@ X.render = function (P0, opt = {}) {
   if (X.artMode(P, 'fhair') !== 'replace') o.push(X.place(P, 'fhair', X.facialHair(P, G, lc, 'beard'), 0, G.my + 10));
   o.push(X.artLayer(P, 'fhair', 'post', fhFr));
   LY('Moustache'); if (X.artMode(P, 'fhair') !== 'replace') o.push(X.place(P, 'moust', X.facialHair(P, G, lc, 'stache'), 0, G.ny + 8));      // its own part / layer: bending one no longer moves the other
+  if (hair.strands) { LY('Hair strands'); o.push(X.place(P, 'hair', hair.strands, 0, G.top)); }
   LY('Hair front'); o.push(X.place(P, 'hair', hair.front, 0, G.top));
   o.push(X.artLayer(P, 'hair', 'post', hairFr));
   LY('Accessories'); o.push(X.accFront ? X.accFront(P, G, lc) : '');
