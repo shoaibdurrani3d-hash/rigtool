@@ -3428,3 +3428,23 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - NOT DONE: old saved faces' beard offset / FFD no longer moves the moustache (no migration); the iris is not its own 360 Turn layer
     (FFD / drag only); the lip pad shows only after Lip shape = drawn; hair locks have no 360 per-lock turn (the 3 layers turn as layers);
     the under-lip shade clipped by Lips is nearly empty by design (use clip none).
+
+### Face Creator fix round 3 BUILD (2026-12-23; owner: "Build fix round 3" after the mockup Tooner2_FaceCreator_fix3_mockup.png)
+  Engine (commit 1744775): lower lash hairs grow OUT of the eye (lashHairs flips its normals away from the eye centre; llDir
+  'down (out)' | 'up (in)'); lower lashes got the upper's missing settings (llLenIn, llClump, llWing, llWingUp); lid smoothness
+  lidSmT / lidSmB (lidShape resamples the outline and Taubin-smooths it; segs / pts kept for handles); stubble draws with
+  mix-blend-mode:multiply (darkens only, so no light box over own shades; toScene maps it to blend "multiply") + stubbleCov /
+  stubbleSoft; free gradient points are ovals (w, h, a).
+  UI (faceCreatorUI.ts): Eyes section in tabs Shape / Lids / Iris & pupil / Lashes / Lines / Colours (eyeSection(); headers map to
+  tabs, unknown ones go to Shape; every lash key in LASH_UP / LASH_LO shown in the Lashes tab with an Upper / Lower switch and
+  ⇆ Copy upper → lower); zoom + pan (zoom bar bottom right: − % + Eyes Mouth; Ctrl+wheel, Space+drag / middle mouse, Z over a
+  part, Ctrl+0 / Ctrl+= / Ctrl+-; only VB changes; dots stay screen-sized via fitDots + a MutationObserver); own colour picker
+  (#fc-pick: shade square, hue, hex, 💧 EyeDropper, swatches, recent; feeds the colour input at most once per animation frame;
+  one undo per pick); free gradient point Width / Height / Turn sliders + pink handles on the face.
+  Guide: new entries Eyes in tabs, Lashes Upper / Lower, Lid smoothness, Zoom, Colour picker; Skin fill + Beard entries updated.
+  Tests: faceCreator.test.ts "fix round 3" (3 tests) -> 28 / 28. Click-through (scratchpad f3click/click.cjs): 19 / 19, 0 errors.
+  Bug found by the click-through and fixed: the zoom bar hint grew on hover and slid the buttons (a click hit the wrong one).
+  - NOT DONE: stroke widths of overlay lines do not stay screen-sized when zoomed (only the dots); the picker's 💧 needs the
+    browser EyeDropper (Electron has it, other browsers may not); stubble over a dark shade looks a bit grey (it is multiplied).
+  NEXT (owner, 2026-12-23): Character / Body Creator in the round-head stick style (thin stick limbs, sticky mitten hands,
+  round-cornered textured body, random body types, then the main creator with all options) - mockup first, own art.

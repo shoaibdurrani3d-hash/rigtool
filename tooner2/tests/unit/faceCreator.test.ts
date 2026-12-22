@@ -253,3 +253,34 @@ describe("Face Creator round 2", () => {
     expect(layer(s({ ...P, hlStrands: [] }), "Hair strands")).toBeNull();                    // a cleared layer draws nothing
   });
 });
+
+describe("Face Creator fix round 3", () => {
+  const E = engine() as unknown as Record<string, any>;
+  const ys = (d: string) => (d.match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((_, i) => i % 2 === 1);
+  const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+  it("lower lash hairs grow down out of the eye (or up when asked); upper ones grow up", () => {
+    const P = { ...E.defaults(), lowLash: 0.6, lowLashN: 10 }, D = E.derive(P), G = E.geom(D), SH = E.eyeOutline(D, G);
+    const all = [...SH.up, ...SH.lo], ec = [mean(all.map((p: number[]) => p[0])), mean(all.map((p: number[]) => p[1]))];
+    const H = { n: 10, a0: 0.2, a1: 0.9, len: 8, lenIn: 0.6, follow: 0.4, curl: 0, random: 0, wave: 0, frizz: 0, clump: 0, width: 1, seed: 9, ec };
+    const loY = mean(SH.lo.map((p: number[]) => p[1])), upY = mean(SH.up.map((p: number[]) => p[1]));
+    expect(mean(ys(E.lashHairs(SH.lo, H, -1)))).toBeGreaterThan(loY);                         // below the lower lid
+    expect(mean(ys(E.lashHairs(SH.lo, { ...H, dir: "in" }, -1)))).toBeLessThan(loY);            // "up (in)" on request
+    expect(mean(ys(E.lashHairs(SH.up, H, 1)))).toBeLessThan(upY);                              // upper hairs above the upper lid
+    const s = (q: object) => E.render({ ...E.defaults(), lowLash: 0.5, lowLashN: 8, ...q }, { id: "l" }).svg;
+    expect(s({ llWing: 0.6 })).not.toBe(s({})); expect(s({ llClump: 0.8 })).not.toBe(s({})); expect(s({ llLenIn: 0.1 })).not.toBe(s({}));
+  });
+  it("lid smoothness reshapes only when asked, and keeps the eye about the same size", () => {
+    const P = { ...E.defaults(), eyeOpen: 1.3 }, G = E.geom(E.derive(P)), a = E.eyeOutline(E.derive(P), G), b = E.eyeOutline(E.derive({ ...P, lidSmT: 0.8, lidSmB: 0.8 }), G);
+    expect(b.path).not.toBe(a.path); expect(E.eyeOutline(E.derive({ ...P, lidSmT: 0, lidSmB: 0 }), G).path).toBe(a.path);
+    const h = (S: { up: number[][]; lo: number[][] }) => Math.max(...S.lo.map((p) => p[1])) - Math.min(...S.up.map((p) => p[1]));
+    expect(Math.abs(h(b) - h(a)) / h(a)).toBeLessThan(0.25);
+    expect(bad(E.render({ ...P, lidSmT: 1, lidSmB: 1 }, { id: "s" }).svg)).toBe(false);
+  });
+  it("stubble multiplies (no light box over shades), its area / edge can be set, and the blend reaches the character", () => {
+    const P = { ...E.defaults(), ...HUMAN_STARTS.find((s) => s.n === "Realistic man")!.p }, svg = E.render(P, { id: "b" }).svg;
+    expect(svg).toContain("mix-blend-mode:multiply");
+    expect(E.render({ ...P, stubbleCov: 0.2 }, { id: "b" }).svg).not.toBe(svg); expect(E.render({ ...P, stubbleSoft: 1 }, { id: "b" }).svg).not.toBe(svg);
+    const { scene } = addFaceCreatorChar(emptyScene(), 0, 0, P);
+    expect(Object.values(scene.nodes).some((q) => q.kind === "shape" && (q as { blend?: string }).blend === "multiply")).toBe(true);
+  });
+});
