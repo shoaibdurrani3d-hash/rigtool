@@ -199,10 +199,11 @@ function drawEye(P, G, id, lc, side) {
   else if (st === 'manga') irG.push(`<ellipse cx="${f(icx)}" cy="${f(icy)}" rx="${f(irx * 0.86)}" ry="${f(iry * 1.04)}" fill="url(#im${id})"/><ellipse cx="${f(icx)}" cy="${f(icy)}" rx="${f(irx * 0.84)}" ry="${f(iry * 1.02)}" fill="none" stroke="${adj(ec, -0.35)}" stroke-width="${f(ir * 0.08)}"/>`);
   else if (st === 'ghibli') irG.push(`<ellipse cx="${f(icx)}" cy="${f(icy)}" rx="${f(irx)}" ry="${f(iry)}" fill="${adj(ec, -0.32)}"/>`);
   else { irG.push(`<ellipse cx="${f(icx)}" cy="${f(icy)}" rx="${f(irx)}" ry="${f(iry)}" fill="url(#ir${id})"/>`); const r = rng(7); let fib = ''; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2 + r() * 0.1, r0 = 0.45, r1 = 0.85 + r() * 0.1; fib += `M${f(icx + Math.cos(a) * irx * r0)} ${f(icy + Math.sin(a) * iry * r0)}L${f(icx + Math.cos(a) * irx * r1)} ${f(icy + Math.sin(a) * iry * r1)}`; } irG.push(`<path d="${fib}" stroke="${ecL}" stroke-width="${f(ir * 0.05)}" opacity="0.55"/><ellipse cx="${f(icx)}" cy="${f(icy)}" rx="${f(irx * 0.97)}" ry="${f(iry * 0.97)}" fill="none" stroke="${adj(ec, -0.32)}" stroke-width="${f(ir * 0.08)}"/>`); }
+  const k0 = gi.length;      // the iris layer starts here (iris + pupil + shine): its own drag / FFD part, inside the eye white
   gi.push(`<g${defs.some(d => d.includes(`ig${id}`)) ? ` filter="url(#ig${id})"` : ''}>${irG.join('')}</g>`);
   if (P.pupil > 0.02 && st !== 'ghibli') { const pr = ir * P.pupil * 0.8; gi.push(`<path d="${pupilPath(P.pupilShape, icx, icy, pr * P.pupilSX * (st === 'manga' ? 0.75 : 1), pr * P.pupilSY)}" fill="${P.pupilShape === 'ring' ? 'none' : P.pupilCol}"${P.pupilShape === 'ring' ? ` stroke="${P.pupilCol}" stroke-width="${f(pr * 0.35)}"` : ''}${defs.some(d => d.includes(`pg${id}`)) ? ` filter="url(#pg${id})"` : ''}/>`); }
   // lid shadow
-  gi.push(`<path d="${poly(SH.up, false)}" stroke="${adj(P.skin, -0.35)}" stroke-width="${f(eh * 0.28)}" fill="none" opacity="${f(0.18 + 0.25 * (st === 'manga' ? 1 : P.detail))}"/>`);
+  const kL = gi.length; gi.push(`<path d="${poly(SH.up, false)}" stroke="${adj(P.skin, -0.35)}" stroke-width="${f(eh * 0.28)}" fill="none" opacity="${f(0.18 + 0.25 * (st === 'manga' ? 1 : P.detail))}"/>`);
   // shine
   if (ty === 'Ghibli') { const s1 = irx * 0.9 * P.gbShine; if (s1 > 0.3) gi.push(`<circle cx="${f(icx + irx * 0.3)}" cy="${f(icy - iry * 0.4)}" r="${f(s1)}" fill="#fff"/><circle cx="${f(icx - irx * 0.35)}" cy="${f(icy + iry * 0.45)}" r="${f(s1 * 0.35)}" fill="#fff"/>`); }
   else if (ty === 'kawaii') {
@@ -215,6 +216,7 @@ function drawEye(P, G, id, lc, side) {
     if (nS >= 2) gi.push(`<circle cx="${f(icx - irx * 0.36)}" cy="${f(icy + iry * 0.4)}" r="${f(ss * 0.5)}" fill="#fff"/>`);
     if (nS >= 3) gi.push(`<circle cx="${f(icx + irx * 0.05)}" cy="${f(icy - iry * 0.55)}" r="${f(ss * 0.35)}" fill="#fff" opacity="0.9"/>`);
   }
+  { const lidSh = gi.splice(kL, 1)[0], body = gi.splice(k0).join(''), it = X.placeT(P, 'iris', icx, icy); gi.push(`<g data-part="iris"${it ? ` transform="${it}"` : ''}>${X.ffd(P, 'iris', body)}</g>`, lidSh); }
   gi.push('</g>');
   o.push(gi.join(''));
   // lid covers (all eye types): top / bottom, each with curve + angle
@@ -230,23 +232,25 @@ function drawEye(P, G, id, lc, side) {
     if (ty === 'Ghibli') lw = (1 + P.gbLash * 4) * Math.sqrt(ew / 44);
     if (ty === 'kawaii') lw = Math.max(lw, 2.5 * Math.sqrt(ew / 44));
     lw *= EB;
-    if (lw > 0.05) o.push(`<path d="${ribbon(SH.up, tp(lw * 0.35, lw, 0.12, 0.04))}" fill="${lcol}"/>`);
+    const PL = ty === 'lid curves' && P.lashSys !== 'classic';      // round 2: path lashes (width profile line + hairs, upper / lower)
+    if (PL) o.push(X.pathLashes(P, SH, ew, lw, lcol, EB));
+    else if (lw > 0.05) o.push(`<path d="${ribbon(SH.up, tp(lw * 0.35, lw, 0.12, 0.04))}" fill="${lcol}"/>`);
     const oc = SH.up[SH.up.length - 1], pv = SH.up[SH.up.length - 4] || SH.up[0], dirx = oc[0] - pv[0], diry = oc[1] - pv[1], dl = Math.hypot(dirx, diry) || 1;
     const wing = (len, w) => stroke([oc, [oc[0] + dirx / dl * len * 0.6, oc[1] + diry / dl * len * 0.6 - len * 0.25], [oc[0] + dirx / dl * len, oc[1] + diry / dl * len - len * 0.7]], w, 0.2, lcol, 1, 0.05, 0.9);
     if (ty === 'Ghibli' && P.gbFlick > 0.03) o.push(wing(ew * 0.3 * P.gbFlick, lw * 0.8));
     else if (ty === 'kawaii' && P.kwWing > 0.03) o.push(wing(ew * 0.35 * P.kwWing, lw));
-    if (P.lashes > 0.05 && ty === 'lid curves') {
+    if (!PL && P.lashes > 0.05 && ty === 'lid curves') {
       const len = ew * 0.25 * P.lashes; o.push(wing(len, lw));
       if (P.lashes > 0.45) for (let i = Math.floor(SH.up.length * 0.5); i < SH.up.length - 1; i += 2) { const p = SH.up[i], L = len * 0.55 * (0.6 + i / SH.up.length); o.push(stroke([p, [p[0] + L * 0.3, p[1] - L * 0.6], [p[0] + L * 0.8, p[1] - L]], lw * 0.4, 0.05, lcol, 1, 0.05, 0.9)); }
     }
     // lower line
     const ll = ty === 'Ghibli' ? P.gbLower : P.lowerLine;
-    if (ll > 0.02) { const pts = ty === 'Ghibli' ? SH.lo.slice(0, Math.max(3, Math.round(SH.lo.length * (0.3 + ll * 0.4)))) : SH.lo.slice(0, Math.round(SH.lo.length * 0.8)); if (EB > 0.01) o.push(`<path d="${ribbon(pts, tp((0.9 + P.lidLine) * EB, 0.3 * EB, 0.1, 0.4))}" fill="${lcol}" opacity="${f(ty === 'Ghibli' ? 1 : ll * 0.85)}"/>`); }
+    if (!PL && ll > 0.02) { const pts = ty === 'Ghibli' ? SH.lo.slice(0, Math.max(3, Math.round(SH.lo.length * (0.3 + ll * 0.4)))) : SH.lo.slice(0, Math.round(SH.lo.length * 0.8)); if (EB > 0.01) o.push(`<path d="${ribbon(pts, tp((0.9 + P.lidLine) * EB, 0.3 * EB, 0.1, 0.4))}" fill="${lcol}" opacity="${f(ty === 'Ghibli' ? 1 : ll * 0.85)}"/>`); }
     if (ty === 'kawaii' && P.kwLowLash >= 1) { const n = Math.round(P.kwLowLash); for (let i = 0; i < n; i++) { const p = SH.lo[Math.round((i + 1) / (n + 1) * (SH.lo.length - 1))]; const L = ew * 0.08; o.push(stroke([p, [p[0] + L * 0.3, p[1] + L]], 0.8, 0.15, lcol, 1, 0.05, 0.8)); } }
     if (P.bags > 0.02) { const b = S0.lo.map(p => [p[0] * 0.85, p[1] + eh * 0.32]); o.push(stroke(b.slice(2, -2), 0.3, 0.8, lc, P.bags * 0.5, 0.3, 0.3)); }
     if (P.innerRound < 0.5 && P.detail > 0.3) { const I = S0.inner; o.push(`<path d="M${P2(I)}l${f(ew * 0.06)} ${f(-eh * 0.06)}l0 ${f(eh * 0.14)}Z" fill="${adj(P.lipCol || '#c9776b', 0.1)}" opacity="0.6"/>`); }
   }
-  if (P.lowLash > 0.01) { const n = Math.round(P.lowLashN), lo = SH.lo; for (let i = 0; i < n; i++) { const t = (i + 0.7) / (n + 0.4), p = lo[Math.min(lo.length - 1, Math.round(t * (lo.length - 1)))], q = lo[Math.min(lo.length - 1, Math.round(t * (lo.length - 1)) + 1)] || p, L = ew * 0.14 * P.lowLash * (0.6 + 0.6 * (1 - t)); const nx = -(q[1] - p[1]), ny = q[0] - p[0], nl = Math.hypot(nx, ny) || 1, dx = nx / nl, dy = Math.abs(ny / nl) > 0.1 ? ny / nl : 1; o.push(stroke([p, [p[0] + dx * L * 0.4 + L * 0.25, p[1] + Math.abs(dy) * L * 0.6], [p[0] + dx * L * 0.6 + L * 0.5, p[1] + Math.abs(dy) * L]], 0.9 + P.lidLine * 0.8, 0.1, lcol, 1, 0.05, 0.85)); } }
+  if (P.lowLash > 0.01 && !(ty === 'lid curves' && P.lashSys !== 'classic' && !isBox)) { const n = Math.round(P.lowLashN), lo = SH.lo; for (let i = 0; i < n; i++) { const t = (i + 0.7) / (n + 0.4), p = lo[Math.min(lo.length - 1, Math.round(t * (lo.length - 1)))], q = lo[Math.min(lo.length - 1, Math.round(t * (lo.length - 1)) + 1)] || p, L = ew * 0.14 * P.lowLash * (0.6 + 0.6 * (1 - t)); const nx = -(q[1] - p[1]), ny = q[0] - p[0], nl = Math.hypot(nx, ny) || 1, dx = nx / nl, dy = Math.abs(ny / nl) > 0.1 ? ny / nl : 1; o.push(stroke([p, [p[0] + dx * L * 0.4 + L * 0.25, p[1] + Math.abs(dy) * L * 0.6], [p[0] + dx * L * 0.6 + L * 0.5, p[1] + Math.abs(dy) * L]], 0.9 + P.lidLine * 0.8, 0.1, lcol, 1, 0.05, 0.85)); } }
   o.push('</g>');
   o.push(X.artLayer(P, 'eyes', 'post', fr));
   return o.join('');

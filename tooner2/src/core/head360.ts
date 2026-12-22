@@ -19,7 +19,7 @@ export interface HXf { x?: number; y?: number; r?: number; sx?: number; sy?: num
 // F2b: dv = a layer's lattice moves at the point (box units, per handle: dx, dy); spr = which element (child) the layer shows there;
 // w = the point's Weight (its zone for the order / sprite switch: 1 = half way to the next point, 2 = twice as far...)
 export interface HPoint { xf?: Record<Id, HXf>; order?: Record<Id, Id[]>; dv?: Record<Id, number[]>; spr?: Record<Id, number>; w?: number }      // order: container (a head part, or the character) -> its children, back to front
-export type HGrid = 2 | 3 | 4 | "p";      // the lattice: Control Points 2×2 / 3×3 / 4×4, or Perspective (8 handles: 4 corners + 4 edge middles)
+export type HGrid = 2 | 3 | 4 | 8 | "p";      // the lattice: Control Points 2×2 / 3×3 / 4×4, or Perspective (8 handles: 4 corners + 4 edge middles)
 export interface QuickSet { r: number; u: number; l: number; d: number; mask: boolean; layer: boolean; hair?: boolean }      // hair: Wrap hair (on when not set)
 // wrap = the front hair layers that bend round the head (Quick setup's Wrap hair; the angles = the quick maxima), face = the ball's size
 // Phase 0.8 (owner 2026-12-20 "face model first"): THE FACE MODEL - every face in Tooner 2 is this one record. el = each element's place

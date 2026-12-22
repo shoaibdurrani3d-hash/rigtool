@@ -169,3 +169,35 @@ describe("360 Turn", () => {
     expect(toCharHead(P.turn, "h", { "Eye L": "e" }, 60).pts["1:0"].xf!.e.x).toBeCloseTo(P.turn.pts["1:0"].xf["Eye L"].x * 60);
   });
 });
+
+describe("Face Creator round 2", () => {
+  const E = engine(), layer = (svg: string, n: string) => { const a = svg.indexOf(`<g data-layer="${n}">`); if (a < 0) return null; const s = a + n.length + 17, b = svg.indexOf(`<g data-layer="`, s); return svg.slice(s, b < 0 ? svg.length : b); };
+  const man = { ...E.defaults(), beardStyle: "goatee", stache: "chevron", stubble: 0 };
+  it("Beard and Moustache are two parts and two layers: bending one leaves the other", () => {
+    const s0 = E.render(man, { id: "m", layers: true }).svg;
+    const beard = layer(s0, "Beard")!, st = layer(s0, "Moustache")!;
+    expect(st).toContain('data-part="moust"'); expect(beard).toContain('data-part="fhair"'); expect(beard).not.toContain('data-part="moust"');
+    const only = layer(E.render({ ...man, beardStyle: "none" }, { id: "m", layers: true }).svg, "Beard")!;
+    expect(only.replace(/<[^>]*data-part="fhair"[^>]*>|<\/g>/g, "").trim()).toBe("");      // the moustache style no longer draws inside the Beard layer
+    const L = latticeZero(3); L.d[3] = [0.3, -0.4];
+    const s1 = E.render({ ...man, ffd: { moust: L } }, { id: "m", layers: true }).svg;
+    expect(layer(s1, "Moustache")).not.toBe(st); expect(layer(s1, "Beard")).toBe(beard);
+  });
+  it("the iris is its own layer inside each eye (drag + FFD); FFD has 8x8", () => {
+    const s0 = E.render(E.defaults(), { id: "e" }).svg;
+    expect(s0.match(/data-part="iris"/g)?.length).toBe(2);
+    const L = latticeZero(7); expect(L.d.length).toBe(64); L.d[10] = [0.2, 0.1];
+    const s1 = E.render({ ...E.defaults(), ffd: { iris: L } }, { id: "e" }).svg, s2 = E.render({ ...E.defaults(), iris_mx: 4 }, { id: "e" }).svg;
+    expect(s1).not.toBe(s0); expect(bad(s1)).toBe(false); expect(s2).toContain('data-part="iris" transform=');
+  });
+  it("lashes follow the lid: width points, ends, hairs (upper / lower); Classic keeps the old lashes", () => {
+    const P = { ...E.defaults(), lashes: 0.8, luN: 10, lowLash: 0.6, lowLashN: 6 }, s = (q: object) => E.render({ ...P, ...q }, { id: "l" }).svg;
+    const a = s({}), cls = s({ lashSys: "classic" });
+    expect(bad(a)).toBe(false); expect(a).not.toBe(cls);
+    expect(s({ luStops: [{ t: 0, w: 0.2 }, { t: 1, w: 2.5 }] })).not.toBe(a);
+    expect(s({ luCapOut: "round", luCapIn: "bevel" })).not.toBe(a);
+    expect(s({ luN: 0 })).not.toBe(a); expect(s({ luWave: 0.8, luFrizz: 0.6, luClump: 0.5 })).not.toBe(a);
+    expect(s({ llLink: "same as upper", luCurl: 1.2 })).not.toBe(s({ luCurl: 1.2 }));
+    expect(engine().lashWidthAt([{ t: 0, w: 1 }, { t: 1, w: 3 }], 0.5)).toBeCloseTo(2, 5);
+  });
+});

@@ -61,8 +61,8 @@ X.def('Colour & shading', [
 ]);
 
 const LINE_PARTS = { Head: ['face', 1], Eyes: null, Brows: ['brows', 0], Nose: ['nose', 1], Mouth: ['lips', 1], Ears: ['ears', 1], Hair: ['hair', 1], 'Facial hair': ['beard', 1], 'Marks & accessories': ['acc', 1], 'Creature FX': ['fx', 1] };
-X.POS = { Eyes: ['eyes'], Brows: ['brows'], Nose: ['nose'], Mouth: ['mouth'], Ears: ['ears'], Hair: ['hair'], 'Facial hair': ['fhair'], 'Marks & accessories': ['hat', 'glasses', 'marks'], 'Creature FX': ['horns'] };
-X.POS_NAME = { eyes: 'Eyes', brows: 'Brows', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', hair: 'Hair', fhair: 'Facial hair', hat: 'Hat', glasses: 'Glasses', marks: 'Face marks', horns: 'Horns' };
+X.POS = { Eyes: ['eyes', 'iris'], Brows: ['brows'], Nose: ['nose'], Mouth: ['mouth'], Ears: ['ears'], Hair: ['hair'], 'Facial hair': ['fhair', 'moust'], 'Marks & accessories': ['hat', 'glasses', 'marks'], 'Creature FX': ['horns'] };
+X.POS_NAME = { eyes: 'Eyes', brows: 'Brows', nose: 'Nose', mouth: 'Mouth', ears: 'Ears', hair: 'Hair', fhair: 'Beard', moust: 'Moustache', iris: 'Iris', hat: 'Hat', glasses: 'Glasses', marks: 'Face marks', horns: 'Horns' };
 X.POS_GROUP = {}; Object.entries(X.POS).forEach(([g, l]) => l.forEach(p => (X.POS_GROUP[p] = g)));
 X.finalize = function () {
   // editable lines for every part
@@ -301,8 +301,9 @@ X.render = function (P0, opt = {}) {
   // facial hair, hair, accessories, creature overlays
   LY('Beard'); const fhFr = { cx: 0, cy: G.my + 10, size: 160 };
   o.push(X.artLayer(P, 'fhair', 'pre', fhFr));
-  if (X.artMode(P, 'fhair') !== 'replace') o.push(X.place(P, 'fhair', X.facialHair(P, G, lc), 0, G.my + 10));
+  if (X.artMode(P, 'fhair') !== 'replace') o.push(X.place(P, 'fhair', X.facialHair(P, G, lc, 'beard'), 0, G.my + 10));
   o.push(X.artLayer(P, 'fhair', 'post', fhFr));
+  LY('Moustache'); if (X.artMode(P, 'fhair') !== 'replace') o.push(X.place(P, 'moust', X.facialHair(P, G, lc, 'stache'), 0, G.ny + 8));      // its own part / layer: bending one no longer moves the other
   LY('Hair front'); o.push(X.place(P, 'hair', hair.front, 0, G.top));
   o.push(X.artLayer(P, 'hair', 'post', hairFr));
   LY('Accessories'); o.push(X.accFront ? X.accFront(P, G, lc) : '');

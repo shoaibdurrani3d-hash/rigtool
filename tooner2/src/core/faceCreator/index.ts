@@ -3,6 +3,7 @@
 import { install as lib } from "./parts/lib";
 import { install as core } from "./parts/core";
 import { install as eyes } from "./parts/eyes";
+import { install as lashes } from "./parts/lashes";
 import { install as brows } from "./parts/brows";
 import { install as nose } from "./parts/nose";
 import { install as mouth } from "./parts/mouth";
@@ -13,7 +14,7 @@ import { install as extras } from "./parts/extras";
 import { fragBox, latticeUsed, unionBox, warpFrag, type Box, type Lattice } from "./ffdWarp";
 
 export type FaceParams = Record<string, any> & { kind?: "human" | "creature"; ffd?: Record<string, Lattice> };
-export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
+export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
 export interface Engine {
   S: Ctl[]; BY: Record<string, Ctl>; GROUPS: string[]; ICON: Record<string, string>; HAIR: { n: string; sex: string; lvl: string }[];
   POS: Record<string, string[]>; POS_NAME: Record<string, string>; POS_GROUP: Record<string, string>; BROW_DEFAULT: number[][][];
@@ -22,16 +23,16 @@ export interface Engine {
   render(P: FaceParams, opt?: { id?: string | number; w?: number | string; h?: number | string; vb?: string; layers?: boolean }): { svg: string; G: any; P: FaceParams };
   handles(P: FaceParams): { id: string; at: [number, number]; x: [string, number] | null; y: [string, number] | null; tip: string }[];
   gauss(r: () => number): number; adj(hex: string, dl: number, dh?: number, ds?: number): string;
-  ffd(P: FaceParams, part: string, body: string): string; ffdFix?(P: FaceParams, part: string, bodies: string[]): void;
+  ffd(P: FaceParams, part: string, body: string): string; lashWidthAt(stops: { t: number; w: number }[], t: number): number; ffdFix?(P: FaceParams, part: string, bodies: string[]): void;
   FFD_BOX: Record<string, Box>; FFD_FIX: Record<string, Box>; WANT_BOX: boolean;
 }
 
-export const FFD_PARTS = ["eyes", "brows", "nose", "mouth", "ears", "hair", "fhair", "marks", "glasses", "hat", "horns"];
+export const FFD_PARTS = ["eyes", "iris", "brows", "nose", "mouth", "ears", "hair", "fhair", "moust", "marks", "glasses", "hat", "horns"];
 let X: Engine | null = null;
 export function engine(): Engine {
   if (X) return X;
   const E: any = {};
-  for (const inst of [lib, core, eyes, brows, nose, mouth, ears, hair, beard, extras]) inst(E);
+  for (const inst of [lib, core, eyes, lashes, brows, nose, mouth, ears, hair, beard, extras]) inst(E);
   E.finalize();
   E.WANT_BOX = false; E.FFD_BOX = {}; E.FFD_FIX = {};
   E.ffdFix = (P: FaceParams, part: string, bodies: string[]) => { if (!latticeUsed(P.ffd?.[part]) && !E.WANT_BOX) return; let b: Box | null = null; for (const s of bodies) if (s) b = unionBox(b, fragBox(s)); if (b) E.FFD_FIX[part] = b; };

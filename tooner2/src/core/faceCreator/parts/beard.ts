@@ -23,7 +23,7 @@ X.def('Facial hair', [
   { h: 'Colour', k: 'beardCol', l: 'Facial hair colour', t: 'c', d: '', auto: 1, sw: ['#141110', '#4a3022', '#a8703c', '#b0302a', '#b9b6b0', '#e8e6e0'] },
 ]);
 
-X.facialHair = function (P, G, lc) {
+X.facialHair = function (P, G, lc, only) {      // only: 'beard' (everything but the moustache) / 'stache' (the moustache) / none = both
   const LN = X.ln(P, 'beard', lc, 0.7 + P.outline * 1.4); lc = LN.c;
   const o = [], col = P.beardCol || P.hairCol, my = G.my, hw = G.mw / 2, lw = Math.max(0.001, LN.w), st = P.beardStyle;
   const bl = P.beardLen, bw = P.beardW, lipBot = my + 11 * P.lipLow + 2 + P.mouthOpen * 10, dk = adj(col, -0.3);
@@ -47,6 +47,7 @@ X.facialHair = function (P, G, lc) {
   else if (st === 'anchor') { const w = hw * 0.75 * bw, yb = G.chinY + bl * 40; o.push(`<path d="${curve([[-3, lipBot + 1], [3, lipBot + 1], [4, G.chinY - 18], [w, G.chinY - 14], [w * 0.6, yb - 2], [0, yb + P.beardPoint * 10], [-w * 0.6, yb - 2], [-w, G.chinY - 14], [-4, G.chinY - 18]], true, [0.3, 0.3, 0.3, 0.3, 1, 1 - P.beardPoint, 1, 0.3, 0.3])}" fill="${col}" stroke="${lc}" stroke-width="${f(lw)}" stroke-linejoin="round"/>`); autoStache = 'english'; }
   else if (st === 'mutton chops') for (const s of [-1, 1]) { const yT = lerp(G.ty + 30, G.ey, 1 - P.beardCover), x0 = G.edgeX(yT), pts = [[s * (x0 - 2), yT], [s * (G.edgeX(G.jy) + 3 * bl), G.jy + bl * 20], [s * (hw + 10), my + 6], [s * (hw + 12), my - 8], [s * (x0 - 16 * bw), G.ny - 6]]; o.push(`<path d="${curve(pts, true, [0.4, 1, 0.5, 0.5, 1])}" fill="${col}" stroke="${lc}" stroke-width="${f(lw)}" stroke-linejoin="round"/>`); }
   // moustache
+  const m0 = o.length;
   const k = P.stache !== 'none' ? P.stache : autoStache;
   if (k) {
     const z = 0.6 + P.stacheSize * 0.8, ty = G.ny + 7, cu = P.stacheCurl, dr = P.stacheDroop * 6, gap = P.stacheGap * 5;
@@ -65,7 +66,10 @@ X.facialHair = function (P, G, lc) {
     for (const pts of sides) o.push(`<path d="${curve(pts, true, k === 'toothbrush' ? pts.map(() => 0.2) : null)}" fill="${col}" stroke="${lc}" stroke-width="${f(lw)}" stroke-linejoin="round"/>`);
     if (k !== 'pencil' && P.beardDensity > 0.03) { let s = ''; for (let i = 1; i < 8; i++) { const x = lerp(-hw, hw, i / 8); s += stroke([[x * 0.8, ty + 3], [x * 1.05, my - 3]], 0.2, 0.6, dk, 0.6); } o.push(s); }
   }
+  const m1 = o.length;
   if (P.sideburns > 0.03 && P.hairStyle !== 'bald') for (const s of [-1, 1]) { const y0 = G.ty + 20, y1 = lerp(G.ty + 34, G.ny + 14, P.sideburns), pts = []; for (let q = 0; q <= 6; q++) { const y = lerp(y0, y1, q / 6); pts.push([s * (G.edgeX(y) - 4), y]); } o.push(`<path d="${ribbon(dense(pts, false, null, 6), t => 5.5 * (1 - t * 0.5) * Math.min(1, (1 - t) * 6 + 0.3))}" fill="${P.hairCol}" stroke="${lc}" stroke-width="${f(lw * 0.6)}" stroke-linejoin="round"/>`); }
+  if (only === 'stache') return o.slice(m0, m1).join('');
+  if (only === 'beard') return o.slice(0, m0).concat(o.slice(m1)).join('');
   return o.join('');
 };
 })(FCX);

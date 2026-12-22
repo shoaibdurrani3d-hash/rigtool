@@ -25,7 +25,7 @@ const withA = (c: string, a: number) => (a < 0.999 ? c.slice(0, 7) + h2(a * 255 
 const box = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); } return { x0, y0, x1, y1 }; };
 
 /** Tooner layer name for each engine layer (and the side groups inside it). */
-const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
+const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", Moustache: "Moustache", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
 const PART_NAME: Record<string, string> = { hat: "Hat", glasses: "Glasses", horns: "Horns" };
 
 export interface FaceLayers { nodes: Record<Id, SceneNode>; kids: Id[]; textures: Texture[]; names: string[] }
@@ -179,7 +179,7 @@ export function addFaceCreatorChar(s: Scene, x: number, y: number, P: FaceParams
 // ---- the face on ANY object (owner 2026-12-21: "face could be created and assign or attach to any object") ----
 export type FaceWhat = "head" | "features";
 /** Face only = the features for an object (a cup, a rock, a tree): no skin, hair, ears or neck. */
-const FEATURES = new Set(["Eye L", "Eye R", "Eyes", "Brow L", "Brow R", "Brows", "Nose", "Mouth", "Marks", "Glasses", "Beard"]);
+const FEATURES = new Set(["Eye L", "Eye R", "Eyes", "Brow L", "Brow R", "Brows", "Nose", "Mouth", "Marks", "Glasses", "Beard", "Moustache"]);
 interface FcExtra { faceCreator: FaceParams; fcWhat?: FaceWhat; fcW?: number }
 const fcOf = (n: SceneNode | undefined) => (n?.extra as Partial<FcExtra> | undefined)?.faceCreator ? (n!.extra as unknown as FcExtra) : null;
 /** The Face Creator face an object / selection means: the face group itself, a part in it, the object wrapped with it, or a character's. */
