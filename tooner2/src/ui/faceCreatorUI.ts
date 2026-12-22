@@ -102,7 +102,7 @@ function section(list) {
 function bind(root) {
   root.querySelectorAll('.row').forEach(row => {
     const s = BY[row.dataset.k]; if (!s) return;
-    const inp = s.t === 'hairpad' ? null : row.querySelector('input[type=range]');
+    const inp = ['hairpad', 'skinpts', 'shades', 'lashpad', 'lippad', 'pad'].includes(s.t) ? null : row.querySelector('input[type=range]');
     if (inp) {
       inp.onpointerdown = () => push();
       inp.oninput = () => { const Rg = rangeOf(s); P[s.k] = +inp.value; inp.style.setProperty('--p', ((P[s.k] - Rg.a) / (Rg.b - Rg.a) * 100) + '%'); row.querySelector('.val').value = fmt(s, P[s.k]); row.classList.toggle('mod', isMod(s)); draw(); };
