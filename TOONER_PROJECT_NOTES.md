@@ -3391,3 +3391,16 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   styles kept as "Start from" presets. 360 Turn: both layers turn; per point ▦ Deform (FFD) and ✎ Lock morph, blended between points.
   Prototype generator: scratchpad hairm/hairgen.ts (plugs into X.hairParts). Known in the prototype: side-lock roots show a small knot
   at the temple when turned (to hide under the cap in the build).
+
+### Face Creator round 2 mockup (2026-12-22, waiting for the owner's OK; scratchpad r2/ + Tooner2_FaceCreator_round2_mockup.png)
+  Owner list (before moving on): 1 lashes with direction / path follow (Upper + Lower separate, one default line over the whole eye
+  with a min-max range, Illustrator-Width-like weight points, sharp / smooth / bevel ends, lash hairs: area min-max, count, follow
+  path, random, frizz, wavy; a pad like the brows' pad); 2 Beard and Moustache separate (today one part: bending one moves the other);
+  3 face skin gradient incl. free gradient; 4 teeth behind the gums following the mouth path + a lip pad with symmetry drawing;
+  5 hair in 3 layers: front, back and a strands / paths layer; 6 own shades on the face clipped to any part, transformable + FFD,
+  FFD 8x8, eyes as 2 layers (eye white, iris).
+  Prototypes: r2/lashes.ts (lashLine width profile + caps + wing, lashHairs), r2/parts.ts (freeGradient, shade, latticeLines,
+  mouthNew, lipPad), hairm/hairgen.ts (+ strands layer; fixed: the lock outline reversed the right edge in place, which made the
+  shadow side cross over itself). Page generator r2/zz_r2.test.ts (run from tests/unit, then move back out).
+  Planned build order after OK: 2 (split) + 6b (8x8, eye layers) first (small), then 1 lashes, 4 lips/teeth, 3 gradient,
+  6a shades, 5 hair 3 layers (with the hair mockup).
