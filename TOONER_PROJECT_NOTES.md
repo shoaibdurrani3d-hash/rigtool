@@ -3464,3 +3464,16 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Planned build order after OK: B1 engine + 5-view torso test, B2 Stick body tab, B3 onto the stick person rig (same bone names; library
   walk + 360 Turn check), B4 random types + look-alikes + locks, B5 FFD per part / view, B6 Full body tab, B7 clothes layer, B8 guides.
   Known in the prototype: full-body 3/4 shoulders a bit stiff; hood / dress shapes not drawn.
+
+### Character Creator v2 mockup (2026-12-23, waiting for the owner's OK; scratchpad bodym2/ + Tooner2_CharacterCreator_v2_mockup.png)
+  Owner rejected the stick-style mockup ("useless") and sent 9 reference sheets (own art only; not committed). Brief agreed: 6 style
+  groups (1 cut-out, 2 retro shape-based, 3 comic, 4 modern TV flat, 5 stylised teen/adult, 6 realistic); one engine + a STYLE PRESET
+  per group; Body has Shape mode (groups 1-3) and Anatomy mode (4-6); views = real key views (0/45/90/135/180, mirror for the other
+  side) made from a hidden 3D stand-in, drawn as 2D, same points per view (morph), FFD per part per view; NOT one view faked in 3D.
+  Owner: "Groups 2 4 5 first". Mockup shows: preset picker; per group a hero in 5 generated views (Big Mo / Nico / Theo), the stand-in,
+  3 variants each (Aunt Vee, Pip, Slim Sid / Dad, Mom, Tess / Lena, Marco, Ray); creator window (rail, Anatomy cards + Shape body card);
+  how views are made; build order C1 engine core, C2 window + 3 presets, C3 onto the rig, C4 clothes, C5 hands + shoes, C6 head shapes in
+  the Face Creator + hair / beard / hat layers, C7 shading + line, C8 FFD per view + guides.
+  Prototype: bodym2/gen2.js (build(): head + torso ring stacks, skirt; draw(): silhouettes per view, tubes, 3D hands, hull shoes,
+  capLayer for hair / beard / hat with front / side / back hairline, surface bands for stripes, cel mask + rim), bodym2/chars.js, page.html.
+  Known: hair locks in 3/4 back need hand fixing; one relaxed hand pose; no jackets / glasses / posture yet.
