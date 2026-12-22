@@ -74,6 +74,7 @@ function ctl(s) {
   if (s.t === 'c') return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span><input type="color" value="${v || '#888888'}"></div><div class="sw">${s.auto ? `<button class="auto${!v ? ' on' : ''}" data-v="">auto</button>` : ''}${s.sw.map(c => `<button class="${c === v ? 'on' : ''}" data-v="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
   if (s.t === 'art') return `<div class="row art" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><div class="artbox">${v ? `<img src="${v}"><button data-a="up">Replace</button><button data-a="rm">✕ Remove</button>` : `<button data-a="up" class="wide">⬆ Upload SVG / PNG for this part</button>`}</div></div>`;
   if (s.t === 'lashdata') return '';
+  if (s.t === 'lippad') return `<div class="row liprow" data-k="${s.k}"><div class="lab"><span>✏ Lip pad · draw the right half${P.lipSym === 'off' ? ' (Symmetry off: both halves)' : ' (the left mirrors)'}</span></div><svg class="lpad lippad" xmlns="http://www.w3.org/2000/svg"></svg><div class="ends" style="margin:2px 0 4px">${s.l}</div><div class="seg"><button data-a="reset">↺ Lip points</button></div></div>`;
   if (s.t === 'lashpad') return `<div class="row lashrow" data-k="${s.k}"><div class="lab"><span>✏ Lash pad · right eye (the left mirrors)</span></div><div class="seg"><button data-lt="up" class="${lashTab === 'up' ? 'on' : ''}">Upper lash</button><button data-lt="lo" class="${lashTab === 'lo' ? 'on' : ''}">Lower lash</button></div><svg class="lpad" xmlns="http://www.w3.org/2000/svg">${lashPadSVG()}</svg><div class="ends" style="margin:2px 0 4px">${s.l}</div><div class="seg"><button data-a="reset">↺ Width points</button></div></div>`;
   if (s.t === 'pad') return `<div class="row padrow" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><canvas class="pad" width="600" height="220"></canvas><div class="seg"><button data-a="undo">↶ Undo stroke</button><button data-a="clear">Clear</button><button data-a="reset">Default arc</button></div></div>`;
   if (s.t === 'hair') {
@@ -115,6 +116,7 @@ function bind(root) {
     }));
     if (s.t === 'pad') padBind(row, s);
     if (s.t === 'lashpad') lashBind(row, s);
+    if (s.t === 'lippad') lipBind(row, s);
   });
   root.querySelectorAll('.sub').forEach(h => (h.onclick = () => { const id = cur + '|' + h.dataset.h; closed.has(id) ? closed.delete(id) : closed.add(id); panel(); }));
 }
@@ -159,6 +161,48 @@ function lashBind(row, s) {
     svg.onpointerup = () => { svg.onpointermove = null; svg.onpointerup = null; rail(); };
   };
   svg.ondblclick = e => { const st = e.target.closest('[data-st]'); if (!st) return; const L = lashGeo(); if (L.stops.length <= 2) return; push(); P[L.key] = L.stops.filter((_, i) => i !== +st.dataset.st); repaint(); draw(); };
+}
+// ---- lip pad (round 2): the lip outline points in half-mouth widths; upper = centre -> corner, lower = corner -> centre ----
+function lipBind(row, s) {
+  const svg = row.querySelector('svg.lippad'), sym = () => P.lipSym !== 'off', ok = a => Array.isArray(a) && a.length >= 2, cl = a => a.map(q => q.slice());
+  const arrs = () => { const I = X.lipInfo(P); return { I, U: ok(P.lipU) ? P.lipU : I.dU, L: ok(P.lipL) ? P.lipL : I.dL, UL: ok(P.lipUL) ? P.lipUL : (ok(P.lipU) ? P.lipU : I.dU), LL: ok(P.lipLL) ? P.lipLL : (ok(P.lipL) ? P.lipL : I.dL) }; };
+  const f2 = n => Math.round(n * 1000) / 1000, Y = (I, lower) => (lower ? I.oo / I.hw : 0);
+  const paint = () => {
+    const A = arrs(), I = A.I, oy = Y(I, true), hw = I.hw, my = I.my;
+    const cU = (U, s2) => U.map(q => [s2 * q[0], q[1]]), cL = (L, s2) => L.map(q => [s2 * q[0], q[1] + oy]);
+    const RU = cU(A.U, 1), RL = cL(A.L, 1), LU = cU(sym() ? A.U : A.UL, -1), LL = cL(sym() ? A.L : A.LL, -1);
+    const Lc = [I.L[0] / hw, (I.L[1] - my) / hw], Rc = [I.R[0] / hw, (I.R[1] - my) / hw], inU = I.lineU.map(p => [p[0] / hw, (p[1] - my) / hw]), inL = I.lineL.map(p => [p[0] / hw, (p[1] - my) / hw]);
+    const up = [Lc, ...LU.slice(1).reverse(), RU[0], ...RU.slice(1), Rc], lo = [Rc, ...RL, ...LL.slice(0, -1).reverse(), Lc];
+    const yMax = Math.max(...lo.map(p => p[1])) + 0.35, yMin = Math.min(...up.map(p => p[1])) - 0.35;
+    svg.setAttribute('viewBox', `-1.45 ${f2(yMin)} 2.9 ${f2(yMax - yMin)}`);
+    let h = `<rect x="-2" y="-5" width="4" height="10" fill="#f2e6da"/><line x1="0" y1="-5" x2="0" y2="5" stroke="#3b82f6" stroke-width="0.012" stroke-dasharray="0.05 0.04"/>`;
+    h += `<path d="${X.curve([...up, ...inU.slice(1, 4).reverse()], true)}" fill="${P.lipCol}" opacity=".85"/><path d="${X.curve([...inL, ...lo.slice(1, -1)], true)}" fill="${X.adj(P.lipCol, 0.05)}" opacity=".85"/>`;
+    h += `<path d="${X.curve(inU)}" fill="none" stroke="#6b3a34" stroke-width="0.02"/>`;
+    const dot = (p, k, i, col) => `<circle data-lp="${k}:${i}" cx="${f2(p[0])}" cy="${f2(p[1])}" r="0.055" fill="${col}" stroke="#2563eb" stroke-width="0.018" style="cursor:grab"/>`;
+    RU.forEach((p, i) => (h += dot(p, 'U', i, i === 0 ? '#ff5fa2' : '#fff'))); RL.forEach((p, i) => (h += dot(p, 'L', i, i === RL.length - 1 ? '#ff5fa2' : '#fff')));
+    if (!sym()) { LU.forEach((p, i) => i && (h += dot(p, 'UL', i, '#d9f99d'))); LL.forEach((p, i) => i < LL.length - 1 && (h += dot(p, 'LL', i, '#d9f99d'))); }
+    else { h += `<path d="${X.curve([RU[0], ...LU.slice(1)])}" fill="none" stroke="#2563eb" stroke-width="0.012" stroke-dasharray="0.04 0.03"/><path d="${X.curve(LL)}" fill="none" stroke="#2563eb" stroke-width="0.012" stroke-dasharray="0.04 0.03"/>`; }
+    svg.innerHTML = h;
+  };
+  paint();
+  const toSvg = e => { const m = svg.getScreenCTM().inverse(), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(m); return [q.x, q.y]; };
+  const key = k => ({ U: 'lipU', L: 'lipL', UL: 'lipUL', LL: 'lipLL' }[k]);
+  const own = (k, A) => { const kk = key(k); if (!ok(P[kk])) P[kk] = cl(k === 'U' ? A.U : k === 'L' ? A.L : k === 'UL' ? A.UL : A.LL); if (P.lipShape !== 'drawn') P.lipShape = 'drawn'; return P[kk]; };
+  svg.onpointerdown = e => {
+    const A = arrs(), q = toSvg(e), c = e.target.closest('[data-lp]'), oy = Y(A.I, true);
+    if (!c) {
+      if (!e.altKey) return; push();
+      let best = null; for (const [k, arr, low] of [['U', A.U, false], ['L', A.L, true]]) for (let i = 0; i < arr.length - 1; i++) { const a = arr[i], b = arr[i + 1], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (low ? oy : 0)], d = Math.hypot(m[0] - Math.abs(q[0]), m[1] - q[1]); if (!best || d < best.d) best = { k, i, d }; }
+      if (best && best.d < 0.35) { const a = own(best.k, A); a.splice(best.i + 1, 0, [f2(Math.abs(q[0])), f2(q[1] - (best.k === 'L' ? oy : 0))]); paint(); draw(); rail(); }
+      return;
+    }
+    e.preventDefault(); push(); svg.setPointerCapture(e.pointerId);
+    const [k, iS] = c.dataset.lp.split(':'), i = +iS, low = k === 'L' || k === 'LL', centre = (k === 'U' && i === 0) || (k === 'L' && i === A.L.length - 1);
+    svg.onpointermove = ev => { const q2 = toSvg(ev), arr = own(k, arrs()), u = k === 'UL' || k === 'LL' ? -q2[0] : q2[0]; arr[i] = [centre ? 0 : f2(Math.max(0, Math.min(1.3, u))), f2(q2[1] - (low ? Y(arrs().I, true) : 0))]; paint(); draw(); };
+    svg.onpointerup = () => { svg.onpointermove = null; svg.onpointerup = null; rail(); };
+  };
+  svg.ondblclick = e => { const c = e.target.closest('[data-lp]'); if (!c) return; const [k, iS] = c.dataset.lp.split(':'), A = arrs(), arr = own(k, A); if (arr.length <= 2) return; push(); arr.splice(+iS, 1); paint(); draw(); };
+  row.querySelector('[data-a="reset"]').onclick = () => { push(); P.lipU = P.lipL = P.lipUL = P.lipLL = null; paint(); draw(); };
 }
 function padBind(row, s) {
   const cv = row.querySelector('canvas'), cx = cv.getContext('2d');
@@ -206,7 +250,7 @@ function variant(base, seed) {
   let a = seed * 9301 + 49297; const r = () => ((a = (a * 9301 + 49297) % 233280) / 233280);
   const V = clone(base), lockOf = s => LOCKS.find(L => L.test(s));
   for (const s of S) {
-    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
+    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.t === 'lippad' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
     const L = lockOf(s), locked = L && famLocks.has(L.n);
     if (s.t === 'c') { const v = base[s.k]; if (!v) continue; if (!locked && r() < famAmt * 0.6) { V[s.k] = s.sw[Math.floor(r() * s.sw.length)]; continue; } V[s.k] = X.adj(v, (r() - 0.5) * 0.14 * famCol, (r() - 0.5) * 24 * famCol, (r() - 0.5) * 0.16 * famCol); continue; }
     if (s.k === 'age') { V.age = Math.min(1.2, Math.max(0, base.age + (r() - 0.5) * famAge * 1.2)); continue; }

@@ -200,4 +200,16 @@ describe("Face Creator round 2", () => {
     expect(s({ llLink: "same as upper", luCurl: 1.2 })).not.toBe(s({ luCurl: 1.2 }));
     expect(engine().lashWidthAt([{ t: 0, w: 1 }, { t: 1, w: 3 }], 0.5)).toBeCloseTo(2, 5);
   });
+  it("teeth follow the mouth arc with their tops behind the gums; drawn lips (symmetry on / off)", () => {
+    const P: Record<string, any> = { ...E.defaults(), mouthOpen: 0.8, mouthIn: "detailed", gums: 0.6, lowerTeeth: 0.6 }, s = (q: object) => E.render({ ...P, ...q }, { id: "t" }).svg;
+    const a = s({}); expect(bad(a)).toBe(false);
+    const gum = a.lastIndexOf(`fill="${P.gumCol}"`), tooth = a.indexOf(`fill="${P.teethCol}"`);
+    expect(gum).toBeGreaterThan(tooth);      // the gums are drawn after (over) the teeth
+    expect(s({ teethFollow: 0 })).not.toBe(a); expect(s({ gumScallop: 0 })).not.toBe(a);
+    const style = s({ mouthOpen: 0 }), drawn = s({ mouthOpen: 0, lipShape: "drawn" });
+    expect(bad(drawn)).toBe(false); expect(drawn.length).toBeGreaterThan(style.length * 0.9);
+    const own = s({ mouthOpen: 0, lipShape: "drawn", lipU: [[0, -0.1], [0.3, -0.5], [0.7, -0.3]], lipL: [[0.6, 0.3], [0, 0.55]] });
+    expect(own).not.toBe(drawn); expect(s({ mouthOpen: 0, lipShape: "drawn", lipSym: "off", lipUL: [[0, -0.1], [0.5, -0.2]] })).not.toBe(drawn);
+    const I = engine() as unknown as { lipInfo(p: object): { hw: number; dU: number[][] } }; expect(I.lipInfo(P).hw).toBeGreaterThan(5);
+  });
 });
