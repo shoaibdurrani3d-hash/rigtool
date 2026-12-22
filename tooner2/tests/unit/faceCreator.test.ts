@@ -212,4 +212,11 @@ describe("Face Creator round 2", () => {
     expect(own).not.toBe(drawn); expect(s({ mouthOpen: 0, lipShape: "drawn", lipSym: "off", lipUL: [[0, -0.1], [0.5, -0.2]] })).not.toBe(drawn);
     const I = engine() as unknown as { lipInfo(p: object): { hw: number; dU: number[][] } }; expect(I.lipInfo(P).hw).toBeGreaterThan(5);
   });
+  it("skin fill: flat / linear / radial / free gradient points (relative to the face, follow its shape)", () => {
+    const s = (q: object) => E.render({ ...E.defaults(), ...q }, { id: "k" }).svg, flat = s({});
+    for (const g of ["linear", "radial", "free"]) { const v = s({ skG: g }); expect(bad(v)).toBe(false); expect(v).not.toBe(flat); }
+    expect(s({ skG: "free" })).toContain('gradientUnits="userSpaceOnUse"');
+    const one = s({ skG: "free", skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] });
+    expect(one).toContain('stop-color="#ff0000"'); expect(s({ skG: "free", faceW: 1.3, skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] })).not.toBe(one);
+  });
 });

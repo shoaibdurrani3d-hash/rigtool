@@ -173,6 +173,38 @@ X.grad = (P, pre, id, base) => {
   const r = (P[`${pre}GA`] - 90) * Math.PI / 180, x1 = 0.5 - Math.cos(r) * 0.5, y1 = 0.5 - Math.sin(r) * 0.5;
   return { defs: `<linearGradient id="${id}" x1="${f(x1)}" y1="${f(y1)}" x2="${f(1 - x1)}" y2="${f(1 - y1)}">${stops}</linearGradient>`, fill: `url(#${id})` };
 };
+// ---------- skin fill (round 2): Flat / Linear / Radial / Free gradient points ----------
+// free points: x in half face widths (0 = middle), y from the top of the head (0) to the chin (1), r = spread in half face widths; col '' = a shade of the skin
+X.SKIN_PTS = [{ x: 0, y: 0.15, r: 0.75, col: '#fff4e6', op: 0.55 }, { x: -0.62, y: 0.6, r: 0.4, col: '#f07a7a', op: 0.45 }, { x: 0.62, y: 0.6, r: 0.4, col: '#f07a7a', op: 0.45 }, { x: 0.95, y: 0.8, r: 0.5, col: '', op: 0.45 }, { x: -0.95, y: 0.8, r: 0.5, col: '', op: 0.45 }, { x: 0, y: 0.95, r: 0.26, col: '#ffe0c8', op: 0.4 }];
+X.skinPts = P => (Array.isArray(P.skPts) && P.skPts.length ? P.skPts : X.SKIN_PTS);
+X.skinPtXY = (G, q) => [q.x * G.cx, lerp(G.top, G.chinY, q.y), q.r * G.cx];
+X.def('Colour & shading', [
+  { h: '🎨 Skin fill', k: 'skG', l: 'Skin fill', t: 's', o: ['flat', 'linear', 'radial', 'free'], d: 'flat' },
+  { k: 'skG2', l: 'Gradient colour', t: 'c', d: '#f2b090', sw: ['#f2b090', '#fff2e0', '#e07070', '#8a5a4a', '#c0a0ff', '#80c0ff'], vis: P => P.skG === 'linear' || P.skG === 'radial' },
+  { k: 'skGA', l: 'Direction', t: 'r', a: 0, b: 360, d: 90, lo: '0°', hi: '360°', raw: 1, vis: P => P.skG === 'linear' },
+  { k: 'skGM', l: 'Amount', t: 'r', a: 0, b: 1, d: 0.55, lo: 'none', hi: 'full', raw: 1, vis: P => P.skG === 'linear' || P.skG === 'radial' },
+  { k: 'skGO', l: 'Position', t: 'r', a: -1, b: 1, d: 0, lo: 'start', hi: 'end', raw: 1, vis: P => P.skG === 'linear' || P.skG === 'radial' },
+  { k: 'skGS', l: 'Softness', t: 'r', a: 0.05, b: 1, d: 0.8, lo: 'hard', hi: 'soft', raw: 1, vis: P => P.skG === 'linear' || P.skG === 'radial' },
+  { k: 'skGX', l: 'Centre X', t: 'r', a: 0, b: 1, d: 0.5, lo: 'left', hi: 'right', raw: 1, vis: P => P.skG === 'radial' },
+  { k: 'skGY', l: 'Centre Y', t: 'r', a: 0, b: 1, d: 0.35, lo: 'top', hi: 'bottom', raw: 1, vis: P => P.skG === 'radial' },
+  { k: 'skPts', l: 'Free gradient points', t: 'skinpts', d: null, vis: P => P.skG === 'free' },
+]);
+X.skinFill = function (P, G) {
+  const t = P.skG; if (!t || t === 'flat') return '';
+  if (t === 'free') {
+    const pts = X.skinPts(P); let defs = '', body = '';
+    pts.forEach((q, i) => { const [x, y, r] = X.skinPtXY(G, q), c = q.col || adj(P.skin, -0.3), op = clamp(q.op ?? 0.5, 0, 1);
+      defs += `<radialGradient id="skp${i}" cx="${f(x)}" cy="${f(y)}" r="${f(Math.max(1, r))}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${c}" stop-opacity="${f(op)}"/><stop offset="0.55" stop-color="${c}" stop-opacity="${f(op * 0.45)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+      body += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Math.max(1, r))}" fill="url(#skp${i})"/>`; });
+    return `<defs>${defs}</defs><g clip-path="url(#facec)">${body}</g>`;
+  }
+  const o = P.skGO, sft = P.skGS, a = 0.5 + o * 0.4, s0 = clamp(a - sft * 0.5, 0, 1), s1 = Math.max(clamp(a + sft * 0.5, 0, 1), s0 + 0.01), c2 = P.skG2;
+  const stops = `<stop offset="${f(s0)}" stop-color="${c2}" stop-opacity="0"/><stop offset="${f(s1)}" stop-color="${c2}" stop-opacity="${f(P.skGM)}"/>`;
+  let g;
+  if (t === 'radial') g = `<radialGradient id="skg" cx="${f(P.skGX)}" cy="${f(P.skGY)}" r="0.75">${stops}</radialGradient>`;
+  else { const r = (P.skGA - 90) * Math.PI / 180, x1 = 0.5 - Math.cos(r) * 0.5, y1 = 0.5 - Math.sin(r) * 0.5; g = `<linearGradient id="skg" x1="${f(x1)}" y1="${f(y1)}" x2="${f(1 - x1)}" y2="${f(1 - y1)}">${stops}</linearGradient>`; }
+  return `<defs>${g}</defs><path d="${G.facePath}" fill="url(#skg)"/>`;
+};
 // ---------- colours ----------
 X.lineColour = P => P.lineCol === 'black' ? '#141012' : P.lineCol === 'dark brown' ? '#3a2318' : P.lineCol === 'custom' ? P.lineCustom : adj(P.skin, -0.5, -12, 0.05);
 X.shadeColour = (P, k = 1) => P.shadeCol ? mix(P.skin, P.shadeCol, 0.25 + 0.35 * k * (0.6 + P.shadeStr)) : adj(P.skin, -0.09 * k * (0.6 + P.shadeStr), -7, 0.02);
@@ -281,6 +313,7 @@ X.render = function (P0, opt = {}) {
       o.push('</g>');
     }
     if (P.blush > 0.02) for (const s of [-1, 1]) o.push(`<ellipse cx="${f(s * (G.ex + G.ew * 0.15))}" cy="${f(G.ey + G.eh * 0.5 + 16)}" rx="${f(G.ew * 0.5 + 4)}" ry="${f(8 + G.ew * 0.08)}" fill="${P.blushCol}" opacity="${f(P.blush * 0.45)}" filter="url(#soft2)"/>`);
+    o.push(X.skinFill(P, G));
     o.push(X.fxSkin ? `<g clip-path="url(#facec)">${X.fxSkin(P, G, lc)}</g>` : '');
     if (P.outline > 0.01 && FL.k > 0.01) {
       const D = G.dense, n = D.length, ws = D.map(p => FL.w * (1 + P.lineVar * (0.55 * clamp(p[0] * side / 90, -1, 1) + 0.5 * clamp((p[1] - G.cy) / 120, 0, 1))));

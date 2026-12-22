@@ -29,7 +29,7 @@ const creList = g => { const used = new Set(CRE_GROUPS.flatMap(c => c.keys)); co
 const GROUPS_NOW = () => (mode === 'creature' ? CRE_GROUPS.map(c => c.n).concat(['More (lines, position, art)']) : HUMAN_GROUPS);
 const inGroup = g => (mode === 'creature' ? creList(g) : S.filter(s => s.grp === g));
 const START_NOW = () => (mode === 'creature' ? CREATURE_STARTS : HUMAN_STARTS);
-let ffdOn = false, ffdN = 3, other = null, lashTab = 'up';
+let ffdOn = false, ffdN = 3, other = null, lashTab = 'up', skinEdit = false, skinSel = 0, lastG = null;
 const LOCKS = [
   { n: 'Face shape', test: s => s.grp === 'Head' && s.t !== 'c' }, { n: 'Eyes', test: s => s.grp === 'Eyes' && s.t !== 'c' }, { n: 'Brows', test: s => s.grp === 'Brows' && s.t !== 'c' },
   { n: 'Nose', test: s => s.grp === 'Nose' && s.t !== 'c' }, { n: 'Mouth', test: s => s.grp === 'Mouth' && s.t !== 'c' }, { n: 'Ears', test: s => s.grp === 'Ears' && s.t !== 'c' },
@@ -74,6 +74,7 @@ function ctl(s) {
   if (s.t === 'c') return `<div class="row${mod}" data-k="${s.k}"><div class="lab"><span>${s.l}</span><input type="color" value="${v || '#888888'}"></div><div class="sw">${s.auto ? `<button class="auto${!v ? ' on' : ''}" data-v="">auto</button>` : ''}${s.sw.map(c => `<button class="${c === v ? 'on' : ''}" data-v="${c}" style="background:${c}"></button>`).join('')}</div></div>`;
   if (s.t === 'art') return `<div class="row art" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><div class="artbox">${v ? `<img src="${v}"><button data-a="up">Replace</button><button data-a="rm">✕ Remove</button>` : `<button data-a="up" class="wide">⬆ Upload SVG / PNG for this part</button>`}</div></div>`;
   if (s.t === 'lashdata') return '';
+  if (s.t === 'skinpts') { const pts = X.skinPts(P), fx = q => q.col || X.adj(P.skin, -0.3); return `<div class="row skinrow" data-k="${s.k}"><div class="lab"><span>Free gradient points</span><span class="ends">${skinEdit ? 'click the face = add · drag = move' : ''}</span></div><div class="seg"><button data-a="edit" class="${skinEdit ? 'on' : ''}">✎ Edit points on the face</button><button data-a="mirror">⇋ Mirror points</button><button data-a="reset">↺ Default points</button></div>` + pts.map((q, i) => `<div class="skp${i === skinSel ? ' on' : ''}" data-i="${i}" style="display:grid;grid-template-columns:28px 1fr 1fr 24px;gap:6px;align-items:center;padding:3px 0;${i === skinSel ? 'background:#2c3a55;border-radius:5px' : ''}"><input type="color" value="${fx(q)}" title="Colour"><label style="font-size:11px">Spread<input type="range" data-f="r" min="0.05" max="1.5" step="0.01" value="${q.r}" style="--p:${(q.r - 0.05) / 1.45 * 100}%"></label><label style="font-size:11px">Strength<input type="range" data-f="op" min="0" max="1" step="0.01" value="${q.op ?? 0.5}" style="--p:${(q.op ?? 0.5) * 100}%"></label><button data-del="${i}" title="Delete this point" style="padding:2px 4px">✕</button></div>`).join('') + `</div>`; }
   if (s.t === 'lippad') return `<div class="row liprow" data-k="${s.k}"><div class="lab"><span>✏ Lip pad · draw the right half${P.lipSym === 'off' ? ' (Symmetry off: both halves)' : ' (the left mirrors)'}</span></div><svg class="lpad lippad" xmlns="http://www.w3.org/2000/svg"></svg><div class="ends" style="margin:2px 0 4px">${s.l}</div><div class="seg"><button data-a="reset">↺ Lip points</button></div></div>`;
   if (s.t === 'lashpad') return `<div class="row lashrow" data-k="${s.k}"><div class="lab"><span>✏ Lash pad · right eye (the left mirrors)</span></div><div class="seg"><button data-lt="up" class="${lashTab === 'up' ? 'on' : ''}">Upper lash</button><button data-lt="lo" class="${lashTab === 'lo' ? 'on' : ''}">Lower lash</button></div><svg class="lpad" xmlns="http://www.w3.org/2000/svg">${lashPadSVG()}</svg><div class="ends" style="margin:2px 0 4px">${s.l}</div><div class="seg"><button data-a="reset">↺ Width points</button></div></div>`;
   if (s.t === 'pad') return `<div class="row padrow" data-k="${s.k}"><div class="lab"><span>${s.l}</span></div><canvas class="pad" width="600" height="220"></canvas><div class="seg"><button data-a="undo">↶ Undo stroke</button><button data-a="clear">Clear</button><button data-a="reset">Default arc</button></div></div>`;
@@ -117,6 +118,7 @@ function bind(root) {
     if (s.t === 'pad') padBind(row, s);
     if (s.t === 'lashpad') lashBind(row, s);
     if (s.t === 'lippad') lipBind(row, s);
+    if (s.t === 'skinpts') skinBind(row, s);
   });
   root.querySelectorAll('.sub').forEach(h => (h.onclick = () => { const id = cur + '|' + h.dataset.h; closed.has(id) ? closed.delete(id) : closed.add(id); panel(); }));
 }
@@ -204,6 +206,38 @@ function lipBind(row, s) {
   svg.ondblclick = e => { const c = e.target.closest('[data-lp]'); if (!c) return; const [k, iS] = c.dataset.lp.split(':'), A = arrs(), arr = own(k, A); if (arr.length <= 2) return; push(); arr.splice(+iS, 1); paint(); draw(); };
   row.querySelector('[data-a="reset"]').onclick = () => { push(); P.lipU = P.lipL = P.lipUL = P.lipLL = null; paint(); draw(); };
 }
+// ---- free skin gradient points (round 2): the list in the panel + edit on the face ----
+const skinOwn = () => { if (!(Array.isArray(P.skPts) && P.skPts.length)) P.skPts = X.SKIN_PTS.map(q => Object.assign({}, q)); return P.skPts; };
+function skinBind(row, s) {
+  row.querySelector('[data-a="edit"]').onclick = () => { skinEdit = !skinEdit; if (skinEdit && ffdOn) $('#fc-ffd').click(); panel(); draw(); };
+  row.querySelector('[data-a="reset"]').onclick = () => { push(); P.skPts = null; skinSel = 0; panel(); draw(); };
+  row.querySelector('[data-a="mirror"]').onclick = () => { push(); const a = skinOwn(), add = a.filter(q => Math.abs(q.x) > 0.05 && !a.some(o => Math.abs(o.x + q.x) < 0.04 && Math.abs(o.y - q.y) < 0.04)).map(q => Object.assign({}, q, { x: -q.x })); P.skPts = a.concat(add); panel(); draw(); };
+  row.querySelectorAll('.skp').forEach(r => {
+    const i = +r.dataset.i;
+    r.onpointerdown = () => { if (skinSel !== i) { skinSel = i; row.querySelectorAll('.skp').forEach(x => { const on = +x.dataset.i === i; x.classList.toggle('on', on); x.style.background = on ? '#2c3a55' : ''; }); if (skinEdit) drawSkin(); } };
+    r.querySelector('input[type=color]').oninput = e => { const a = skinOwn(); a[i] = Object.assign({}, a[i], { col: e.target.value }); draw(); };
+    r.querySelector('input[type=color]').onpointerdown = () => push();
+    r.querySelectorAll('input[type=range]').forEach(inp => { inp.onpointerdown = () => push(); inp.oninput = () => { const a = skinOwn(); a[i] = Object.assign({}, a[i], { [inp.dataset.f]: +inp.value }); inp.style.setProperty('--p', ((+inp.value - +inp.min) / (+inp.max - +inp.min) * 100) + '%'); draw(); }; });
+    r.querySelector('[data-del]').onclick = () => { push(); const a = skinOwn(); a.splice(i, 1); P.skPts = a.length ? a : null; skinSel = 0; panel(); draw(); };
+  });
+}
+function drawSkin() {
+  const svg = $('#fc-hand'); if (!lastG || P.skG !== 'free') return; svg.setAttribute('viewBox', VB.join(' '));
+  const pts = X.skinPts(P), fx = q => q.col || X.adj(P.skin, -0.3);
+  svg.innerHTML = pts.map((q, i) => { const [x, y, r] = X.skinPtXY(lastG, q); return `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#fff" stroke-dasharray="3 3" opacity="${i === skinSel ? 0.85 : 0.35}" pointer-events="none"/><g class="hd skd" data-i="${i}"><circle class="hit" cx="${x}" cy="${y}" r="9"/><circle cx="${x}" cy="${y}" r="5.5" fill="${fx(q)}" stroke="${i === skinSel ? '#3b82f6' : '#fff'}" stroke-width="2.2"/></g>`; }).join('');
+  svg.querySelectorAll('.skd').forEach(g => (g.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); push(); const i = +g.dataset.i; skinSel = i;
+    const m = svg.getScreenCTM().inverse(), at = ev => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m); return [q.x, q.y]; };
+    const mv = ev => { const [x, y] = at(ev), G = lastG, a = skinOwn(); a[i] = Object.assign({}, a[i], { x: Math.round(x / G.cx * 1000) / 1000, y: Math.round((y - G.top) / (G.chinY - G.top) * 1000) / 1000 }); draw(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); panel(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }));
+}
+function skinAdd(e) {
+  const m = $('#fc-hand').getScreenCTM().inverse(), q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m), G = lastG; if (!G) return;
+  push(); const a = skinOwn(), src = a[skinSel] || X.SKIN_PTS[1];
+  a.push({ x: Math.round(q.x / G.cx * 1000) / 1000, y: Math.round((q.y - G.top) / (G.chinY - G.top) * 1000) / 1000, r: src.r, col: src.col || '#f07a7a', op: src.op ?? 0.5 }); skinSel = a.length - 1; panel(); draw();
+}
 function padBind(row, s) {
   const cv = row.querySelector('canvas'), cx = cv.getContext('2d');
   const strokes = () => (Array.isArray(P[s.k]) ? P[s.k] : clone(X.BROW_DEFAULT));
@@ -250,7 +284,7 @@ function variant(base, seed) {
   let a = seed * 9301 + 49297; const r = () => ((a = (a * 9301 + 49297) % 233280) / 233280);
   const V = clone(base), lockOf = s => LOCKS.find(L => L.test(s));
   for (const s of S) {
-    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.t === 'lippad' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
+    if (s.t === 'art' || s.t === 'pad' || s.t === 'lashpad' || s.t === 'lashdata' || s.t === 'lippad' || s.t === 'skinpts' || s.k.startsWith('art_') || s.macro && !['age', 'gender', 'weight'].includes(s.k)) continue;
     const L = lockOf(s), locked = L && famLocks.has(L.n);
     if (s.t === 'c') { const v = base[s.k]; if (!v) continue; if (!locked && r() < famAmt * 0.6) { V[s.k] = s.sw[Math.floor(r() * s.sw.length)]; continue; } V[s.k] = X.adj(v, (r() - 0.5) * 0.14 * famCol, (r() - 0.5) * 24 * famCol, (r() - 0.5) * 0.16 * famCol); continue; }
     if (s.k === 'age') { V.age = Math.min(1.2, Math.max(0, base.age + (r() - 0.5) * famAge * 1.2)); continue; }
@@ -288,7 +322,7 @@ function famDraw() {
 // ---- canvas ----
 const VB = [-200, -250, 400, 470];
 let boxes = {};
-function draw() { X.WANT_BOX = ffdOn; $('#fc-face').innerHTML = FC.render(P, { id: 'main', w: '100%', h: '100%', vb: VB.join(' ') }).svg; boxes = Object.assign({}, X.FFD_BOX); X.WANT_BOX = false; drawHandles(); drawSel(); if (ffdOn) drawLattice(); if (refImg) $('#fc-refImg').style.opacity = refMode === 'over' ? refOp : 1; ffdBadge(); }
+function draw() { X.WANT_BOX = ffdOn; const R0 = FC.render(P, { id: 'main', w: '100%', h: '100%', vb: VB.join(' ') }); lastG = R0.G; $('#fc-face').innerHTML = R0.svg; boxes = Object.assign({}, X.FFD_BOX); X.WANT_BOX = false; drawHandles(); drawSel(); if (ffdOn) drawLattice(); else if (skinEdit) drawSkin(); if (refImg) $('#fc-refImg').style.opacity = refMode === 'over' ? refOp : 1; ffdBadge(); }
 const PAIR = { eyes: 1, brows: 1, ears: 1 };
 function drawSel() {
   const old = $('#fc-hand .selbox'); old && old.remove();
@@ -305,6 +339,7 @@ function drawSel() {
 function partDrag() {
   const face = $('#fc-face');
   face.addEventListener('pointerdown', e => {
+    if (skinEdit && P.skG === 'free' && !ffdOn) { e.preventDefault(); skinAdd(e); return; }      // ✎ Edit points: click the face = a new gradient point
     const el = e.target.closest('[data-part]'); if (!el) { if (!ffdOn) { sel = null; drawSel(); } return; }
     if (ffdOn) { e.preventDefault(); sel = el.dataset.part; draw(); return; }
     e.preventDefault(); const p = el.dataset.part, side = +(el.dataset.side || 1); sel = p; push();

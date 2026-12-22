@@ -14,7 +14,7 @@ import { install as extras } from "./parts/extras";
 import { fragBox, latticeUsed, unionBox, warpFrag, type Box, type Lattice } from "./ffdWarp";
 
 export type FaceParams = Record<string, any> & { kind?: "human" | "creature"; ffd?: Record<string, Lattice> };
-export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata" | "lippad"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
+export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata" | "lippad" | "skinpts"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
 export interface Engine {
   S: Ctl[]; BY: Record<string, Ctl>; GROUPS: string[]; ICON: Record<string, string>; HAIR: { n: string; sex: string; lvl: string }[];
   POS: Record<string, string[]>; POS_NAME: Record<string, string>; POS_GROUP: Record<string, string>; BROW_DEFAULT: number[][][];
