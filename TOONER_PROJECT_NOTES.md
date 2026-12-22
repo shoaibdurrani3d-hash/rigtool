@@ -3404,3 +3404,27 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   shadow side cross over itself). Page generator r2/zz_r2.test.ts (run from tests/unit, then move back out).
   Planned build order after OK: 2 (split) + 6b (8x8, eye layers) first (small), then 1 lashes, 4 lips/teeth, 3 gradient,
   6a shades, 5 hair 3 layers (with the hair mockup).
+
+### Face Creator round 2 BUILD (2026-12-22; owner: "build round 2 in that order")
+  Built in the planned order, all in the Face Creator (src/core/faceCreator/parts + ui/faceCreatorUI.ts):
+  1 Beard / Moustache are 2 parts + 2 layers (X.facialHair(...,'beard'|'stache'), part 'moust', layer "Moustache", 360 role mouth);
+    eyes = eye white + iris part (own FFD, clipped by the white); FFD 3x3/4x4/5x5/8x8 (value 7) here, in 360 Turn and the 360 head.
+  2 lashes (parts/lashes.ts): Lash system path | classic; lash line with Illustrator-like width points (luStops), start / end range,
+    inner / outer end sharp / round / bevel, outer wing; lash hairs (number, length in / out, follow path, curl, random, wave, frizz,
+    clumps, width); lower lashes own or same as upper. Lash pad (Upper / Lower tabs, ◆ width points, Alt+click add, dbl-click remove).
+  3 teeth on the mouth arc (teethFollow) with roots behind the gums, gum arch per tooth (gumScallop); Lip shape drawn + lip pad
+    (right half, Symmetry on / off, Alt+click add, dbl-click remove, ↺).
+  4 Skin fill flat / linear / radial / free (free = colour points relative to the face, ✎ edit on the face, click = add, ⇋ mirror).
+  5 own shades (parts/shades.ts): 7 kinds + ✏ draw, clip by Face / Nose / Lips / Neck / none, colour, strength, blur, both sides,
+    hide; each is a part (drag / size / turn / FFD).
+  6 hair locks (parts/hairlocks.ts): Hair system locks = 3 layers Hair back / Hair strands / Hair front from lock guides; 8 presets
+    (Start from), per-layer settings (shape, tip, wave, curl, frizz, flyaways, random, width, taper, volume, length, shine); lock pad:
+    draw (mirrored or one side), move dots, delete, pick a lock = own length / width / wave / tip / shape, Preset locks, Clear layer.
+    "Hair strands" is its own layer in toScene and 360 Turn (role hairF).
+  Guide: 7 new entries in ch-facecreator (each with 3 examples), FFD entry updated. Unit tests: faceCreator.test.ts "round 2" (7 tests).
+  Click-through (real mouse, scratchpad r2click/click.cjs): 24 / 24 checks, 0 page errors, video Tooner2_FaceCreator_round2_clickthrough.mp4.
+  Bug found by the click-through and fixed: rows with their own sliders (skin points, lock pad) crashed the generic slider bind, so
+    their buttons did nothing.
+  - NOT DONE: old saved faces' beard offset / FFD no longer moves the moustache (no migration); the iris is not its own 360 Turn layer
+    (FFD / drag only); the lip pad shows only after Lip shape = drawn; hair locks have no 360 per-lock turn (the 3 layers turn as layers);
+    the under-lip shade clipped by Lips is nearly empty by design (use clip none).
