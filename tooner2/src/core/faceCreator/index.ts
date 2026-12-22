@@ -11,10 +11,11 @@ import { install as ears } from "./parts/ears";
 import { install as hair } from "./parts/hair";
 import { install as beard } from "./parts/beard";
 import { install as extras } from "./parts/extras";
+import { install as shades } from "./parts/shades";
 import { fragBox, latticeUsed, unionBox, warpFrag, type Box, type Lattice } from "./ffdWarp";
 
 export type FaceParams = Record<string, any> & { kind?: "human" | "creature"; ffd?: Record<string, Lattice> };
-export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata" | "lippad" | "skinpts"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
+export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata" | "lippad" | "skinpts" | "shades"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
 export interface Engine {
   S: Ctl[]; BY: Record<string, Ctl>; GROUPS: string[]; ICON: Record<string, string>; HAIR: { n: string; sex: string; lvl: string }[];
   POS: Record<string, string[]>; POS_NAME: Record<string, string>; POS_GROUP: Record<string, string>; BROW_DEFAULT: number[][][];
@@ -32,7 +33,7 @@ let X: Engine | null = null;
 export function engine(): Engine {
   if (X) return X;
   const E: any = {};
-  for (const inst of [lib, core, eyes, lashes, brows, nose, mouth, ears, hair, beard, extras]) inst(E);
+  for (const inst of [lib, core, eyes, lashes, brows, nose, mouth, ears, hair, beard, extras, shades]) inst(E);
   E.finalize();
   E.WANT_BOX = false; E.FFD_BOX = {}; E.FFD_FIX = {};
   E.ffdFix = (P: FaceParams, part: string, bodies: string[]) => { if (!latticeUsed(P.ffd?.[part]) && !E.WANT_BOX) return; let b: Box | null = null; for (const s of bodies) if (s) b = unionBox(b, fragBox(s)); if (b) E.FFD_FIX[part] = b; };

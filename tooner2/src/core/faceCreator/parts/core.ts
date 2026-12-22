@@ -286,9 +286,10 @@ X.render = function (P0, opt = {}) {
   LY('Neck');
   const nx = P.neckW * 58 * Math.pow(P.faceW, 0.5), nTop = G.jy - 10;
   const neck = [[-nx, nTop], [-nx * 1.02, G.chinY + 30], [-nx - 16, G.chinY + 62], [-nx - 120, G.chinY + 92], [-250, G.chinY + 170], [250, G.chinY + 170], [nx + 120, G.chinY + 92], [nx + 16, G.chinY + 62], [nx * 1.02, G.chinY + 30], [nx, nTop]];
-  G.nx = nx;
+  G.nx = nx; G.neckPath = curve(neck, true);
   o.push(`<path d="${curve(neck, true, [1, 1, 1, 1, 0, 0, 1, 1, 1, 1])}" fill="${P.skin}" stroke="${BL.c}" stroke-width="${f(BL.w)}"/>`);
   if (shOn) o.push(`<clipPath id="neckc"><path d="${curve(neck, true)}"/></clipPath><g clip-path="url(#neckc)"><path d="${G.facePath}" fill="${sh}" transform="translate(${f(-P.lightX * 6)},18)"${soft ? ' filter="url(#soft)"' : ''}/></g>`);
+  o.push(X.drawShades ? X.drawShades(P, G, 'Neck') : '');
   LY('Shirt');
   const shirt = [[-252, G.chinY + 175], [-250, G.chinY + 112], [-nx - 104, G.chinY + 84], [-nx - 6, G.chinY + 70], [0, G.chinY + 98], [nx + 6, G.chinY + 70], [nx + 104, G.chinY + 84], [250, G.chinY + 112], [252, G.chinY + 175]];
   o.push(`<path d="${curve(shirt, true, [0, 1, 1, 0.4, 1, 0.4, 1, 1, 0])}" fill="${P.shirt}" stroke="${BL.c}" stroke-width="${f(BL.w)}"/>`);
@@ -314,6 +315,7 @@ X.render = function (P0, opt = {}) {
     }
     if (P.blush > 0.02) for (const s of [-1, 1]) o.push(`<ellipse cx="${f(s * (G.ex + G.ew * 0.15))}" cy="${f(G.ey + G.eh * 0.5 + 16)}" rx="${f(G.ew * 0.5 + 4)}" ry="${f(8 + G.ew * 0.08)}" fill="${P.blushCol}" opacity="${f(P.blush * 0.45)}" filter="url(#soft2)"/>`);
     o.push(X.skinFill(P, G));
+    o.push(X.drawShades ? X.drawShades(P, G, 'Face') : '');      // your own shades (round 2)
     o.push(X.fxSkin ? `<g clip-path="url(#facec)">${X.fxSkin(P, G, lc)}</g>` : '');
     if (P.outline > 0.01 && FL.k > 0.01) {
       const D = G.dense, n = D.length, ws = D.map(p => FL.w * (1 + P.lineVar * (0.55 * clamp(p[0] * side / 90, -1, 1) + 0.5 * clamp((p[1] - G.cy) / 120, 0, 1))));
@@ -326,8 +328,8 @@ X.render = function (P0, opt = {}) {
   o.push(X.artLayer(P, 'head', 'post', headFr));
   LY('Marks'); o.push(X.accMarks ? X.place(P, 'marks', X.accMarks(P, G, lc), 0, G.ny) : '');
   // nose, mouth
-  LY('Nose'); o.push(X.place(P, 'nose', X.drawNose(P, G, lc, side), 0, G.ny));
-  LY('Mouth'); o.push(X.place(P, 'mouth', X.drawMouth(P, G, lc), 0, G.my));
+  LY('Nose'); o.push(X.place(P, 'nose', X.drawNose(P, G, lc, side) + (X.drawShades ? X.drawShades(P, G, 'Nose') : ''), 0, G.ny));
+  LY('Mouth'); o.push(X.place(P, 'mouth', X.drawMouth(P, G, lc) + (X.drawShades ? X.drawShades(P, G, 'Lips') : ''), 0, G.my));
   // eyes + brows
   LY('Eyes'); o.push(X.drawEyes(P, G, lc));
   LY('Brows'); o.push(X.drawBrows(P, G, lc));

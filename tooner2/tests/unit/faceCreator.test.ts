@@ -219,4 +219,18 @@ describe("Face Creator round 2", () => {
     const one = s({ skG: "free", skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] });
     expect(one).toContain('stop-color="#ff0000"'); expect(s({ skG: "free", faceW: 1.3, skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] })).not.toBe(one);
   });
+  it("own shades: every kind, clipped by the part picked, moved / bent like a part, both sides", () => {
+    const X = E as unknown as { SHADE_KINDS: string[]; SHADE_CLIPS: string[]; newShade(k: string, pts?: number[][]): Record<string, unknown> };
+    const sh = (k: string, q: object = {}) => ({ ...X.newShade(k), id: "a", ...q }), s = (q: object) => E.render({ ...E.defaults(), ...q }, { id: "h", layers: true }).svg;
+    for (const k of X.SHADE_KINDS) { const v = s({ shades: [sh(k)] }); expect(bad(v), k).toBe(false); expect(v, k).toContain('data-part="shd_a"'); }
+    const face = layer(s({ shades: [sh("cheekbone")] }), "Face")!; expect(face).toContain('clip-path="url(#fh_shc_a)"'); expect(face.match(/data-part="shd_a"/g)?.length).toBe(2);      // both sides
+    expect(layer(s({ shades: [sh("nose side", { clip: "Nose" })] }), "Nose")).toContain("shd_a");
+    expect(layer(s({ shades: [sh("under lip", { clip: "Lips" })] }), "Mouth")).toContain("shd_a");
+    expect(layer(s({ shades: [sh("jaw", { clip: "Neck" })] }), "Neck")).toContain("shd_a");
+    const L = latticeZero(7); L.d[20] = [0.2, 0.3];
+    const a = s({ shades: [sh("temple")] }), b = s({ shades: [sh("temple")], ffd: { shd_a: L } }), c = s({ shades: [sh("temple")], shd_a_mx: 5, shd_a_my: 0, shd_a_ms: 1, shd_a_mr: 0 });
+    expect(b).not.toBe(a); expect(c).toContain('data-part="shd_a" transform=');
+    expect(s({ shades: [sh("drawn", { pts: [[-0.5, 0.5], [-0.2, 0.5], [-0.3, 0.7]] })] })).toContain("shd_a");
+    expect(s({ shades: [sh("temple", { hide: true })] })).not.toContain("shd_a");
+  });
 });

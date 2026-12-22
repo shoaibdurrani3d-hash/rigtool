@@ -151,7 +151,7 @@ X.lipInfo = function (P0) { const P = X.derive(P0), G2 = Object.assign({}, X.geo
 X.drawMouth = function (P, G, lc) {
   const fr = { cx: 0, cy: G.my + 2, size: G.mw * 1.5 };
   const G2 = Object.assign({}, G), prov = lipsAndMouth(P, G2, lc);
-  fr.mask = G2.lipShape;
+  fr.mask = G2.lipShape; G.lipShape = G2.lipShape;      // the lips' outline (a shade can be clipped by it)
   let o = `<ellipse cx="0" cy="${f(G.my + 2)}" rx="${f(G.mw * 0.6)}" ry="${f(10 + 8 * P.lipLow + P.mouthOpen * 10)}" fill="transparent"/>` + X.artLayer(P, 'mouth', 'pre', fr);
   if (X.artMode(P, 'mouth') !== 'replace') o += prov;
   return o + X.artLayer(P, 'mouth', 'post', fr);
