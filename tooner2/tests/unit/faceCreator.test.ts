@@ -215,9 +215,9 @@ describe("Face Creator round 2", () => {
   it("skin fill: flat / linear / radial / free gradient points (relative to the face, follow its shape)", () => {
     const s = (q: object) => E.render({ ...E.defaults(), ...q }, { id: "k" }).svg, flat = s({});
     for (const g of ["linear", "radial", "free"]) { const v = s({ skG: g }); expect(bad(v)).toBe(false); expect(v).not.toBe(flat); }
-    expect(s({ skG: "free" })).toContain('gradientUnits="userSpaceOnUse"');
+    expect(s({ skG: "free" })).toMatch(/<ellipse [^>]*fill="url\(#\w*skp0\)"/);
     const one = s({ skG: "free", skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] });
-    expect(one).toContain('stop-color="#ff0000"'); expect(s({ skG: "free", faceW: 1.3, skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] })).not.toBe(one);
+    expect(one).toContain('stop-color="#ff0000"'); const oval = s({ skG: "free", skPts: [{ x: 0.5, y: 0.5, r: 0.4, w: 2, h: 0.5, a: 30, col: "#ff0000", op: 0.8 }] }); expect(oval).not.toBe(one); expect(oval).toMatch(/<ellipse [^>]*transform="rotate\(30 /); expect(s({ skG: "free", faceW: 1.3, skPts: [{ x: 0.5, y: 0.5, r: 0.4, col: "#ff0000", op: 0.8 }] })).not.toBe(one);
   });
   it("own shades: every kind, clipped by the part picked, moved / bent like a part, both sides", () => {
     const X = E as unknown as { SHADE_KINDS: string[]; SHADE_CLIPS: string[]; newShade(k: string, pts?: number[][]): Record<string, unknown> };

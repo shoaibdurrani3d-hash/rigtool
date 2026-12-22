@@ -32,6 +32,8 @@ X.def('Eyes', [
   { h: 'Corners & extra points', k: 'eyePts', l: 'Points', t: 's', o: ['4 points', '6 points', '8 points'], d: '4 points', vis: T('lid curves') },
   { k: 'innerRound', l: 'Inner corner', t: 'r', a: 0, b: 1, d: 0.25, lo: 'pointed', hi: 'round', vis: LIDS, max: 1.2 },
   { k: 'outerRound', l: 'Outer corner', t: 'r', a: 0, b: 1, d: 0.12, lo: 'pointed', hi: 'round', vis: LIDS, max: 1.2 },
+  { k: 'lidSmT', l: 'Upper lid smoothness', t: 'r', a: 0, b: 1, d: 0, lo: 'as drawn', hi: 'smooth', max: 1, vis: P => P.eyeType !== 'circle' && P.eyeType !== 'round corners' },
+  { k: 'lidSmB', l: 'Lower lid smoothness', t: 'r', a: 0, b: 1, d: 0, lo: 'as drawn', hi: 'smooth', max: 1, vis: P => P.eyeType !== 'circle' && P.eyeType !== 'round corners' },
   { k: 'innerY', l: 'Inner corner height', t: 'r', a: -1, b: 1, d: 0.15, lo: 'up', hi: 'down', vis: LIDS },
   { k: 'up1', l: 'Top point 1', t: 'r', a: -1, b: 1, d: 0, lo: 'down', hi: 'up', vis: P => P.eyeType === 'lid curves' && P.eyePts !== '4 points' },
   { k: 'up2', l: 'Top point 2', t: 'r', a: -1, b: 1, d: 0, lo: 'down', hi: 'up', vis: P => P.eyeType === 'lid curves' && P.eyePts !== '4 points' },
@@ -134,7 +136,15 @@ function lidShape(P, G, hoodK) {
   const pk = (full, sh) => (n === 1 ? lerp(0.55, 1.7, full) * (1 - sh) : lerp(0.6, 1.25, full) * (1 - P.ptSharp));
   const tens = [lerp(0, 1.1, P.innerRound), ...U.map(() => pk(P.lidTop, ush)), lerp(0, 1.1, P.outerRound), ...L.map(() => pk(P.lidLow, lsh))];
   const segs = crSegs(pts, true, tens);
-  return { pts, tens, segs, path: dSegs(segs, true), up: sample(segs.slice(0, n + 1), 10), lo: sample(segs.slice(n + 1), 10), inner, outer, n };
+  const smT = clamp(P.lidSmT || 0, 0, 1), smB = clamp(P.lidSmB || 0, 0, 1);
+  if (smT < 0.01 && smB < 0.01) return { pts, tens, segs, path: dSegs(segs, true), up: sample(segs.slice(0, n + 1), 10), lo: sample(segs.slice(n + 1), 10), inner, outer, n };
+  // Lid smoothness: the lid outline is resampled and relaxed (Taubin smoothing keeps its size): bumps and pointed corners round off.
+  const upS = sample(segs.slice(0, n + 1), Math.ceil(16 / (n + 1))), loS = sample(segs.slice(n + 1), Math.ceil(16 / (n + 1))), nu = upS.length;
+  let loop = [...upS, ...loS.slice(1, -1)].map(q => [q[0], q[1]]); const m = loop.length;
+  const w = loop.map((_, i) => (i === 0 || i === nu - 1 ? (smT + smB) / 2 : i < nu ? smT : smB));
+  for (let it = 0, nit = Math.round(4 + 36 * Math.max(smT, smB)); it < nit; it++) for (const k of [0.6, -0.63]) loop = loop.map((q, i) => { const a = loop[(i - 1 + m) % m], b = loop[(i + 1) % m], wk = w[i] * k; return [q[0] + ((a[0] + b[0]) / 2 - q[0]) * wk, q[1] + ((a[1] + b[1]) / 2 - q[1]) * wk]; });
+  const sg = crSegs(loop, true, loop.map(() => 1));
+  return { pts, tens, segs, path: dSegs(sg, true), up: loop.slice(0, nu), lo: [...loop.slice(nu - 1), loop[0]], inner, outer, n };
 }
 // circle / round-corner shapes
 function boxShape(P, G) {

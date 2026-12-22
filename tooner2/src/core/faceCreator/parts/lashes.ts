@@ -44,7 +44,10 @@ X.lashLine = function (lid, L, side, W) {
 /** Lash hairs along the lid: one tapered, curved filled shape each. */
 X.lashHairs = function (lid, H, side) {
   if (H.n < 1 || H.len < 0.3) return '';
-  const r = rng(H.seed || 3), N = 64, c = along(lid, N, 0, 1), nr = normals(c, side), groups = Math.max(1, Math.round(H.n / 3)); let d = '';
+  const r = rng(H.seed || 3), N = 64, c = along(lid, N, 0, 1), nr = normals(c, side);
+  // hairs grow OUT of the eye: away from the eye's middle (H.ec), or down when H.dir is 'in' for a lower lid drawn inward
+  if (H.ec) { let sd = 0; for (let k = 0; k < N; k++) sd += nr[k][0] * (c[k][0] - H.ec[0]) + nr[k][1] * (c[k][1] - H.ec[1]); if ((sd < 0) !== (H.dir === 'in')) for (const n of nr) { n[0] = -n[0]; n[1] = -n[1]; } }
+  const groups = Math.max(1, Math.round(H.n / 3)); let d = '';
   for (let i = 0; i < H.n; i++) {
     let t0 = lerp(H.a0, H.a1, H.n === 1 ? 0.5 : i / (H.n - 1)) + (r() - 0.5) * H.random * 0.04;
     if (H.clump > 0.01) { const g = (Math.floor((i / H.n) * groups) + 0.5) / groups, gc = lerp(H.a0, H.a1, g); t0 = lerp(t0, gc, H.clump * 0.8); }
@@ -98,20 +101,24 @@ X.def('Eyes', [
   { k: 'llRand', l: 'Lower: random', t: 'r', a: 0, b: 1, d: 0.25, lo: 'even', hi: 'wild', vis: P => PATH(P) && P.lowLash > 0.01 && P.llLink !== 'same as upper' },
   { k: 'llWave', l: 'Lower: wavy', t: 'r', a: 0, b: 1, d: 0, lo: 'none', hi: 'wavy', vis: P => PATH(P) && P.lowLash > 0.01 && P.llLink !== 'same as upper' },
   { k: 'llFrizz', l: 'Lower: frizz', t: 'r', a: 0, b: 1, d: 0, lo: 'smooth', hi: 'frizzy', vis: P => PATH(P) && P.lowLash > 0.01 && P.llLink !== 'same as upper' },
-  { k: 'llHairW', l: 'Lower hair width', t: 'r', a: 0.2, b: 3, d: 0.8, lo: 'fine', hi: 'thick', vis: P => PATH(P) && P.lowLash > 0.01, min: 0.05 },
+  { k: 'llHairW', l: 'Lower hair width', t: 'r', a: 0.2, b: 3, d: 0.8, lo: 'fine', hi: 'thick', vis: P => PATH(P) && P.lowLash > 0.01, min: 0.05 },  { k: 'llDir', l: 'Lower hairs grow', t: 's', o: ['down (out)', 'up (in)'], d: 'down (out)', vis: P => PATH(P) && P.lowLash > 0.01 },
+  { k: 'llLenIn', l: 'Lower: short → long (inner → outer)', t: 'r', a: 0, b: 1, d: 0.6, lo: 'short inside', hi: 'even', vis: P => PATH(P) && P.lowLash > 0.01 },
+  { k: 'llClump', l: 'Lower: clumps', t: 'r', a: 0, b: 1, d: 0, lo: 'apart', hi: 'clumped', vis: P => PATH(P) && P.lowLash > 0.01 && P.llLink !== 'same as upper' },
+  { k: 'llWing', l: 'Lower outer wing', t: 'r', a: 0, b: 1, d: 0, lo: 'none', hi: 'long', vis: PATH },
+  { k: 'llWingUp', l: 'Lower wing drop', t: 'r', a: 0, b: 1, d: 0.4, lo: 'flat', hi: 'down', vis: P => PATH(P) && P.llWing > 0.01 },
 ]);
 X.def('Eyes', [{ k: 'llStops', l: 'Lower lash width points (edited on the lash pad)', t: 'lashdata', d: null, vis: () => false }]);
 /** The path lashes of one eye (eye-local coordinates, outer corner at +x). */
 X.pathLashes = function (P, SH, ew, lw, lcol, EB) {
-  const sc = Math.sqrt(ew / 44), out = [];
+  const sc = Math.sqrt(ew / 44), out = [], all = [...SH.up, ...SH.lo], ec = [all.reduce((s, p) => s + p[0], 0) / all.length, all.reduce((s, p) => s + p[1], 0) / all.length];
   const W = (0.8 + P.lidLine * 3.2) * sc * EB;
   const Lu = { a0: P.luA0, a1: P.luA1, stops: Array.isArray(P.luStops) && P.luStops.length >= 2 ? P.luStops : X.LU_STOPS, capIn: P.luCapIn, capOut: P.luCapOut, wing: P.luWing, wingUp: P.luWingUp, ew };
   const up = X.lashLine(SH.up, Lu, 1, W); if (up) out.push(`<path d="${up}" fill="${lcol}"/>`);
   const len = ew * 0.3 * P.lashes;
-  if (P.luN >= 1 && P.lashes > 0.02) { const h = X.lashHairs(SH.up, { n: Math.round(P.luN), a0: P.luH0, a1: P.luH1, len, lenIn: P.luLenIn, follow: P.luFollow, curl: P.luCurl, random: P.luRand, wave: P.luWave, frizz: P.luFrizz, clump: P.luClump, width: 1.6 * sc * P.luHairW, seed: 3 }, 1); if (h) out.push(`<path d="${h}" fill="${lcol}"/>`); }
+  if (P.luN >= 1 && P.lashes > 0.02) { const h = X.lashHairs(SH.up, { n: Math.round(P.luN), a0: P.luH0, a1: P.luH1, len, lenIn: P.luLenIn, follow: P.luFollow, curl: P.luCurl, random: P.luRand, wave: P.luWave, frizz: P.luFrizz, clump: P.luClump, width: 1.6 * sc * P.luHairW, seed: 3, ec }, 1); if (h) out.push(`<path d="${h}" fill="${lcol}"/>`); }
   const same = P.llLink === 'same as upper', ll = P.lowerLine;
-  if (ll > 0.02 && EB > 0.01) { const Ll = { a0: P.llA0, a1: P.llA1, stops: Array.isArray(P.llStops) && P.llStops.length >= 2 ? P.llStops : X.LL_STOPS, capIn: P.llCapIn, capOut: P.llCapOut, wing: 0, wingUp: 0, ew }; const lo = X.lashLine(SH.lo, Ll, -1, (0.5 + P.lidLine) * sc * EB * Math.min(1.6, ll * 2)); if (lo) out.push(`<path d="${lo}" fill="${lcol}"/>`); }
-  if (P.lowLash > 0.01) { const h = X.lashHairs(SH.lo, { n: Math.round(P.lowLashN), a0: P.llH0, a1: P.llH1, len: ew * 0.16 * P.lowLash, lenIn: 0.6, follow: same ? P.luFollow * 0.7 : P.llFollow, curl: same ? P.luCurl * 0.5 : P.llCurl, random: same ? P.luRand : P.llRand, wave: same ? P.luWave : P.llWave, frizz: same ? P.luFrizz : P.llFrizz, clump: 0, width: 1.2 * sc * P.llHairW, seed: 9 }, -1); if (h) out.push(`<path d="${h}" fill="${lcol}"/>`); }
+  if (ll > 0.02 && EB > 0.01) { const Ll = { a0: P.llA0, a1: P.llA1, stops: Array.isArray(P.llStops) && P.llStops.length >= 2 ? P.llStops : X.LL_STOPS, capIn: P.llCapIn, capOut: P.llCapOut, wing: P.llWing || 0, wingUp: P.llWingUp ?? 0.4, ew }; const lo = X.lashLine(SH.lo, Ll, -1, (0.5 + P.lidLine) * sc * EB * Math.min(1.6, ll * 2)); if (lo) out.push(`<path d="${lo}" fill="${lcol}"/>`); }
+  if (P.lowLash > 0.01) { const h = X.lashHairs(SH.lo, { n: Math.round(P.lowLashN), a0: P.llH0, a1: P.llH1, len: ew * 0.16 * P.lowLash, lenIn: P.llLenIn ?? 0.6, follow: same ? P.luFollow * 0.7 : P.llFollow, curl: same ? P.luCurl * 0.5 : P.llCurl, random: same ? P.luRand : P.llRand, wave: same ? P.luWave : P.llWave, frizz: same ? P.luFrizz : P.llFrizz, clump: same ? P.luClump : (P.llClump || 0), width: 1.2 * sc * P.llHairW, seed: 9, ec, dir: P.llDir === 'up (in)' ? 'in' : 'out' }, -1); if (h) out.push(`<path d="${h}" fill="${lcol}"/>`); }
   return out.join('');
 };
 })(FCX);

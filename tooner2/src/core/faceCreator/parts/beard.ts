@@ -14,6 +14,8 @@ X.def('Facial hair', [
   { k: 'beardPoint', l: 'Bottom shape', t: 'r', a: 0, b: 1, d: 0.3, lo: 'round', hi: 'pointed', vis: P => P.beardStyle !== 'none' && P.beardStyle !== 'chin strap' },
   { k: 'beardDensity', l: 'Hair strokes', t: 'r', a: 0, b: 1, d: 0.5, lo: 'solid', hi: 'hairy', vis: P => P.beardStyle !== 'none' },
   { k: 'stubble', l: 'Stubble', t: 'r', a: 0, b: 1, d: 0, lo: 'none', hi: 'dark' },
+  { k: 'stubbleCov', l: 'Stubble area (up the cheeks)', t: 'r', a: 0, b: 1, d: 1, lo: 'chin only', hi: 'up the cheeks', max: 1, vis: P => P.stubble > 0.02 },
+  { k: 'stubbleSoft', l: 'Stubble edge', t: 'r', a: 0, b: 1, d: 0.5, lo: 'crisp', hi: 'soft', max: 1, vis: P => P.stubble > 0.02 },
   { k: 'sideburns', l: 'Sideburns', t: 'r', a: 0, b: 1, d: 0, lo: 'none', hi: 'long' },
   { h: 'Moustache', k: 'stache', l: 'Moustache style', t: 's', o: ['none', 'natural', 'chevron', 'pencil', 'toothbrush', 'handlebar', 'english', 'imperial', 'walrus', 'horseshoe', 'fu manchu'], d: 'none' },
   { k: 'stacheSize', l: 'Size', t: 'r', a: 0, b: 1, d: 0.5, lo: 'small', hi: 'big', vis: P => P.stache !== 'none' },
@@ -37,7 +39,13 @@ X.facialHair = function (P, G, lc, only) {      // only: 'beard' (everything but
     right.filter(p => p[1] > yTop).forEach((p, i) => { const k = clamp((p[1] - yTop) / (G.chinY - yTop + 1), 0, 1), cen = 1 - clamp(Math.abs(p[0]) / (G.jx + 1), 0, 1); const j = i % 3 === 1 && P.beardDensity > 0.2 ? 3 + 4 * bl : 0; edge.push([p[0] * bw + k * 6 * bl + j * 0.6, p[1] + k * k * drop * (1 + P.beardPoint * cen * 0.8) + j]); });
     return { d: curve([...inner, ...mirrorX(inner).reverse().slice(1)], false) + 'L' + mirrorX(edge).map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'L' + edge.slice().reverse().map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z', yTop, y1: edge.length ? edge[edge.length - 1][1] : G.chinY };
   };
-  if (P.stubble > 0.02) { const R = region(1, 0); o.push(`<g clip-path="url(#facec)"><path d="${R.d}" fill="${mix(adj(P.skin, -0.1), col, 0.35)}" opacity="${f(P.stubble * 0.55)}" filter="url(#soft)"/></g>`); }
+  if (P.stubble > 0.02) {
+    // multiply: the stubble only darkens what is under it (skin, own shades), so it never paints a light box over a shade
+    const R = region(clamp(P.stubbleCov ?? 1, 0, 1), 0), want = mix(adj(P.skin, -0.1), col, 0.35), hx = (c) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    const sk = hx(P.skin), wn = hx(want), m = '#' + wn.map((v, i) => Math.round(clamp(v / Math.max(1, sk[i]), 0, 1) * 255).toString(16).padStart(2, '0')).join('');
+    const sf = clamp(P.stubbleSoft ?? 0.5, 0, 1);
+    o.push(`<g clip-path="url(#facec)"><path d="${R.d}" fill="${m}" opacity="${f(P.stubble * 0.55)}" filter="url(#${sf > 0.6 ? 'soft2' : 'soft'})" style="mix-blend-mode:multiply"/></g>`);
+  }
   const goatee = (startY, pointed) => { const gw = hw * 0.62 * bw, drop = bl * 70 + 4, yb = G.chinY + drop; const pts = [[-gw, startY], [gw, startY], [gw * 1.05, G.chinY - 12], [gw * 0.5 * (1 - pointed * 0.6), yb - 4], [0, yb + pointed * drop * 0.4], [-gw * 0.5 * (1 - pointed * 0.6), yb - 4], [-gw * 1.05, G.chinY - 12]]; return { d: curve(pts, true, [0.4, 0.4, 1, 1, 1 - pointed, 1, 1]), bb: { w: gw, y1: yb } }; };
   let autoStache = '';
   if (st === 'full' || st === 'short boxed' || st === 'long wizard') { const R = region(P.beardCover, st === 'short boxed' ? 0.25 : st === 'long wizard' ? 2.2 : 1); o.push(fill(R.d, { w: G.jx * 0.8, y1: R.y1 }, R.yTop + 10)); }

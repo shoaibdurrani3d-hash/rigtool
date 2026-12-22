@@ -194,8 +194,9 @@ X.skinFill = function (P, G) {
   if (t === 'free') {
     const pts = X.skinPts(P); let defs = '', body = '';
     pts.forEach((q, i) => { const [x, y, r] = X.skinPtXY(G, q), c = q.col || adj(P.skin, -0.3), op = clamp(q.op ?? 0.5, 0, 1);
-      defs += `<radialGradient id="skp${i}" cx="${f(x)}" cy="${f(y)}" r="${f(Math.max(1, r))}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${c}" stop-opacity="${f(op)}"/><stop offset="0.55" stop-color="${c}" stop-opacity="${f(op * 0.45)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
-      body += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(Math.max(1, r))}" fill="url(#skp${i})"/>`; });
+      const rx = Math.max(1, r * (q.w ?? 1)), ry = Math.max(1, r * (q.h ?? 1)), ang = q.a || 0;      // width / height / turn of the point (an oval)
+      defs += `<radialGradient id="skp${i}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="${f(op)}"/><stop offset="0.55" stop-color="${c}" stop-opacity="${f(op * 0.45)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+      body += `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"${ang ? ` transform="rotate(${f(ang)} ${f(x)} ${f(y)})"` : ''} fill="url(#skp${i})"/>`; });
     return `<defs>${defs}</defs><g clip-path="url(#facec)">${body}</g>`;
   }
   const o = P.skGO, sft = P.skGS, a = 0.5 + o * 0.4, s0 = clamp(a - sft * 0.5, 0, 1), s1 = Math.max(clamp(a + sft * 0.5, 0, 1), s0 + 0.01), c2 = P.skG2;

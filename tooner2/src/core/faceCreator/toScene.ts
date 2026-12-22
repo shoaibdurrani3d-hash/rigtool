@@ -107,7 +107,7 @@ export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts
     const stroke: Stroke | null = sp ? { color: sp.type === "solid" ? sp.color : sp.type === "linear" || sp.type === "radial" ? sp.stops[0].color : "#000000", width: num(st["stroke-width"], 1) * msc(mm) } : null;
     if (!fill && !stroke) return;
     if (stroke && stroke.width <= 0.001 && !fill) return;
-    const sh = { id: nid("Shape"), kind: "shape", name: parent.name + " " + (parent.children.length + 1), parent: parent.id, visible: true, locked: false, opacity: Math.max(0, Math.min(1, o)), depth: 1, t: { ...T0 }, geom: { type: "path", d, ...(st["fill-rule"] === "evenodd" ? { evenodd: true } : {}) }, fill, stroke, ...(f2.blur ? { blur: f2.blur } : {}), ...(f2.glow ? { glow: f2.glow } : {}) } as ShapeNode;
+    const sh = { id: nid("Shape"), kind: "shape", name: parent.name + " " + (parent.children.length + 1), parent: parent.id, visible: true, locked: false, opacity: Math.max(0, Math.min(1, o)), depth: 1, t: { ...T0 }, geom: { type: "path", d, ...(st["fill-rule"] === "evenodd" ? { evenodd: true } : {}) }, fill, stroke, ...(f2.blur ? { blur: f2.blur } : {}), ...(f2.glow ? { glow: f2.glow } : {}), ...(/mix-blend-mode:\s*multiply/.test(e.attrs.style || "") ? { blend: "multiply" } : {}) } as ShapeNode;      // stubble multiplies (darkens only)
     nodes[sh.id] = sh; parent.children.push(sh.id);
   };
   // the layers, in draw order (back first)
