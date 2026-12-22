@@ -3448,3 +3448,19 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     browser EyeDropper (Electron has it, other browsers may not); stubble over a dark shade looks a bit grey (it is multiplied).
   NEXT (owner, 2026-12-23): Character / Body Creator in the round-head stick style (thin stick limbs, sticky mitten hands,
   round-cornered textured body, random body types, then the main creator with all options) - mockup first, own art.
+
+### Character (Body) Creator mockup (2026-12-23, waiting for the owner's OK; scratchpad bodym/ + Tooner2_BodyCreator_mockup.png)
+  Owner: "stick man ... style legs and hands, sticky hands, body with some texture graphics with round corner shape, with random sticky
+  style body types, then the main one with all the options" (style reference shown by the owner; OWN art only, no third-party pictures).
+  Design shown: one Character Creator with tabs 🧍 Stick body / 🧑 Full body / 🔄 360 Turn / 🙂 Face Creator →, same UI as the Face
+  Creator (rail, slider cards, Start bodies, 🎲, 👪 Look-alikes, ◐ Compare, ▦ FFD per part, 🦴 Bones, test pose).
+  Stick body: round-cornered body (width, height, depth, corner, taper, side bulge) + pattern (stripes, v-stripes, dots, checks, plaid,
+  zigzag, speckle, hearts, plain, own picture) + print (star, bolt, patch, pocket, smile, 7, SVG) clipped inside; limbs = one stroke
+  (thickness, length, rubber-hose bend); sticky mitten hands (+ thumb / blob / 3 / 4 fingers); bean shoe / sneaker / boot; 🎲 picks one of
+  10 body types (bean, box, tall, pear, tiny, wide, egg, kid, stretch, blob) then random looks.
+  Full body: Macro (Style in heads tall 2.5-8, Height, Build, Muscle, Age, Shape) -> proportions -> 6-level torso (width + front / back
+  depth per level; each view's outline from a numeric silhouette of the cross-sections) + tapered limbs + clothes layer.
+  Prototype generator: scratchpad bodym/gen.js (stick(), stickRandom(), full(), bones()); page bodym/page.html, render bodym/shot.cjs.
+  Planned build order after OK: B1 engine + 5-view torso test, B2 Stick body tab, B3 onto the stick person rig (same bone names; library
+  walk + 360 Turn check), B4 random types + look-alikes + locks, B5 FFD per part / view, B6 Full body tab, B7 clothes layer, B8 guides.
+  Known in the prototype: full-body 3/4 shoulders a bit stiff; hood / dress shapes not drawn.
