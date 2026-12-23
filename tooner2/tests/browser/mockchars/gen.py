@@ -8,6 +8,7 @@ S = 6                                   # pixels per model unit while rasterisin
 X0, X1, Y0, Y1 = -50.0, 50.0, -8.0, 186.0
 W, H = int((X1 - X0) * S), int((Y1 - Y0) * S)
 INK = "#2b2430"
+MIN_AREA = 0.0                          # export: colour regions smaller than this (model units^2) are dropped (0 = keep all, as Max / Mia)
 
 def Rv(th):
     c, s = math.cos(th), math.sin(th)
@@ -286,6 +287,7 @@ def export_app(ch, views, KA, lw=0.75):
             m = lid == k; ii, jj = np.nonzero(m)
             for P in trace(m):
                 a = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+                if abs(a) < MIN_AREA * S * S: continue
                 cx = np.sum((P[:, 0] + np.roll(P[:, 0], -1)) * (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])) / (6 * a)
                 cy = np.sum((P[:, 1] + np.roll(P[:, 1], -1)) * (P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])) / (6 * a)
                 n = int(np.argmin((jj - cx) ** 2 + (ii - cy) ** 2)); z = float(depth[ii[n], jj[n]])
