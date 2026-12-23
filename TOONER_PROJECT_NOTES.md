@@ -3756,3 +3756,11 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
     Checked: 4 characters x 96 frames walk + 360 turn at 2.2x zoom, retina capture: no ghost outlines; still seen at that zoom: a few frames
     with a lower-leg line or skin piece missing (atlas under pressure: 8 pages of 2048 px; big bitmaps at high zoom). Next renderer step:
     smaller bitmaps / more pages under pressure. Capture scripts must wait for renderer.held to be empty, not only idle().
+
+CHARACTER SYSTEM (Cartoon Animator workflow) MOCKUP 2026-12-23 (owner: "Show me a mockup and then start, and do it correctly this time";
+"haven't I told you to use cartoon animator system from very beginning"). tooner2/docs/prototypes/charSystem (build.py -> mock.html).
+  Bodies become DRAWN parts (5 angle drawings, matched points) instead of the procedural generator: ① base characters (+ the owner's
+  reference bodies drawn 1:1) ② Character Composer parts library (hands, feet, tops, bottoms; snap to joints) ③ body-morph sliders =
+  morph targets drawn per part per angle ④ 360 Creator for body parts (extend the 360 Angle Creator: Transform / Deform / Pen / Draw,
+  generate, mirror, test poses, Smooth / Sprite per part) ⑤ the existing rig / motions / face / springs. Build order: base format + one
+  base from a reference sheet; 360 Creator for parts; morph sliders; Composer; the other bases + Save / Open. Waiting for the OK.
