@@ -1,0 +1,56 @@
+// Character Creator (C1): body settings. A body is only numbers (slider values); a style preset is a full set of them.
+// Body mode "shape" = one graphic body shape (style groups 1-3); "anat" = levels for shoulders, chest, waist, hips (groups 4-6).
+export type ShapeType = "ball" | "pear" | "box" | "bean" | "vshape";
+export type HeadShape = "round" | "box" | "egg" | "long" | "pear" | "bean";
+export interface BodyParams {
+  preset: PresetId; name: string; mode: "shape" | "anat";
+  H: number; heads: number; legF: number;                                   // height, heads tall, crotch height as a part of H
+  head: { shape: HeadShape; w: number; n: number; df: number; db: number; chin: number };
+  neck: { len: number; w: number };                                         // in head heights
+  shape: { type: ShapeType; W: number; d: number; belly: number; drop: number; n: number };
+  anat: { sh: number; ch: number; wa: number; hp: number; chD: number; beD: number; buD: number };
+  arm: { len: number; w: number[]; spread: number; elbow: number };        // w: shoulder, upper, elbow, fore, wrist
+  leg: { w: number[]; gap: number; spread: number; knee: number };         // w: hip, thigh, knee, calf, ankle
+  hand: { fingers: 4 | 5; size: number };                                   // size in head heights
+  shoe: { L: number; w: number; h: number; sole: number; top: number; col: string; soleCol: string };
+  top: { col: string; sleeve: number; hem: number };                        // sleeve 0..1 along the arm, hem 0..1 down the torso
+  bottom: { col: string; type: "pants" | "shorts"; len: number };          // len 0..1 down the leg
+  skin: string; style: { ow: number; ink: string };
+}
+export type PresetId = "retro" | "tvflat" | "stylised";
+export const PRESET_NAMES: Record<PresetId, string> = { retro: "Retro shape-based", tvflat: "Modern TV flat", stylised: "Stylised teen / adult" };
+const base = {
+  head: { shape: "round" as HeadShape, w: 0.9, n: 2, df: 0.95, db: 1, chin: 0 }, neck: { len: 0.12, w: 0.16 },
+  shape: { type: "ball" as ShapeType, W: 60, d: 0.75, belly: 0, drop: 0, n: 2.2 }, anat: { sh: 34, ch: 31, wa: 27, hp: 29, chD: 0.55, beD: 0.5, buD: 0.58 },
+};
+export const PRESETS: Record<PresetId, BodyParams> = {
+  retro: { ...base, preset: "retro", name: "Big Mo", mode: "shape", H: 300, heads: 3.2, legF: 0.16, skin: "#f2b48c",
+    head: { ...base.head, shape: "box", w: 1.02, n: 2.6, df: 0.92 }, neck: { len: 0.02, w: 0.4 },
+    shape: { type: "ball", W: 98, d: 0.78, belly: 0.22, drop: 0.06, n: 2.2 },
+    arm: { len: 1.02, w: [11, 10, 9, 8.5, 8], spread: 16, elbow: 24 }, leg: { w: [12, 11, 10, 10, 9], gap: 0.32, spread: 2, knee: 0 },
+    hand: { fingers: 4, size: 0.5 }, shoe: { L: 0.48, w: 0.11, h: 11, sole: 3, top: 1, col: "#2a2326", soleCol: "#2a2326" },
+    top: { col: "#c8302c", sleeve: 0.36, hem: 0.82 }, bottom: { col: "#6e6a3a", type: "pants", len: 0.95 }, style: { ow: 3.2, ink: "#1d1b22" } },
+  tvflat: { ...base, preset: "tvflat", name: "Nico", mode: "anat", H: 300, heads: 3.5, legF: 0.37, skin: "#e9b48e",
+    head: { ...base.head, shape: "round", w: 0.92 }, neck: { len: 0.12, w: 0.16 }, anat: { sh: 34, ch: 31, wa: 27, hp: 29, chD: 0.55, beD: 0.5, buD: 0.58 },
+    arm: { len: 1.12, w: [10, 9.5, 9, 8.5, 8], spread: 7, elbow: 16 }, leg: { w: [12, 11.5, 11, 11, 10], gap: 0.5, spread: 4, knee: 2 },
+    hand: { fingers: 4, size: 0.3 }, shoe: { L: 0.42, w: 0.1, h: 14, sole: 5, top: 1, col: "#f4f2ec", soleCol: "#d9d4c8" },
+    top: { col: "#3fae8f", sleeve: 0.32, hem: 0.74 }, bottom: { col: "#41608f", type: "pants", len: 0.86 }, style: { ow: 1.8, ink: "#1d1b22" } },
+  stylised: { ...base, preset: "stylised", name: "Theo", mode: "anat", H: 330, heads: 6.6, legF: 0.49, skin: "#e5a683",
+    head: { ...base.head, shape: "egg", w: 0.76, df: 0.98, chin: 0.4 }, neck: { len: 0.3, w: 0.27 }, anat: { sh: 52, ch: 45, wa: 35, hp: 37, chD: 0.62, beD: 0.52, buD: 0.62 },
+    arm: { len: 1.12, w: [17, 14.5, 11.5, 11, 8.5], spread: 8, elbow: 16 }, leg: { w: [23, 19, 13, 15.5, 9], gap: 0.5, spread: 7, knee: 3 },
+    hand: { fingers: 5, size: 0.6 }, shoe: { L: 0.78, w: 0.15, h: 15, sole: 5, top: 1.9, col: "#f6f4f0", soleCol: "#d8d3ca" },
+    top: { col: "#b8302e", sleeve: 0.6, hem: 0.8 }, bottom: { col: "#242226", type: "shorts", len: 0.44 }, style: { ow: 2, ink: "#241a24" } },
+};
+type Deep<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : Deep<T[K]>) : T[K] };
+/** a body from a preset plus changed values (nested objects are merged, arrays replaced) */
+export function makeBody(preset: PresetId, over: Deep<BodyParams> = {}): BodyParams {
+  const P = structuredClone(PRESETS[preset]) as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(over)) P[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...(P[k] as object), ...v } : v;
+  return P as unknown as BodyParams;
+}
+/** the 5 drawn key views; the other side is a mirror */
+export const KEY_VIEWS = [0, 45, 90, 135, 180] as const;
+export function viewOf(angle: number): { view: number; flip: boolean } {
+  const a = ((Math.round(angle) % 360) + 360) % 360;
+  return a <= 180 ? { view: a, flip: false } : { view: 360 - a, flip: true };
+}

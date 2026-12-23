@@ -3477,3 +3477,18 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Prototype: bodym2/gen2.js (build(): head + torso ring stacks, skirt; draw(): silhouettes per view, tubes, 3D hands, hull shoes,
   capLayer for hair / beard / hat with front / side / back hairline, surface bands for stripes, cel mask + rim), bodym2/chars.js, page.html.
   Known: hair locks in 3/4 back need hand fixing; one relaxed hand pose; no jackets / glasses / posture yet.
+
+### Character Creator C1 BUILD: engine core (2026-12-23; owner: "Build C1" after Tooner2_CharacterCreator_v2_mockup.png)
+  tooner2/src/core/bodyCreator/: params.ts (BodyParams, 3 presets retro / tvflat / stylised = Big Mo / Nico / Theo, makeBody(preset,
+  over) merges nested values, KEY_VIEWS, viewOf: views over 180 = mirror of 360 - view), geom3.ts (prj, ring stacks, silhouettePts =
+  one point per level per side so every view has the same point count, surf, smooth, hull), standin.ts (buildStandin: head + torso
+  ring stacks from Shape mode or Anatomy mode, arm / leg chains of 5 points with widths, joints named as the stick person bones +
+  headTop; R = screen-left from the front), draw.ts (drawView(P, angle): parts Arm R/L (tube + 3D relaxed hand, 4 or 5 fingers),
+  Leg R/L (loose trousers / shorts + hull shoe with sole), Neck, Torso (top / bottom colour split at the hem), Head (shape only);
+  depth order: far arm, legs, neck, torso, near arm, head).
+  Test: tests/unit/bodyCreator.test.ts (7 tests: all presets x 5 views, same point counts, front = back width + side narrower,
+  mirror, joints = every bipedBones id, side-view arm order, sliders change the stand-in). tsc clean.
+  Check picture: scratchpad c1/Tooner2_C1_engine_check.png (3 presets, 5 views + a 270 mirror).
+  - NOT in C1 (by plan): UI / guide entry (C2, the 📖 goes on the window's sections), rig (C3), clothes details / skirt (C4), hand
+    poses (C5), face / hair / beard / hat (C6), cel shade + rim (C7), FFD (C8). Not run: full suite, browser, Electron.
+  NEXT: C2 creator window (new session).
