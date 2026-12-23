@@ -3745,3 +3745,10 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
     same lag while turning fast (not measured): to check.
   - Hands: detail lines shorter than 3 line widths go (they read as dirt at character size).
   - Still not good enough (owner): the hands do not look like the reference sheets. Proposed next: a Cartoon Animator style body system.
+  - REAL cause 3, in the RENDERER (likely behind most "ghost lines while turning / playing" reports): when the atlas was full, a new
+    bitmap was "held" and the shape kept showing its old picture (stand-in); pages were evicted only if no shape drew from them in the
+    last frame - and the stand-ins themselves counted, so a turning character (a new bitmap per angle) pinned every page: the right
+    pictures never got in and old pieces stayed FOREVER (held retries also only happened while frames kept being drawn). Fix
+    (render/renderer.ts): pageExact = pages used by current bitmaps; when nothing else frees room, evict(true) clears a page that only
+    stand-ins use; held bitmaps are retried after 400 ms with a redraw scheduled (retrySoon) even when the app is idle. Checked: the same
+    64-frame walk + turn sequence that left stale torso / arm pieces after 8 s is now clean at every frame.

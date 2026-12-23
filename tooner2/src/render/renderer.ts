@@ -257,6 +257,8 @@ export class Renderer {
   private lightU = { n: 0, P: new Float32Array(32), C: new Float32Array(24), S: new Float32Array(32), X: new Float32Array(32), Y: new Float32Array(32), rim: [1, 1, 1], K: new Float32Array(4), KR: new Float32Array(4), A: new Float32Array(4), B: new Float32Array(32) };      // light uniforms of this frame
   lightsUsed: { x: number; y: number; r: number; color: string; auto: boolean }[] = [];      // test / overlay hook
   private pageUsed: number[] = [];      // atlas page -> last frame that drew from it (the least recently used page is evicted first)
+  private pageExact: number[] = [];     // atlas page -> last frame that drew a CURRENT bitmap from it (not only stand-ins for bitmaps on their way)
+  private standIn = false;
   private data = new Float32Array(FLOATS * 1024);
   private grid = new Float32Array(2 * 26 * 26);      // A1 mesh warp: the warped grid corners of the shape being pushed
   private blends: number[] = [];      // per instance: blend code (a swaying shape is pushed as a few horizontal strips, so sway never splits a draw call)
@@ -337,9 +339,11 @@ export class Renderer {
     return this.white;
   }
   // the atlas is full: free the least recently drawn page that the last frames did not use (old scenes go first, nothing on screen flickers)
-  private evict(): boolean {
-    let best = -1;
-    for (let p = 0; p < this.atlas.pages.length; p++) { const u = this.pageUsed[p] ?? -1; if (u < this.frame - 1 && (best < 0 || u < (this.pageUsed[best] ?? -1))) best = p; }
+  // stale = also a page that only showed stand-ins (old pictures of shapes whose new picture is on its way): when the atlas is full of
+  // those, they pinned every page and the new pictures were never let in - a turning character kept old pieces forever (owner 2026-12-23)
+  private evict(stale = false): boolean {
+    let best = -1; const U = stale ? this.pageExact : this.pageUsed;
+    for (let p = 0; p < this.atlas.pages.length; p++) { if (stale && this.white?.page === p) continue; const u = U[p] ?? -1; if (u < this.frame - 1 && (best < 0 || u < (U[best] ?? -1))) best = p; }
     if (best < 0) return false;
     this.atlas.clearPage(best);
     for (const [k, e] of this.entries) if (e.slot.page === best) this.entries.delete(k);
@@ -349,14 +353,17 @@ export class Renderer {
     this.prof.evictions = (this.prof.evictions ?? 0) + 1;
     return true;
   }
-  private held = new Map<string, number>();      // bitmaps that found no room: not asked for again for a while
+  private held = new Map<string, number>();      // bitmaps that found no room: not asked for again for a while (key -> time)
+  private retryT: ReturnType<typeof setTimeout> | null = null;
+  private retrySoon() { if (this.retryT) return; this.retryT = setTimeout(() => { this.retryT = null; this.onDirty(); }, 450); }
   private receive(r: BatchResult, quiet = false) {
     const T = performance.now();
     try {
       if (!r.bmp || !r.items.length) { r.bmp?.close(); if (!quiet) this.onDirty(); return; }
       let slot = this.atlas.alloc(r.W, r.H);
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(r.W, r.H);
-      if (!slot) { r.bmp.close(); for (const it of r.items) this.held.set(it.key, this.frame); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
+      while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(r.W, r.H);
+      if (!slot) { r.bmp.close(); const now = performance.now(); for (const it of r.items) this.held.set(it.key, now); this.retrySoon(); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
       this.upload(slot, r.bmp); r.bmp.close();
       for (const it of r.items) {
         this.entries.set(it.key, { slot: { page: slot.page, x: slot.x + it.px, y: slot.y + it.py, w: it.pw, h: it.ph }, x0: it.x0, y0: it.y0, w: it.w, h: it.h });
@@ -383,7 +390,7 @@ export class Renderer {
     }
     const T0 = performance.now(), gl = this.gl;
     this.frame++;
-    if (this.held.size && this.frame % 30 === 0) for (const [k, f] of this.held) if (this.frame - f > 60) this.held.delete(k);      // try those again
+    if (this.held.size) { const now = performance.now(); for (const [k, t] of this.held) if (now - t > 400) this.held.delete(k); if (this.held.size) this.retrySoon(); }      // try those again (also when nothing else redraws)
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
@@ -861,6 +868,7 @@ export class Renderer {
         const mq = measure(j); if (!mq.ok || mq.pw > GPU_MAX || mq.ph > GPU_MAX) { rest.push(j); continue; }
         let slot = this.atlas.alloc(mq.pw, mq.ph);
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(mq.pw, mq.ph);
+        while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(mq.pw, mq.ph);
         if (!slot) { rest.push(j); continue; }
         this.pageUsed[slot.page] = this.frame;
         list.push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
@@ -900,7 +908,7 @@ export class Renderer {
     const wh = this.whiteSlot(), solid: Slot = { ...wh, x: wh.x + 1, y: wh.y + 1, w: 2, h: 2 }, I: Aff = [1, 0, 0, 1, 0, 0];
     const push = (m: Aff, x0: number, y0: number, w: number, h: number, s: Slot, t0: number, t1: number, t2: number, t3: number, blend: number, haze: number, sw?: Vis["sw"], seed = 0, wa?: Vis["wa"], fade = 0, fx?: Vis["fx"], sf?: number[], cid = 0, wp?: Warp) => {
       // half-texel inset of the UVs and the same inset of the quad (still 1:1): no bleeding from atlas neighbours
-      this.pageUsed[s.page] = this.frame;
+      this.pageUsed[s.page] = this.frame; if (!this.standIn) this.pageExact[s.page] = this.frame;
       const ins = s === solid ? 0 : 0.5, ix = (ins * w) / s.w, iy = (ins * h) / s.h, X0 = x0 + ix, Y0 = y0 + iy, X1 = x0 + w - ix, Y1 = y0 + h - iy;
       const u0 = (s.x + ins) / sz, v0 = (s.y + ins) / sz, u1 = (s.x + s.w - ins) / sz, v1 = (s.y + s.h - ins) / sz;
       // a bending shape (A1 mesh warp): its bitmap on a grid of cells, every grid corner moved by the warp - no new bitmap for a new pose
@@ -959,11 +967,12 @@ export class Renderer {
     const [br, bg, bb] = hex(scene.frame.bg);
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
     for (const v of ordered) {
+      this.standIn = false;
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed, undefined, 0, undefined, undefined, 0, v.wp); } }
       let e = this.entries.get(v.key);
       if (e) this.lastByNode.set(v.nd.id, v.key);
-      else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) e = this.entries.get(last); } }
+      else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) { e = this.entries.get(last); this.standIn = !!e; } } }
       let la: Vis["wa"];
       if (e && !v.wa && (nl || sun) && !(v.nd.blend && v.nd.blend !== "normal") && !NO_LIGHT.test(v.nd.name)) {
         let mask = 0;
