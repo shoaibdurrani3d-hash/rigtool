@@ -43,6 +43,7 @@ import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
+import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
@@ -968,7 +969,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow /><CharacterCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
@@ -992,6 +993,7 @@ function FaceCreatorCard({ id }: { id: Id | null }) {
     <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
+      <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views (the rig comes in C3)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
     </div>
   </div>;
 }

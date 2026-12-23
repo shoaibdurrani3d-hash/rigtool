@@ -3492,3 +3492,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - NOT in C1 (by plan): UI / guide entry (C2, the 📖 goes on the window's sections), rig (C3), clothes details / skirt (C4), hand
     poses (C5), face / hair / beard / hat (C6), cel shade + rim (C7), FFD (C8). Not run: full suite, browser, Electron.
   NEXT: C2 creator window (new session).
+
+### Character Creator C2 BUILD: the creator window (2026-12-23; owner: "Start C2")
+  Window in the Face Creator's layout and look (its CSS re-scoped to .ccx / #cc-*; the Face Creator is unchanged), own Shadow DOM.
+  Opens from Face › 🙂 Face Creator card › 🧑 Character Creator (`openCharacterCreator()`, `<CharacterCreatorWindow/>` in character.tsx).
+  Top bar: Character › Body, presets Retro / TV flat / Stylised, 📂 Open, 💾 Save (body JSON), ➕ New character / ✔ Apply greyed ("C3"), ✕ / Esc.
+  Rail: Style preset, Proportions, Body, Arms & legs, Hands, Feet & shoes, Top, Bottom, Line (+ changed-value counts); greyed "later":
+  Head → Face Creator, Hair, Shading, FFD, 360 Turn. Stage (light grey): all 5 key views live with drawView() (redrawn while dragging,
+  one shared box per body so views line up) or One big view with ◀ ▶ / ← → (225-315 = mirrors). Right panel: a card per group, every
+  BodyParams number as a Face-Creator slider row (preset-value mark, ×1/×2/×5/×10, typed value grows the range, double-click = preset,
+  blue = changed); Body mode switch shows the Shape mode or Anatomy mode card; skin colour in Body. Tools: ↶ ↷, 🎲 Random (preset ranges),
+  ↺ Reset, ◐ Compare (hold), 👪 Look-alikes (locks per section, How different, 12 variants), section 🎲 / ↺, 🔍 find.
+  Start bodies: Big Mo, Aunt Vee, Pip, Slim Sid, Nico, Dad, Mom, Tess, Theo, Lena, Marco, Ray (body values from the prototype chars.js;
+  Vee and Lena's skirts = shorts until C4; heels / socks / stripes / hair / faces left out).
+  Files: src/core/bodyCreator/creator.ts (CC_SLIDERS schema with paths, getVal / setVal, presetRange + randomBody = half way from the
+  preset's value to each slider end, lookAlike(base, locks, seed, amt), saveBody / loadBody (merged onto the preset, wrong kinds dropped),
+  START_BODIES), src/ui/characterCreatorUI.ts (plain DOM, window.__cc test hook), src/ui/characterCreator.tsx, guides.ts "ch-charcreator"
+  (one entry with examples per rail section + views, sliders, tools, look-alikes, start bodies / save).
+  Tests: tests/unit/characterCreator.test.ts (6) + bodyCreator.test.ts (7) = 13 / 13; tsc clean. Click-through (scratchpad
+  c2/click.cjs, real mouse): 43 / 43, 0 page errors (found + fixed: an `height="auto"` SVG attribute on the preset / look-alike thumbs).
+  - NOT DONE / NOT TESTED: the 📖 opens the chapter, not the section's entry; no zoom / pan on the stage; look-alikes of a locked-out
+    section are subtle at low How different; full suite, Electron, Windows build not run. Engine looks as C1 (45° close to the front).
+  NEXT: C3 body onto the rig (✔ Apply / ➕ New character) - new session.
