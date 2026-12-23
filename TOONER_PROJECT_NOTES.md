@@ -3691,3 +3691,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     __t2.idle()). Capture bug found and fixed in the scripts: the frame was stepped before reading the scene (it wrote a stale pose back).
   - Known, not changed: turning speeds up at the 45 deg key view (linear morph between key drawings: a speed change, nothing pops); a
     smooth (spline) turn between key views would be its own change. Hands are a new design: the owner's verdict decides the next round.
+
+NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"). Two features, one session each, in this order:
+  H1  HANDS ANY SHAPE. Owner: "I just don't want this hands, I can change them to any shape, so make sure it works with all shapes".
+      Hands built from Character Creator sliders: palm width / length, finger count (3 / 4 / 5), finger length / thickness / spread,
+      thumb size, tip shape (round / pointed / claw), plus presets (realistic, cartoon 4-finger, mitten, claw). Must keep what
+      core/bodyCreator/hand2.ts does now: same points in every view and look (morph + animation), open outline at the wrist (no line
+      across), detail lines that shrink onto the outline when hidden, width blending into the arm's wrist. Save / Open compatible
+      (old files get today's hand). Guide entry in ch-charcreator. Check every preset in all views + walk before reporting.
+  B1  BASE BODIES FROM THE OWNER'S 4 REFERENCE SHEETS (owner attaches them in the session; third-party art: test material,
+      NOT committed). One or two bodies per sheet saved as Character Creator start bodies. Owner: the BODIES must match the
+      reference exactly (silhouette, proportions, limb shapes, hands, feet, clothes shapes); faces come from our own face
+      generator, not copied. Purpose: a benchmark of whether the body system can really make any body; the owner then reshapes
+      them with sliders into new characters and reports issues. Show each next to its reference (same scale, overlay) and say
+      honestly where the system cannot match yet. Do after H1 so the bases use the new hands.
