@@ -94,9 +94,9 @@ export function handLook(psi: number, h: HandParams = HD): HandLook {
   }
   // the thumb's edge, where the thumb lies in front of the palm
   { const k = to2(tK), t = to2(tT), U = capsule2(k, t, tr, h.tip, claw).slice(13, 43);
-    const vis = sstep(0.02, 0.07, D(mixV(tK, tT))), apex = U[15];      // in front: its whole edge (where it sticks out it lies on its own outline)
+    const vis = sstep(0.0, 0.12, D(mixV(tK, tT))), apex = U[15];      // in front: its whole edge (where it sticks out it lies on its own outline)
     const pick = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 29].map((i) => U[i]);
-    lines.push(pick.map((p) => mixP(apex, p, vis))); }
+    const tl = Math.hypot(pick[0][0] - apex[0], pick[0][1] - apex[1]), kt = vis * sstep(0.0, 0.09, vis * tl); lines.push(pick.map((p) => mixP(apex, p, kt))); }
   return { palm, digits, lines };
 }
 const mixV = (a: V, b: V): V => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -123,7 +123,12 @@ export function handDrawing(P: BodyParams, S: StandIn, s: "R" | "L", th: number,
   const palm = L.palm.map(at), digits = L.digits.map((q) => q.map(at)), ow = P.style.ow;
   const a = palm[0], b = palm[palm.length - 1], up: P2 = [-dx, -dy], q = Math.max(1, ow * 1.6);
   const dn = mul(up, -Math.max(0.5, ow * 0.6));      // reaches a little into the palm: the palm's skin is laid over it (no seam at the wrist)
-  return { ink: [palm, ...digits.map((d) => [...d, d[0]])], fill: [palm, ...digits], wrist: [add(a, dn), add(b, dn), add(b, mul(up, q)), add(a, mul(up, q))], lines: L.lines.map((ln) => ln.map(at)) };
+  return { ink: [palm, ...digits.map((d) => [...d, d[0]])], fill: [palm, ...digits], wrist: [add(a, dn), add(b, dn), add(b, mul(up, q)), add(a, mul(up, q))], lines: L.lines.map((ln) => ln.map(at)).map(drop(ow)) };
 }
+/** a detail line shorter on screen than about a line width would read as a dot: it goes (all its points on its end: draws nothing) */
+const drop = (ow: number) => (ln: P2[]): P2[] => {
+  let L = 0; for (let i = 1; i < ln.length; i++) L += Math.hypot(ln[i][0] - ln[i - 1][0], ln[i][1] - ln[i - 1][1]);
+  const e = ln[ln.length - 1]; return L < Math.max(1, ow * 1.2) ? ln.map(() => [e[0], e[1]] as P2) : ln;
+};
 /** the arm's colour at the wrist (the wrist patch): skin, or the sleeve / its cuff when the sleeve reaches the hand */
 export const wristColour = (P: BodyParams) => (P.top.sleeve >= 0.98 ? (P.top.cuff === "on" ? P.top.acc : P.top.col) : P.skin);

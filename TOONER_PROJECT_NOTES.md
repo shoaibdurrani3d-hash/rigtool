@@ -3720,8 +3720,10 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
   - params.ts: HandParams (fingers 3-5, size, palmW, palmL, fingerL, fingerW, spread, split, thumb, tip, claw, style), HAND0, HAND_STYLES
     (cartoon, realistic, mitten, claw, toon3). creator.ts: Hand style switch (applies a set), fingers 3/4/5, 9 sliders in cards Palm /
     Fingers / Tips & claws; Save / Open keeps them, old files get the preset's hand values, fingers outside 3-5 refused.
-  - Renderer (small, both needed for clean hands): gpuRaster strokes skip a subpath of no length (as the canvas does: a hidden detail
-    line leaves no dot) and fill joins down to a 0.06 px gap (thick lines showed light cracks at gentle bends).
+  - Renderer (small, needed for clean hands): a stroke sub-path that is one point repeated draws nothing - the canvas DOES draw a dot
+    for "M a L a L a" (only "M a L a" draws nothing), so core/geom.ts paintShape strokes strokePathOf(g) (drops those sub-paths) and
+    gpuRaster skips them too; gpuRaster fills joins down to a 0.06 px gap (thick lines showed light cracks at gentle bends). Found by
+    zooming the back view: hidden finger lines showed as dots (they may have shown on other parts' hidden lines before, too).
   - Tests: tests/unit/handShapes.test.ts (5: every style + extreme sets finite with fixed point counts at every angle; turning 1 deg
     moves the outline < 0.02 and lines < 0.06 hand units (found and fixed real jumps of finger lines at the profile views); palm width at
     the wrist = arm - line width, ink open at the wrist; style / fingers / Save-Open / old files; every set draws and rigs). outlineMerge

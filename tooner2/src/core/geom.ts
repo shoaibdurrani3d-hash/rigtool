@@ -142,6 +142,14 @@ export function tracePath(p: P2D, g: Geom) {
     case "text": { const b = textBox(g); p.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); break; }      // its box (hit tests, outlines)
   }
 }
+/** the path for a stroke: sub-paths that are only one point repeated are left out (the canvas draws a dot for "M a L a L a"; a hidden
+ *  line shrunk to a point must draw nothing, as on the GPU path). Only absolute M / L / C / Q / Z paths are checked; anything else is kept */
+const pointOnly = (sp: string) => { if (/[a-z]/.test(sp.replace(/e-?\d/gi, ""))) return false; const n = sp.match(/-?\d*\.?\d+(?:e-?\d+)?/gi); if (!n || n.length < 4) return false; for (let i = 2; i < n.length; i += 2) if (n[i] !== n[0] || n[i + 1] !== n[1]) return false; return true; };
+function strokePathOf(g: Geom): Path2D {
+  if (g.type !== "path" || !/M[^M]*M|L/.test(g.d)) return pathOf(g);
+  const sps = g.d.split(/(?=M)/), keep = sps.filter((sp) => !pointOnly(sp));
+  return keep.length === sps.length ? pathOf(g) : new Path2D(keep.join(" ") || "M 0 0");
+}
 export function pathOf(g: Geom): Path2D {
   if (g.type === "path") return new Path2D(g.d);
   if (g.type === "multi") { const p = new Path2D(); for (const q of g.parts) p.addPath(pathOf(q)); return p; }
@@ -240,7 +248,7 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
   if (g.type === "text") { paintText(ctx, g, fill, stroke); if (blurPx > 0) ctx.filter = "none"; return; }
   const p = pathOf(g), box = geomBox(g);
   if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box, g.type === "path" && g.evenodd ? "evenodd" : "nonzero");
-  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; if (stroke.dash) ctx.setLineDash([stroke.dash, stroke.dash * 0.8]); ctx.stroke(p); if (stroke.dash) ctx.setLineDash([]); }
+  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; if (stroke.dash) ctx.setLineDash([stroke.dash, stroke.dash * 0.8]); ctx.stroke(strokePathOf(g)); if (stroke.dash) ctx.setLineDash([]); }
   if (blurPx > 0) ctx.filter = "none";
 }
 function paintText(ctx: Ctx, g: Extract<Geom, { type: "text" }>, fill: Paint | null, stroke: Stroke | null) {
