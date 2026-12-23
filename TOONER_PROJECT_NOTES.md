@@ -3601,3 +3601,25 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   E4 new kinds / details, E5 ✎ per-view fixes + guides, E6 any (drawn / imported) character via a body stand-in fitted to its bones.
   Questions asked: own window or a tab in the Character Creator? E6 now or later? missing garments (scarf, socks, gloves, belt as garment)?
   Generator: tooner2/docs/prototypes/clothesEditor/gen.mjs (figures drawn by core/bodyCreator).
+
+### Anatomy bodies mockup (2026-12-23, waiting for the owner's OK; scratchpad anat/Tooner2_Anatomy_mockup.png)
+  Owner (with 2 reference sheets: an athletic teen boy in henley + cargo shorts, a slim girl in a short dress; third-party art, style
+  reference only, not committed): the C1-C4 bodies are "circle and rectangle dummies" with no muscle shapes; wants advanced body sliders
+  for every body type (very thin to very muscular / heavy, human to monsters), a Man and a Woman base each with its own sliders, Age and
+  the other settings. Also asked why it was not made that way: answered honestly - the earlier session's 9 reference sheets were never
+  in this session (only a notes summary + the prototype), and the C1 engine (superellipse slices + straight round tubes) cannot make
+  anatomy; no step checked the look against the references.
+  Prototype (tooner2/docs/prototypes/anatomy/anat.mjs, own art): torso = ~35 ring levels (side width, front / back depth) + muscle bumps on
+  the ring (pecs / bust, shoulder blades, belly, glutes); limbs = stations with 4 radii (front, back, outer, inner: calf, knee, quads,
+  deltoid, biceps, forearm); legs hidden above the hip joint, shorts cut at the waist (no groin line through clothes); inner lines
+  (collarbones, knees, elbows, chest line, navel) only where they face the viewer. Man sliders: Age, Height, Heads tall, Leg length,
+  Muscle, Body fat, Shoulders, Chest, V-taper, Neck, Biceps, Forearms, Thighs, Calves, Belly, Stance; Woman: ... Bust, Waist, Hips,
+  Glutes, Arms...; Creature card: Arm length, Hunch, Head size (×2 / ×5 / ×10 ranges). Age 6-80 blends child / adult tables (puberty),
+  heads tall, height, muscle, fat, stoop.
+  Mockup shows: before / after at 45°, Man 5 views (tee + shorts) + body only + slider panel, Woman 5 views (dress) + body only + panel,
+  Age row x6 for both, range row (very thin, athlete, bodybuilder, heavy, curvy, strong woman, ogre, goblin), how it is made, build order
+  A1 engine, A2 sliders + presets, A3 inner lines / line weight, A4 rig + clothes on the new body + sculpt / FFD per view.
+  Known rough in the prototype: creature extremes show a shoulder shelf at 30°; heads are plain (faces / hair from the Face Creator, C6).
+  Questions asked: right direction vs the boy / girl sheets (more stylised?); keep Shape mode as a "Cartoon shapes" base?; creatures:
+  ogre / goblin enough, or digitigrade legs / extra arms / tails now? After the OK: build A1-A4, then redo the Clothes Editor mockup
+  (world styles: Middle Eastern / European / Western, garment shape editing, patterns + brush texture).
