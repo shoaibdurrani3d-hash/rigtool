@@ -31,8 +31,8 @@ function tube(P: Pt[], W: number[], colAt: (fr: number) => string, st: St) {
     fill: seg.map((s) => `<path d="${d(s)}" stroke="${s.col}" stroke-width="${f1(s.w)}" stroke-linecap="round"/>`).join(""),
   };
 }
-/** relaxed hand at the wrist: palm + fingers in 3D (thumb forward), drawn as one merged shape */
-function hand(W: V3, D: V3, sd: number, th: number, size: number, fingers: 4 | 5, col: string, st: St) {
+/** relaxed hand at the wrist: palm outline (hull points) + finger chains in screen space (thumb forward); C3 makes rig drawings from it too */
+export function handShape(W: V3, D: V3, sd: number, th: number, size: number, fingers: 4 | 5): { palm: [number, number][]; fingers: { pts: Pt[]; w: number[] }[] } {
   const pl = size * 0.55, pw = size * 0.5, fl = size * 0.5, fw = size * (fingers === 5 ? 0.15 : 0.2);
   let n = nrm([-sd * Math.cos(35 * R), 0, -Math.sin(35 * R)]), w = nrm(cross(D, n));
   if (w[2] < 0) w = [-w[0], -w[1], -w[2]];
@@ -40,19 +40,23 @@ function hand(W: V3, D: V3, sd: number, th: number, size: number, fingers: 4 | 5
   const K = add(W, D, pl), corners = [add(add(W, w, pw * 0.38), D, 0.04 * size), add(add(W, w, -pw * 0.38), D, 0.04 * size), add(K, w, pw * 0.5), add(K, w, -pw * 0.5)];
   const pts: [number, number][] = [];
   for (const q of corners) for (const k of [-1, 1]) { const p = prj(add(q, n, k * size * 0.11), th); pts.push([p.x, p.y]); }
-  const palm = smooth(hull(pts)), m = fingers === 5 ? 4 : 3, F: V3[][] = [];
+  const m = fingers === 5 ? 4 : 3, F: V3[][] = [];
   for (let i = 0; i < m; i++) {
     const b = add(K, w, pw * (0.4 - (0.8 * i) / (m - 1))), l = fl * (i === 0 ? 0.9 : i === m - 1 ? 0.78 : 1), d2 = nrm(add(D.map((x) => x * 0.55) as V3, n, 0.85));
     F.push([b, add(b, D, l * 0.55), add(add(b, D, l * 0.55), d2, l * 0.45)]);
   }
   const tb = add(add(W, D, pl * 0.3), w, pw * 0.5), td = nrm(add(add(w.map((x) => x * 0.7) as V3, D, 0.55), n, 0.25));
   F.push([tb, add(tb, td, fl * 0.45), add(tb, nrm(add(td, D, 0.6)), fl * 0.8)]);
+  return { palm: hull(pts), fingers: F.map((f) => ({ pts: f.map((q) => prj(q, th)), w: [fw, fw * 0.95, fw * 0.8] })) };
+}
+function hand(W: V3, D: V3, sd: number, th: number, size: number, fingers: 4 | 5, col: string, st: St) {
+  const Hs = handShape(W, D, sd, th, size, fingers), palm = smooth(Hs.palm);
   let ink = `<path d="${palm}" fill="${st.ink}" stroke="${st.ink}" stroke-width="${f1(2 * st.ow)}" stroke-linejoin="round"/>`, fill = `<path d="${palm}" fill="${col}"/>`;
-  for (const f of F) { const T = tube(f.map((q) => prj(q, th)), [fw, fw * 0.95, fw * 0.8], () => col, st); ink += T.ink; fill += T.fill; }
+  for (const f of Hs.fingers) { const T = tube(f.pts, f.w, () => col, st); ink += T.ink; fill += T.fill; }
   return { ink, fill };
 }
-/** shoe: cross-sections along the foot (toes turned out a little), outline = hull, sole band clipped inside */
-function shoe(A: V3, sd: number, th: number, P: BodyParams, hh: number, st: St) {
+/** the shoe's outline points: cross-sections along the foot (toes turned out a little), hull (C3 makes rig drawings from it too) */
+export function shoeHull(A: V3, sd: number, th: number, P: BodyParams, hh: number): [number, number][] {
   const S = P.shoe, L = S.L * hh, sw = S.w * hh, F: V3 = [sd * Math.sin(12 * R), 0, Math.cos(12 * R)], Sx: V3 = [Math.cos(12 * R), 0, -sd * Math.sin(12 * R)];
   const hw = (u: number) => sw * (u < 0 ? 0.8 + 0.2 * (1 + u / 0.28) : u > 0.6 ? Math.sqrt(Math.max(0.02, 1 - ((u - 0.6) / 0.42) ** 2)) : 1);
   const hgt = (u: number) => S.h * (u < 0.12 ? S.top : u < 0.45 ? mix(S.top, 1, Math.pow((u - 0.12) / 0.33, 0.7)) : mix(1, 0.6, (u - 0.45) / 0.55));
@@ -61,7 +65,12 @@ function shoe(A: V3, sd: number, th: number, P: BodyParams, hh: number, st: St) 
     const C = add(A, F, u * L);
     for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI, p = prj(add(add(C, Sx, hw(u) * Math.cos(t)), [0, -hgt(u) * Math.sin(t), 0]), th); pts.push([p.x, p.y]); }
   }
-  const d = smooth(hull(pts)), c = uid("sc");
+  return hull(pts);
+}
+/** shoe: outline = hull, sole band clipped inside */
+function shoe(A: V3, sd: number, th: number, P: BodyParams, hh: number, st: St) {
+  const S = P.shoe;
+  const d = smooth(shoeHull(A, sd, th, P, hh)), c = uid("sc");
   return `<path d="${d}" fill="${S.col}"/><clipPath id="${c}"><path d="${d}"/></clipPath><g clip-path="url(#${c})"><rect x="-9999" y="${f1(-S.sole)}" width="20000" height="60" fill="${S.soleCol}"/>` +
     `<path d="M-9999 ${f1(-S.sole)}H9999" stroke="${st.ink}" stroke-width="${f1(st.ow * 0.8)}"/></g><path d="${d}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow)}" stroke-linejoin="round"/>`;
 }

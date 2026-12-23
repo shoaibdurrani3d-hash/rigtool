@@ -3514,3 +3514,36 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   - NOT DONE / NOT TESTED: the 📖 opens the chapter, not the section's entry; no zoom / pan on the stage; look-alikes of a locked-out
     section are subtle at low How different; full suite, Electron, Windows build not run. Engine looks as C1 (45° close to the front).
   NEXT: C3 body onto the rig (✔ Apply / ➕ New character) - new session.
+
+### Character Creator C3 BUILD: the body onto the stick person rig (2026-12-23; owner: "Yes" to C3)
+  ➕ New character and ✔ Apply are on in the Character Creator (C2 had them greyed "C3").
+  - ➕ New character: `addBodyChar(scene, x, y, P)` = a new character group (biped rig, extra.bodyCreator = the body's sliders) placed like the
+    Face Creator's new characters. ✔ Apply to <name> (the character picked when the window opened; greyed with a tip when none):
+    `applyBody(scene, charId, P)` = same group (id, place, keys, pose, motion layers) with new bones + new parts; a Face Creator head
+    (child with extra.faceCreator, "Whole head" or "Face only") is KEPT, bound to the new head bone, centred on the stand-in head and sized
+    to its width (fcW, else 33 x 1.9); without one the whole character is rebuilt with its own Head shape (old part-keyed rig maps dropped:
+    sprite / flip / hf / shape / pa / bh of removed parts, a360, clip, vt; h360 / fx kept only with a kept head). Reopening the window with
+    the character picked loads its body (bodyParamsOf).
+  - Rig: `bodyBones(P)` = bipedBones(H) (same ids, names, roles, parents, sides, limits) with rest per slot 0 / 45 / 90 / 135 / 180 from
+    buildStandin(P).joints projected with prj (drawView's view maths): bone start = its joint, end = the child joint (hand: wrist + forearm
+    dir x hand size; head: headTop); foot bones point forward (ang 0, len = 0.6 shoe length) as bipedBones / Max-Mia do.
+  - Parts (approach: the project's existing smooth binding for limbs, as Max / Mia in modes/baseChars.ts, NOT split upper / lower pieces):
+    groups Arm R / L (bone uaR / uaL, skin [ua, fa]) and Leg R / L (thR / thL, skin [th, sh]) with the Elbow bend preset; Hand R / L (ha),
+    Shoe R / L (ft), Neck, Torso (chest), Head shape (head) rigid. Each group's shapes carry extra.views for all 5 slots (bind = inv of the
+    bone's front rest, each view drawn in that frame, as baseChars), the same point count in every view (capsule outlines, resampled hulls /
+    clips), so turning morphs (rig.morph auto, autoTurn off, endsFollow on). Look as drawView: ink copy (fill + 2 x line width stroke) under
+    each colour piece so joints merge; sleeve / trousers / shorts over the skin; torso = Top, Bottom (below the hem), Hem, Torso line; shoe =
+    Shoe, Sole, Sole line, Shoe line; rig.order per slot = far arm(+hand), legs(+shoes, far first), neck, torso, near arm(+hand), head.
+  - Files: src/core/bodyCreator/toRig.ts (new), draw.ts (handShape / shoeHull split out of hand() / shoe(), same output), index.ts,
+    src/ui/characterCreatorUI.ts (buttons, opts.onNew / onApply / applyLabel), src/ui/characterCreator.tsx (store wiring, pickedChar),
+    src/modes/character.tsx (button tooltip), src/ui/guides.ts "ch-charcreator" (new row ➕ New character · ✔ Apply, intro + tips).
+  - Tests: tests/unit/bodyRig.test.ts (7: bone ids / names / roles / parents = bipedBones; bone positions per view = stand-in joints;
+    every part on the right bone + limb skins + 5 views with equal point counts + side-view order; hand at the wrist; library pose + walk
+    finite at 9 angles incl. mirrors and the legs move; in-between views morph; Apply on a stick person + with a Face Creator head kept)
+    + bodyCreator (7) + characterCreator (6) = 20 / 20; tsc clean. Click-through (scratchpad c3/click.cjs, real mouse on the creator /
+    library / turn buttons; modes switched by setCharMode): 23 / 23, 0 page errors (3 presets ➕, walk plays, 360 Turn, Apply, reopen).
+    Demo: scratchpad c3/Tooner2_C3_walk_turn.mp4 + _sheet.png (Big Mo, Nico, Theo walking in place with the library walk while turning 360).
+  - NOT DONE / NOT TESTED: no face on a new character (plain Head shape until C6 / the Face Creator); hands are plain relaxed drawings (not
+    bone hands with fingers / Hand Pose Editor; C5); no toe bones; Apply on a character with its own drawn art replaces that art (only a
+    Face Creator head is kept); the creator's views are not re-checked against a posed rig; full suite, Electron, Windows build not run.
+  NEXT: C4 clothes details (skirts, jackets, stripes...) - new session.

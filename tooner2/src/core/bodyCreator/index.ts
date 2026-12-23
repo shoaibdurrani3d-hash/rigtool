@@ -5,3 +5,4 @@ export { buildStandin, type StandIn, type Chain } from "./standin";
 export { drawView, type BodyPart, type BodyView } from "./draw";
 export { silhouettePts, type Stack, type Level, type V3 } from "./geom3";
 export * from "./creator";
+export { addBodyChar, applyBody, bodyBones, bodyParamsOf, bodyRigDef, type BodyPartDef, type BodyRigDef } from "./toRig";

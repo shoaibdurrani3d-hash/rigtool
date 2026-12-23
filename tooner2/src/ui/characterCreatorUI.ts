@@ -2,7 +2,7 @@
 // Character Creator window (Character › Body), step C2: the approved v2 mockup's creator window, in the Face Creator's layout and look
 // (top bar, rail of sections, centre stage, right panel of slider cards, find box, notes bar). Plain DOM like the Face Creator; its CSS
 // is the Face Creator's, re-scoped to .ccx / #cc-*. The body is only slider values (BodyParams); the 5 key views are drawn live with
-// drawView(). ✔ Apply / ➕ New character come with the rig (C3).
+// drawView(). C3: ✔ Apply / ➕ New character put the body on the stick person rig (opts.onApply / opts.onNew, core/bodyCreator/toRig.ts).
 import { FC_CSS } from "./faceCreatorUI";
 import { CC_BY, CC_ICON, CC_LATER, CC_LOCKS, CC_SECTIONS, CC_SLIDERS, KEY_VIEWS, PRESETS, PRESET_NAMES, START_BODIES, buildStandin, clone, drawView, getVal, loadBody, lookAlike, randomBody, saveBody, setVal, viewOf } from "../core/bodyCreator";
 
@@ -30,7 +30,7 @@ export const CC_HTML = `
   <button class="tab" data-preset="retro" title="Retro shape-based: one graphic body shape (Shape mode)">Retro</button><button class="tab" data-preset="tvflat" title="Modern TV flat: simple anatomy (Anatomy mode)">TV flat</button><button class="tab" data-preset="stylised" title="Stylised teen / adult: anatomy, longer proportions">Stylised</button>
   <span class="sp"></span>
   <button id="cc-load" title="Open a body (.json)">📂 Open</button><button id="cc-save" title="Save this body: its slider values as JSON">💾 Save</button><span class="sep2"></span>
-  <button id="cc-new" class="dis" title="C3: a new character with this body comes with the rig (next step)">➕ New character</button><button id="cc-apply" class="dis" title="C3: putting the body on a character comes with the rig (next step)">✔ Apply</button><button id="cc-close" title="Close (Esc)">✕</button>
+  <button id="cc-new" title="A new character with this body: the stick person rig (same bones, library motions, 360 Turn) built from it">➕ New character</button><button id="cc-apply" title="Pick a character first, then open the Character Creator">✔ Apply</button><button id="cc-close" title="Close (Esc)">✕</button>
 </div>
 <div id="cc-main">
   <nav id="cc-rail"></nav>
@@ -50,7 +50,7 @@ export const CC_HTML = `
 <div id="cc-notes">
   <div><b>1</b>Pick a style preset (Retro / TV flat / Stylised), then a start body; every slider: drag, double-click = preset value, type any value, ×1/×2/×5/×10 range.</div>
   <div><b>2</b>The 5 key views are made from one hidden 3D stand-in, so they always match; turned left is the right side mirrored. One = a bigger view to turn with ◀ ▶.</div>
-  <div><b>3</b>🎲 stays inside the preset's ranges; 👪 Look-alikes keep the sections you lock. The rig (✔ Apply / ➕ New character) comes in the next step.</div>
+  <div><b>3</b>🎲 stays inside the preset's ranges; 👪 Look-alikes keep the sections you lock. ➕ New character = a rigged character from this body; ✔ Apply = this body on the picked character (a Face Creator head is kept).</div>
 </div>
 <input id="cc-loadFile" type="file" accept=".json,application/json" hidden><div id="cc-fam"><div id="cc-famIn"></div></div>
 `;
@@ -205,7 +205,11 @@ $('#cc-prev').onclick = () => turn(-1); $('#cc-next').onclick = () => turn(1);
 $('#cc-mulAll').onchange = e => { mulAll = +e.target.value; panel(); };
 $('#cc-find').oninput = e => { query = e.target.value.trim(); rail(); panel(); };
 root.querySelectorAll('#cc-top [data-preset]').forEach(b => (b.onclick = () => usePreset(b.dataset.preset)));
-$('#cc-new').onclick = $('#cc-apply').onclick = () => tip('Comes in C3 (the rig): the body is made here first');
+$('#cc-new').onclick = () => opts.onNew && opts.onNew(clone(P));
+{ const ap = $('#cc-apply'); if (opts.applyLabel) { ap.textContent = opts.applyLabel; ap.title = 'Put this body on ' + (opts.applyName || 'the picked character') + ': new bones per view from the body, new body parts (a Face Creator head is kept)'; }
+  else ap.classList.add('dis');
+  ap.onclick = () => (opts.onApply && opts.applyLabel ? opts.onApply(clone(P)) : tip('Pick a character first (close, select it, open the Character Creator again); ➕ New character makes one'));
+}
 $('#cc-close').onclick = () => opts.onClose && opts.onClose();
 $('#cc-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([saveBody(P)], { type: 'application/json' })); a.download = (P.name || 'body').replace(/[^\w-]+/g, '_') + '.json'; a.click(); tip('Saved ' + a.download); };
 $('#cc-load').onclick = () => $('#cc-loadFile').click();

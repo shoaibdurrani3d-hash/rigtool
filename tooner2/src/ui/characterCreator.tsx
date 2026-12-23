@@ -1,11 +1,19 @@
 // Character Creator window (Character › Body › 🧑 Character Creator), step C2: full screen over the app, like the Face Creator. The body is
 // made with sliders (style preset, proportions, body, arms & legs, hands, shoes, top, bottom, line) and drawn live in the 5 key views.
-// ✔ Apply / ➕ New character come with the rig in C3; until then 💾 Save keeps the body (its slider values) as a file.
+// C3: ➕ New character = a stick person rig built from the body; ✔ Apply = the body on the picked character (a Face Creator head is kept).
+// The body's sliders stay on the character, so opening the creator with it picked edits the same body.
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import type { BodyParams } from "../core/bodyCreator";
 import { CC_CSS, CC_HTML, mountCharacterCreator } from "./characterCreatorUI";
 import { openGuide } from "./guideView";
+import { useApp } from "./store";
+import { addBodyChar, applyBody, bodyParamsOf } from "../core/bodyCreator";
+import { pickedChar } from "./faceCreator";
+import { rigOf } from "../core/rig";
+
+const S = () => useApp.getState();
+function spot(): [number, number] { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length; return [s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85]; }
 
 export const useCharacterCreator = create<{ open: boolean; P: BodyParams | null }>(() => ({ open: false, P: null }));
 /** Open the Character Creator (optionally on a body's slider values). */
@@ -21,7 +29,10 @@ export function CharacterCreatorWindow() {
     if (!styled) { const st = document.createElement("style"); st.dataset.ccx = "1"; st.textContent = "[data-cc-window]{position:fixed;inset:0;z-index:950}body:has([data-cc-window]) .guide-bg{z-index:1000}"; document.head.appendChild(st); styled = true; }
     const sh = box.current.shadowRoot ?? box.current.attachShadow({ mode: "open" });
     sh.innerHTML = `<style>${CC_CSS}</style><div class="ccx">${CC_HTML}</div>`;
-    return mountCharacterCreator(sh.querySelector(".ccx") as HTMLElement, { P, onClose: closeCharacterCreator, guide: () => openGuide("ch-charcreator") });
+    const cid = pickedChar(), sc0 = S().doc.scene, name = cid ? sc0.nodes[cid]?.name ?? "" : "";
+    const onNew = (B: BodyParams) => { const [x, y] = spot(), r = addBodyChar(S().doc.scene, x, y, B, B.name || "Character"); S().setScene(r.scene, "Character Creator: new character"); S().select([r.id]); S().say("New character " + (B.name || "") + ": rigged (library motions, 360 Turn)"); closeCharacterCreator(); };
+    const onApply = (B: BodyParams) => { const s0 = S().doc.scene; if (!cid || !s0.nodes[cid]) return; S().setScene(applyBody(s0, cid, B), "Character Creator: body on " + name); S().select([cid]); S().say("New body on " + name); closeCharacterCreator(); };
+    return mountCharacterCreator(sh.querySelector(".ccx") as HTMLElement, { P: P ?? bodyParamsOf(sc0, cid), onClose: closeCharacterCreator, guide: () => openGuide("ch-charcreator"), onNew, onApply, applyLabel: cid ? "✔ Apply to " + name : "", applyName: name });
   }, [open, P]);
   if (!open) return null;
   return <div ref={box} data-cc-window="1" />;

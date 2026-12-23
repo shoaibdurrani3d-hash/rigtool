@@ -993,7 +993,7 @@ function FaceCreatorCard({ id }: { id: Id | null }) {
     <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
-      <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views (the rig comes in C3)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
+      <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views, then ➕ New character or ✔ Apply it to the picked character (rigged: library motions, 360 Turn)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
     </div>
   </div>;
 }
