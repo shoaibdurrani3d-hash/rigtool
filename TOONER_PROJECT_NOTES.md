@@ -3752,3 +3752,7 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
     (render/renderer.ts): pageExact = pages used by current bitmaps; when nothing else frees room, evict(true) clears a page that only
     stand-ins use; held bitmaps are retried after 400 ms with a redraw scheduled (retrySoon) even when the app is idle. Checked: the same
     64-frame walk + turn sequence that left stale torso / arm pieces after 8 s is now clean at every frame.
+    Follow-up: a page that just received new pictures is marked in use (it was evicted again before being drawn: missing fills).
+    Checked: 4 characters x 96 frames walk + 360 turn at 2.2x zoom, retina capture: no ghost outlines; still seen at that zoom: a few frames
+    with a lower-leg line or skin piece missing (atlas under pressure: 8 pages of 2048 px; big bitmaps at high zoom). Next renderer step:
+    smaller bitmaps / more pages under pressure. Capture scripts must wait for renderer.held to be empty, not only idle().

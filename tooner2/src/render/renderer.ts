@@ -364,7 +364,7 @@ export class Renderer {
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(r.W, r.H);
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(r.W, r.H);
       if (!slot) { r.bmp.close(); const now = performance.now(); for (const it of r.items) this.held.set(it.key, now); this.retrySoon(); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
-      this.upload(slot, r.bmp); r.bmp.close();
+      this.upload(slot, r.bmp); r.bmp.close(); this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;      // just arrived: not to be evicted before it is drawn
       for (const it of r.items) {
         this.entries.set(it.key, { slot: { page: slot.page, x: slot.x + it.px, y: slot.y + it.py, w: it.pw, h: it.ph }, x0: it.x0, y0: it.y0, w: it.w, h: it.h });
         const at = it.key.lastIndexOf("@"), c = it.key.slice(0, at), k = +it.key.slice(at + 1), list = this.byContent.get(c) || [];
@@ -870,7 +870,7 @@ export class Renderer {
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(mq.pw, mq.ph);
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(mq.pw, mq.ph);
         if (!slot) { rest.push(j); continue; }
-        this.pageUsed[slot.page] = this.frame;
+        this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;
         list.push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
       }
       if (list.length) {
