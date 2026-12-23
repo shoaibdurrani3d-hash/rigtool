@@ -31,7 +31,7 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs" }      // cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs"; swingFade?: boolean }      // cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body; swingFade (outline fix): an arm part that swings behind the body FADES behind it where they overlap (extra.behind, drawn by the renderer) instead of jumping a layer in one frame      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
 // its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
 // its joint (the bone's start: the ankle, the wrist...). Kept apart from the binding: the values show, Reset is exact, a bone moved later keeps it.
@@ -725,11 +725,24 @@ export function depthOrder(rig: Rig, a: number, kids: Id[], nbs?: Rig[]): Id[] {
   const fb = kids.findIndex(body), lb = kids.length - 1 - [...kids].reverse().findIndex(body);      // the body in the view's own order: a part already on the right side of it keeps its place (no flicker at the threshold)
   const idx = new Map(kids.map((k, i) => [k, i])), side = (id: Id, c: number) => (c || fb < 0 ? c : (idx.get(id) ?? 0) < fb ? -1 : (idx.get(id) ?? 0) > lb ? 1 : 0);      // "at rest" = the side of the body its layer slot is on
   const vote = nbs?.map((q) => depthClasses(q, a, kids)), cls = (id: Id, d: number) => { const c = side(id, Math.abs(d) > 0.15 ? Math.sign(d) : 0); if (!vote) return c; const [p, n] = vote.map((m) => side(id, m.get(id) ?? 0)); return p === n ? p : c; };
-  for (const [i, id] of kids.entries()) { const b = bone.get(id); if (!b) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0, c = cls(id, d); if (c && !(fb >= 0 && ((c < 0 && i < fb) || (c > 0 && i > lb)))) moved.set(id, c * Math.max(0.16, Math.abs(d))); }
+  const fade = new Set(rig.parts.filter((p) => p.swingFade).map((p) => p.node));      // these keep their place (they fade instead: swingBehind)
+  for (const [i, id] of kids.entries()) { const b = bone.get(id); if (!b || fade.has(id)) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0, c = cls(id, d); if (c && !(fb >= 0 && ((c < 0 && i < fb) || (c > 0 && i > lb)))) moved.set(id, c * Math.max(0.16, Math.abs(d))); }
   if (!moved.size || !kids.some(body)) return coverLegs(rig, kids);
   const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
   return coverLegs(rig, [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)]);
+}
+/** outline fix: how far each swingFade part has swung BEHIND the body at view a (0 = not behind .. 1 = fully behind), from the same limb
+ *  depth the layering uses (a limb's bone furthest in front of / behind the body); only parts drawn after the body (kids order) fade */
+export function swingBehind(rig: Rig, a: number, kids: Id[]): Map<Id, number> {
+  const out = new Map<Id, number>(), fp = rig.parts.filter((p) => p.swingFade); if (!fp.length) return out;
+  const byId = new Map(rig.bones.map((q) => [q.id, q])), topOf = (b: Bone) => { let t = b; while (t.parent && byId.get(t.parent) && byId.get(t.parent)!.side !== "C") t = byId.get(t.parent)!; return t.id; };
+  const ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180), dOf = (b: Bone) => { const z = depthZ(rig, b.id); return z ? z * ca + (b.side === "R" ? 0.6 : b.side === "L" ? -0.6 : 0) * sa : 0; }, limb = new Map<string, number>();
+  for (const b of rig.bones) { if (b.side === "C") continue; const t = topOf(b), d = dOf(b); if (Math.abs(d) > Math.abs(limb.get(t) ?? 0)) limb.set(t, d); }
+  const bodyAt = Math.max(...rig.parts.filter((p) => { const r = byId.get(p.bone)?.role; return r === "root" || r === "spine" || r === "chest"; }).map((p) => kids.indexOf(p.node)));
+  for (const p of fp) { const b = byId.get(p.bone), i = kids.indexOf(p.node); if (!b || i < 0 || i < bodyAt) continue;
+    const d = limb.get(topOf(b)) ?? 0, u = Math.max(0, Math.min(1, (-d - 0.02) / 0.7)); if (u > 0) out.set(p.node, u * u * (3 - 2 * u)); }
+  return out;
 }
 /** C4: a part marked cover "legs" (a skirt / dress) is drawn after every leg part (thigh / shin / foot bones), wherever the legs swing */
 function coverLegs(rig: Rig, kids: Id[]): Id[] {
@@ -1126,6 +1139,14 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
+    { const sb = swingBehind(rig, a, kids), roles = new Map(rig.bones.map((b) => [b.id, b.role])), byB = new Map(rig.bones.map((b) => [b.id, b]));      // arms swinging behind: a wipe from the shoulder (renderer: extra.behind)
+      const under = rig.parts.filter((p) => ["root", "spine", "chest", "thigh", "shin", "foot"].includes(roles.get(p.bone) ?? "")).map((p) => p.node);
+      for (const p of rig.parts) { if (!p.swingFade) continue; const g = get(p.node); if (!g) continue; const u = sb.get(p.node) ?? 0, ex = g.extra as { behind?: { u: number } } | undefined, r = Math.round(u * 100) / 100;
+        let top = byB.get(p.bone); while (top?.parent && byB.get(top.parent)?.side !== "C" && byB.get(top.parent)) top = byB.get(top.parent)!;
+        const armP = top ? rig.parts.find((q) => q.bone === top!.id) : undefined, r0 = top?.rest[0];
+        let len = 0; for (let b = top; b; b = rig.bones.find((q) => q.parent === b!.id && q.side === b!.side)) len += b.rest[0]?.len ?? 0;
+        if (r > 0 ? ex?.behind?.u !== r : ex?.behind) { const { behind: _b, ...rest } = (ex ?? {}) as Record<string, unknown>; void _b;
+          put({ ...g, extra: (r > 0 && armP && r0 ? { ...rest, behind: { by: under, u: r, at: armP.node, x: r0.x, y: r0.y, R: len * 1.25 } } : Object.keys(rest).length ? rest : undefined) as never }); } } }
     if (pads && places.size) kids = layer360(pads, places, kids);      // 3D-A: a part above / below another at its points
     kids = raisedArms(rig, M, a, kids);
     if (rig0.footOver) kids = feetOver(rig, a, kids);      // (Max / Mia) a shin pointing at the camera: its foot is nearer than the leg      // 3D-A finish: an arm raised above the shoulder goes behind the head at the side views

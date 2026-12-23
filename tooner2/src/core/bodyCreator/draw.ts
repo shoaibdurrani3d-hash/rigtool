@@ -6,6 +6,7 @@ import { buildStandin, type Chain, type StandIn } from "./standin";
 import { viewOf, type BodyParams } from "./params";
 import { cuffLayers, layerSvg, legCloth, skirtClothes, torsoClothes } from "./clothes";
 import type { P2 } from "./shape2";
+import { handDrawing } from "./hand2";
 
 export interface BodyPart { name: string; bone: string; depth: number; svg: string }
 export interface BodyView { view: number; flip: boolean; parts: BodyPart[]; svg: string; outline: { torso: string; head: string }; S: StandIn }
@@ -51,12 +52,6 @@ export function handShape(W: V3, D: V3, sd: number, th: number, size: number, fi
   F.push([tb, add(tb, td, fl * 0.45), add(tb, nrm(add(td, D, 0.6)), fl * 0.8)]);
   return { palm: hull(pts), fingers: F.map((f) => ({ pts: f.map((q) => prj(q, th)), w: [fw, fw * 0.95, fw * 0.8] })) };
 }
-function hand(W: V3, D: V3, sd: number, th: number, size: number, fingers: 4 | 5, col: string, st: St) {
-  const Hs = handShape(W, D, sd, th, size, fingers), palm = smooth(Hs.palm);
-  let ink = `<path d="${palm}" fill="${st.ink}" stroke="${st.ink}" stroke-width="${f1(2 * st.ow)}" stroke-linejoin="round"/>`, fill = `<path d="${palm}" fill="${col}"/>`;
-  for (const f of Hs.fingers) { const T = tube(f.pts, f.w, () => col, st); ink += T.ink; fill += T.fill; }
-  return { ink, fill };
-}
 /** the shoe's outline points: cross-sections along the foot (toes turned out a little), hull (C3 makes rig drawings from it too) */
 export function shoeHull(A: V3, sd: number, th: number, P: BodyParams, hh: number): [number, number][] {
   const S = P.shoe, L = S.L * hh, sw = S.w * hh, F: V3 = [sd * Math.sin(12 * R), 0, Math.cos(12 * R)], Sx: V3 = [Math.cos(12 * R), 0, -sd * Math.sin(12 * R)];
@@ -83,7 +78,9 @@ export function drawView(P: BodyParams, angle = 0): BodyView {
   // arms (sleeve colour up to "sleeve", skin below) with hands
   for (const s of ["R", "L"] as const) {
     const c = S.arms[s], sd = s === "R" ? -1 : 1, sl = P.top.sleeve;
-    const T = tube(pj(c), c.w, (fr) => (fr < sl ? P.top.col : P.skin), st), Hn = hand(c.pts[4], c.dir, sd, th, P.hand.size * S.hh, P.hand.fingers, P.skin, st);
+    const T = tube(pj(c), c.w, (fr) => (fr < sl ? P.top.col : P.skin), st), Hd = handDrawing(P, S, s, th), d0 = (q: P2[]) => "M" + q.map((p) => f1(p[0]) + " " + f1(p[1])).join("L");
+    const Hn = { ink: "", fill: `<path d="${d0(Hd.fill)}Z" fill="${P.skin}"/>` + (st.ow > 0 ? `<path d="${d0(Hd.outline)}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow)}" stroke-linejoin="round" stroke-linecap="round"/>` + Hd.lines.map((l) => `<path d="${d0(l)}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow * 0.7)}" stroke-linecap="round"/>`).join("") : "") };
+    void sd;
     const cf = sl > 0.08 && P.top.cuff === "on" ? cuffLayers(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), c.w, sl, P.top.acc, P).map(layerSvg).join("") : "";
     parts.push({ name: `Arm ${s}`, bone: `ua${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + Hn.ink + T.fill + cf + Hn.fill });
   }

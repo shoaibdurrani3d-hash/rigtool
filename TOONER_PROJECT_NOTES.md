@@ -3668,3 +3668,26 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     (scratchpad olm/Tooner2_Theo_walk_turn_closeup.mp4, Tooner2_merged_outline_walk_turn_v2.mp4). Tests 29 / 29, tsc clean.
   - Still instant by nature: layer-order switches between key views (a part going behind another); they are placed where parts do not
     overlap for these bodies, but a pose that crosses limbs at those angles can still show a switch (a cross-fade would be a new feature).
+  FIX ROUND 2 (owner: "it's not fixed ... you are sending changes without checking"; "arm pit stroke still jumping"; "hands have so
+  many issues"; "hand still have stroke"). Checked frame by frame this time (scratchpad olm/hands.cjs, roi / pit crops, pixel reads).
+  - CAUSE of the armpit jump: in a front-view walk the rig's depthOrder moved a swinging arm behind / in front of the torso in ONE frame
+    (frames 5, 8, 17, 20 of the library walk). Fix (core/rig.ts): RigPart.swingFade (body rig arms + hands): depthOrder leaves them
+    in place; swingBehind() gives how far each has swung behind (0..1, same limb depth as the layering, smooth ramp); applyRigs writes it
+    on the part group (extra.behind {by: torso / hips / legs / feet parts, u, at, x, y, R}); the renderer hides the arm inside those parts
+    within a circle round the shoulder of radius u x arm length (outlineMerge.behindMaskItems): a wipe from the shoulder down, so lines
+    move continuously. Hard edge (a soft one made the stacked fills see-through) and 1.5 px inside the body (MaskItem.shrink: otherwise
+    the body's and the cut's matching smoothed edges let the background through as a light line).
+  - Part outlines are now LINES ON TOP (Arm / Leg / Neck line: stroke only, last layer) instead of an ink copy under the fills, and
+    sleeve / bare skin, trousers / bare leg are side-by-side pieces (capsule flatStart / flatEnd, 1.5 % overlap), never stacked: any cut
+    through stacked fills showed the lower one at the smoothed edge (the light rings / lines in the earlier round).
+  - Hands: new core/bodyCreator/hand2.ts (4 designed looks: thumb side, back, little-finger side, palm; blended by how the hand faces the
+    camera, the hanging hand turned 35 deg palm-back; same points in every look; detail lines keep one meaning per look and shrink onto
+    the outline when hidden; the outline is OPEN at the wrist so no line crosses it; width blends to the arm's wrist). Used by drawView
+    and the rig (Hand R/L: fill, line, details). The old palm-hull + finger-tube hand() is removed (handShape kept, unused here).
+  - Tests: outlineMerge.test.ts +2 (front / 20 / 45 deg walk: arm layer order never changes, behind amount steps < 0.36 per frame and
+    reaches > 0.5; hand layers, open wrist outline, same points per view, outlines as top lines) -> 31 / 31 with bodyRig, bodyClothes,
+    bodyCreator, characterCreator; tsc clean. Browser: walk at 0 / 20 deg frame by frame + turn 0-75 deg in 3 deg steps (no spike at the
+    23 deg layer switch), hands in 6 views, close-up walk + turn and 3-character film (capture waits for the renderer to finish:
+    __t2.idle()). Capture bug found and fixed in the scripts: the frame was stepped before reading the scene (it wrote a stale pose back).
+  - Known, not changed: turning speeds up at the 45 deg key view (linear morph between key drawings: a speed change, nothing pops); a
+    smooth (spline) turn between key views would be its own change. Hands are a new design: the owner's verdict decides the next round.

@@ -9,7 +9,7 @@ import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, lo
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder, zSorted } from "../core/doc";
-import { jointMaskItems } from "../core/outlineMerge";
+import { behindMaskItems, jointMaskItems } from "../core/outlineMerge";
 import { stageSort } from "../core/stage";
 import { mapLightOf, specFor, type MapSpec } from "../core/objmaps";
 import { MAP_SKIP, mapArt, mapRes, renderMaps, type MapArt } from "./objmapGen";
@@ -736,7 +736,12 @@ export class Renderer {
         let mask: RasterMask | undefined, bump: RasterBump | undefined;
         if (dm) mask = { items: [{ geom: dm.geom, fill: { type: "solid", color: "#ffffff" }, rel: rnd(affMul(affInv(local), dm.world)), ...(dm.blur ? { blur: Math.round(dm.blur / Math.max(1e-6, affScale(local)) * 4) / 4 } : {}) }], mode: "alpha", invert: !!dm.invert };
         if (ms && scene.nodes[ms.id]) { const items = itemsUnder(local, ms.id); if (items.length) mask = { items, mode: ms.mode === "luma" ? "luma" : "alpha", invert: !!ms.invert }; }
-        if (!mask && !shadowing && nd.kind === "shape" && (nd.extra as { jm?: unknown } | undefined)?.jm) { const items = jointMaskItems(scene, nd, local); if (items.length) mask = { items: items.map((q) => ({ ...q, rel: rnd(q.rel), ...(q.clip ? { clip: { x: Math.round(q.clip.x * 10) / 10, y: Math.round(q.clip.y * 10) / 10, r: Math.round(q.clip.r * 10) / 10, soft: q.clip.soft } } : {}) })), mode: "alpha", invert: true }; }      // merged outlines: the line hidden inside its neighbour near the joint
+        if (!mask && !shadowing && nd.kind === "shape") {      // merged outlines (the line hidden inside its neighbour near the joint) + an arm fading behind the body (extra.behind on its part group)
+          const jmI = (nd.extra as { jm?: unknown } | undefined)?.jm ? jointMaskItems(scene, nd, local).map((q) => ({ ...q, rel: rnd(q.rel), ...(q.clip ? { clip: { x: Math.round(q.clip.x * 10) / 10, y: Math.round(q.clip.y * 10) / 10, r: Math.round(q.clip.r * 10) / 10, soft: q.clip.soft } } : {}) })) : [];
+          const bhI = behindMaskItems(scene, nd, local).map((q) => ({ ...q, rel: rnd(q.rel), clip: { x: Math.round(q.clip!.x * 10) / 10, y: Math.round(q.clip!.y * 10) / 10, r: Math.round(q.clip!.r * 10) / 10, soft: q.clip!.soft } }));
+          if (bhI.length) { const sk = Math.round((1.5 / Math.max(1e-6, affScale(m) * pxPerUnit)) * 100) / 100; for (const q of bhI) (q as { shrink?: number }).shrink = sk; }      // hidden only 1.5 px inside the body: no seam at its edge
+          if (jmI.length || bhI.length) mask = { items: [...jmI, ...bhI], mode: "alpha", invert: true };
+        }
         if (bs && bs.on !== false) {
           const tex = bs.src === "texture" && bs.tex && this.texOk(scene, bs.tex) ? { type: "texture" as const, tex: bs.tex, scale: Math.max(4, bs.scale), angle: 0, ox: 0, oy: 0, bg: null, tint: "#ffffff", tintAmount: 0 } : undefined;
           if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(local, bs.node) } : {}) };

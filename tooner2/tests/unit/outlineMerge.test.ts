@@ -62,4 +62,26 @@ describe("merged outlines at joints", () => {
     const out = applyBody(st.scene, st.id, lena), tl = lineOf(out, groupNamed(out, st.id, "Torso"));
     for (const j of jointNotes(tl)!) { expect(out.nodes[j.by]?.parent).toBe(st.id); expect(out.nodes[j.at]?.parent).toBe(st.id); }
   });
+  it("arms swinging behind the body do not jump a layer: their place stays, the behind amount changes gradually (front-view walk)", () => {
+    const P = START_BODIES.find((b) => b.n === "Theo")!.p, { scene, id } = addBodyChar(emptyScene(), 300, 820, P);
+    let s = setRig({ ...scene, anim: { fps: 24, frames: 48, tracks: {} } }, id, (r) => ({ ...r, view: 0 }));
+    s = applyLibAnim(s, id, lib.anims.find((a) => a.id === "walk")!, { start: 0, loops: 2 }).scene;
+    for (const v of [0, 20, 45]) { let order = "", prev: Record<string, number> = {}, maxU = 0;
+      for (let f = 0; f < 24; f++) {
+        const sv = applyRigs(setRig(applyPose(s, f), id, (r) => ({ ...r, view: v }))), ks = kids(sv, id).map((c) => sv.nodes[c]);
+        const o = ks.map((n) => n.name).filter((n) => /^(Arm|Hand|Torso)/.test(n)).join(","); if (f) expect(o, `v${v} f${f} layer order`).toBe(order); order = o;
+        for (const n of ks.filter((q) => /^Arm/.test(q.name))) { const u = (n.extra as { behind?: { u: number } } | undefined)?.behind?.u ?? 0; maxU = Math.max(maxU, u);
+          if (f) expect(Math.abs(u - (prev[n.name] ?? 0)), `v${v} f${f} ${n.name} step`).toBeLessThan(0.36); prev[n.name] = u; }
+      }
+      if (v === 0) expect(maxU).toBeGreaterThan(0.5);      // the swing back does reach "behind"
+    }
+  });
+  it("hands: an outline open at the wrist (no line across it), detail lines, the same points in every view; outlines are lines on top", () => {
+    const { scene, id } = addBodyChar(emptyScene(), 0, 0, PRESETS.stylised), hand = groupNamed(scene, id, "Hand R"), arm = groupNamed(scene, id, "Arm R");
+    const names = kids(scene, hand).map((c) => scene.nodes[c].name); expect(names).toEqual(["Hand R", "Hand R line", "Hand R details"]);
+    const line = scene.nodes[kids(scene, hand)[1]] as SceneNode & { geom: { d: string }; extra: { views: Record<string, { d: string }> } };
+    expect(line.geom.d.trim().endsWith("Z")).toBe(false);      // open at the wrist
+    for (const c of kids(scene, hand)) { const v = (scene.nodes[c].extra as { views: Record<string, { d: string }> }).views, cnt = (d: string) => (d.match(/[ML] /g) ?? []).length; expect(new Set(Object.values(v).map((g) => cnt(g.d))).size).toBe(1); }
+    const al = kids(scene, arm).map((c) => scene.nodes[c]); expect(al[al.length - 1].name).toBe("Arm R line"); expect((al[al.length - 1] as SceneNode & { fill?: unknown }).fill).toBeNull();
+  });
 });

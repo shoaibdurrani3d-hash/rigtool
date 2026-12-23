@@ -64,7 +64,7 @@ describe("Character Creator C4: clothes details", () => {
       const part = r.parts.find((p) => p.node === sk)!; expect(part.bone).toBe("hips"); expect(part.skin).toBeUndefined();
       for (const v of SLOTS) { const o = r.order![v]!; expect(o.length).toBe(12); expect(o.indexOf(sk)).toBe(o.indexOf(named(scene, cid, "Torso")) + 1); }
       // legs under a skirt / dress show skin only (no trouser layer)
-      expect(kids(scene, named(scene, cid, "Leg R")).map((c) => scene.nodes[c].name)).toEqual(["Leg R line", "Leg R skin"]);
+      expect(kids(scene, named(scene, cid, "Leg R")).map((c) => scene.nodes[c].name)).toEqual(["Leg R skin", "Leg R line"]);
       for (const g of kids(scene, cid)) for (const q of subtree(scene, g)) { const n = scene.nodes[q]; if (n.kind !== "shape") continue;
         const views = (n.extra as { views: Record<string, { d: string }> }).views; expect(Object.keys(views).length, n.name).toBe(5);
         const cnt = (d: string) => (d.match(/[ML] /g) ?? []).length; expect(new Set(Object.values(views).map((x) => cnt(x.d))).size, `${P.name} ${n.name}: same points`).toBe(1); }

@@ -8,7 +8,7 @@ import { paintBrushStroke } from "../core/brushEngine";
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
 // a texture fill or other shapes' brightness) shades its surface from a light angle
-export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number; soft?: number } }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints; soft = where the fade to the rim starts, 0..1 of r)
+export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number; soft?: number }; alpha?: number; grow?: number; shrink?: number }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints; soft = where the fade to the rim starts, 0..1 of r); alpha = how strongly the items count; shrink = this much smaller (a part hidden inside another stays solid over that one's smoothed edge: no background seam); grow = the items made this much bigger (a layer under another one is cut a little wider, so the smoothed edge of the cut never shows it through the layer above)
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
 export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; crop?: { x0: number; y0: number; x1: number; y1: number } }      // crop = only this part (local units): a huge shape, mostly off screen      // surf = draw the shape's surface map instead (round 9a)
@@ -66,11 +66,13 @@ function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas
   const paint = (q: OffscreenCanvasRenderingContext2D, m: MaskItem) => {
     q.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); q.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
     q.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
-    paintShape(q, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
+    paintShape(q, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, m.grow && m.grow > 0 ? { color: "#ffffff", width: m.grow * 2 } : null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
+    if (m.shrink && m.shrink > 0) { q.save(); q.globalCompositeOperation = "destination-out"; q.filter = "none"; paintShape(q, m.geom, null, { color: "#000000", width: m.shrink * 2 }); q.restore(); }
     q.filter = "none";
   };
   const groups = new Map<string, MaskItem[]>();
-  for (const m of items) { if (!m.clip) { paint(x, m); continue; } const k = `${m.clip.x},${m.clip.y},${m.clip.r},${m.clip.soft ?? 1}`; const g = groups.get(k) ?? []; g.push(m); groups.set(k, g); }
+  const faded = new Map<number, MaskItem[]>();
+  for (const m of items) { if (m.clip && m.grow) m.clip = { ...m.clip, r: m.clip.r + m.grow }; if (!m.clip && m.alpha !== undefined && m.alpha < 1) { const g = faded.get(m.alpha) ?? []; g.push(m); faded.set(m.alpha, g); continue; } if (!m.clip) { paint(x, m); continue; } const k = `${m.clip.x},${m.clip.y},${m.clip.r},${m.clip.soft ?? 1}`; const g = groups.get(k) ?? []; g.push(m); groups.set(k, g); }
   // items limited to a circle (merged outlines at joints): drawn together, then kept only inside the circle - full near the middle and
   // fading out towards the rim when soft < 1, so a line comes back gradually away from the joint (no hard cut that jumps as it moves)
   for (const g of groups.values()) {
@@ -82,6 +84,8 @@ function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas
     q.beginPath(); q.arc(cl.x, cl.y, r, 0, Math.PI * 2); q.fill();
     x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, 0, 0);
   }
+  // items that count only partly (an arm fading behind the body): drawn together at full, then laid on at that strength (overlaps stay even)
+  for (const [al, g] of faded) { const t = new OffscreenCanvas(it.pw, it.ph), q = t.getContext("2d")!; for (const m of g) paint(q, m); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = Math.max(0, al); x.drawImage(t, 0, 0); x.globalAlpha = 1; }
   return c;
 }
 function applyMask(ctx: OffscreenCanvasRenderingContext2D, it: It, M: RasterMask) {

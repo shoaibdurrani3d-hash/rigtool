@@ -37,3 +37,17 @@ export function setOutlineMerge(s: Scene, charId: Id, on: boolean): Scene {
   const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r) return s;
   return { ...s, nodes: { ...s.nodes, [charId]: { ...ch, extra: { ...(ch.extra as object), rig: { ...r, olMerge: on } } as never } as SceneNode } };
 }
+
+/** an arm swinging behind the body (rig swingFade -> its part group's extra.behind): the body / legs shapes, limited to a circle round the
+ *  shoulder whose radius grows with how far the arm is behind (u x the arm's length): the arm is wiped away inside the body from the
+ *  shoulder down - lines move continuously, nothing turns see-through (a per-shape fade would show the skin under the sleeve) */
+export interface Behind { by: Id[]; u: number; at: Id; x: number; y: number; R: number }
+export function behindMaskItems(s: Scene, n: SceneNode, W: Aff): MaskItem[] {
+  const bh = n.parent ? (s.nodes[n.parent]?.extra as { behind?: Behind } | undefined)?.behind : undefined; if (!bh || !(bh.u > 0)) return [];
+  const at = s.nodes[bh.at]; if (!at) return [];
+  const Ni = affInv(W), A = affMul(Ni, worldAff(s, at, false)), [cx, cy] = affApply(A, bh.x, bh.y), r = bh.u * bh.R * affScale(A); if (!Number.isFinite(cx + cy + r) || r <= 0) return [];
+  const clip = { x: cx, y: cy, r, soft: 1 }, out: MaskItem[] = [];      // a hard edge: a soft one makes the stacked fills see-through in the band
+  const eat = (q: SceneNode) => { if (!q.visible) return; if (q.kind === "shape") out.push({ geom: q.geom, fill: q.fill, rel: affMul(Ni, worldAff(s, q, false)), clip }); else q.children.forEach((c) => s.nodes[c] && eat(s.nodes[c])); };
+  for (const g of bh.by) if (s.nodes[g]) eat(s.nodes[g]);
+  return out;
+}

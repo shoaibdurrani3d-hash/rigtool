@@ -43,7 +43,7 @@ export function cutLine(P: P2[], y0: number): P2[] {
   const xs = on.map((p) => p[0]); return [[Math.min(...xs), y0], [Math.max(...xs), y0]];
 }
 /** a tapered tube along screen points from fraction t0 to t1 of its length, round at both ends, as ONE closed outline (fixed point count) */
-export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7, flatEnd = false): P2[] {
+export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7, flatEnd = false, flatStart = false): P2[] {
   const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const tot = L[L.length - 1] || 1e-9;
   const at = (t: number): { p: P2; w: number; d: P2 } => {
@@ -57,7 +57,8 @@ export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, 
     for (let j = 1; j < K; j++) { const th = (j / K) * Math.PI; o.push([q.p[0] + r * (Math.cos(th) * nx + Math.sin(th) * tx), q.p[1] + r * (Math.cos(th) * ny + Math.sin(th) * ty)]); } return o; };
   // flatEnd (sleeves, trouser legs): cut straight across at t1 (the same number of points, laid on the cut, so it still morphs)
   const end = flatEnd ? Array.from({ length: K - 1 }, (_, j) => { const u = (j + 1) / K, a = left[N], b = right[N]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] as P2; }) : cap(S[N], false);
-  return ccw([...left, ...end, ...right.reverse(), ...cap(S[0], true)]);
+  const start = flatStart ? Array.from({ length: K - 1 }, (_, j) => { const u = (j + 1) / K, a = right[0], b = left[0]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] as P2; }) : cap(S[0], true);
+  return ccw([...left, ...end, ...right.reverse(), ...start]);
 }
 /** colour mixed toward white (k > 0) or black (k < 0) */
 export function shade(hex: string, k: number): string {
