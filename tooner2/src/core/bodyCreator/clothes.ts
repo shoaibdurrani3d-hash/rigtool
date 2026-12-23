@@ -9,12 +9,11 @@
 import { lvAt, mix, silhouettePts, surf, type Level, type Stack } from "./geom3";
 import { isSkirt, type BodyParams } from "./params";
 import type { StandIn } from "./standin";
-import { above, below, ccw, cutLine, dense, resample, shade, sidesSmooth, slice, tubeSides, type P2 } from "./shape2";
+import { ccw, cutLine, dense, shade, sidesSmooth, tubeSides, yBand, type P2 } from "./shape2";
 
 export interface CLayer { name: string; fill: string | null; stroke: { color: string; width: number } | null; sp: P2[][]; closed: boolean }
 const norm = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const SL = 36;                                   // points of one slice (stripe, band, belt)
 
 /** a patch on a stack's surface between body angles p1 < p2 and heights yT(ph) .. yB(ph), cut to the visible half (fixed point count) */
 export function patch(S: Stack, th: number, p1: number, p2: number, yT: (ph: number) => number, yB: (ph: number) => number, nU = 8, nV = 4): P2[] {
@@ -66,10 +65,10 @@ export function skirtStack(P: BodyParams, S: StandIn): Stack | null {
 /** the stripes / v-stripes / band of a garment on a stack between y0 and y1 (outline = that stack's outline in this view) */
 function pattern(K: Stack, out: P2[], th: number, kind: string, n: number, w: number, y0: number, y1: number, T: number): P2[][] {
   n = Math.max(1, Math.round(n)); w = cl(w, 0.05, 0.95);
-  if (kind === "stripes") { const per = (y1 - y0) / n; return Array.from({ length: n }, (_, i) => { const a = y0 + per * (i + (1 - w) / 2); return resample(slice(out, a, a + per * w), SL); }); }
+  if (kind === "stripes") { const per = (y1 - y0) / n; return Array.from({ length: n }, (_, i) => { const a = y0 + per * (i + (1 - w) / 2); return yBand(out, a, a + per * w); }); }
   if (kind === "vstripes") { const per = 360 / n; return Array.from({ length: n }, (_, i) => { const m = (i + 0.5) * per - 180; return patch(K, th, m - (per * w) / 2, m + (per * w) / 2, () => y0, () => y1, 3, 10); }); }
-  if (kind === "band") { const a = Math.min(y0 + 0.3 * T, y1 - 0.02 * T); return [resample(slice(out, a, Math.min(y1, a + 0.12 * T)), SL)]; }
-  if (kind === "hemband") { const h = y1 - y0; return [resample(slice(out, y1 - h * 0.16, y1 - h * 0.05), SL)]; }
+  if (kind === "band") { const a = Math.min(y0 + 0.3 * T, y1 - 0.02 * T); return [yBand(out, a, Math.min(y1, a + 0.12 * T))]; }
+  if (kind === "hemband") { const h = y1 - y0; return [yBand(out, y1 - h * 0.16, y1 - h * 0.05)]; }
   return [];
 }
 
@@ -79,12 +78,12 @@ export function torsoClothes(P: BodyParams, S: StandIn, th: number): CLayer[] {
   const { ink, ow } = P.style, T = S.T, t = P.top, K = S.torso, line = (w: number) => (w > 0 ? { color: ink, width: w } : null), L: CLayer[] = [];
   const add = (name: string, fill: string | null, stroke: CLayer["stroke"], sp: P2[][], closed = true) => { if (sp.length) L.push({ name, fill, stroke, sp, closed }); };
   const To = ccw(dense(silhouettePts(K, th))), hemY = S.shY + t.hem * T, y0 = K.lv[0].y, dress = P.bottom.type === "dress", skirt = isSkirt(P);
-  add("Top", t.col, null, [ccw(resample(above(To, hemY + 0.6), 64))]);      // only down to the hem (a colour under the Bottom would show a hairline at the shared edge)
-  add("Bottom", dress ? t.col : P.bottom.col, null, [ccw(resample(below(To, hemY), 48))]);
+  add("Top", t.col, null, [yBand(To, -1e9, hemY + 0.6)]);      // only down to the hem (a colour under the Bottom would show a hairline at the shared edge)
+  add("Bottom", dress ? t.col : P.bottom.col, null, [yBand(To, hemY, 1e9)]);
   if (t.pattern !== "plain") add(`Top ${t.pattern}`, t.acc, null, pattern(K, To, th, t.pattern, t.patN, t.patW, y0 + 0.04 * T, dress ? S.crY : hemY, T));
   if (P.bottom.belt === "on" && !skirt) {
     const yb = hemY < S.crY - 0.1 * T ? hemY : S.shY + 0.62 * T, h = 0.055 * T;
-    add("Belt", P.bottom.acc, line(ow * 0.7), [resample(slice(To, yb, yb + h), SL)]);
+    add("Belt", P.bottom.acc, line(ow * 0.7), [yBand(To, yb, yb + h)]);
     add("Buckle", "#d9b44a", line(ow * 0.7), [patch(K, th, -6, 6, () => yb - h * 0.1, () => yb + h * 1.1, 3, 3)]);
   }
   const open = t.open > 0.02 && t.kind !== "tee", ow2 = 4 + t.open * 34;
@@ -125,7 +124,7 @@ export function skirtClothes(P: BodyParams, S: StandIn, th: number): CLayer[] | 
   const Sk = ccw(sidesSmooth(silhouettePts(K, th))), ya = K.lv[0].y, yz = K.lv[K.lv.length - 1].y, L: CLayer[] = [{ name: dress ? "Dress skirt" : "Skirt", fill: col, stroke: null, sp: [Sk], closed: true }];
   const pk = dress ? P.top.pattern : P.bottom.pattern, src = dress ? P.top : P.bottom;
   if (pk !== "plain" && pk !== "band") L.push({ name: `Skirt ${pk}`, fill: src.acc, stroke: null, sp: pattern(K, Sk, th, pk, src.patN, src.patW, pk === "stripes" ? mix(ya, yz, 0.25) : ya, yz, S.T), closed: true });
-  if (!dress && P.bottom.belt === "on") L.push({ name: "Waistband", fill: P.bottom.acc, stroke: line(ow * 0.7), sp: [resample(slice(Sk, ya, ya + 0.06 * S.T), SL)], closed: true });
+  if (!dress && P.bottom.belt === "on") L.push({ name: "Waistband", fill: P.bottom.acc, stroke: line(ow * 0.7), sp: [yBand(Sk, ya, ya + 0.06 * S.T)], closed: true });
   L.push({ name: dress ? "Dress line" : "Skirt line", fill: null, stroke: line(ow), sp: [Sk], closed: true });
   return L;
 }

@@ -125,10 +125,10 @@ export function handDrawing(P: BodyParams, S: StandIn, s: "R" | "L", th: number,
   const dn = mul(up, -Math.max(0.5, ow * 0.6));      // reaches a little into the palm: the palm's skin is laid over it (no seam at the wrist)
   return { ink: [palm, ...digits.map((d) => [...d, d[0]])], fill: [palm, ...digits], wrist: [add(a, dn), add(b, dn), add(b, mul(up, q)), add(a, mul(up, q))], lines: L.lines.map((ln) => ln.map(at)).map(drop(ow)) };
 }
-/** a detail line shorter on screen than about a line width would read as a dot: it goes (all its points on its end: draws nothing) */
+/** a detail line shorter on screen than about three line widths reads as a dot or a smudge, not a line: it goes (all its points on its end: draws nothing) */
 const drop = (ow: number) => (ln: P2[]): P2[] => {
   let L = 0; for (let i = 1; i < ln.length; i++) L += Math.hypot(ln[i][0] - ln[i - 1][0], ln[i][1] - ln[i - 1][1]);
-  const e = ln[ln.length - 1]; return L < Math.max(1, ow * 1.2) ? ln.map(() => [e[0], e[1]] as P2) : ln;
+  const e = ln[ln.length - 1]; return L < Math.max(2, ow * 3) ? ln.map(() => [e[0], e[1]] as P2) : ln;
 };
 /** the arm's colour at the wrist (the wrist patch): skin, or the sleeve / its cuff when the sleeve reaches the hand */
 export const wristColour = (P: BodyParams) => (P.top.sleeve >= 0.98 ? (P.top.cuff === "on" ? P.top.acc : P.top.col) : P.skin);

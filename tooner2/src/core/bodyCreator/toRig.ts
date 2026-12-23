@@ -11,7 +11,7 @@ import { affApply, affInv, affMul, type Aff } from "../geom";
 import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type RigPart, type Slot, type Views } from "../rig";
 import { bendPreset } from "../bend";
 import { add, prj, silhouettePts, type V3 } from "./geom3";
-import { below, capsule, ccw, cutLine, dense, resample, type P2 } from "./shape2";
+import { capsule, capsuleBand, ccw, cutLine, dense, resample, yBand, type P2 } from "./shape2";
 import { cuffLayers, legCloth, skirtClothes, torsoClothes, type CLayer } from "./clothes";
 import type { JointMerge } from "../outlineMerge";
 import { buildStandin, type StandIn } from "./standin";
@@ -63,12 +63,12 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       const sd = s === "R" ? -1 : 1;
       // arm: skin, sleeve over it (fraction "sleeve" along the arm), cuff, then the OUTLINE as a line on top (not an ink copy under the
       // skin: masks at joints / the swing wipe then only ever touch a line, never stacked fills that would mix into a light halo)
-      const c = S.arms[s], pts = c.pts.map(pj), full = capsule(pts, c.w, 0, 1), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
+      const c = S.arms[s], pts = c.pts.map(pj), full = capsuleBand(pts, c.w, 0, 1), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
       // sleeve and bare skin are two pieces side by side (a hair of overlap), never one on top of the other: a cut through stacked fills
       // (merged outlines, the swing wipe) would let the lower one show through the smoothed edge
       const sl = Math.min(1, P.top.sleeve);
-      if (sl < 0.98) addL(arm, `Arm ${s} skin`, P.skin, null, v, { sp: [sl > 0.01 ? capsule(pts, c.w, Math.max(0, sl - 0.015), 1, 12, 7, false, true) : full], closed: true });
-      if (sl > 0.01) addL(arm, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w, 0, sl, 12, 7, sl < 0.98)], closed: true });      // a hair wider than the skin: no light rim at the shared edge
+      if (sl < 0.98) addL(arm, `Arm ${s} skin`, P.skin, null, v, { sp: [sl > 0.01 ? capsuleBand(pts, c.w, Math.max(0, sl - 0.015), 1) : full], closed: true });
+      if (sl > 0.01) addL(arm, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsuleBand(pts, c.w, 0, sl < 0.98 ? sl : 1)], closed: true });      // a hair wider than the skin: no light rim at the shared edge
       if (P.top.sleeve > 0.08 && P.top.cuff === "on") cuffLayers(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P).forEach((l) => addL(arm, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed }));
       addL(arm, `Arm ${s} line`, null, line(ow), v, { sp: [full], closed: true });
       depth[`arm${s}`] = prj(c.pts[0], v).d;
@@ -80,15 +80,15 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       // leg: trousers (looser) down to "len", skin below
       const g = S.legs[s], bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
-      const lp = g.pts.map(pj), lf = capsule(lp, W, 0, 1), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
+      const lp = g.pts.map(pj), lf = capsuleBand(lp, W, 0, 1), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
       const bl1 = Math.min(1, bl);      // trousers and bare skin side by side too
-      if (bl1 < 0.98) addL(leg, `Leg ${s} skin`, P.skin, null, v, { sp: [bl1 > 0.01 ? capsule(lp, W, Math.max(0, bl1 - 0.015), 1, 12, 7, false, true) : lf], closed: true });
-      if (bl1 > 0.01) addL(leg, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W, 0, bl1, 12, 7, bl1 < 0.98)], closed: true });
+      if (bl1 < 0.98) addL(leg, `Leg ${s} skin`, P.skin, null, v, { sp: [bl1 > 0.01 ? capsuleBand(lp, W, Math.max(0, bl1 - 0.015), 1) : lf], closed: true });
+      if (bl1 > 0.01) addL(leg, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsuleBand(lp, W, 0, bl1 < 0.98 ? bl1 : 1)], closed: true });
       if (bl > 0.08 && P.bottom.cuff === "on") cuffLayers(`Cuff ${s}`, lp, W, bl, P.bottom.acc, P).forEach((l) => addL(leg, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed }));
       addL(leg, `Leg ${s} line`, null, line(ow), v, { sp: [lf], closed: true });
       depth[`leg${s}`] = prj(g.pts[0], v).d;
       // shoe: fill, sole (below the sole line), sole line, outline
-      const a = g.pts[4], sh = ccw(resample(shoeHull([a[0], 0, a[2]], sd, v, P, S.hh), 44)), sole = ccw(resample(below(sh, -P.shoe.sole), 44)), shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`);
+      const a = g.pts[4], sh = ccw(resample(shoeHull([a[0], 0, a[2]], sd, v, P, S.hh), 44)), sole = yBand(sh, -P.shoe.sole, 1e9), shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`);
       layer(shoe, 0, `Shoe ${s}`, P.shoe.col, null, v, { sp: [sh], closed: true }); layer(shoe, 1, `Sole ${s}`, P.shoe.soleCol, null, v, { sp: [sole], closed: true });
       layer(shoe, 2, `Sole line ${s}`, null, line(ow * 0.8), v, { sp: [cutLine(sh, -P.shoe.sole)], closed: false }); layer(shoe, 3, `Shoe ${s} line`, null, line(ow), v, { sp: [sh], closed: true });
     }

@@ -91,3 +91,44 @@ export function tubeSides(pts: P2[], W: number[], t0: number, t1: number, N = 6)
   }
   return { left, right };
 }
+
+// ---- colour pieces that share their outline's points (owner 2026-12-23: "ghost outlines" while turning) ----
+// The rig blends each drawing point by point between the 5 drawn views. A colour piece resampled on its own (the top above the hem,
+// a sleeve) lies on its outline only in those views; in between it drifts off it by a few pixels: a light gap inside the line or a
+// sliver of colour outside it. These pieces are the OUTLINE'S OWN points instead, with the points outside the piece slid onto its cut:
+// the same number of points in every view and the same points where they share the edge, so piece and outline blend together exactly.
+const crossX = (P: P2[], y: number): number[] => {
+  const xs: number[] = [];
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])); }
+  return xs;
+};
+/** the part of closed outline P between heights ya and yb (y down), as P's own points: a point above ya goes to the nearest place
+ *  where P crosses ya, one below yb to where it crosses yb */
+export function yBand(P: P2[], ya: number, yb: number): P2[] {
+  const xa = crossX(P, ya), xb = crossX(P, yb), near = (xs: number[], x: number) => xs.reduce((m, v) => (Math.abs(v - x) < Math.abs(m - x) ? v : m), xs[0]);
+  return P.map((p) => (p[1] < ya && xa.length ? [near(xa, p[0]), ya] : p[1] > yb && xb.length ? [near(xb, p[0]), yb] : [p[0], p[1]]) as P2);
+}
+/** the part of a capsule (as capsule(pts, W, 0, 1, N, K)) between fractions ta and tb along it, as the full capsule's own points: points
+ *  before ta / after tb go onto the cut there (an end that is cut is flat); capsuleBand(.., 0, 1) is the whole capsule */
+export function capsuleBand(pts: P2[], W: number[], ta: number, tb: number, N = 12, K = 7): P2[] {
+  const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tot = L[L.length - 1] || 1e-9;
+  const at = (t: number) => {
+    const d = Math.max(0, Math.min(1, t)) * tot; let i = 0; while (i < pts.length - 2 && L[i + 1] < d) i++;
+    const a = pts[i], b = pts[i + 1], sl = Math.max(1e-9, L[i + 1] - L[i]), u = Math.max(0, Math.min(1, (d - L[i]) / sl)), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
+    const p: P2 = [a[0] + dx * u, a[1] + dy * u], w = W[i] + (W[i + 1] - W[i]) * u, dd: P2 = m > 1e-9 ? [dx / m, dy / m] : [0, 1], r = w / 2, nx = -dd[1], ny = dd[0];
+    return { p, r, d: dd, l: [p[0] + nx * r, p[1] + ny * r] as P2, rt: [p[0] - nx * r, p[1] - ny * r] as P2 };
+  };
+  const raw = (ta1: number, tb1: number): P2[] => {
+  const A = at(ta1), B = at(tb1), left: P2[] = [], right: P2[] = [];
+  for (let i = 0; i <= N; i++) { const u = i / N, q = u < ta1 ? A : u > tb1 ? B : at(u); left.push(q.l); right.push(q.rt); }
+  const cap = (q: ReturnType<typeof at>, back: boolean): P2[] => { const s = back ? -1 : 1, nx = -q.d[1] * s, ny = q.d[0] * s, tx = q.d[0] * s, ty = q.d[1] * s, o: P2[] = [];
+    for (let j = 1; j < K; j++) { const th = (j / K) * Math.PI; o.push([q.p[0] + q.r * (Math.cos(th) * nx + Math.sin(th) * tx), q.p[1] + q.r * (Math.cos(th) * ny + Math.sin(th) * ty)]); } return o; };
+  const flat = (a: P2, b: P2) => Array.from({ length: K - 1 }, (_, j) => { const u = (j + 1) / K; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] as P2; });
+  const end = tb1 < 1 ? flat(B.l, B.rt) : cap(at(1), false), start = ta1 > 0 ? flat(A.rt, A.l) : cap(at(0), true);
+  return [...left, ...end, ...right.reverse(), ...start];
+  };
+  // one turning direction, decided by the WHOLE capsule (so every band of it runs the same way as its outline, point for point)
+  const ta1 = Math.max(0, Math.min(1, ta)), tb1 = Math.max(ta1, Math.min(1, tb)), out = raw(ta1, tb1);
+  return area(raw(0, 1)) < 0 ? out.reverse() : out;
+}

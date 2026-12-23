@@ -3732,3 +3732,16 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
     style switch in the Character Creator window. Guide: ch-charcreator Hands entries (style, Palm, Fingers, Tips & claws).
   - Known: a dark notch between touching round fingertips (ink between them) reads as a small dot at small sizes; claws are skin coloured
     (no nail colour yet); fingers are straight capsules (no knuckle bend) - poses / gestures for these hands are a later step.
+  FIX after the owner's frame of the H1 video ("is this the final result... seriously"): ghost outlines / light slivers while turning.
+  - Real cause 1 (geometry): colour pieces were resampled on their own (Top above the hem = resample(above(To), 64), Bottom, stripes,
+    belt, waistband, sleeve / bare skin = capsule(..t0, t1), sole = resample(below(..))) while the outline used other points; the rig
+    blends every drawing point by point between the 5 drawn views, so in between those pieces drifted off their outline (measured up to
+    3.6 units). Fix (the Moho rule: a fill and its outline are the same points): shape2.yBand(outline, ya, yb) and
+    capsuleBand(pts, W, ta, tb) give a piece as the OUTLINE'S OWN points (points outside slid onto the cut), so piece and outline blend
+    together exactly. Used for Top, Bottom, stripes / band / hem band, belt, waistband, sleeves, bare arm / leg skin, trousers, soles.
+    Test tests/unit/turnFit.test.ts (outline points are piece points at in-between angles; fails on the old code with 3.6).
+  - Cause 2 (my capture, not the app): the film script took frames before every shape was re-drawn for the new angle (WAIT 150 ms):
+    stale pictures of some pieces = ghost lines. With 1.3 s per frame the same frames are clean. Live playback in the app may show the
+    same lag while turning fast (not measured): to check.
+  - Hands: detail lines shorter than 3 line widths go (they read as dirt at character size).
+  - Still not good enough (owner): the hands do not look like the reference sheets. Proposed next: a Cartoon Animator style body system.
