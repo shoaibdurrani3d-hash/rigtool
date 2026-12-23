@@ -79,7 +79,9 @@ export function drawView(P: BodyParams, angle = 0): BodyView {
   for (const s of ["R", "L"] as const) {
     const c = S.arms[s], sd = s === "R" ? -1 : 1, sl = P.top.sleeve;
     const T = tube(pj(c), c.w, (fr) => (fr < sl ? P.top.col : P.skin), st), Hd = handDrawing(P, S, s, th), d0 = (q: P2[]) => "M" + q.map((p) => f1(p[0]) + " " + f1(p[1])).join("L");
-    const Hn = { ink: "", fill: `<path d="${d0(Hd.fill)}Z" fill="${P.skin}"/>` + (st.ow > 0 ? `<path d="${d0(Hd.outline)}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow)}" stroke-linejoin="round" stroke-linecap="round"/>` + Hd.lines.map((l) => `<path d="${d0(l)}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow * 0.7)}" stroke-linecap="round"/>`).join("") : "") };
+    const dd = (q: P2[]) => q.slice(1).some((p) => Math.abs(p[0] - q[0][0]) + Math.abs(p[1] - q[0][1]) > 1e-6);      // a line shrunk to a point draws nothing
+    const Hn = { ink: st.ow > 0 ? `<path d="${Hd.ink.map(d0).join("")}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow * 2)}" stroke-linejoin="round" stroke-linecap="round"/>` : "",
+      fill: `<path d="${Hd.fill.map((q) => d0(q) + "Z").join("")}" fill="${P.skin}"/>` + (st.ow > 0 ? Hd.lines.filter(dd).map((l) => `<path d="${d0(l)}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow * 0.55)}" stroke-linecap="round" stroke-linejoin="round"/>`).join("") : "") };
     void sd;
     const cf = sl > 0.08 && P.top.cuff === "on" ? cuffLayers(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), c.w, sl, P.top.acc, P).map(layerSvg).join("") : "";
     parts.push({ name: `Arm ${s}`, bone: `ua${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + Hn.ink + T.fill + cf + Hn.fill });

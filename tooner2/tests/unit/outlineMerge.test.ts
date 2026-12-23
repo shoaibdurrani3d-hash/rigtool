@@ -76,11 +76,11 @@ describe("merged outlines at joints", () => {
       if (v === 0) expect(maxU).toBeGreaterThan(0.5);      // the swing back does reach "behind"
     }
   });
-  it("hands: an outline open at the wrist (no line across it), detail lines, the same points in every view; outlines are lines on top", () => {
+  it("hands: ink round every piece under the skin, open at the wrist (no line across it), the same points in every view; arm outlines are lines on top", () => {
     const { scene, id } = addBodyChar(emptyScene(), 0, 0, PRESETS.stylised), hand = groupNamed(scene, id, "Hand R"), arm = groupNamed(scene, id, "Arm R");
-    const names = kids(scene, hand).map((c) => scene.nodes[c].name); expect(names).toEqual(["Hand R", "Hand R line", "Hand R details"]);
-    const line = scene.nodes[kids(scene, hand)[1]] as SceneNode & { geom: { d: string }; extra: { views: Record<string, { d: string }> } };
-    expect(line.geom.d.trim().endsWith("Z")).toBe(false);      // open at the wrist
+    const names = kids(scene, hand).map((c) => scene.nodes[c].name); expect(names).toEqual(["Hand R line", "Hand R wrist", "Hand R", "Hand R details"]);
+    const line = scene.nodes[kids(scene, hand)[0]] as SceneNode & { geom: { d: string }; fill?: unknown };
+    expect(line.geom.d.includes("Z")).toBe(false); expect(line.fill).toBeNull();      // ink strokes only, the palm open at the wrist
     for (const c of kids(scene, hand)) { const v = (scene.nodes[c].extra as { views: Record<string, { d: string }> }).views, cnt = (d: string) => (d.match(/[ML] /g) ?? []).length; expect(new Set(Object.values(v).map((g) => cnt(g.d))).size).toBe(1); }
     const al = kids(scene, arm).map((c) => scene.nodes[c]); expect(al[al.length - 1].name).toBe("Arm R line"); expect((al[al.length - 1] as SceneNode & { fill?: unknown }).fill).toBeNull();
   });

@@ -16,7 +16,7 @@ import { cuffLayers, legCloth, skirtClothes, torsoClothes, type CLayer } from ".
 import type { JointMerge } from "../outlineMerge";
 import { buildStandin, type StandIn } from "./standin";
 import { shoeHull } from "./draw";
-import { handDrawing } from "./hand2";
+import { handDrawing, wristColour } from "./hand2";
 import type { BodyParams } from "./params";
 
 interface Piece { sp: P2[][]; closed: boolean }
@@ -72,11 +72,11 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       if (P.top.sleeve > 0.08 && P.top.cuff === "on") cuffLayers(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P).forEach((l) => addL(arm, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed }));
       addL(arm, `Arm ${s} line`, null, line(ow), v, { sp: [full], closed: true });
       depth[`arm${s}`] = prj(c.pts[0], v).d;
-      // hand: palm + fingers (one shape of several outlines, ink copy under it)
-      // hand (hand2.ts): skin fill, an outline open at the wrist (the arm's lines run into it), detail lines (thumb, finger gaps, crease)
-      const Hd = handDrawing(P, S, s, v), hand = part(`hand${s}`, `Hand ${s}`, `ha${s}`);
-      layer(hand, 0, `Hand ${s}`, P.skin, null, v, { sp: [Hd.fill], closed: true }); layer(hand, 1, `Hand ${s} line`, null, line(ow), v, { sp: [Hd.outline], closed: false });
-      layer(hand, 2, `Hand ${s} details`, null, line(ow * 0.7), v, { sp: Hd.lines, closed: false });
+      // hand (hand2.ts): a 3D hand of any shape projected in this view
+      const Hd = handDrawing(P, S, s, v, ow / 2), hand = part(`hand${s}`, `Hand ${s}`, `ha${s}`);
+      // the ink round every piece, the wrist patch, the skin of all the pieces (they merge), detail lines on top
+      layer(hand, 0, `Hand ${s} line`, null, line(ow * 2), v, { sp: Hd.ink, closed: false }); layer(hand, 1, `Hand ${s} wrist`, wristColour(P), null, v, { sp: [Hd.wrist], closed: true });
+      layer(hand, 2, `Hand ${s}`, P.skin, null, v, { sp: Hd.fill, closed: true }); layer(hand, 3, `Hand ${s} details`, null, line(ow * 0.55), v, { sp: Hd.lines, closed: false });
       // leg: trousers (looser) down to "len", skin below
       const g = S.legs[s], bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));

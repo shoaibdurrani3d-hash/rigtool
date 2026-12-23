@@ -75,7 +75,8 @@ function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: num
   const disc = (x: number, y: number) => { const n = Math.max(8, Math.min(32, Math.ceil(half * 1.6))); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2; out.push(x, y, x + Math.cos(a) * half, y + Math.sin(a) * half, x + Math.cos(b) * half, y + Math.sin(b) * half); } };
   for (const c of cs) {
     const P = c.pts, n = P.length; if (!n) continue;
-    if (n === 1) { disc(P[0][0], P[0][1]); continue; }
+    // a line of no length draws nothing (as the canvas does): a hidden line shrunk to a point leaves no dot
+    if (n === 1 || P.every((q) => Math.abs(q[0] - P[0][0]) < 1e-6 && Math.abs(q[1] - P[0][1]) < 1e-6)) continue;
     const segs = c.closed ? n : n - 1;
     for (let i = 0; i < segs; i++) {
       const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
@@ -84,7 +85,7 @@ function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: num
     }
     for (let i = 0; i < n; i++) {      // joins: only where the direction changes enough to open a gap (flattened curves turn a little at each point)
       const end = !c.closed && (i === 0 || i === n - 1);
-      if (!end) { const a = P[(i - 1 + n) % n], b = P[i], d = P[(i + 1) % n], u = Math.atan2(b[1] - a[1], b[0] - a[0]), v = Math.atan2(d[1] - b[1], d[0] - b[0]); let t = Math.abs(v - u); if (t > Math.PI) t = 2 * Math.PI - t; if (t * half < 0.35) continue; }
+      if (!end) { const a = P[(i - 1 + n) % n], b = P[i], d = P[(i + 1) % n], u = Math.atan2(b[1] - a[1], b[0] - a[0]), v = Math.atan2(d[1] - b[1], d[0] - b[0]); let t = Math.abs(v - u); if (t > Math.PI) t = 2 * Math.PI - t; if (t * half < 0.06) continue; }      // (a wider gap showed as a light crack across thick lines)
       disc(P[i][0], P[i][1]);
     }
   }

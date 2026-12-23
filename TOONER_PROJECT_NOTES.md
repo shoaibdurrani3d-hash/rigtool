@@ -3705,3 +3705,28 @@ NEXT (owner, after the merged-outlines fix round was approved: "Looks right now"
       generator, not copied. Purpose: a benchmark of whether the body system can really make any body; the owner then reshapes
       them with sliders into new characters and reports issues. Show each next to its reference (same scale, overlay) and say
       honestly where the system cannot match yet. Do after H1 so the bases use the new hands.
+  H1 BUILT (owner: "build the hands here"). Hands of any shape.
+  - core/bodyCreator/hand2.ts rewritten: the hand is a small 3D model from the sliders (palm: round at the wrist = the arm's width in
+    every view, flat toward the knuckles; 2-4 fingers + thumb as 3D capsules with spread, progressive curl, length / thickness; tips
+    round .. pointed, claws). Every view projects it (orthographic capsule = 2D capsule), so it is right at ANY angle and any shape, with
+    the same points per piece in every view. The earlier "4 drawn looks blended" idea was tried first and dropped: blending outlines of
+    different shapes (profile vs back) scribbles at the in-between angles.
+  - Drawn ink-under-fill: Hand X line = 2 x line width strokes round every piece (palm open at the wrist, digits closed by repeating the
+    first point), Hand X wrist = a patch in the arm's colour at the wrist over the ends of the palm ink (round caps), Hand X = skin of all
+    pieces as ONE shape (they merge: no line where a finger meets the palm), Hand X details = finger-gap lines (the nearer finger's facing
+    side, blended by depth and by which side faces, so they never jump; shown only while fingers touch / overlap; shrink to nothing
+    when too short) + the thumb's edge while it is in front. In the rig the skin stops half a line inside the arm's edge at the wrist so
+    the hand's border lines up with the arm's top line.
+  - params.ts: HandParams (fingers 3-5, size, palmW, palmL, fingerL, fingerW, spread, split, thumb, tip, claw, style), HAND0, HAND_STYLES
+    (cartoon, realistic, mitten, claw, toon3). creator.ts: Hand style switch (applies a set), fingers 3/4/5, 9 sliders in cards Palm /
+    Fingers / Tips & claws; Save / Open keeps them, old files get the preset's hand values, fingers outside 3-5 refused.
+  - Renderer (small, both needed for clean hands): gpuRaster strokes skip a subpath of no length (as the canvas does: a hidden detail
+    line leaves no dot) and fill joins down to a 0.06 px gap (thick lines showed light cracks at gentle bends).
+  - Tests: tests/unit/handShapes.test.ts (5: every style + extreme sets finite with fixed point counts at every angle; turning 1 deg
+    moves the outline < 0.02 and lines < 0.06 hand units (found and fixed real jumps of finger lines at the profile views); palm width at
+    the wrist = arm - line width, ink open at the wrist; style / fingers / Save-Open / old files; every set draws and rigs). outlineMerge
+    hand test updated. 36 / 36 with bodyRig, bodyClothes, bodyCreator, characterCreator; tsc clean.
+  - Checked in the app: Theo (realistic), Nico (cartoon), claw, toon3, mitten through a walk + 360 turn (frame strips), Hands panel and
+    style switch in the Character Creator window. Guide: ch-charcreator Hands entries (style, Palm, Fingers, Tips & claws).
+  - Known: a dark notch between touching round fingertips (ink between them) reads as a small dot at small sizes; claws are skin coloured
+    (no nail colour yet); fingers are straight capsules (no knuckle bend) - poses / gestures for these hands are a later step.

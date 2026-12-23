@@ -1,6 +1,6 @@
 // Character Creator (C2): the window's pure logic. Every slider is a path into BodyParams; 🎲 Random stays inside the preset's own
 // ranges; 👪 Look-alikes keep the locked sections; Save / Open = the body's slider values as JSON; start bodies = slider values only.
-import { BOTTOM0, PRESETS, TOP0, isSkirt, makeBody, type BodyParams, type PresetId } from "./params";
+import { BOTTOM0, HAND_STYLES, PRESETS, TOP0, isSkirt, makeBody, type BodyParams, type HandStyle, type PresetId } from "./params";
 
 export type CcSection = "Style preset" | "Proportions" | "Body" | "Arms & legs" | "Hands" | "Feet & shoes" | "Top" | "Bottom" | "Line";
 export const CC_SECTIONS: CcSection[] = ["Style preset", "Proportions", "Body", "Arms & legs", "Hands", "Feet & shoes", "Top", "Bottom", "Line"];
@@ -51,8 +51,18 @@ export const CC_SLIDERS: CcSlider[] = [
   r("leg.spread", "Stance", "Arms & legs", "Legs", 0, 15, 0.5, "straight", "wide"),
   r("leg.knee", "Knee forward", "Arms & legs", "Legs", 0, 15, 0.5, "straight", "bent"),
   ...LEG_W.map((l, i) => r(`leg.w.${i}`, `${l} width`, "Arms & legs", "Leg widths", 4, 35, 0.5, "thin", "thick")),
-  sel("hand.fingers", "Fingers", "Hands", "Hands", ["4", "5"]),
+  sel("hand.style", "Hand style", "Hands", "Hands", ["cartoon", "realistic", "mitten", "claw", "toon3"]),
+  sel("hand.fingers", "Fingers (with the thumb)", "Hands", "Hands", ["3", "4", "5"]),
   r("hand.size", "Hand size", "Hands", "Hands", 0.15, 0.9, 0.01, "small", "big"),
+  r("hand.palmW", "Palm width", "Hands", "Palm", 0.6, 1.6, 0.01, "narrow", "wide"),
+  r("hand.palmL", "Palm length", "Hands", "Palm", 0.6, 1.5, 0.01, "short", "long"),
+  r("hand.fingerL", "Finger length", "Hands", "Fingers", 0.4, 1.6, 0.01, "stubby", "long"),
+  r("hand.fingerW", "Finger thickness", "Hands", "Fingers", 0.5, 1.3, 0.01, "thin", "fat"),
+  r("hand.spread", "Finger spread", "Hands", "Fingers", 0, 1, 0.01, "together", "fanned"),
+  r("hand.split", "Finger split", "Hands", "Fingers", 0, 1, 0.01, "mitten", "separate"),
+  r("hand.thumb", "Thumb size", "Hands", "Fingers", 0.4, 1.6, 0.01, "small", "big"),
+  r("hand.tip", "Fingertips", "Hands", "Tips & claws", 0, 1, 0.01, "round", "pointed"),
+  r("hand.claw", "Claws", "Hands", "Tips & claws", 0, 1, 0.01, "none", "long"),
   r("shoe.L", "Length", "Feet & shoes", "Shoes", 0.25, 1, 0.01, "short", "long"),
   r("shoe.w", "Width", "Feet & shoes", "Shoes", 0.05, 0.2, 0.005, "narrow", "wide"),
   r("shoe.h", "Height", "Feet & shoes", "Shoes", 5, 25, 0.5, "flat", "chunky"),
@@ -92,13 +102,15 @@ export const CC_BY: Record<string, CcSlider> = Object.fromEntries(CC_SLIDERS.map
 export function getVal(P: BodyParams, k: string): number | string {
   let o: unknown = P;
   for (const p of k.split(".")) o = (o as Record<string, unknown>)[p];
+  if (k === "hand.style") return (o as string | undefined) ?? "cartoon";
   return k === "hand.fingers" ? String(o) : (o as number | string);
 }
 export function setVal(P: BodyParams, k: string, v: number | string): BodyParams {
   const ps = k.split("."), last = ps.pop()!;
   let o = P as unknown as Record<string, unknown>;
   for (const p of ps) o = o[p] as Record<string, unknown>;
-  o[last] = k === "hand.fingers" ? (Number(v) === 5 ? 5 : 4) : v;
+  if (k === "hand.style") { const st = HAND_STYLES[v as HandStyle]; if (st) Object.assign(P.hand, st); return P; }      // a style = a set of hand values
+  o[last] = k === "hand.fingers" ? (Number(v) === 5 ? 5 : Number(v) === 3 ? 3 : 4) : v;
   return P;
 }
 export const clone = (P: BodyParams): BodyParams => JSON.parse(JSON.stringify(P));
@@ -118,7 +130,7 @@ export function randomBody(preset: PresetId, rnd: () => number = Math.random, on
   for (const s of CC_SLIDERS) {
     if (only && s.sec !== only) continue;
     if (s.t === "r") { const [a, b] = presetRange(preset, s); setVal(P, s.k, fix(Math.min(b, Math.max(a, snap(s, a + (b - a) * rnd()))))); }
-    else if (s.t === "s" && s.k !== "mode" && s.k !== "hand.fingers" && rnd() < 0.35) setVal(P, s.k, s.o![Math.floor(rnd() * s.o!.length)]);
+    else if (s.t === "s" && s.k !== "mode" && s.k !== "hand.fingers" && s.k !== "hand.style" && rnd() < 0.35) setVal(P, s.k, s.o![Math.floor(rnd() * s.o!.length)]);
     else if (s.t === "c" && s.k !== "style.ink" && rnd() < 0.5) setVal(P, s.k, s.sw![Math.floor(rnd() * s.sw!.length)]);
   }
   // arm / leg widths stay in order (thick at the top, thinner down the limb), like the presets
@@ -134,7 +146,7 @@ export function lookAlike(base: BodyParams, locks: Set<string>, seed: number, am
   for (const s of CC_SLIDERS) {
     if (locks.has(s.sec) || s.k === "mode") continue;
     if (s.t === "r") { const span = s.b! - s.a!, v = Number(getVal(base, s.k)) + (rnd() * 2 - 1) * span * 0.25 * amt; setVal(V, s.k, fix(Math.min(s.b!, Math.max(s.a!, snap(s, v))))); }
-    else if (s.t === "s" && s.k !== "hand.fingers" && rnd() < amt * 0.35) setVal(V, s.k, s.o![Math.floor(rnd() * s.o!.length)]);
+    else if (s.t === "s" && s.k !== "hand.fingers" && s.k !== "hand.style" && rnd() < amt * 0.35) setVal(V, s.k, s.o![Math.floor(rnd() * s.o!.length)]);
     else if (s.t === "c" && s.k !== "skin" && s.k !== "style.ink" && rnd() < amt * 0.6) setVal(V, s.k, s.sw![Math.floor(rnd() * s.sw!.length)]);
   }
   V.name = base.name + " look-alike";
@@ -158,7 +170,7 @@ export function loadBody(text: string): BodyParams {
       if (v === undefined || k === "mode" || k === "preset" || k === "name") continue;
       if (Array.isArray(d)) { if (Array.isArray(v) && v.length === d.length && v.every((x) => typeof x === "number" && isFinite(x))) dst[key] = [...v]; }
       else if (d && typeof d === "object") { if (v && typeof v === "object") walk(d as Record<string, unknown>, v as Record<string, unknown>, k + "."); }
-      else if (typeof d === "number") { if (typeof v === "number" && isFinite(v) && (k !== "hand.fingers" || v === 4 || v === 5)) dst[key] = v; }
+      else if (typeof d === "number") { if (typeof v === "number" && isFinite(v) && (k !== "hand.fingers" || v === 3 || v === 4 || v === 5)) dst[key] = v; }
       else if (typeof d === "string" && typeof v === "string") {
         if (s?.t === "s" ? s.o!.includes(v) : s?.t === "c" || /col|ink|skin/i.test(key) ? /^#[0-9a-f]{3,8}$/i.test(v) : false) dst[key] = v;
       }
