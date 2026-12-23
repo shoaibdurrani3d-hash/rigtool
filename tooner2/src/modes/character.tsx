@@ -997,7 +997,7 @@ function FaceCreatorCard({ id }: { id: Id | null }) {
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
       <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views, then ➕ New character or ✔ Apply it to the picked character (rigged: library motions, 360 Turn)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
     </div>
-    {bodyCh ? <label className="prop chk" data-olmerge="1" title="Body parts that meet at a joint (hips, shoulders, neck, wrists) show one outer outline there; lines away from the joints stay. Drawing only: the shapes, bones, keys and views are not changed."><input type="checkbox" checked={rigOf(bodyCh)?.olMerge !== false} onChange={(e) => S().setScene(setOutlineMerge(S().doc.scene, bodyCh.id, e.target.checked), e.target.checked ? "Merged outlines on" : "Merged outlines off")} /><span>Merged outlines at joints</span></label> : null}
+    {bodyCh ? <label className="prop chk" data-olmerge="1" title="Body parts that meet at a joint (hips, shoulders, neck) show one outer outline there; lines away from the joints stay. Drawing only: the shapes, bones, keys and views are not changed."><input type="checkbox" checked={rigOf(bodyCh)?.olMerge !== false} onChange={(e) => S().setScene(setOutlineMerge(S().doc.scene, bodyCh.id, e.target.checked), e.target.checked ? "Merged outlines on" : "Merged outlines off")} /><span>Merged outlines at joints</span></label> : null}
   </div>;
 }
 // the active tool's own options, wherever that tool is used (Liquify modes / size / strength, brush settings, transform)

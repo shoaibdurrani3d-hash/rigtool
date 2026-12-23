@@ -18,17 +18,17 @@ const lineOf = (s: Scene, g: Id) => kids(s, g).map((c) => s.nodes[c]).find((n) =
 const lena = START_BODIES.find((b) => b.n === "Lena")!.p;
 
 describe("merged outlines at joints", () => {
-  it("each part's outline carries joint notes to the part it joins, both ways (hips, shoulders, neck, wrists)", () => {
+  it("each part's outline carries joint notes to the part it joins, both ways (hips, shoulders, neck)", () => {
     const { scene, id } = addBodyChar(emptyScene(), 0, 0, PRESETS.stylised), G = (n: string) => groupNamed(scene, id, n);
     const torsoLine = lineOf(scene, G("Torso")), by = new Set(jointNotes(torsoLine)!.map((j) => scene.nodes[j.by].name));
     expect(torsoLine.name).toBe("Torso line"); expect([...by].sort()).toEqual(["Arm L", "Arm R", "Leg L", "Leg R", "Neck"]);
-    for (const [part, joins] of [["Arm R", ["Torso", "Hand R"]], ["Leg L", ["Torso"]], ["Neck", ["Torso"]], ["Hand L", ["Arm L"]]] as const) {
+    for (const [part, joins] of [["Arm R", ["Torso"]], ["Leg L", ["Torso"]], ["Neck", ["Torso"]]] as const) {
       const l = lineOf(scene, G(part)); expect(l.name, part).toMatch(/line$/);
       expect(jointNotes(l)!.map((j) => scene.nodes[j.by].name).sort(), part).toEqual([...joins].sort());
       for (const j of jointNotes(l)!) { expect(scene.nodes[j.at].parent).toBe(id); expect(j.r).toBeGreaterThan(0); }
     }
     // only outlines carry notes (colour pieces and inner lines do not)
-    for (const q of subtree(scene, id)) { const n = scene.nodes[q]; if (jointNotes(n)) expect(n.name).toMatch(/^(Arm|Leg|Hand) [RL] line$|^Neck line$|^Torso line$/); }
+    for (const q of subtree(scene, id)) { const n = scene.nodes[q]; if (jointNotes(n)) expect(n.name).toMatch(/^(Arm|Leg) [RL] line$|^Neck line$|^Torso line$/); }
   });
   it("the joint circle sits on the posed joint in every view and walk frame (360 turn + library walk), with finite masks", () => {
     for (const P of [PRESETS.stylised, lena, PRESETS.retro]) {

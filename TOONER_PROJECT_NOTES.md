@@ -3654,3 +3654,17 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     (fbMotion) not run in a test (they pose the same bones as the library walk); FFD-bent parts use the unbent shape for the mask;
     performance with many characters not measured (masked outlines re-raster when the pose changes); full suite / Electron not run.
   NEXT: owner's verdict; then the body rebuild to match the references (outline-curve based), with these merged outlines.
+  FIX ROUND (owner: "mens elbow is still showing strokes"; "when view changing the strokes are changing like instant keyframe ... arm pit
+  area immediate change of strokes rather than moving smoothly"):
+  - The "elbow strokes" were the CUFFS: each was a rounded capsule with its own border (looked like a patch). Now clothes.ts cuffLayers =
+    a flat band the width of the cloth (no own border; the limb's outline goes round it) + a line across its top and bottom edge
+    (shape2.tubeSides). Sleeves and trouser legs end FLAT (capsule(..., flatEnd), same point count) so no round end pokes out.
+  - The armpit "jump" was the hard edge of the merge circle (a line cut on / off as it crossed the rim). MaskItem.clip.soft (raster.ts):
+    clip items are drawn together, then kept through a radial fade (full within 40 % of r, gone at r), so a line fades back in away from
+    the joint and moves smoothly with pose / turn. Radii: shoulder 1.7 x shoulder width, neck 2.2 x neck width, hip as before.
+  - Wrist merge removed (arm and hand skin do not overlap there: merging opened a light gap). Notes now: hips, shoulders, neck base.
+  - Checked: the layer-order switch (far arm behind the body) happens at 23 / 158 / 203 / 338 deg (nearest key view), where the arm does
+    not cover the body; the 45-51 deg change the owner saw was the hard circle rim, now soft. Turn strips + closeup walk / turn video
+    (scratchpad olm/Tooner2_Theo_walk_turn_closeup.mp4, Tooner2_merged_outline_walk_turn_v2.mp4). Tests 29 / 29, tsc clean.
+  - Still instant by nature: layer-order switches between key views (a part going behind another); they are placed where parts do not
+    overlap for these bodies, but a pose that crosses limbs at those angles can still show a switch (a cross-fade would be a new feature).

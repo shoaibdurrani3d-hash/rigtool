@@ -12,7 +12,7 @@ import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, ty
 import { bendPreset } from "../bend";
 import { add, prj, silhouettePts, type V3 } from "./geom3";
 import { below, capsule, ccw, cutLine, dense, resample, type P2 } from "./shape2";
-import { cuffLayer, legCloth, skirtClothes, torsoClothes, type CLayer } from "./clothes";
+import { cuffLayers, legCloth, skirtClothes, torsoClothes, type CLayer } from "./clothes";
 import type { JointMerge } from "../outlineMerge";
 import { buildStandin, type StandIn } from "./standin";
 import { handShape, shoeHull } from "./draw";
@@ -62,8 +62,8 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       // arm: ink under the skin, sleeve over it (fraction "sleeve" along the arm)
       const c = S.arms[s], pts = c.pts.map(pj), full = capsule(pts, c.w, 0, 1), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
       layer(arm, 0, `Arm ${s} line`, ink, inkS, v, { sp: [full], closed: true }); layer(arm, 1, `Arm ${s} skin`, P.skin, null, v, { sp: [full], closed: true });
-      if (P.top.sleeve > 0.01) layer(arm, 2, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w.map((w) => w + 1), 0, Math.min(1, P.top.sleeve))], closed: true });      // a hair wider than the skin: no light rim at the shared edge
-      if (P.top.sleeve > 0.08 && P.top.cuff === "on") put(arm, 3, cuffLayer(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P), v);
+      if (P.top.sleeve > 0.01) layer(arm, 2, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w.map((w) => w + 1), 0, Math.min(1, P.top.sleeve), 12, 7, P.top.sleeve < 0.98)], closed: true });      // a hair wider than the skin: no light rim at the shared edge
+      if (P.top.sleeve > 0.08 && P.top.cuff === "on") cuffLayers(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P).forEach((l, i) => put(arm, 3 + i, l, v));
       depth[`arm${s}`] = prj(c.pts[0], v).d;
       // hand: palm + fingers (one shape of several outlines, ink copy under it)
       const H = handShape(c.pts[4], c.dir, sd, v, P.hand.size * S.hh, P.hand.fingers), hs = [ccw(resample(H.palm, 20)), ...H.fingers.map((f) => capsule(f.pts.map((q) => [q.x, q.y] as P2), f.w, 0, 1, 6, 5))];
@@ -74,8 +74,8 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
       const lp = g.pts.map(pj), lf = capsule(lp, W, 0, 1), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
       layer(leg, 0, `Leg ${s} line`, ink, inkS, v, { sp: [lf], closed: true }); layer(leg, 1, `Leg ${s} skin`, P.skin, null, v, { sp: [lf], closed: true });
-      if (bl > 0.01) layer(leg, 2, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W.map((w) => w + 1), 0, Math.min(1, bl))], closed: true });
-      if (bl > 0.08 && P.bottom.cuff === "on") put(leg, 3, cuffLayer(`Cuff ${s}`, lp, W, bl, P.bottom.acc, P), v);
+      if (bl > 0.01) layer(leg, 2, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W.map((w) => w + 1), 0, Math.min(1, bl), 12, 7, bl < 0.98)], closed: true });
+      if (bl > 0.08 && P.bottom.cuff === "on") cuffLayers(`Cuff ${s}`, lp, W, bl, P.bottom.acc, P).forEach((l, i) => put(leg, 3 + i, l, v));
       depth[`leg${s}`] = prj(g.pts[0], v).d;
       // shoe: fill, sole (below the sole line), sole line, outline
       const a = g.pts[4], sh = ccw(resample(shoeHull([a[0], 0, a[2]], sd, v, P, S.hh), 44)), sole = ccw(resample(below(sh, -P.shoe.sole), 44)), shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`);
@@ -122,18 +122,17 @@ function buildNodes(P: BodyParams, cid: Id, rig: Rig, head: boolean): Built {
   return { nodes, parts, ids, skins, def };
 }
 /** merged outlines (core/outlineMerge.ts): the outline shape of each part hides its line inside the part it joins, near that joint
- *  (hips, shoulders, neck base, wrists); the joint = the joining bone's start in the front rest, in its part group's units */
+ *  (hips, shoulders, neck base; not the wrists: arm and hand skin do not overlap there, merging showed a gap); the joint = the joining bone's start in the front rest, in its part group's units */
 function addJointNotes(P: BodyParams, def: BodyRigDef, nodes: SceneNode[], ids: Map<string, Id>, outlines: Map<string, Id>) {
   const rest = new Map(def.bones.map((b) => [b.id, b.rest[0]])), S = def.S, notes = new Map<string, JointMerge[]>();
   const note = (line: string, by: string, at: string, bone: string, r: number) => {
     const b = rest.get(bone), byId = ids.get(by), atId = ids.get(at); if (!b || !byId || !atId || !outlines.has(line) || !(r > 0)) return;
     const l = notes.get(line) ?? []; l.push({ by: byId, at: atId, x: b.x, y: b.y, r }); notes.set(line, l);
   };
-  const hipR = Math.max(P.leg.w[0] * 1.8, Math.abs(S.T) * 0.32), shR = P.arm.w[0] * 1.25, nkR = P.neck.w * S.hh * 1.7, wrR = P.hand.size * S.hh * 0.45;
+  const hipR = Math.max(P.leg.w[0] * 1.8, Math.abs(S.T) * 0.32), shR = P.arm.w[0] * 1.7, nkR = P.neck.w * S.hh * 2.2;
   for (const s of ["R", "L"] as const) {
     note("torso", `leg${s}`, `leg${s}`, `th${s}`, hipR); note(`leg${s}`, "torso", `leg${s}`, `th${s}`, hipR);
     note("torso", `arm${s}`, `arm${s}`, `ua${s}`, shR); note(`arm${s}`, "torso", `arm${s}`, `ua${s}`, shR);
-    note(`arm${s}`, `hand${s}`, `hand${s}`, `ha${s}`, wrR); note(`hand${s}`, `arm${s}`, `hand${s}`, `ha${s}`, wrR);
   }
   note("torso", "neck", "neck", "neck", nkR); note("neck", "torso", "neck", "neck", nkR);
   for (const [k, jm] of notes) { const id = outlines.get(k)!, i = nodes.findIndex((n) => n.id === id); if (i >= 0) nodes[i] = { ...nodes[i], extra: { ...(nodes[i].extra as object), jm } as never } as SceneNode; }

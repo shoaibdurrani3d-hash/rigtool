@@ -8,7 +8,7 @@ import { paintBrushStroke } from "../core/brushEngine";
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
 // a texture fill or other shapes' brightness) shades its surface from a light angle
-export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number } }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints)
+export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number; soft?: number } }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints; soft = where the fade to the rim starts, 0..1 of r)
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
 export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; crop?: { x0: number; y0: number; x1: number; y1: number } }      // crop = only this part (local units): a huge shape, mostly off screen      // surf = draw the shape's surface map instead (round 9a)
@@ -63,15 +63,25 @@ type It = RasterItem & { k: number };
 // the mask / height shapes drawn into a canvas the size of the item, in the item's local units
 function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas {
   const c = new OffscreenCanvas(it.pw, it.ph), x = c.getContext("2d")!;
-  for (const m of items) {
-    x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k);
-    if (m.clip) { x.save(); x.beginPath(); x.arc(m.clip.x, m.clip.y, Math.max(0, m.clip.r), 0, Math.PI * 2); x.clip(); }
-    x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
-    x.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
-    paintShape(x, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
-    if (m.clip) x.restore();
+  const paint = (q: OffscreenCanvasRenderingContext2D, m: MaskItem) => {
+    q.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); q.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
+    q.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
+    paintShape(q, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
+    q.filter = "none";
+  };
+  const groups = new Map<string, MaskItem[]>();
+  for (const m of items) { if (!m.clip) { paint(x, m); continue; } const k = `${m.clip.x},${m.clip.y},${m.clip.r},${m.clip.soft ?? 1}`; const g = groups.get(k) ?? []; g.push(m); groups.set(k, g); }
+  // items limited to a circle (merged outlines at joints): drawn together, then kept only inside the circle - full near the middle and
+  // fading out towards the rim when soft < 1, so a line comes back gradually away from the joint (no hard cut that jumps as it moves)
+  for (const g of groups.values()) {
+    const cl = g[0].clip!, t = new OffscreenCanvas(it.pw, it.ph), q = t.getContext("2d")!; for (const m of g) paint(q, m);
+    q.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); q.globalCompositeOperation = "destination-in";
+    const r = Math.max(1e-3, cl.r), soft = Math.max(0, Math.min(1, cl.soft ?? 1));
+    if (soft < 1) { const gr = q.createRadialGradient(cl.x, cl.y, r * soft, cl.x, cl.y, r); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(1, "rgba(255,255,255,0)"); q.fillStyle = gr; }
+    else q.fillStyle = "#ffffff";
+    q.beginPath(); q.arc(cl.x, cl.y, r, 0, Math.PI * 2); q.fill();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, 0, 0);
   }
-  x.filter = "none";
   return c;
 }
 function applyMask(ctx: OffscreenCanvasRenderingContext2D, it: It, M: RasterMask) {

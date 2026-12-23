@@ -43,7 +43,7 @@ export function cutLine(P: P2[], y0: number): P2[] {
   const xs = on.map((p) => p[0]); return [[Math.min(...xs), y0], [Math.max(...xs), y0]];
 }
 /** a tapered tube along screen points from fraction t0 to t1 of its length, round at both ends, as ONE closed outline (fixed point count) */
-export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7): P2[] {
+export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7, flatEnd = false): P2[] {
   const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const tot = L[L.length - 1] || 1e-9;
   const at = (t: number): { p: P2; w: number; d: P2 } => {
@@ -55,7 +55,9 @@ export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, 
   for (const q of S) { const r = q.w / 2, nx = -q.d[1], ny = q.d[0]; left.push([q.p[0] + nx * r, q.p[1] + ny * r]); right.push([q.p[0] - nx * r, q.p[1] - ny * r]); }
   const cap = (q: (typeof S)[0], back: boolean): P2[] => { const r = q.w / 2, s = back ? -1 : 1, nx = -q.d[1] * s, ny = q.d[0] * s, tx = q.d[0] * s, ty = q.d[1] * s, o: P2[] = [];
     for (let j = 1; j < K; j++) { const th = (j / K) * Math.PI; o.push([q.p[0] + r * (Math.cos(th) * nx + Math.sin(th) * tx), q.p[1] + r * (Math.cos(th) * ny + Math.sin(th) * ty)]); } return o; };
-  return ccw([...left, ...cap(S[N], false), ...right.reverse(), ...cap(S[0], true)]);
+  // flatEnd (sleeves, trouser legs): cut straight across at t1 (the same number of points, laid on the cut, so it still morphs)
+  const end = flatEnd ? Array.from({ length: K - 1 }, (_, j) => { const u = (j + 1) / K, a = left[N], b = right[N]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u] as P2; }) : cap(S[N], false);
+  return ccw([...left, ...end, ...right.reverse(), ...cap(S[0], true)]);
 }
 /** colour mixed toward white (k > 0) or black (k < 0) */
 export function shade(hex: string, k: number): string {
@@ -76,3 +78,15 @@ export function denseOpen(P: P2[], k = 4): P2[] {
 }
 /** an outline from silhouettePts (right side down, left side up) with each side smoothed on its own: flat top and bottom, no overshoot */
 export function sidesSmooth(P: P2[], k = 4): P2[] { const h = P.length / 2; return [...denseOpen(P.slice(0, h), k), ...denseOpen(P.slice(h), k)]; }
+/** the two sides of a tapered tube from fraction t0 to t1 of its length (N + 1 points each; no round ends): a band round a limb */
+export function tubeSides(pts: P2[], W: number[], t0: number, t1: number, N = 6): { left: P2[]; right: P2[] } {
+  const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tot = L[L.length - 1] || 1e-9, left: P2[] = [], right: P2[] = [];
+  for (let k = 0; k <= N; k++) {
+    const d = Math.max(0, Math.min(1, t0 + ((t1 - t0) * k) / N)) * tot; let i = 0; while (i < pts.length - 2 && L[i + 1] < d) i++;
+    const a = pts[i], b = pts[i + 1], u = Math.max(0, Math.min(1, (d - L[i]) / Math.max(1e-9, L[i + 1] - L[i]))), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1;
+    const p: P2 = [a[0] + dx * u, a[1] + dy * u], r = (W[i] + (W[i + 1] - W[i]) * u) / 2, nx = -dy / m, ny = dx / m;
+    left.push([p[0] + nx * r, p[1] + ny * r]); right.push([p[0] - nx * r, p[1] - ny * r]);
+  }
+  return { left, right };
+}

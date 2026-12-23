@@ -4,7 +4,7 @@
 import { add, cross, f1, hull, mix, nrm, prj, silhouettePts, smooth, type Pt, type V3 } from "./geom3";
 import { buildStandin, type Chain, type StandIn } from "./standin";
 import { viewOf, type BodyParams } from "./params";
-import { cuffLayer, layerSvg, legCloth, skirtClothes, torsoClothes } from "./clothes";
+import { cuffLayers, layerSvg, legCloth, skirtClothes, torsoClothes } from "./clothes";
 import type { P2 } from "./shape2";
 
 export interface BodyPart { name: string; bone: string; depth: number; svg: string }
@@ -84,7 +84,7 @@ export function drawView(P: BodyParams, angle = 0): BodyView {
   for (const s of ["R", "L"] as const) {
     const c = S.arms[s], sd = s === "R" ? -1 : 1, sl = P.top.sleeve;
     const T = tube(pj(c), c.w, (fr) => (fr < sl ? P.top.col : P.skin), st), Hn = hand(c.pts[4], c.dir, sd, th, P.hand.size * S.hh, P.hand.fingers, P.skin, st);
-    const cf = sl > 0.08 && P.top.cuff === "on" ? layerSvg(cuffLayer(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), c.w, sl, P.top.acc, P)) : "";
+    const cf = sl > 0.08 && P.top.cuff === "on" ? cuffLayers(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), c.w, sl, P.top.acc, P).map(layerSvg).join("") : "";
     parts.push({ name: `Arm ${s}`, bone: `ua${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + Hn.ink + T.fill + cf + Hn.fill });
   }
   // legs (trouser colour, loose, down to "len") with shoes
@@ -92,7 +92,7 @@ export function drawView(P: BodyParams, angle = 0): BodyView {
     const c = S.legs[s], sd = s === "R" ? -1 : 1, bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
     const W = c.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, c.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
     const T = tube(pj(c), W, (fr) => (fr < bl ? P.bottom.col : P.skin), st), a = c.pts[4];
-    const cf = bl > 0.08 && P.bottom.cuff === "on" ? layerSvg(cuffLayer(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), W, bl, P.bottom.acc, P)) : "";
+    const cf = bl > 0.08 && P.bottom.cuff === "on" ? cuffLayers(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), W, bl, P.bottom.acc, P).map(layerSvg).join("") : "";
     parts.push({ name: `Leg ${s}`, bone: `th${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + T.fill + cf + shoe([a[0], 0, a[2]], sd, th, P, S.hh, st) });
   }
   // neck, torso (top colour above the hem, bottom colour below), head shape

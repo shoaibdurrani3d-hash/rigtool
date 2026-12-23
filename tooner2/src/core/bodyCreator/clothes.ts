@@ -9,7 +9,7 @@
 import { lvAt, mix, silhouettePts, surf, type Level, type Stack } from "./geom3";
 import { isSkirt, type BodyParams } from "./params";
 import type { StandIn } from "./standin";
-import { above, below, capsule, ccw, cutLine, dense, resample, shade, sidesSmooth, slice, type P2 } from "./shape2";
+import { above, below, ccw, cutLine, dense, resample, shade, sidesSmooth, slice, tubeSides, type P2 } from "./shape2";
 
 export interface CLayer { name: string; fill: string | null; stroke: { color: string; width: number } | null; sp: P2[][]; closed: boolean }
 const norm = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -130,10 +130,13 @@ export function skirtClothes(P: BodyParams, S: StandIn, th: number): CLayer[] | 
   return L;
 }
 
-/** a cuff at fraction t of a sleeve / trouser leg (a wider short tube with an outline) */
-export function cuffLayer(name: string, pts: P2[], W: number[], t: number, col: string, P: BodyParams): CLayer {
-  const e = cl(t, 0.09, 1);
-  return { name, fill: col, stroke: P.style.ow > 0 ? { color: P.style.ink, width: P.style.ow * 0.8 } : null, sp: [capsule(pts, W.map((w) => w * 1.18), e - 0.08, e, 4, 5)], closed: true };
+/** a cuff at fraction t of a sleeve / trouser leg: a flat band the width of the cloth (part of it: the limb's own outline goes round it)
+ *  and a line across its top and bottom edge - no rounded patch with its own border */
+export function cuffLayers(name: string, pts: P2[], W: number[], t: number, col: string, P: BodyParams): CLayer[] {
+  const e = cl(t, 0.09, 1), { left, right } = tubeSides(pts, W.map((w) => w + 1), e - 0.08, e, 4), band = ccw([...left, ...right.slice().reverse()]), n = left.length - 1;
+  const out: CLayer[] = [{ name, fill: col, stroke: null, sp: [band], closed: true }];
+  if (P.style.ow > 0) out.push({ name: name + " edges", fill: null, stroke: { color: P.style.ink, width: P.style.ow * 0.7 }, sp: [[left[0], right[0]], [left[n], right[n]]], closed: false });
+  return out;
 }
 /** the trouser / shorts length down the leg (0 under a skirt or dress: the legs show skin) */
 export const legCloth = (P: BodyParams) => (isSkirt(P) ? 0 : P.bottom.len);
