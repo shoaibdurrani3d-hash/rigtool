@@ -1,6 +1,6 @@
 // Character Creator (C2): the window's pure logic. Every slider is a path into BodyParams; 🎲 Random stays inside the preset's own
 // ranges; 👪 Look-alikes keep the locked sections; Save / Open = the body's slider values as JSON; start bodies = slider values only.
-import { PRESETS, makeBody, type BodyParams, type PresetId } from "./params";
+import { BOTTOM0, PRESETS, TOP0, isSkirt, makeBody, type BodyParams, type PresetId } from "./params";
 
 export type CcSection = "Style preset" | "Proportions" | "Body" | "Arms & legs" | "Hands" | "Feet & shoes" | "Top" | "Bottom" | "Line";
 export const CC_SECTIONS: CcSection[] = ["Style preset", "Proportions", "Body", "Arms & legs", "Hands", "Feet & shoes", "Top", "Bottom", "Line"];
@@ -12,6 +12,7 @@ export const CC_LATER = [["🙂", "Head → Face Creator"], ["💇", "Hair"], ["
 export interface CcSlider { k: string; l: string; sec: CcSection; card: string; t: "r" | "s" | "c"; a?: number; b?: number; step?: number; lo?: string; hi?: string; o?: string[]; sw?: string[]; vis?: (P: BodyParams) => boolean }
 const SKIN = ["#f6d5bd", "#f2b48c", "#e9b48e", "#e5a683", "#d99a74", "#c68a62", "#b9774f", "#8d5a3b", "#5e3b28"];
 const CLOTH = ["#c8302c", "#3fae8f", "#41608f", "#2b4f8a", "#2f7d5b", "#f7f4ee", "#242226", "#e9c46a", "#8a5a8f", "#7a6a5a"];
+const ACC = ["#f4e3b5", "#f2efe4", "#2a2326", "#6a88b5", "#a32826", "#e98a5a", "#5aa9c2", "#e9c46a", "#f7f4ee", "#2f7d5b"];
 const INKS = ["#1d1b22", "#241a24", "#3a2a24", "#2b3a55", "#000000"];
 const r = (k: string, l: string, sec: CcSection, card: string, a: number, b: number, step: number, lo: string, hi: string, vis?: CcSlider["vis"]): CcSlider => ({ k, l, sec, card, t: "r", a, b, step, lo, hi, vis });
 const sel = (k: string, l: string, sec: CcSection, card: string, o: string[], vis?: CcSlider["vis"]): CcSlider => ({ k, l, sec, card, t: "s", o, vis });
@@ -62,9 +63,26 @@ export const CC_SLIDERS: CcSlider[] = [
   col("top.col", "Top colour", "Top", "Top", CLOTH),
   r("top.sleeve", "Sleeve length", "Top", "Top", 0, 1, 0.01, "none", "long"),
   r("top.hem", "Hem (length)", "Top", "Top", 0.3, 1, 0.01, "crop", "long"),
+  // C4 clothes details
+  sel("top.kind", "Kind", "Top", "Kind & neckline", ["tee", "shirt", "jacket", "hoodie"]),
+  sel("top.neck", "Neckline", "Top", "Kind & neckline", ["crew", "v", "scoop", "collar"]),
+  r("top.open", "Open front", "Top", "Kind & neckline", 0, 1, 0.01, "closed", "wide open", (P) => P.top.kind !== "tee"),
+  col("top.inner", "Inner top colour (open front)", "Top", "Kind & neckline", ["#f7f4ee", "#242226", "#e9c46a", "#c8302c", "#41608f", "#9fb7c9"]),
+  sel("top.cuff", "Cuffs", "Top", "Kind & neckline", ["off", "on"]),
+  sel("top.pattern", "Pattern", "Top", "Pattern", ["plain", "stripes", "vstripes", "band"]),
+  col("top.acc", "Pattern / cuff colour", "Top", "Pattern", ACC),
+  r("top.patN", "Stripes", "Top", "Pattern", 1, 12, 1, "few", "many", (P) => P.top.pattern === "stripes" || P.top.pattern === "vstripes"),
+  r("top.patW", "Stripe width", "Top", "Pattern", 0.1, 0.9, 0.01, "thin", "wide", (P) => P.top.pattern !== "plain"),
   col("bottom.col", "Bottom colour", "Bottom", "Bottom", CLOTH),
-  sel("bottom.type", "Type", "Bottom", "Bottom", ["pants", "shorts"]),
+  sel("bottom.type", "Type", "Bottom", "Bottom", ["pants", "shorts", "skirt", "dress"]),
   r("bottom.len", "Length", "Bottom", "Bottom", 0.2, 1, 0.01, "short", "full"),
+  r("bottom.flare", "Flare (skirt / dress)", "Bottom", "Bottom", 0, 1.2, 0.01, "straight", "wide", isSkirt),
+  sel("bottom.pattern", "Skirt pattern", "Bottom", "Details", ["plain", "stripes", "vstripes", "hemband"], (P) => P.bottom.type === "skirt"),
+  r("bottom.patN", "Stripes", "Bottom", "Details", 1, 16, 1, "few", "many", (P) => P.bottom.type === "skirt" && (P.bottom.pattern === "stripes" || P.bottom.pattern === "vstripes")),
+  r("bottom.patW", "Stripe width", "Bottom", "Details", 0.1, 0.9, 0.01, "thin", "wide", (P) => P.bottom.type === "skirt" && P.bottom.pattern !== "plain" && P.bottom.pattern !== "hemband"),
+  sel("bottom.belt", "Belt / waistband", "Bottom", "Details", ["off", "on"], (P) => P.bottom.type !== "dress"),
+  sel("bottom.cuff", "Cuffs", "Bottom", "Details", ["off", "on"], (P) => !isSkirt(P)),
+  col("bottom.acc", "Pattern / belt / cuff colour", "Bottom", "Details", ACC),
   r("style.ow", "Line width", "Line", "Line", 0, 6, 0.1, "none", "bold"),
   col("style.ink", "Ink colour", "Line", "Line", INKS),
 ];
@@ -124,11 +142,13 @@ export function lookAlike(base: BodyParams, locks: Set<string>, seed: number, am
 }
 
 /** 💾 Save: the body as JSON (only slider values); 📂 Open: merged onto its preset, unknown keys dropped, bad numbers refused */
-export function saveBody(P: BodyParams): string { return JSON.stringify({ tooner: "body", v: 1, body: P }, null, 1); }
+export function saveBody(P: BodyParams): string { return JSON.stringify({ tooner: "body", v: 2, body: P }, null, 1); }
 export function loadBody(text: string): BodyParams {
   const j = JSON.parse(text), b = (j && j.body) || j;
   if (!b || typeof b !== "object") throw new Error("Not a body file");
   const preset: PresetId = b.preset in PRESETS ? b.preset : "tvflat", P = clone(PRESETS[preset]);
+  // a body saved before C4 (v1, no clothes details) keeps its plain look: details start plain, not the preset's
+  if (!(Number(j?.v) >= 2) && !(b.top && typeof b.top === "object" && "kind" in b.top)) { Object.assign(P.top, TOP0); Object.assign(P.bottom, BOTTOM0); }
   if (typeof b.name === "string") P.name = b.name.slice(0, 80);
   if (b.mode === "shape" || b.mode === "anat") P.mode = b.mode;
   // every value the preset has (sliders and the body's other numbers), taken only when it is the right kind
@@ -148,36 +168,36 @@ export function loadBody(text: string): BodyParams {
   return P;
 }
 
-/** start bodies: the 3 presets + variants (slider values only; skirts come in C4, so Vee and Lena wear shorts here) */
+/** start bodies: the 3 presets + variants (slider values only; C4: Vee and Lena wear their dresses, Dad a collar shirt, Ray a belt...) */
 export const START_BODIES: { n: string; p: BodyParams }[] = [
   { n: "Big Mo", p: PRESETS.retro },
   { n: "Aunt Vee", p: makeBody("retro", { name: "Aunt Vee", heads: 3.6, skin: "#f4c6a8", head: { shape: "egg", w: 0.8, df: 0.95 }, shape: { type: "pear", W: 62, d: 0.8, belly: 0.05, drop: 0 }, legF: 0.3,
     arm: { len: 0.95, w: [8, 7, 6.5, 6, 5.5], spread: 6, elbow: 30 }, leg: { w: [8, 7, 7, 6.5, 6], gap: 0.4 }, hand: { fingers: 4, size: 0.42 },
-    top: { col: "#2f7d5b", sleeve: 1, hem: 1 }, bottom: { type: "shorts", col: "#2f7d5b", len: 0.55 }, shoe: { L: 0.42, w: 0.08, h: 8, sole: 2, col: "#245a43", soleCol: "#245a43" } }) },
+    top: { col: "#2f7d5b", sleeve: 1, hem: 1, kind: "tee", neck: "scoop", pattern: "plain" }, bottom: { type: "dress", col: "#2f7d5b", len: 0.55, flare: 0.15, belt: "off" }, shoe: { L: 0.42, w: 0.08, h: 8, sole: 2, col: "#245a43", soleCol: "#245a43" } }) },
   { n: "Pip", p: makeBody("retro", { name: "Pip", heads: 2.4, H: 170, head: { shape: "round", w: 1, df: 0.95 }, skin: "#f6c9a5", shape: { type: "bean", W: 44, d: 0.85, belly: 0.1, drop: 0 }, legF: 0.18,
-    arm: { len: 1, w: [7, 6.5, 6, 6, 5.5], spread: 14 }, leg: { w: [8, 8, 7.5, 7, 7], gap: 0.4 }, hand: { fingers: 4, size: 0.3 }, top: { col: "#2f8a5c", sleeve: 0.3, hem: 0.8 }, bottom: { type: "pants", col: "#2f8a5c", len: 0.6 },
+    arm: { len: 1, w: [7, 6.5, 6, 6, 5.5], spread: 14 }, leg: { w: [8, 8, 7.5, 7, 7], gap: 0.4 }, hand: { fingers: 4, size: 0.3 }, top: { col: "#2f8a5c", sleeve: 0.3, hem: 0.8, kind: "tee", neck: "crew", pattern: "plain" }, bottom: { type: "pants", col: "#2f8a5c", len: 0.6, belt: "off" },
     shoe: { L: 0.42, w: 0.1, h: 8, sole: 2.5, col: "#2a2326", soleCol: "#2a2326" } }) },
   { n: "Slim Sid", p: makeBody("retro", { name: "Slim Sid", heads: 4.2, head: { shape: "long", w: 0.72, df: 1 }, skin: "#e7b08c", shape: { type: "vshape", W: 46, d: 0.7, belly: 0, drop: 0.02 }, legF: 0.4,
     arm: { len: 1.05, w: [8, 7, 6.5, 6, 5.5], spread: 6, elbow: 20 }, leg: { w: [9, 8, 7, 7, 6.5], gap: 0.4 }, hand: { fingers: 4, size: 0.42 },
-    top: { col: "#2b4f8a", sleeve: 1, hem: 0.85 }, bottom: { type: "pants", col: "#2b4f8a", len: 1 }, shoe: { L: 0.45, w: 0.08, h: 8, sole: 3, col: "#f3f0e6", soleCol: "#c9c4b8" } }) },
+    top: { col: "#2b4f8a", sleeve: 1, hem: 0.85, kind: "tee", neck: "v", pattern: "plain" }, bottom: { type: "pants", col: "#2b4f8a", len: 1, belt: "off" }, shoe: { L: 0.45, w: 0.08, h: 8, sole: 3, col: "#f3f0e6", soleCol: "#c9c4b8" } }) },
   { n: "Nico", p: PRESETS.tvflat },
   { n: "Dad", p: makeBody("tvflat", { name: "Dad", heads: 5.6, H: 340, head: { shape: "long", w: 0.8, df: 0.95 }, anat: { sh: 40, ch: 36, wa: 31, hp: 31, chD: 0.55, beD: 0.55, buD: 0.55 }, legF: 0.47, neck: { len: 0.1, w: 0.18 },
     arm: { len: 1.15, w: [10, 9.5, 9, 8.5, 8], spread: 5 }, leg: { w: [13, 12, 11.5, 11.5, 11], gap: 0.5 }, hand: { fingers: 4, size: 0.42 },
-    top: { col: "#3e8ea8", sleeve: 0.55, hem: 0.8 }, bottom: { type: "pants", col: "#efe8d6", len: 0.9 }, shoe: { L: 0.5, w: 0.1, h: 12, sole: 4, col: "#7a4a2c", soleCol: "#5a3520" } }) },
+    top: { col: "#3e8ea8", sleeve: 0.55, hem: 0.8, kind: "shirt", neck: "collar", pattern: "plain", cuff: "on", acc: "#5aa9c2" }, bottom: { type: "pants", col: "#efe8d6", len: 0.9, acc: "#e2d9c2" }, shoe: { L: 0.5, w: 0.1, h: 12, sole: 4, col: "#7a4a2c", soleCol: "#5a3520" } }) },
   { n: "Mom", p: makeBody("tvflat", { name: "Mom", heads: 4.8, H: 315, head: { shape: "round", w: 0.85, df: 0.95 }, anat: { sh: 30, ch: 29, wa: 22, hp: 30, chD: 0.6, beD: 0.45, buD: 0.65 }, legF: 0.5, neck: { len: 0.14, w: 0.15 },
     arm: { len: 1.1, w: [8.5, 8, 7.5, 7, 6.5], spread: 8 }, leg: { w: [11, 10, 9, 9, 8], gap: 0.45, spread: 5 }, hand: { fingers: 4, size: 0.36 },
-    top: { col: "#f7f4ee", sleeve: 1, hem: 0.42 }, bottom: { type: "pants", col: "#7d9ad6", len: 0.8 }, shoe: { L: 0.42, w: 0.08, h: 9, sole: 3, col: "#8a5a8f", soleCol: "#6a3f70" } }) },
+    top: { col: "#f7f4ee", sleeve: 1, hem: 0.42, neck: "v", pattern: "plain" }, bottom: { type: "pants", col: "#7d9ad6", len: 0.8, cuff: "off" }, shoe: { L: 0.42, w: 0.08, h: 9, sole: 3, col: "#8a5a8f", soleCol: "#6a3f70" } }) },
   { n: "Tess", p: makeBody("tvflat", { name: "Tess", heads: 3, H: 220, anat: { sh: 24, ch: 23, wa: 22, hp: 23, chD: 0.55, beD: 0.5, buD: 0.55 }, legF: 0.34, arm: { len: 1.1, w: [8, 7.5, 7, 7, 6.5], spread: 9 },
-    leg: { w: [9, 9, 8.5, 8.5, 8], gap: 0.5, spread: 3 }, hand: { fingers: 4, size: 0.25 }, top: { col: "#2d6f8e", sleeve: 0.9, hem: 0.85 }, bottom: { type: "shorts", col: "#2a2a33", len: 0.4 },
+    leg: { w: [9, 9, 8.5, 8.5, 8], gap: 0.5, spread: 3 }, hand: { fingers: 4, size: 0.25 }, top: { col: "#2d6f8e", sleeve: 0.9, hem: 0.85, pattern: "plain" }, bottom: { type: "shorts", col: "#2a2a33", len: 0.4, cuff: "off" },
     shoe: { L: 0.42, w: 0.1, h: 16, sole: 5, col: "#26232b", soleCol: "#55505c", top: 1.7 } }) },
   { n: "Theo", p: PRESETS.stylised },
   { n: "Lena", p: makeBody("stylised", { name: "Lena", heads: 6.4, H: 315, skin: "#d99a74", head: { shape: "egg", w: 0.78, df: 0.98, chin: 0.3 }, neck: { len: 0.32, w: 0.22 },
     anat: { sh: 40, ch: 38, wa: 26, hp: 38, chD: 0.66, beD: 0.48, buD: 0.7 }, legF: 0.52, arm: { len: 1.1, w: [12, 10.5, 9, 8.5, 7], spread: 10 }, leg: { w: [19, 16, 10, 13, 7.5], gap: 0.42, spread: 3 }, hand: { fingers: 5, size: 0.52 },
-    top: { col: "#c93a3a", sleeve: 0.22, hem: 1 }, bottom: { type: "shorts", col: "#c93a3a", len: 0.32 }, shoe: { L: 0.62, w: 0.1, h: 8, sole: 3, col: "#f2efe9", soleCol: "#d8d3ca" } }) },
+    top: { col: "#c93a3a", sleeve: 0.22, hem: 1, neck: "v", cuff: "off" }, bottom: { type: "dress", col: "#c93a3a", len: 0.32, flare: 0.35 }, shoe: { L: 0.62, w: 0.1, h: 8, sole: 3, col: "#f2efe9", soleCol: "#d8d3ca" } }) },
   { n: "Marco", p: makeBody("stylised", { name: "Marco", heads: 7, H: 345, skin: "#b9774f", head: { shape: "box", w: 0.8, n: 2.4, df: 0.98, chin: 0.4 }, neck: { len: 0.25, w: 0.4 },
     anat: { sh: 68, ch: 60, wa: 42, hp: 42, chD: 0.72, beD: 0.5, buD: 0.6 }, legF: 0.47, arm: { len: 1.08, w: [24, 20, 16, 15, 11], spread: 14 }, leg: { w: [27, 22, 16, 19, 11], gap: 0.5, spread: 6 }, hand: { fingers: 5, size: 0.62 },
-    top: { col: "#e9e6df", sleeve: 0, hem: 0.78 }, bottom: { type: "pants", col: "#5d6b45", len: 0.95 }, shoe: { L: 0.62, w: 0.14, h: 16, sole: 5, col: "#5a3a24", soleCol: "#3a2416", top: 1.6 } }) },
+    top: { col: "#e9e6df", sleeve: 0, hem: 0.78, neck: "scoop", cuff: "off" }, bottom: { type: "pants", col: "#5d6b45", len: 0.95 }, shoe: { L: 0.62, w: 0.14, h: 16, sole: 5, col: "#5a3a24", soleCol: "#3a2416", top: 1.6 } }) },
   { n: "Ray", p: makeBody("stylised", { name: "Ray", heads: 6.2, H: 320, skin: "#efc19f", head: { shape: "pear", w: 0.74, df: 0.98 }, neck: { len: 0.2, w: 0.3 },
     anat: { sh: 44, ch: 44, wa: 46, hp: 42, chD: 0.62, beD: 0.85, buD: 0.55 }, legF: 0.44, arm: { len: 1.1, w: [15, 13, 11, 10, 8.5], spread: 12 }, leg: { w: [21, 18, 13, 14, 10], gap: 0.5, spread: 5 }, hand: { fingers: 5, size: 0.6 },
-    top: { col: "#7a8f6a", sleeve: 1, hem: 0.82 }, bottom: { type: "pants", col: "#7a6a5a", len: 0.98 }, shoe: { L: 0.62, w: 0.13, h: 11, sole: 4, col: "#3a2a24", soleCol: "#2a1e1a" } }) },
+    top: { col: "#7a8f6a", sleeve: 1, hem: 0.82, neck: "v", cuff: "on", acc: "#6a7f5a" }, bottom: { type: "pants", col: "#7a6a5a", len: 0.98, belt: "on", acc: "#3a2a24" }, shoe: { L: 0.62, w: 0.13, h: 11, sole: 4, col: "#3a2a24", soleCol: "#2a1e1a" } }) },
 ];

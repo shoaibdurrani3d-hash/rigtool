@@ -1,0 +1,78 @@
+// Character Creator: small 2D outline helpers shared by the creator's drawing (draw.ts), the clothes (clothes.ts) and the rig (toRig.ts).
+// Every helper returns a FIXED number of points for the same input sizes, so a drawing has the same points in every key view (morphs).
+export type P2 = [number, number];
+
+export const area = (P: P2[]) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+/** one winding for every outline (overlapping pieces of one shape add up) */
+export const ccw = (P: P2[]): P2[] => (area(P) < 0 ? P.slice().reverse() : P);
+/** Catmull-Rom through closed points (as geom3.smooth draws them), k samples per span: a polygon that looks like the smooth outline */
+export function dense(P: P2[], k = 4): P2[] {
+  const n = P.length, g = (i: number) => P[(i + n) % n], out: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2), c1: P2 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: P2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    for (let s = 0; s < k; s++) { const t = s / k, u = 1 - t; out.push([u * u * u * p1[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0], u * u * u * p1[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1]]); }
+  }
+  return out;
+}
+/** a closed outline resampled to n points evenly along it (a fixed count in every view: it morphs point to point) */
+export function resample(P: P2[], n: number): P2[] {
+  if (P.length < 2) { const c = P[0] ?? [0, 0]; return Array.from({ length: n }, () => [c[0], c[1]] as P2); }
+  const L: number[] = [0]; for (let i = 1; i <= P.length; i++) { const a = P[i - 1], b = P[i % P.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const tot = L[L.length - 1] || 1, out: P2[] = []; let j = 0;
+  for (let i = 0; i < n; i++) { const d = (i / n) * tot; while (j < P.length - 1 && L[j + 1] < d) j++; const a = P[j], b = P[(j + 1) % P.length], u = (d - L[j]) / Math.max(1e-9, L[j + 1] - L[j]); out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); }
+  return out;
+}
+/** the part of a polygon below the line y = y0 (screen y down) */
+export function below(P: P2[], y0: number): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ia = a[1] >= y0, ib = b[1] >= y0;
+    if (ia) out.push(a);
+    if (ia !== ib) { const u = (y0 - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * u, y0]); }
+  }
+  return out;
+}
+/** the part of a polygon above the line y = y0 */
+export function above(P: P2[], y0: number): P2[] { return below(P.map((p) => [p[0], -p[1]] as P2), -y0).map((p) => [p[0], -p[1]] as P2); }
+/** the horizontal slice y1..y2 of a polygon (a stripe / belt / band on a turning body: horizontal rings stay horizontal in every view) */
+export const slice = (P: P2[], y1: number, y2: number): P2[] => above(below(P, y1), y2);
+/** the cut line of `below` (its two ends on y = y0), or a point when the outline does not reach the line */
+export function cutLine(P: P2[], y0: number): P2[] {
+  const on = below(P, y0).filter((p) => Math.abs(p[1] - y0) < 1e-6);
+  if (on.length < 2) { const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length] as P2, [0, 0] as P2); return [c, [c[0], c[1]]]; }
+  const xs = on.map((p) => p[0]); return [[Math.min(...xs), y0], [Math.max(...xs), y0]];
+}
+/** a tapered tube along screen points from fraction t0 to t1 of its length, round at both ends, as ONE closed outline (fixed point count) */
+export function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7): P2[] {
+  const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tot = L[L.length - 1] || 1e-9;
+  const at = (t: number): { p: P2; w: number; d: P2 } => {
+    const d = Math.max(0, Math.min(1, t)) * tot; let i = 0; while (i < pts.length - 2 && L[i + 1] < d) i++;
+    const a = pts[i], b = pts[i + 1], sl = Math.max(1e-9, L[i + 1] - L[i]), u = Math.max(0, Math.min(1, (d - L[i]) / sl)), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
+    return { p: [a[0] + dx * u, a[1] + dy * u], w: W[i] + (W[i + 1] - W[i]) * u, d: m > 1e-9 ? [dx / m, dy / m] : [0, 1] };
+  };
+  const S = Array.from({ length: N + 1 }, (_, i) => at(t0 + ((t1 - t0) * i) / N)), left: P2[] = [], right: P2[] = [];
+  for (const q of S) { const r = q.w / 2, nx = -q.d[1], ny = q.d[0]; left.push([q.p[0] + nx * r, q.p[1] + ny * r]); right.push([q.p[0] - nx * r, q.p[1] - ny * r]); }
+  const cap = (q: (typeof S)[0], back: boolean): P2[] => { const r = q.w / 2, s = back ? -1 : 1, nx = -q.d[1] * s, ny = q.d[0] * s, tx = q.d[0] * s, ty = q.d[1] * s, o: P2[] = [];
+    for (let j = 1; j < K; j++) { const th = (j / K) * Math.PI; o.push([q.p[0] + r * (Math.cos(th) * nx + Math.sin(th) * tx), q.p[1] + r * (Math.cos(th) * ny + Math.sin(th) * ty)]); } return o; };
+  return ccw([...left, ...cap(S[N], false), ...right.reverse(), ...cap(S[0], true)]);
+}
+/** colour mixed toward white (k > 0) or black (k < 0) */
+export function shade(hex: string, k: number): string {
+  const h = hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex.slice(0, 7), v = parseInt(h.slice(1), 16);
+  if (!Number.isFinite(v)) return hex;
+  const t = k < 0 ? 0 : 255, a = Math.min(1, Math.abs(k)), m = (c: number) => Math.round(c + (t - c) * a);
+  return "#" + ((1 << 24) + (m(v >> 16) << 16) + (m((v >> 8) & 255) << 8) + m(v & 255)).toString(16).slice(1);
+}
+/** Catmull-Rom through OPEN points (ends kept), k samples per span (+ the last point) */
+export function denseOpen(P: P2[], k = 4): P2[] {
+  const n = P.length, g = (i: number) => P[Math.max(0, Math.min(n - 1, i))], out: P2[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2), c1: P2 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: P2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    for (let s = 0; s < k; s++) { const t = s / k, u = 1 - t; out.push([u * u * u * p1[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0], u * u * u * p1[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1]]); }
+  }
+  out.push(P[n - 1]);
+  return out;
+}
+/** an outline from silhouettePts (right side down, left side up) with each side smoothed on its own: flat top and bottom, no overshoot */
+export function sidesSmooth(P: P2[], k = 4): P2[] { const h = P.length / 2; return [...denseOpen(P.slice(0, h), k), ...denseOpen(P.slice(h), k)]; }

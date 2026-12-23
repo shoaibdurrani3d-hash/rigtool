@@ -1,9 +1,11 @@
 // Character Creator (C1): draws the stand-in as 2D art in one view. Each part is its own SVG group (for layers and the rig later);
-// views over 180 are the mirror of 360 - view. Clothes here are only the base colours (top / bottom); details come in C4,
-// the face and hair in C6, shading in C7.
+// views over 180 are the mirror of 360 - view. Clothes details (C4) come from clothes.ts (the same layers the rig gets); the face and
+// hair in C6, shading in C7.
 import { add, cross, f1, hull, mix, nrm, prj, silhouettePts, smooth, type Pt, type V3 } from "./geom3";
 import { buildStandin, type Chain, type StandIn } from "./standin";
 import { viewOf, type BodyParams } from "./params";
+import { cuffLayer, layerSvg, legCloth, skirtClothes, torsoClothes } from "./clothes";
+import type { P2 } from "./shape2";
 
 export interface BodyPart { name: string; bone: string; depth: number; svg: string }
 export interface BodyView { view: number; flip: boolean; parts: BodyPart[]; svg: string; outline: { torso: string; head: string }; S: StandIn }
@@ -82,28 +84,30 @@ export function drawView(P: BodyParams, angle = 0): BodyView {
   for (const s of ["R", "L"] as const) {
     const c = S.arms[s], sd = s === "R" ? -1 : 1, sl = P.top.sleeve;
     const T = tube(pj(c), c.w, (fr) => (fr < sl ? P.top.col : P.skin), st), Hn = hand(c.pts[4], c.dir, sd, th, P.hand.size * S.hh, P.hand.fingers, P.skin, st);
-    parts.push({ name: `Arm ${s}`, bone: `ua${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + Hn.ink + T.fill + Hn.fill });
+    const cf = sl > 0.08 && P.top.cuff === "on" ? layerSvg(cuffLayer(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), c.w, sl, P.top.acc, P)) : "";
+    parts.push({ name: `Arm ${s}`, bone: `ua${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + Hn.ink + T.fill + cf + Hn.fill });
   }
   // legs (trouser colour, loose, down to "len") with shoes
   for (const s of ["R", "L"] as const) {
-    const c = S.legs[s], sd = s === "R" ? -1 : 1, bl = P.bottom.len, loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
+    const c = S.legs[s], sd = s === "R" ? -1 : 1, bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
     const W = c.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, c.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
     const T = tube(pj(c), W, (fr) => (fr < bl ? P.bottom.col : P.skin), st), a = c.pts[4];
-    parts.push({ name: `Leg ${s}`, bone: `th${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + T.fill + shoe([a[0], 0, a[2]], sd, th, P, S.hh, st) });
+    const cf = bl > 0.08 && P.bottom.cuff === "on" ? layerSvg(cuffLayer(`Cuff ${s}`, pj(c).map((p) => [p.x, p.y] as P2), W, bl, P.bottom.acc, P)) : "";
+    parts.push({ name: `Leg ${s}`, bone: `th${s}`, depth: prj(c.pts[0], th).d, svg: T.ink + T.fill + cf + shoe([a[0], 0, a[2]], sd, th, P, S.hh, st) });
   }
   // neck, torso (top colour above the hem, bottom colour below), head shape
   const nk = [prj([0, S.chin - S.hh * 0.18, -S.hh * 0.08], th), prj([0, S.shY + 6, -2], th)], NT = tube(nk, [P.neck.w * S.hh, P.neck.w * S.hh * 1.05], () => P.skin, st);
   parts.push({ name: "Neck", bone: "neck", depth: -1e3, svg: NT.ink + NT.fill });
-  const Td = smooth(silhouettePts(S.torso, th)), tc = uid("tc"), hemY = S.shY + P.top.hem * S.T;
-  parts.push({ name: "Torso", bone: "chest", depth: 0, svg: `<clipPath id="${tc}"><path d="${Td}"/></clipPath><g clip-path="url(#${tc})"><rect x="-9999" y="-9999" width="20000" height="20000" fill="${P.bottom.col}"/>` +
-    `<rect x="-9999" y="-9999" width="20000" height="${f1(9999 + hemY)}" fill="${P.top.col}"/><path d="M-9999 ${f1(hemY)}H9999" stroke="${st.ink}" stroke-width="${f1(st.ow)}"/></g>` +
-    `<path d="${Td}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow)}" stroke-linejoin="round"/>` });
+  const Td = smooth(silhouettePts(S.torso, th));
+  parts.push({ name: "Torso", bone: "chest", depth: 0, svg: torsoClothes(P, S, th).map(layerSvg).join("") });
+  const sk = skirtClothes(P, S, th);
+  if (sk) parts.push({ name: "Skirt", bone: "hips", depth: 0, svg: sk.map(layerSvg).join("") });
   const Hd = smooth(silhouettePts(S.head, th));
   parts.push({ name: "Head", bone: "head", depth: 1e3, svg: `<path d="${Hd}" fill="${P.skin}" stroke="${st.ink}" stroke-width="${f1(st.ow)}"/>` });
   // draw order: arms behind the torso when turned away, legs under the torso, neck, torso, near arms, head
   const arm = (p: BodyPart) => p.name.startsWith("Arm"), far = parts.filter((p) => arm(p) && p.depth < -2), near = parts.filter((p) => arm(p) && p.depth >= -2);
   const legs = parts.filter((p) => p.name.startsWith("Leg")).sort((a, b) => a.depth - b.depth), get = (n: string) => parts.find((p) => p.name === n)!;
-  const order = [...far, ...legs, get("Neck"), get("Torso"), ...near, get("Head")];
+  const order = [...far, ...legs, get("Neck"), get("Torso"), ...(sk ? [get("Skirt")] : []), ...near, get("Head")];
   const svg = order.map((p) => `<g data-part="${p.name}">${p.svg}</g>`).join("");
   return { view: th, flip, parts: order, svg: flip ? `<g transform="scale(-1 1)">${svg}</g>` : svg, outline: { torso: Td, head: Hd }, S };
 }

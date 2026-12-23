@@ -85,7 +85,7 @@ function rangeOf(s) {
 const fmt = (s, v) => (s.step >= 1 ? String(Math.round(v)) : Math.abs(v) >= 10 ? (+v).toFixed(1) : (+v).toFixed(2));
 const isMod = s => String(getVal(P, s.k)) !== String(def(s));
 const visible = s => !s.vis || s.vis(P);
-const OPT_NAME = { shape: 'Shape mode', anat: 'Anatomy mode', vshape: 'V-shape' };
+const OPT_NAME = { shape: 'Shape mode', anat: 'Anatomy mode', vshape: 'V-shape', vstripes: 'V-stripes', hemband: 'Hem band', v: 'V-neck', tee: 'T-shirt', off: 'Off', on: 'On' };
 function tip(t) { const el = $('#cc-tip'); el.textContent = t; el.style.opacity = 1; clearTimeout(tip.t); tip.t = setTimeout(() => (el.style.opacity = 0), 2200); }
 
 function rail() {

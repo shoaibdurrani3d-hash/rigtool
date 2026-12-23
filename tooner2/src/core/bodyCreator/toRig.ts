@@ -11,67 +11,17 @@ import { affApply, affInv, affMul, type Aff } from "../geom";
 import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type RigPart, type Slot, type Views } from "../rig";
 import { bendPreset } from "../bend";
 import { add, prj, silhouettePts, type V3 } from "./geom3";
+import { below, capsule, ccw, cutLine, dense, resample, type P2 } from "./shape2";
+import { cuffLayer, legCloth, skirtClothes, torsoClothes, type CLayer } from "./clothes";
 import { buildStandin, type StandIn } from "./standin";
 import { handShape, shoeHull } from "./draw";
 import type { BodyParams } from "./params";
 
-type P2 = [number, number];
 interface Piece { sp: P2[][]; closed: boolean }
 interface Layer { name: string; fill: string | null; stroke: { color: string; width: number } | null; geo: Partial<Record<Slot, Piece>> }
 export interface BodyPartDef { key: string; name: string; bone: string; skin?: string[]; layers: Layer[] }
 export interface BodyRigDef { bones: Bone[]; parts: BodyPartDef[]; order: Record<Slot, string[]>; S: StandIn }
 
-// ---- small 2D helpers ----
-const area = (P: P2[]) => { let a = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
-const ccw = (P: P2[]): P2[] => (area(P) < 0 ? P.slice().reverse() : P);      // one winding for every outline (overlapping pieces of one shape add up)
-/** Catmull-Rom through closed points (as geom3.smooth draws them), k samples per span: a polygon that looks like the smooth outline */
-function dense(P: P2[], k = 4): P2[] {
-  const n = P.length, g = (i: number) => P[(i + n) % n], out: P2[] = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2), c1: P2 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2: P2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    for (let s = 0; s < k; s++) { const t = s / k, u = 1 - t; out.push([u * u * u * p1[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0], u * u * u * p1[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1]]); }
-  }
-  return out;
-}
-/** a closed outline resampled to n points evenly along it (a fixed count in every view: it morphs point to point) */
-function resample(P: P2[], n: number): P2[] {
-  if (P.length < 2) { const c = P[0] ?? [0, 0]; return Array.from({ length: n }, () => [c[0], c[1]] as P2); }
-  const L: number[] = [0]; for (let i = 1; i <= P.length; i++) { const a = P[i - 1], b = P[i % P.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
-  const tot = L[L.length - 1] || 1, out: P2[] = []; let j = 0;
-  for (let i = 0; i < n; i++) { const d = (i / n) * tot; while (j < P.length - 1 && L[j + 1] < d) j++; const a = P[j], b = P[(j + 1) % P.length], u = (d - L[j]) / Math.max(1e-9, L[j + 1] - L[j]); out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); }
-  return out;
-}
-/** the part of a polygon below the line y = y0 (screen y down) */
-function below(P: P2[], y0: number): P2[] {
-  const out: P2[] = [];
-  for (let i = 0; i < P.length; i++) {
-    const a = P[i], b = P[(i + 1) % P.length], ia = a[1] >= y0, ib = b[1] >= y0;
-    if (ia) out.push(a);
-    if (ia !== ib) { const u = (y0 - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * u, y0]); }
-  }
-  return out;
-}
-/** the cut line of `below` (its two ends on y = y0), or a point when the outline does not reach the line */
-function cutLine(P: P2[], y0: number): P2[] {
-  const on = below(P, y0).filter((p) => Math.abs(p[1] - y0) < 1e-6);
-  if (on.length < 2) { const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length] as P2, [0, 0] as P2); return [c, [c[0], c[1]]]; }
-  const xs = on.map((p) => p[0]); return [[Math.min(...xs), y0], [Math.max(...xs), y0]];
-}
-/** a tapered tube along screen points from fraction t0 to t1 of its length, round at both ends, as ONE closed outline (fixed point count) */
-function capsule(pts: P2[], W: number[], t0: number, t1: number, N = 12, K = 7): P2[] {
-  const L: number[] = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const tot = L[L.length - 1] || 1e-9;
-  const at = (t: number): { p: P2; w: number; d: P2 } => {
-    const d = Math.max(0, Math.min(1, t)) * tot; let i = 0; while (i < pts.length - 2 && L[i + 1] < d) i++;
-    const a = pts[i], b = pts[i + 1], sl = Math.max(1e-9, L[i + 1] - L[i]), u = Math.max(0, Math.min(1, (d - L[i]) / sl)), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
-    return { p: [a[0] + dx * u, a[1] + dy * u], w: W[i] + (W[i + 1] - W[i]) * u, d: m > 1e-9 ? [dx / m, dy / m] : [0, 1] };
-  };
-  const S = Array.from({ length: N + 1 }, (_, i) => at(t0 + ((t1 - t0) * i) / N)), left: P2[] = [], right: P2[] = [];
-  for (const q of S) { const r = q.w / 2, nx = -q.d[1], ny = q.d[0]; left.push([q.p[0] + nx * r, q.p[1] + ny * r]); right.push([q.p[0] - nx * r, q.p[1] - ny * r]); }
-  const cap = (q: (typeof S)[0], back: boolean): P2[] => { const r = q.w / 2, s = back ? -1 : 1, nx = -q.d[1] * s, ny = q.d[0] * s, tx = q.d[0] * s, ty = q.d[1] * s, o: P2[] = [];
-    for (let j = 1; j < K; j++) { const th = (j / K) * Math.PI; o.push([q.p[0] + r * (Math.cos(th) * nx + Math.sin(th) * tx), q.p[1] + r * (Math.cos(th) * ny + Math.sin(th) * ty)]); } return o; };
-  return ccw([...left, ...cap(S[N], false), ...right.reverse(), ...cap(S[0], true)]);
-}
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const pieceD = (pc: Piece, m: Aff): string => pc.sp.map((P) => P.map((p, i) => { const [x, y] = affApply(m, p[0], p[1]); return `${i ? "L" : "M"} ${r2(x)} ${r2(y)}`; }).join(" ") + (pc.closed ? " Z" : "")).join(" ");
 
@@ -101,6 +51,7 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
   const parts = new Map<string, BodyPartDef>(), order = {} as Record<Slot, string[]>;
   const part = (key: string, name: string, bone: string, skin?: string[]): BodyPartDef => { let p = parts.get(key); if (!p) parts.set(key, (p = { key, name, bone, skin, layers: [] })); return p; };
   const layer = (p: BodyPartDef, i: number, name: string, fill: string | null, stroke: Layer["stroke"], v: Slot, pc: Piece) => { const l = p.layers[i] ?? (p.layers[i] = { name, fill, stroke, geo: {} }); l.geo[v] = pc; };
+  const put = (p: BodyPartDef, i: number, l: CLayer, v: Slot) => layer(p, i, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed });
   const inkS = ow > 0 ? { color: ink, width: 2 * ow } : null, line = (w: number) => (w > 0 ? { color: ink, width: w } : null);
   for (const v of SLOTS) {
     const pj = (q: V3): P2 => { const p = prj(q, v); return [p.x, p.y]; };
@@ -111,17 +62,19 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       const c = S.arms[s], pts = c.pts.map(pj), full = capsule(pts, c.w, 0, 1), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
       layer(arm, 0, `Arm ${s} line`, ink, inkS, v, { sp: [full], closed: true }); layer(arm, 1, `Arm ${s} skin`, P.skin, null, v, { sp: [full], closed: true });
       if (P.top.sleeve > 0.01) layer(arm, 2, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w, 0, Math.min(1, P.top.sleeve))], closed: true });
+      if (P.top.sleeve > 0.08 && P.top.cuff === "on") put(arm, 3, cuffLayer(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P), v);
       depth[`arm${s}`] = prj(c.pts[0], v).d;
       // hand: palm + fingers (one shape of several outlines, ink copy under it)
       const H = handShape(c.pts[4], c.dir, sd, v, P.hand.size * S.hh, P.hand.fingers), hs = [ccw(resample(H.palm, 20)), ...H.fingers.map((f) => capsule(f.pts.map((q) => [q.x, q.y] as P2), f.w, 0, 1, 6, 5))];
       const hand = part(`hand${s}`, `Hand ${s}`, `ha${s}`);
       layer(hand, 0, `Hand ${s} line`, ink, inkS, v, { sp: hs, closed: true }); layer(hand, 1, `Hand ${s}`, P.skin, null, v, { sp: hs, closed: true });
       // leg: trousers (looser) down to "len", skin below
-      const g = S.legs[s], bl = P.bottom.len, loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
+      const g = S.legs[s], bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
       const lp = g.pts.map(pj), lf = capsule(lp, W, 0, 1), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
       layer(leg, 0, `Leg ${s} line`, ink, inkS, v, { sp: [lf], closed: true }); layer(leg, 1, `Leg ${s} skin`, P.skin, null, v, { sp: [lf], closed: true });
       if (bl > 0.01) layer(leg, 2, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W, 0, Math.min(1, bl))], closed: true });
+      if (bl > 0.08 && P.bottom.cuff === "on") put(leg, 3, cuffLayer(`Cuff ${s}`, lp, W, bl, P.bottom.acc, P), v);
       depth[`leg${s}`] = prj(g.pts[0], v).d;
       // shoe: fill, sole (below the sole line), sole line, outline
       const a = g.pts[4], sh = ccw(resample(shoeHull([a[0], 0, a[2]], sd, v, P, S.hh), 44)), sole = ccw(resample(below(sh, -P.shoe.sole), 44)), shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`);
@@ -132,15 +85,16 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
     const nk = [pj([0, S.chin - S.hh * 0.18, -S.hh * 0.08]), pj([0, S.shY + 6, -2])], nw = P.neck.w * S.hh, nc = capsule(nk, [nw, nw * 1.05], 0, 1, 6, 6), neck = part("neck", "Neck", "neck");
     layer(neck, 0, "Neck line", ink, inkS, v, { sp: [nc], closed: true }); layer(neck, 1, "Neck skin", P.skin, null, v, { sp: [nc], closed: true });
     // torso: top colour above the hem, bottom colour below it, hem line, outline
-    const T = ccw(dense(silhouettePts(S.torso, v))), hemY = S.shY + P.top.hem * S.T, torso = part("torso", "Torso", "chest");
-    layer(torso, 0, "Top", P.top.col, null, v, { sp: [T], closed: true }); layer(torso, 1, "Bottom", P.bottom.col, null, v, { sp: [ccw(resample(below(T, hemY), 48))], closed: true });
-    layer(torso, 2, "Hem", null, line(ow), v, { sp: [cutLine(T, hemY)], closed: false }); layer(torso, 3, "Torso line", null, line(ow), v, { sp: [T], closed: true });
+    // torso + its clothes details (C4: patterns, open front, neckline, collar / lapels, buttons, pockets, belt, hood: clothes.ts)
+    const torso = part("torso", "Torso", "chest"); torsoClothes(P, S, v).forEach((l, i) => put(torso, i, l, v));
+    // skirt / dress (C4): its own part on the HIPS bone (rigid; the legs swing under it)
+    const sk = skirtClothes(P, S, v); if (sk) { const skirt = part("skirt", P.bottom.type === "dress" ? "Dress skirt" : "Skirt", "hips"); sk.forEach((l, i) => put(skirt, i, l, v)); }
     // head shape (C6 brings the face, hair and head shapes in the Face Creator)
     if (opts.head !== false) { const Hd = ccw(dense(silhouettePts(S.head, v))), head = part("head", "Head shape", "head"); layer(head, 0, "Head shape", P.skin, line(ow), v, { sp: [Hd], closed: true }); }
     // draw order (as drawView): arms turned away behind, legs under the torso (far one first), neck, torso, near arms, head; hands / shoes over their limb
     const arms = (["R", "L"] as const).map((s) => ({ s, d: depth[`arm${s}`] })), far = arms.filter((q) => q.d < -2), nearA = arms.filter((q) => q.d >= -2);
     const legs = (["R", "L"] as const).map((s) => ({ s, d: depth[`leg${s}`] })).sort((x, y) => x.d - y.d);
-    order[v] = [...far.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...legs.flatMap((q) => [`leg${q.s}`, `shoe${q.s}`]), "neck", "torso", ...nearA.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...(opts.head !== false ? ["head"] : [])];
+    order[v] = [...far.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...legs.flatMap((q) => [`leg${q.s}`, `shoe${q.s}`]), "neck", "torso", ...(sk ? ["skirt"] : []), ...nearA.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...(opts.head !== false ? ["head"] : [])];
   }
   return { bones, parts: [...parts.values()], order, S };
 }
@@ -155,7 +109,7 @@ function buildNodes(P: BodyParams, cid: Id, rig: Rig, head: boolean): Built {
   const nodes: SceneNode[] = [], parts: RigPart[] = [], ids = new Map<string, Id>(), skins: [Id, string[]][] = [];
   for (const p of def.parts) {
     const gid = uid("g"), g: SceneNode = { id: gid, kind: "group", name: p.name, parent: cid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: [] } as SceneNode;
-    nodes.push(g); ids.set(p.key, gid); parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!) }); if (p.skin) skins.push([gid, p.skin]);
+    nodes.push(g); ids.set(p.key, gid); parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!), ...(p.key === "skirt" ? { cover: "legs" as const } : {}) }); if (p.skin) skins.push([gid, p.skin]);
     for (const l of p.layers) {
       const views = Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: pieceD(l.geo[v]!, frame(p.bone, v)) } as Geom])) as Views, sid = uid("p");
       const n: ShapeNode = { id: sid, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: views[0]!, fill: l.fill ? { type: "solid", color: l.fill } : null, stroke: l.stroke ? { ...l.stroke } : null, extra: { views } as never };

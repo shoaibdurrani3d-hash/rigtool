@@ -31,7 +31,7 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff }      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs" }      // cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
 // its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
 // its joint (the bone's start: the ankle, the wrist...). Kept apart from the binding: the values show, Reset is exact, a bone moved later keeps it.
@@ -726,10 +726,18 @@ export function depthOrder(rig: Rig, a: number, kids: Id[], nbs?: Rig[]): Id[] {
   const idx = new Map(kids.map((k, i) => [k, i])), side = (id: Id, c: number) => (c || fb < 0 ? c : (idx.get(id) ?? 0) < fb ? -1 : (idx.get(id) ?? 0) > lb ? 1 : 0);      // "at rest" = the side of the body its layer slot is on
   const vote = nbs?.map((q) => depthClasses(q, a, kids)), cls = (id: Id, d: number) => { const c = side(id, Math.abs(d) > 0.15 ? Math.sign(d) : 0); if (!vote) return c; const [p, n] = vote.map((m) => side(id, m.get(id) ?? 0)); return p === n ? p : c; };
   for (const [i, id] of kids.entries()) { const b = bone.get(id); if (!b) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0, c = cls(id, d); if (c && !(fb >= 0 && ((c < 0 && i < fb) || (c > 0 && i > lb)))) moved.set(id, c * Math.max(0.16, Math.abs(d))); }
-  if (!moved.size || !kids.some(body)) return kids;
+  if (!moved.size || !kids.some(body)) return coverLegs(rig, kids);
   const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
-  return [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)];
+  return coverLegs(rig, [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)]);
+}
+/** C4: a part marked cover "legs" (a skirt / dress) is drawn after every leg part (thigh / shin / foot bones), wherever the legs swing */
+function coverLegs(rig: Rig, kids: Id[]): Id[] {
+  const cov = rig.parts.filter((p) => p.cover === "legs").map((p) => p.node); if (!cov.length) return kids;
+  const roles = new Map(rig.bones.map((b) => [b.id, b.role])), leg = new Set(rig.parts.filter((p) => { const r = roles.get(p.bone); return r === "thigh" || r === "shin" || r === "foot"; }).map((p) => p.node));
+  let out = kids;
+  for (const c of cov) { const i = out.indexOf(c); if (i < 0) continue; const rest = out.filter((k) => k !== c); let j = -1; rest.forEach((k, n) => { if (leg.has(k)) j = n; }); const at = Math.max(i, j + 1); out = [...rest.slice(0, at), c, ...rest.slice(at)]; }
+  return out;
 }
 // the pose with the pins held: each pinned hand / foot's limb bends (two-bone IK) so its end stays on the pin
 // E2: does this bone carry an IK handle (drag it = its limb reaches)? Set per bone in the Character Editor (Bones & IK); default hands / feet

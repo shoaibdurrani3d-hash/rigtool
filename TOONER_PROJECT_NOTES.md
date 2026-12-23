@@ -3547,3 +3547,36 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     bone hands with fingers / Hand Pose Editor; C5); no toe bones; Apply on a character with its own drawn art replaces that art (only a
     Face Creator head is kept); the creator's views are not re-checked against a posed rig; full suite, Electron, Windows build not run.
   NEXT: C4 clothes details (skirts, jackets, stripes...) - new session.
+
+### Character Creator C4 BUILD: clothes details (2026-12-23; owner: "start C4")
+  - Engine: src/core/bodyCreator/clothes.ts (new) makes every clothes detail on the hidden 3D stand-in and cuts it to what one view
+    sees; draw.ts (creator) and toRig.ts (rig) use the SAME layers, each with the same pieces / points in every key view (morphs):
+    stripes / chest band / belt / waistband / hem band = horizontal slices of the outline; v-stripes, open front, V / scoop neckline, crew
+    line, collar / lapels, shirt placket + buttons, hoodie pocket + strings, jacket pocket flaps, hood = patches on the body surface (body
+    angle 0 front, 90 = the character's left), cut to the visible half, folded flat onto the outline edge when turned away; skirt / dress =
+    its own ring stack from the waist (narrowest torso point above the hips) flaring below the hips (each side smoothed alone: no overshoot);
+    cuffs = a wider short tube at the sleeve / trouser end. shape2.ts (new) = the 2D outline helpers moved out of toRig.ts + slice / shade.
+  - Params (params.ts): top.kind tee / shirt / jacket / hoodie, neck crew / v / scoop / collar, open (0..1, not on a tee), inner colour,
+    pattern plain / stripes / vstripes / band, acc colour, patN, patW, cuff; bottom.type + skirt / dress, flare, pattern (skirt) plain /
+    stripes / vstripes / hemband, acc, patN, patW, belt, cuff. Dress = top + skirt in one piece in the Top colour + Top pattern.
+    Presets: Big Mo collar shirt + v-stripes + belt, Nico chest band + trouser cuffs, Theo V-neck + cuffs. Start bodies: Aunt Vee and Lena
+    wear their dresses again, Dad collar shirt + cuffs, Ray belt + cuffs, Sid / Mom V-neck, Marco scoop (from the prototype chars.js).
+  - Window (creator.ts CC_SLIDERS): Top cards "Kind & neckline", "Pattern"; Bottom: Type has skirt / dress + Flare, card "Details" (skirt
+    pattern, belt / waistband, cuffs, colour); sliders hide when they do not apply (vis). OPT_NAME labels in characterCreatorUI.ts.
+  - Rig: the skirt / dress is its own part "Skirt" / "Dress skirt" on the HIPS bone (rigid, no skin): it moves with the hips, the legs
+    swing under it (legs under a skirt / dress show skin only). New RigPart.cover = "legs" (core/rig.ts depthOrder -> coverLegs): the part
+    stays drawn after every thigh / shin / foot part, so a leg swinging in front of the body in a walk stays under the skirt (bug found in
+    the click-through film; other rigs unchanged, no part has cover). Clothes layers sit in the Torso (chest) / Arm / Leg groups.
+  - Save / Open: files are v 2; a v1 file (no clothes details) opens with plain details (TOP0 / BOTTOM0), not the preset's new ones.
+  - Guide ch-charcreator: intro + Top, Top › Kind & neckline, Top › Pattern, Bottom, Bottom › Details (3 examples each).
+  - Tests: tests/unit/bodyClothes.test.ts (6: every clothes option x 3 presets draws in 5 views + mirror, no NaN; every clothes layer same
+    pieces / points per view; front details fold away at the back, stripes stay level, hood seen from the back; rig skirt part on hips,
+    order after Torso, 5 views same points, clothes layer names; library walk with dresses / jacket finite at 8 views, legs move, legs /
+    shoes under the skirt at every frame; save / open v2 + v1) + bodyCreator 7 + characterCreator 6 + bodyRig 7 = 26 / 26; tsc clean.
+    Click-through (scratchpad c4/click.cjs, real mouse in the creator: start bodies, Top / Bottom options, sliders, One view ▶, ➕ x4,
+    Rig step library walk): 13 / 13, 0 page errors. Owner sheet Tooner2_C4_clothes_sheet.png + film Tooner2_C4_clothes_walk_turn.mp4.
+  - NOT DONE / NOT TESTED: patterns are not on sleeves / trouser legs (plain); no own picture / print / dots / checks; hood is always down
+    (no hood up); no skirt sway / cloth physics (a long skirt + big stride: the knee shows at the skirt edge); hidden details fold onto
+    the outline edge (a thin line can show there at 45 / 135 for stroked details); random / look-alikes can now pick skirts / hoodies;
+    full suite, Electron, Windows build not run.
+  NEXT: C5 hands + shoes (new session).
