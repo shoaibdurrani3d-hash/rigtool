@@ -29,17 +29,19 @@ interface VSh { n: string; f: string; s: string | null; r: number; views: Record
 export interface BaseCharData {
   name: string; lw: number; parts_list: string[]; parts: Record<string, VSh[]>;
   views: Record<string, { order: string[]; joints: Record<string, [number, number]> }>;
-  head: { shell: VSh[]; hair: VSh[]; feats: Record<string, { shapes: Sh[]; at: Record<string, number[]> }> };
+  head: { shell: VSh[]; hair: VSh[]; beard?: VSh[]; feats: Record<string, { shapes: Sh[]; at: Record<string, number[]> }> };      // beard: on the face, under the features (the mouth shows in it)
+  boneHands?: boolean;      // false = keep the drawn hands (a base drawn to match a reference); bone hands stay one click away (Pose > Hands & feet)
 }
-export type BaseCharId = "max" | "mia";
+export type BaseCharId = "max" | "mia" | "tall";
 export const BASE_CHARS: { id: BaseCharId; name: string; tip: string }[] = [
   { id: "max", name: "Max", tip: "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, bending arms and legs, 360 head with face expressions - ready for poses, 2D and 3D motion" },
   { id: "mia", name: "Mia", tip: "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, bending arms and legs, long hair, 360 head with face expressions - ready for poses, 2D and 3D motion" },
+  { id: "tall", name: "Tall man", tip: "Tall man (Character System step 1): the first base made to match a reference sheet - long thin legs, rolled sleeves and cuffs, big hands, turned-out shoes, full beard; every view drawn from one model, exact skeleton, bending arms and legs, 360 head with face expressions" },
 ];
 const cache = new Map<BaseCharId, BaseCharData>();
 export async function loadBaseChar(which: BaseCharId): Promise<BaseCharData> {
   let d = cache.get(which);
-  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
+  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : which === "tall" ? await import("../data/chars/tall.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
   return d;
 }
 
@@ -139,6 +141,7 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   // background - CTA's 360 heads keep a back-hair layer behind the face for the same reason
   if (!D.parts.hair_back) viewShapes(group(hid, "hair_cap"), D.head.hair, "head");
   const faceId = group(hid, "face"); viewShapes(faceId, D.head.shell, "head");
+  if (D.head.beard?.length) viewShapes(group(hid, "beard"), D.head.beard, "head");      // over the face skin, under the eyes / mouth
   const F = D.head.feats, featId = new Map<string, Id>();
   const feat = (name: string, sub?: Record<string, string>): void => {
     const f = F[name]; if (!f) return; const g = group(hid, name); featId.set(name, g);
@@ -233,7 +236,7 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   // a clear elbow / knee (the Elbow bend: a short zone round the joint), not a rubber curve; a shin pointing straight away hides behind the knee
   sc = setRig(sc, cid, (q) => ({ ...q, parts: q.parts.map((p) => (p.skin ? { ...p, skin: { ...p.skin, ...bendPreset("elbow", p.skin.bones) } } : p)) }));
   // hands with fingers (bone hands: gestures, Hand Pose Editor, finger keys), in the character's own skin colour; toe bones (Toe Roll)
-  { const sk = D.parts.hand_L?.[0]?.f ?? "#eebd97", dk = (c: string, k: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+  if (D.boneHands !== false) { const sk = D.parts.hand_L?.[0]?.f ?? "#eebd97", dk = (c: string, k: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
     for (const pt of rigOf(sc.nodes[cid])!.parts.filter((q) => /^ha/.test(q.bone))) { sc = setBoneHand(sc, cid, pt.node, true); sc = setBoneHandOpts(sc, cid, pt.node, { size: 1.9, col: [sk, dk(sk, 0.72), sk] }); } }
   sc = addToeBones(applyRigs(sc), cid);
   sc = ensureFx(applyRigs(sc), cid).scene;

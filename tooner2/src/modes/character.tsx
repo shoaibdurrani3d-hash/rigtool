@@ -888,7 +888,7 @@ export async function addBenRig(): Promise<Id | null> {
   S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Ben" } } }, "Add Ben (360 starting rig)"); S().select([p.id]); return p.id;
 }
 // Max / Mia, the base characters (modes/baseChars.ts): every view drawn from one model, exact skeleton, 360 head with expressions
-export async function addBaseChar(which: "max" | "mia"): Promise<Id | null> {
+export async function addBaseChar(which: import("./baseChars").BaseCharId): Promise<Id | null> {
   const B = await import("./baseChars"), D = await B.loadBaseChar(which), [x, y] = charSpot(), r = B.addBaseChar(S().doc.scene, D, x, y);
   S().setScene(applyPose(r.scene, S().frame), "Add " + D.name); S().select([r.id]); return r.id;
 }
@@ -906,7 +906,7 @@ function CharLibrary() {
   return <div className="char-lib">
     <div className="char-lib-hd">Ready-made</div>
     <div className="char-lib-grid">
-      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
+      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["tall", "Tall man", "Tall man: the first base made to match a reference sheet (long thin legs, rolled sleeves and cuffs, big hands, turned-out shoes, beard); every view drawn from one model, exact skeleton, arms and legs that bend, 360 head with expressions - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
         <button key={k} className="char-lib-item" data-ready={k} title={tip} onClick={() => { void addBaseChar(k).then((id) => id && S().say(`${nm} added (every view drawn, rigged, face ready)`)).catch(err); }}>{mpic[k] ? <img src={svgUrl(mpic[k])} alt="" /> : <i />}<span>{nm}</span></button>)}
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>

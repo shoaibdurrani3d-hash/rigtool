@@ -9,15 +9,16 @@ import { newDoc } from "../../src/core/doc";
 import type { Id, Scene, SceneNode } from "../../src/core/types";
 import MAX from "../../src/data/chars/max.json";
 import MIA from "../../src/data/chars/mia.json";
+import TALL from "../../src/data/chars/tall.json";
 
-const DATA: Record<string, BaseCharData> = { Max: MAX as unknown as BaseCharData, Mia: MIA as unknown as BaseCharData };
+const DATA: Record<string, BaseCharData> = { Max: MAX as unknown as BaseCharData, Mia: MIA as unknown as BaseCharData, "Tall man": TALL as unknown as BaseCharData };
 const kid = (s: Scene, parent: Id, name: string) => (s.nodes[parent] as SceneNode & { children: Id[] }).children.map((c) => s.nodes[c]).find((n) => n.name === name)!;
 const shown = (s: Scene, id: Id): boolean => { for (let n: SceneNode | undefined = s.nodes[id]; n; n = n.parent ? s.nodes[n.parent] : undefined) if (!n.visible || n.opacity <= 0.001) return false; return true; };
 const turn = (s: Scene, id: Id, patch: Record<string, unknown>) => applyRigs(setRig(s, id, (r) => ({ ...r, ...patch })));
 // which element of a sprite layer shows
 const el = (s: Scene, layer: SceneNode) => (layer as SceneNode & { children: Id[] }).children.findIndex((c) => s.nodes[c].visible);
 
-describe.each(["Max", "Mia"])("%s", (name) => {
+describe.each(["Max", "Mia", "Tall man"])("%s", (name) => {
   const D = DATA[name], a = addBaseChar(emptyScene(), D, 500, 800), s0 = a.scene, id = a.id;
   test("the skeleton's joints are the model's joints in every view", () => {
     const rig = rigOf(s0.nodes[id])!;
@@ -48,7 +49,9 @@ describe.each(["Max", "Mia"])("%s", (name) => {
   });
   test("hands with fingers (bone hands, own skin colour) and toe bones", () => {
     const rig = rigOf(s0.nodes[id])!, hands = rig.parts.filter((p) => /^ha/.test(p.bone)).map((p) => p.node);
-    expect(hands.length).toBe(2); for (const h of hands) { expect(rig.bh?.[h]?.size).toBeCloseTo(1.9); expect(rig.bh?.[h]?.col?.[0]).toBe(D.parts.hand_L[0].f); }
+    expect(hands.length).toBe(2);
+    if (D.boneHands === false) for (const h of hands) { expect(rig.bh?.[h]).toBeUndefined(); expect((s0.nodes[h] as SceneNode & { children: Id[] }).children.length).toBeGreaterThan(0); }      // its own drawn hands
+    else for (const h of hands) { expect(rig.bh?.[h]?.size).toBeCloseTo(1.9); expect(rig.bh?.[h]?.col?.[0]).toBe(D.parts.hand_L[0].f); }
     expect(rig.bones.filter((b) => /^toe/.test(b.id)).length).toBe(2);
   });
   test("a shin pointing at the camera: its foot is drawn over the leg (back view, kicked back)", () => {

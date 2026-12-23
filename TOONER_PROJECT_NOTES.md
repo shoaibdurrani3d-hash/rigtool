@@ -3764,3 +3764,22 @@ CHARACTER SYSTEM (Cartoon Animator workflow) MOCKUP 2026-12-23 (owner: "Show me 
   morph targets drawn per part per angle ④ 360 Creator for body parts (extend the 360 Angle Creator: Transform / Deform / Pen / Draw,
   generate, mirror, test poses, Smooth / Sprite per part) ⑤ the existing rig / motions / face / springs. Build order: base format + one
   base from a reference sheet; 360 Creator for parts; morph sliders; Composer; the other bases + Save / Open. Waiting for the OK.
+
+CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + first base from a reference sheet.
+  - The base format ALREADY EXISTED (Max / Mia, modes/baseChars.ts + tests/browser/mockchars/gen.py: one 3D model -> every view rendered
+    and traced with the same points per region -> src/data/chars/<id>.json -> a rigged biped with a 360 head). Step 1 uses it.
+  - New base "Tall man" (id tall): tests/browser/mockchars/gen_tall.py, measured from the owner's family sheet (the tall bearded man; the
+    sheet is third-party: only numbers are used, it is NOT in the repo): 567 px soles..hair = model 0..177; per-row outline centres read by
+    script (legs 14 px flaring to 17, cuffs 25 px at y 542-563, torso x 425-479, sleeves with rolled cuffs at y 305-320, hands wrist y 372 ..
+    tips y 442). Front overlay on the reference matches the body. Max's head scaled (sx 1.12, sy 1.5) for the 360 head + face features;
+    the beard is painted ON the jaw (a separate volume crossed the skin: ragged edges / slivers from behind) + a tuft under the chin.
+    Trace resolution S = 12 and dense lofts (thin limbs wobbled at S = 6). Hips outlined (they show under the shirt). Colours sampled.
+  - App changes: BaseCharId "tall", BASE_CHARS + Ready-made button (modes/character.tsx); BaseCharData.boneHands = false keeps the drawn
+    hands (bone hands one click away); head.beard = its own group over the face skin, under the features (front hair is drawn over the
+    features and the mouth is clipped to the face skin, so the head's skin shell is exported WITHOUT the beard: gen_tall exports twice).
+  - Tests: tests/unit/baseChars.test.ts runs every base test on Tall man too (24 / 24): every view shows every part, drawings morph (same
+    points), joints, hands, toes, feet over legs, expressions, head turn. Checked in the app: walk + 360 turn, 96 frames, 2x capture, all
+    frames looked at (no ghost pieces, mouth shows, drawn hands outlined). Guide: "Ready-made: Tall man".
+  - Not done (next steps of the plan): 360 Creator for body parts (step 2), body morph sliders (3), Composer / parts library (4), the
+    other reference bases (5). His hair / face are Max's (the Face Creator gives faces); the side / back views are generated from the
+    model, not drawn by a person (step 2 is where they get fixed by hand).
