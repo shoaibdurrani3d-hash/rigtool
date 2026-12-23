@@ -3580,3 +3580,24 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     the outline edge (a thin line can show there at 45 / 135 for stroked details); random / look-alikes can now pick skirts / hoodies;
     full suite, Electron, Windows build not run.
   NEXT: C5 hands + shoes (new session).
+
+### Clothes spring (C4b) PARKED (2026-12-23; owner: "sort out the clothes part first, spring is part of the animation after face, body and clothes")
+  Not started; no code. Plan when it comes back (animation step): a "Spring layer" on a rig part (skirt / dress, jacket hem, hood); the
+  part is placed by its bone in applyRigs (core/rig.ts), so the A4 spring (core/physics.ts Body + spring Modifier, 4 sub-steps, cached per
+  scene key) runs on the layer's anchor as the posed rig puts it each frame (history from frame 0, like physicsAt), and the lag is added
+  after the rig pose as a per-point bend weighted down the garment (waist fixed, hem lags), hooked at the end of applyPose (anim.ts; the
+  store's plain applyRigs after an edit shows the rest shape). Keep RigPart.cover = "legs" ordering. Bake = reuse bakePhysics ideas.
+  Tests to write then: finite in 5 views + mirrors with library walks / 360 Turn; the hem lags behind the hips on a walk, then settles.
+
+### Clothes Editor mockup (2026-12-23, waiting for the owner's OK; scratchpad clem/Tooner2_ClothesEditor_mockup.png)
+  Owner: "clothes easily editable ... some kind of editor that I use on any character and can easily change the current clothes or create
+  new ones". Shown: window Character › 👗 Clothes Editor (Wearing: <character> ▾, Outfit ▾, Open, Save outfit, Library, Put on another
+  character…, ✔ Apply); left = outfit LAYERS (garments top = drawn on top, drag to reorder, 👁 🔒, ＋ Add garment, presets list); centre =
+  5 live key views with the selected garment boxed in every view, Without this garment / Body only, ✎ Fix this view, colours of the
+  outfit; right = garment cards (Kind, length, fit; Neck & opening: collar / lapels / hood, open front, buttons / zip; Sleeves: length,
+  width, cuff; Pattern & colour incl. checks / dots / own picture; Details: pockets, seams, patch, print; Swing greyed "later").
+  Panels: the same outfit fitted to 6 bodies; library of outfits (Weekend, School, Sailor, Gym hoodie, Office, Party dress).
+  Proposed build: E1 engine outfit = garment list (inner / outer, several tops), E2 window, E3 library + put on another character,
+  E4 new kinds / details, E5 ✎ per-view fixes + guides, E6 any (drawn / imported) character via a body stand-in fitted to its bones.
+  Questions asked: own window or a tab in the Character Creator? E6 now or later? missing garments (scarf, socks, gloves, belt as garment)?
+  Generator: tooner2/docs/prototypes/clothesEditor/gen.mjs (figures drawn by core/bodyCreator).
