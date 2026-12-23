@@ -8,7 +8,7 @@ import { paintBrushStroke } from "../core/brushEngine";
 // glow: a blurred silhouette sprite (size in the shape's local units)
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
 // a texture fill or other shapes' brightness) shades its surface from a light angle
-export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number }      // blur = feather (local units): soft inner shade
+export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number } }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints)
 export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
 export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; crop?: { x0: number; y0: number; x1: number; y1: number } }      // crop = only this part (local units): a huge shape, mostly off screen      // surf = draw the shape's surface map instead (round 9a)
@@ -64,9 +64,12 @@ type It = RasterItem & { k: number };
 function itemsCanvas(it: It, items: MaskItem[], white: boolean): OffscreenCanvas {
   const c = new OffscreenCanvas(it.pw, it.ph), x = c.getContext("2d")!;
   for (const m of items) {
-    x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k); x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
+    x.setTransform(it.k, 0, 0, it.k, -it.x0 * it.k, -it.y0 * it.k);
+    if (m.clip) { x.save(); x.beginPath(); x.arc(m.clip.x, m.clip.y, Math.max(0, m.clip.r), 0, Math.PI * 2); x.clip(); }
+    x.transform(m.rel[0], m.rel[1], m.rel[2], m.rel[3], m.rel[4], m.rel[5]);
     x.filter = m.blur ? `blur(${(m.blur * it.k).toFixed(2)}px)` : "none";
     paintShape(x, m.geom, white && m.fill?.type !== "texture" ? { type: "solid", color: "#ffffff" } : m.fill ?? { type: "solid", color: "#ffffff" }, null);      // a picture cuts by its own alpha (CTA: a PSD face masks the features), not its box
+    if (m.clip) x.restore();
   }
   x.filter = "none";
   return c;

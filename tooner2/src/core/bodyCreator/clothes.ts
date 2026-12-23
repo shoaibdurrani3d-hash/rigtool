@@ -9,7 +9,7 @@
 import { lvAt, mix, silhouettePts, surf, type Level, type Stack } from "./geom3";
 import { isSkirt, type BodyParams } from "./params";
 import type { StandIn } from "./standin";
-import { below, capsule, ccw, cutLine, dense, resample, shade, sidesSmooth, slice, type P2 } from "./shape2";
+import { above, below, capsule, ccw, cutLine, dense, resample, shade, sidesSmooth, slice, type P2 } from "./shape2";
 
 export interface CLayer { name: string; fill: string | null; stroke: { color: string; width: number } | null; sp: P2[][]; closed: boolean }
 const norm = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -79,7 +79,7 @@ export function torsoClothes(P: BodyParams, S: StandIn, th: number): CLayer[] {
   const { ink, ow } = P.style, T = S.T, t = P.top, K = S.torso, line = (w: number) => (w > 0 ? { color: ink, width: w } : null), L: CLayer[] = [];
   const add = (name: string, fill: string | null, stroke: CLayer["stroke"], sp: P2[][], closed = true) => { if (sp.length) L.push({ name, fill, stroke, sp, closed }); };
   const To = ccw(dense(silhouettePts(K, th))), hemY = S.shY + t.hem * T, y0 = K.lv[0].y, dress = P.bottom.type === "dress", skirt = isSkirt(P);
-  add("Top", t.col, null, [To]);
+  add("Top", t.col, null, [ccw(resample(above(To, hemY + 0.6), 64))]);      // only down to the hem (a colour under the Bottom would show a hairline at the shared edge)
   add("Bottom", dress ? t.col : P.bottom.col, null, [ccw(resample(below(To, hemY), 48))]);
   if (t.pattern !== "plain") add(`Top ${t.pattern}`, t.acc, null, pattern(K, To, th, t.pattern, t.patN, t.patW, y0 + 0.04 * T, dress ? S.crY : hemY, T));
   if (P.bottom.belt === "on" && !skirt) {

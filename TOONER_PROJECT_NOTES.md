@@ -3623,3 +3623,34 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Questions asked: right direction vs the boy / girl sheets (more stylised?); keep Shape mode as a "Cartoon shapes" base?; creatures:
   ogre / goblin enough, or digitigrade legs / extra arms / tails now? After the OK: build A1-A4, then redo the Clothes Editor mockup
   (world styles: Middle Eastern / European / Western, garment shape editing, patterns + brush texture).
+
+### Merged outlines test BUILD (2026-12-23; owner: "Build the outline test on one body ... we will create 360 views, add animations,
+### 3D motions, I don't want anything to break")
+  Decision: DRAW-TIME ONLY joint merge (no boolean union baked into data): nothing in the geometry, rig, keys, views or saved drawings
+  changes, so 360 views, library / 3D motions, morphing turns and Apply keep working; old characters have no notes and draw as before.
+  - core/outlineMerge.ts (new): JointMerge note on an OUTLINE shape {by: neighbour part group, at: group whose units hold the joint, x, y,
+    r}; jointMaskItems(scene, shape, W) = the neighbour's shapes limited to the joint circle (MaskItem.clip), used as an inverted mask:
+    the line is hidden only inside the neighbour AND near the joint. Notes go both ways, so draw order (near / far arm, every view) does
+    not matter. Lines away from joints stay (arm crossing in front, legs crossing). rig.olMerge = false switches it off (setOutlineMerge).
+  - render/raster.ts: MaskItem.clip (a circle the item is limited to); render/renderer.ts: a shape with extra.jm and no other mask gets
+    the joint mask each frame (from the posed scene; values rounded for stable raster keys; shadows skip it).
+  - bodyCreator/toRig.ts: addJointNotes on "Arm/Leg/Hand R|L line", "Neck line", "Torso line": torso <-> legs (hip, r = max(1.8 x hip
+    width, 0.32 T)), torso <-> arms (shoulder, 1.25 x shoulder width), torso <-> neck, arm <-> hand (wrist). Joint = the joining bone's
+    front rest start in its part group's units (the group follows the bone, so the circle follows every pose / view).
+    Also: sleeves / trousers a hair (1 unit) wider than the skin and clothes.ts "Top" only down to the hem (both removed light / red
+    hairlines at shared edges that the old part borders used to hide).
+  - UI: Face › 🙂 Face Creator card: "Merged outlines at joints" checkbox when a Character Creator character is picked (data-olmerge).
+    Guide ch-charcreator: new entry "Merged outlines at joints" (3 examples).
+  - Tests: tests/unit/outlineMerge.test.ts (3: notes on outlines only, both ways, valid ids; library walk x 9 views incl. mirrors x 3
+    bodies: masks finite, every circle on its note's joint, joint = posed bone start in views 0-180; off = no mask; stick person has no
+    notes; Apply builds fresh notes) + bodyRig 7 + bodyClothes 6 + bodyCreator 7 + characterCreator 6 = 29 / 29; tsc clean.
+    Browser (scratchpad olm/shots.cjs + film.cjs, real app renderer): switch off / on by real mouse ok; Theo / Lena / Nico in 5 views
+    before / merged (Tooner2_merged_outline_before_after.png) and a library walk while turning 360 (Tooner2_merged_outline_walk_turn.mp4),
+    0 page errors.
+  - FOUND (not caused by this, not fixed): in mirror views (225-315) with a library walk pose, a posed arm's DRAWING sits 4-7 units off
+    its bone's start (Theo / Big Mo arm R at 225); the merge circle follows the drawing, so it looks right. Worth a look in the rig later.
+  - NOT DONE / NOT TESTED: no true union / rounded fillet at joints (the joint crease keeps its shape; Clipper2 union + grow / shrink is the
+    next step if wanted); hand-made / imported characters get no notes yet (needs a way to pick joint pairs, e.g. from bones); 3D motions
+    (fbMotion) not run in a test (they pose the same bones as the library walk); FFD-bent parts use the unbent shape for the mask;
+    performance with many characters not measured (masked outlines re-raster when the pose changes); full suite / Electron not run.
+  NEXT: owner's verdict; then the body rebuild to match the references (outline-curve based), with these merged outlines.

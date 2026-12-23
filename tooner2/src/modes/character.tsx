@@ -44,6 +44,7 @@ import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
 import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
+import { setOutlineMerge } from "../core/outlineMerge";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
@@ -988,6 +989,7 @@ function Panel() {
 // the character as named head layers that turn in 360
 function FaceCreatorCard({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), pick = sel[0] ?? id, tg = targetOf(sc, pick), made = !!faceParamsFor(sc, pick);
+  const ch0 = pick ? charOf(sc, pick) : null, bodyCh = ch0 && (ch0.extra as { bodyCreator?: unknown } | undefined)?.bodyCreator ? ch0 : null;      // a Character Creator body: merged outlines switch
   const what = tg.kind === "none" ? "Nothing picked: the face becomes an object of its own (or ➕ New character in the window)." : tg.kind === "replace" ? `${tg.name}: ✔ Put on replaces its stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...).` : tg.kind === "rig" ? `${tg.name}: the face goes on its head bone (Whole head hides the old head drawing; Face only puts the features on it).` : `${tg.name}: the face goes on this object and moves with it (Face only = eyes, brows, nose, mouth; Whole head = a full head).`;
   return <div className="fc-card">
     <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
@@ -995,6 +997,7 @@ function FaceCreatorCard({ id }: { id: Id | null }) {
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
       <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views, then ➕ New character or ✔ Apply it to the picked character (rigged: library motions, 360 Turn)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
     </div>
+    {bodyCh ? <label className="prop chk" data-olmerge="1" title="Body parts that meet at a joint (hips, shoulders, neck, wrists) show one outer outline there; lines away from the joints stay. Drawing only: the shapes, bones, keys and views are not changed."><input type="checkbox" checked={rigOf(bodyCh)?.olMerge !== false} onChange={(e) => S().setScene(setOutlineMerge(S().doc.scene, bodyCh.id, e.target.checked), e.target.checked ? "Merged outlines on" : "Merged outlines off")} /><span>Merged outlines at joints</span></label> : null}
   </div>;
 }
 // the active tool's own options, wherever that tool is used (Liquify modes / size / strength, brush settings, transform)

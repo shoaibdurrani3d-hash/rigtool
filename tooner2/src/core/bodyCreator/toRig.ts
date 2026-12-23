@@ -13,6 +13,7 @@ import { bendPreset } from "../bend";
 import { add, prj, silhouettePts, type V3 } from "./geom3";
 import { below, capsule, ccw, cutLine, dense, resample, type P2 } from "./shape2";
 import { cuffLayer, legCloth, skirtClothes, torsoClothes, type CLayer } from "./clothes";
+import type { JointMerge } from "../outlineMerge";
 import { buildStandin, type StandIn } from "./standin";
 import { handShape, shoeHull } from "./draw";
 import type { BodyParams } from "./params";
@@ -61,7 +62,7 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       // arm: ink under the skin, sleeve over it (fraction "sleeve" along the arm)
       const c = S.arms[s], pts = c.pts.map(pj), full = capsule(pts, c.w, 0, 1), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
       layer(arm, 0, `Arm ${s} line`, ink, inkS, v, { sp: [full], closed: true }); layer(arm, 1, `Arm ${s} skin`, P.skin, null, v, { sp: [full], closed: true });
-      if (P.top.sleeve > 0.01) layer(arm, 2, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w, 0, Math.min(1, P.top.sleeve))], closed: true });
+      if (P.top.sleeve > 0.01) layer(arm, 2, `Sleeve ${s}`, P.top.col, null, v, { sp: [capsule(pts, c.w.map((w) => w + 1), 0, Math.min(1, P.top.sleeve))], closed: true });      // a hair wider than the skin: no light rim at the shared edge
       if (P.top.sleeve > 0.08 && P.top.cuff === "on") put(arm, 3, cuffLayer(`Cuff ${s}`, pts, c.w, P.top.sleeve, P.top.acc, P), v);
       depth[`arm${s}`] = prj(c.pts[0], v).d;
       // hand: palm + fingers (one shape of several outlines, ink copy under it)
@@ -73,7 +74,7 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
       const lp = g.pts.map(pj), lf = capsule(lp, W, 0, 1), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
       layer(leg, 0, `Leg ${s} line`, ink, inkS, v, { sp: [lf], closed: true }); layer(leg, 1, `Leg ${s} skin`, P.skin, null, v, { sp: [lf], closed: true });
-      if (bl > 0.01) layer(leg, 2, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W, 0, Math.min(1, bl))], closed: true });
+      if (bl > 0.01) layer(leg, 2, `${P.bottom.type === "shorts" ? "Shorts" : "Trousers"} ${s}`, P.bottom.col, null, v, { sp: [capsule(lp, W.map((w) => w + 1), 0, Math.min(1, bl))], closed: true });
       if (bl > 0.08 && P.bottom.cuff === "on") put(leg, 3, cuffLayer(`Cuff ${s}`, lp, W, bl, P.bottom.acc, P), v);
       depth[`leg${s}`] = prj(g.pts[0], v).d;
       // shoe: fill, sole (below the sole line), sole line, outline
@@ -106,7 +107,7 @@ interface Built { nodes: SceneNode[]; parts: RigPart[]; ids: Map<string, Id>; sk
 function buildNodes(P: BodyParams, cid: Id, rig: Rig, head: boolean): Built {
   const def = bodyRigDef(P, { head }), r = { ...rig, bones: def.bones }, MV = new Map(SLOTS.map((v) => [v, poseBones({ ...r, view: v, pose: {}, fw: {}, z: {} }, v)])), M0 = MV.get(0)!;
   const frame = (bone: string, v: Slot): Aff => affMul(M0.get(bone)!, affInv(MV.get(v)!.get(bone)!));      // a view's drawing -> the part's own space
-  const nodes: SceneNode[] = [], parts: RigPart[] = [], ids = new Map<string, Id>(), skins: [Id, string[]][] = [];
+  const nodes: SceneNode[] = [], parts: RigPart[] = [], ids = new Map<string, Id>(), skins: [Id, string[]][] = [], outlines = new Map<string, Id>();
   for (const p of def.parts) {
     const gid = uid("g"), g: SceneNode = { id: gid, kind: "group", name: p.name, parent: cid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: [] } as SceneNode;
     nodes.push(g); ids.set(p.key, gid); parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!), ...(p.key === "skirt" ? { cover: "legs" as const } : {}) }); if (p.skin) skins.push([gid, p.skin]);
@@ -114,9 +115,28 @@ function buildNodes(P: BodyParams, cid: Id, rig: Rig, head: boolean): Built {
       const views = Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: pieceD(l.geo[v]!, frame(p.bone, v)) } as Geom])) as Views, sid = uid("p");
       const n: ShapeNode = { id: sid, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: views[0]!, fill: l.fill ? { type: "solid", color: l.fill } : null, stroke: l.stroke ? { ...l.stroke } : null, extra: { views } as never };
       nodes.push(n); (g as SceneNode & { children: Id[] }).children.push(sid);
+      if (/^(Arm|Leg|Hand) [RL] line$|^Neck line$|^Torso line$/.test(l.name)) outlines.set(p.key, sid);      // the part's outline (merged at joints)
     }
   }
+  addJointNotes(P, def, nodes, ids, outlines);
   return { nodes, parts, ids, skins, def };
+}
+/** merged outlines (core/outlineMerge.ts): the outline shape of each part hides its line inside the part it joins, near that joint
+ *  (hips, shoulders, neck base, wrists); the joint = the joining bone's start in the front rest, in its part group's units */
+function addJointNotes(P: BodyParams, def: BodyRigDef, nodes: SceneNode[], ids: Map<string, Id>, outlines: Map<string, Id>) {
+  const rest = new Map(def.bones.map((b) => [b.id, b.rest[0]])), S = def.S, notes = new Map<string, JointMerge[]>();
+  const note = (line: string, by: string, at: string, bone: string, r: number) => {
+    const b = rest.get(bone), byId = ids.get(by), atId = ids.get(at); if (!b || !byId || !atId || !outlines.has(line) || !(r > 0)) return;
+    const l = notes.get(line) ?? []; l.push({ by: byId, at: atId, x: b.x, y: b.y, r }); notes.set(line, l);
+  };
+  const hipR = Math.max(P.leg.w[0] * 1.8, Math.abs(S.T) * 0.32), shR = P.arm.w[0] * 1.25, nkR = P.neck.w * S.hh * 1.7, wrR = P.hand.size * S.hh * 0.45;
+  for (const s of ["R", "L"] as const) {
+    note("torso", `leg${s}`, `leg${s}`, `th${s}`, hipR); note(`leg${s}`, "torso", `leg${s}`, `th${s}`, hipR);
+    note("torso", `arm${s}`, `arm${s}`, `ua${s}`, shR); note(`arm${s}`, "torso", `arm${s}`, `ua${s}`, shR);
+    note(`arm${s}`, `hand${s}`, `hand${s}`, `ha${s}`, wrR); note(`hand${s}`, `arm${s}`, `hand${s}`, `ha${s}`, wrR);
+  }
+  note("torso", "neck", "neck", "neck", nkR); note("neck", "torso", "neck", "neck", nkR);
+  for (const [k, jm] of notes) { const id = outlines.get(k)!, i = nodes.findIndex((n) => n.id === id); if (i >= 0) nodes[i] = { ...nodes[i], extra: { ...(nodes[i].extra as object), jm } as never } as SceneNode; }
 }
 const orderOf = (b: Built, extraHead: Id[] = []): Partial<Record<Slot, Id[]>> => Object.fromEntries(SLOTS.map((v) => [v, [...b.def.order[v].map((k) => b.ids.get(k)!).filter(Boolean), ...extraHead]])) as never;
 /** arms / legs bend at the elbow / knee (smooth binding, the Elbow bend: a clear joint, as Max and Mia) */
