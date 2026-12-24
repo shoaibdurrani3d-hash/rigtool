@@ -1,6 +1,6 @@
 // ------------------------------------------------------------------ the Blend tab and tool: which parts melt together, and how
 const AUTO0={on:true,col:"same",r:34};let grp=null,newG=[];
-const auto=()=>S.auto??=clone(AUTO0),blends=()=>S.blend??=[],G_=()=>blends().find(g=>g.id===grp),inMode=p=>p&&(p.m==="body")===(S.mode==="body")||p&&p.id==="neck"&&S.mode==="body";
+const auto=()=>S.auto??=clone(AUTO0),blends=()=>S.blend??=[],G_=()=>blends().find(g=>g.id===grp),inMode=p=>p&&p.m===curM()||p&&p.id==="neck"&&S.mode==="body";
 const showG=()=>blends().filter(g=>g.parts.some(id=>inMode(part(id))));
 function dropFrom(id){for(const g of blends())if(g.parts.includes(id)){g.parts=g.parts.filter(p=>p!==id);if(g.fr)delete g.fr[id];if(g.b)(S.noB??=[]).push(id)}S.blend=blends().filter(g=>g.b||g.parts.length>1)}
 function makeG(ids,o={}){ids.forEach(dropFrom);const g={...clone(BLEND0),r:auto().r,...o,id:nid(),n:ids.map(i=>part(i).n).slice(0,2).join(" + "),parts:ids};blends().push(g);grp=g.id;return g}
