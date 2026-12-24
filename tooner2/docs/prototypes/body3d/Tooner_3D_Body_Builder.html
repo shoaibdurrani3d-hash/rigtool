@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tooner 3D body builder</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#232227;color:#e8e6e0;display:flex;min-height:100vh}#side{width:340px;padding:14px 16px;flex:none}#main{flex:1;background:#ece6d8;color:#333;padding:14px;min-width:0}
+h1{font-size:17px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 6px;color:#9fd3dc}#info{color:#aaa;font-size:12.5px}label{display:grid;grid-template-columns:130px 1fr 38px;gap:8px;align-items:center;margin:6px 0}input[type=range]{width:100%;accent-color:#3f93a3}output{text-align:right;color:#bbb}
+button{background:#3a3940;color:#eee;border:0;border-radius:6px;padding:8px 11px;font:inherit;cursor:pointer;margin:0 6px 6px 0}button.on,button.go{background:#3f8e98}button:disabled{opacity:.45;cursor:default}
+#pv{height:46vh;display:flex;justify-content:center}#pv svg{height:100%}#sheet{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px;border-top:2px solid #d9d2c2;padding-top:10px}figure{margin:0;text-align:center}figure svg{height:40vh}.hint{color:#a9a69c;font-size:12.5px;line-height:1.4}
+@media(max-width:820px){body{flex-direction:column}#side{width:100%}}</style></head><body>
+<div id="side"><h1>3D body builder</h1><div id="info"></div><h2>Base model</h2><button class="on">Thick-line comic</button><h2>Shape</h2><div id="sl"></div><button id="rnd">Random</button><h2>Detail</h2><div id="det"></div>
+<h2>Turn the preview</h2><label><span>Angle</span><input type="range" id="ang" min="0" max="360" step="5" value="25"><output id="angv">25°</output></label>
+<h2>Views for 360 animation</h2><button id="go" class="go">Make 5 views</button><button id="save" disabled>Save sheet (one SVG)</button><button id="save1" disabled>Save 5 SVG files</button><p class="hint">0°, 45°, 90°, 135° and 180° are drawn from the same 3D model, so they always match. The other side (225° to 315°) is the mirror image.</p></div>
+<div id="main"><div id="pv"></div><div id="sheet"></div></div><script type="module">// 3D BASE MODELS for cartoon bodies. A part = a LOFT: cross-sections (superellipses: round .. boxy) along an axis, set from a designed front
+// outline (half widths) and side outline (half depths). A base model = parts + materials, driven by a few sliders. Detail preset = how many
+// segments (low-poly .. smooth). Units: feet on y = 0, y up, x to the character's left (screen right from the front), z toward the viewer.
+const lerp=(a,b,t)=>a+(b-a)*t;
+const cr=(a,b,c,d,t)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+const DETAIL={ "Low-poly":{seg:8,sub:1,flat:true}, "Medium":{seg:14,sub:2,flat:false}, "Smooth":{seg:36,sub:6,flat:false} };
+// stations: [{p:[x,y,z], rx, rz, n?}] in order along the part; u, v = the section's side / depth directions; mat(t, point) -> material name
+function loft(M,name,stations,o={}){ const {seg,sub}=M.detail, u=o.u||[1,0,0], v=o.v||[0,0,1], K=stations, n=K.length, S=[];
+  for(let i=0;i<n-1;i++) for(let s=0;s<sub;s++){ const t=s/sub, a=K[Math.max(0,i-1)], b=K[i], c=K[i+1], d=K[Math.min(n-1,i+2)], f=k=>cr(a[k],b[k],c[k],d[k],t), g=k=>cr(a.p[k],b.p[k],c.p[k],d.p[k],t);
+      S.push({p:[g(0),g(1),g(2)],rx:Math.max(.01,Math.min(Math.max(b.rx,c.rx)*1.08,f("rx"))),rz:Math.max(.01,Math.min(Math.max(b.rz,c.rz)*1.08,f("rz"))),n:lerp(b.n||2,c.n||2,t),t:(i+t)/(n-1)}); }
+  S.push({...K[n-1],n:K[n-1].n||2,t:1}); const base=M.V.length/3, part=M.parts.push(name)-1;
+  for(const st of S) for(let j=0;j<seg;j++){ const a=j/seg*Math.PI*2, c=Math.cos(a), s=Math.sin(a), e=2/st.n, x=st.rx*Math.sign(c)*Math.abs(c)**e, z=st.rz*Math.sign(s)*Math.abs(s)**e; M.V.push(st.p[0]+u[0]*x+v[0]*z,st.p[1]+u[1]*x+v[1]*z,st.p[2]+u[2]*x+v[2]*z); }
+  const c0=M.V.length/3; M.V.push(...S[0].p); const c1=c0+1; M.V.push(...S[S.length-1].p);
+  const tri=(a,b,c,t)=>{ const y=(M.V[a*3+1]+M.V[b*3+1]+M.V[c*3+1])/3, m=typeof o.mat==="function"?o.mat(t,[(M.V[a*3]+M.V[b*3]+M.V[c*3])/3,y,(M.V[a*3+2]+M.V[b*3+2]+M.V[c*3+2])/3]):o.mat; M.T.push(a,b,c); M.TM.push(M.mats.indexOf(m)); M.TP.push(part); };
+  for(let i=0;i<S.length-1;i++) for(let j=0;j<seg;j++){ const a=base+i*seg+j, b=base+i*seg+(j+1)%seg, c=a+seg, d=b+seg, t=(S[i].t+S[i+1].t)/2; tri(a,b,d,t); tri(a,d,c,t); }
+  for(let j=0;j<seg;j++){ tri(c0,base+(j+1)%seg,base+j,0); tri(c1,base+(S.length-1)*seg+j,base+(S.length-1)*seg+(j+1)%seg,1); } }
+const ball=(M,name,c,r,mat,k=5)=>{ const st=[]; for(let i=0;i<=k;i++){ const a=i/k*Math.PI, s=Math.sin(a); st.push({p:[c[0],c[1]-Math.cos(a)*r[1],c[2]],rx:Math.max(.02,s*r[0]),rz:Math.max(.02,s*r[2])}); } loft(M,name,st,{mat}); };
+
+const COMIC={ name:"Thick-line comic", sliders:[["height","Height",.75,1.3,1],["build","Build (thin to chunky)",-1,1,0],["belly","Belly",0,1,.15],["head","Head size",.7,1.3,1],["limb","Arm and leg thickness",.7,1.5,1]],
+  colours:{skin:"#f3c6a5",shirt:"#e0563f",trousers:"#4a6fa5",shoe:"#e0563f",sole:"#f4f0e6",hair:"#7a4a2a",white:"#ffffff",dark:"#1c1513",mouth:"#8c2f2a"}, ink:"#16110f", inkW:2.6, innerW:1.7 };
+function buildComic(P,detailName="Smooth"){ const M={V:[],T:[],TM:[],TP:[],parts:[],mats:Object.keys(COMIC.colours),detail:DETAIL[detailName]}, h=P.height, B=1+.24*P.build, g=P.belly, hs=P.head, L=P.limb;
+  const foot=12, leg=78*h, crotch=foot+leg, tl=70*h, sh=crotch+tl-8, bx=n=>({n});
+  // torso: trousers below the T-shirt's hem, shirt above; a soft bean with a belly
+  const T=[[crotch-9,22+g*3,15+g*4,g*2],[crotch-3,26+g*7,17+g*9,g*4],[crotch+tl*.3,27+g*11,18+g*13,g*7],[crotch+tl*.62,26.5+g*3,16.5+g*4,g*2],[sh-6,25,13.5,0],[sh+1,19,11,0],[sh+6,9,7.5,0]];
+  const hem=crotch+tl*(.16-g*.06), at=y=>{ let i=1; while(i<T.length-1&&T[i][0]<y) i++; const a=T[i-1], b=T[i], t=(y-a[0])/(b[0]-a[0]); return [y,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t]; }, st=(q,k=1)=>({p:[0,q[0],q[3]],rx:q[1]*B*k,rz:q[2]*B*k,n:2.5});
+  loft(M,"hips",[st(T[0]),st(T[1]),st(at(hem)),st(at(hem+3),.97)],{mat:"trousers"}); loft(M,"torso",[st(at(hem-.5),1.035),st(at(hem+4),1.03),...T.filter(q=>q[0]>hem+6).map(q=>st(q))],{mat:"shirt"});
+  loft(M,"neck",[{p:[0,sh+2,0],rx:8.5,rz:8},{p:[0,sh+16,1],rx:8,rz:7.6}],{mat:"skin"});
+  for(const s of [1,-1]){
+    // leg (jeans) and a big sneaker turned a little outward
+    const hx=s*Math.max(12.5*B,10*L+2.4); loft(M,"leg"+s,[{p:[hx,crotch+2,0],rx:12.2*L*Math.sqrt(B),rz:13*L*Math.sqrt(B)},{p:[hx+s*.6,foot+leg*.5,.5],rx:10*L,rz:10.4*L},{p:[hx+s*1.2,foot+6,0],rx:9.2*L,rz:9.6*L},{p:[hx+s*1.2,foot-2,0],rx:9*L,rz:9.4*L}],{mat:"trousers"});
+    const a=s*14*Math.PI/180, f=[Math.sin(a),0,Math.cos(a)], sd=[Math.cos(a),0,-Math.sin(a)], o=[hx+s*1.2,0,0], at=(d,y)=>[o[0]+f[0]*d,y,o[2]+f[2]*d];
+    loft(M,"shoe"+s,[{p:at(-13,6.4),rx:.3,rz:.3},{p:at(-11.5,6.6),rx:8.6,rz:6.4,n:2.6},{p:at(-2,8),rx:10.4,rz:8,n:2.6},{p:at(12,7.4),rx:11.6,rz:7.4,n:2.8},{p:at(25,6.4),rx:11.8,rz:6.4,n:2.8},{p:at(33,5.6),rx:8.6,rz:5.4,n:2.4},{p:at(35.5,5.2),rx:.3,rz:.3}],{u:sd,v:[0,1,0],mat:"shoe"});
+    loft(M,"sole"+s,[{p:at(-13.4,1.7),rx:.3,rz:.3},{p:at(-12,1.7),rx:9.4,rz:1.7,n:4},{p:at(-2,1.7),rx:11.2,rz:1.7,n:4},{p:at(12,1.7),rx:12.4,rz:1.7,n:4},{p:at(25,1.7),rx:12.6,rz:1.7,n:4},{p:at(33.6,1.7),rx:9.2,rz:1.7,n:4},{p:at(36.2,1.7),rx:.3,rz:.3}],{u:sd,v:[0,1,0],mat:"sole"});
+    // arm: T-shirt sleeve, bare forearm, a chunky four-finger hand (palm toward the body)
+    const an=s*7*Math.PI/180, d=[Math.sin(an),-Math.cos(an),0], u=[Math.cos(an),Math.sin(an),0], S=[s*(23.5*B+5),sh-5,0], al=(34+32)*h, pt=k=>[S[0]+d[0]*k,S[1]+d[1]*k,S[2]+d[2]*k], slv=20*h;
+    loft(M,"sleeve"+s,[{p:pt(-5),rx:.4,rz:.4},{p:pt(-2),rx:9.6*L,rz:9.8*L},{p:pt(slv*.55),rx:9.8*L,rz:10*L},{p:pt(slv),rx:10*L,rz:10.2*L},{p:pt(slv+.6),rx:7*L,rz:7.2*L}],{u,mat:"shirt"});
+    loft(M,"arm"+s,[{p:pt(slv-4),rx:7.2*L,rz:7.4*L},{p:pt(al*.5),rx:6.9*L,rz:7.1*L},{p:pt(al*.62),rx:7.3*L,rz:7.6*L},{p:pt(al-3),rx:6*L,rz:6.3*L},{p:pt(al+1),rx:5.6*L,rz:6*L}],{u,mat:"skin"});
+    const W=pt(al), hp=(k,z,x=0)=>[W[0]+d[0]*k+u[0]*x,W[1]+d[1]*k+u[1]*x,W[2]+z], hk=1.15*Math.sqrt(L);
+    loft(M,"palm"+s,[{p:hp(-2,0),rx:4.6*hk,rz:5.6*hk},{p:hp(5*hk,.6),rx:5.4*hk,rz:9*hk,n:2.5},{p:hp(12*hk,.8),rx:5.2*hk,rz:9.6*hk,n:2.6},{p:hp(15.5*hk,.8),rx:3.6*hk,rz:8.6*hk,n:2.6}],{u,mat:"skin"});
+    [-6.4,-2.2,2,6.2].forEach((z,i)=>{ const l=(i===0||i===3?9:11.5)*hk, r=2.55*hk; loft(M,"finger"+s+i,[{p:hp(12.5*hk,z*hk),rx:r,rz:r},{p:hp(14*hk+l*.55,z*hk*1.04,-s*.8),rx:r,rz:r},{p:hp(14*hk+l,z*hk*1.05,-s*2.2),rx:r*.9,rz:r*.9},{p:hp(14*hk+l+2,z*hk*1.05,-s*2.6),rx:.3,rz:.3}],{u,mat:"skin"}); });
+    loft(M,"thumb"+s,[{p:hp(3*hk,7*hk),rx:2.9*hk,rz:2.9*hk},{p:hp(8*hk,12.5*hk,-s*1.5),rx:2.9*hk,rz:2.9*hk},{p:hp(13.5*hk,14.2*hk,-s*3),rx:2.6*hk,rz:2.6*hk},{p:hp(15.5*hk,14.4*hk,-s*3.4),rx:.3,rz:.3}],{u,mat:"skin"});
+  }
+  // head: big, a little wider at the cheeks; ears, nose, eyes, brows, mouth; hair = a cap and a back shell
+  const Hh=118*hs, Hw=52*hs, Hd=49*hs, c=sh+13+Hh/2, hy=k=>c+k*Hh;
+  loft(M,"head",[[-.5,.1,.1],[-.47,.5,.52],[-.36,.82,.84],[-.16,1,.98],[.1,.98,1],[.3,.9,.95],[.43,.62,.7],[.5,.1,.12]].map(([k,x,z])=>({p:[0,hy(k),0],rx:Hw*x,rz:Hd*z,n:2.25})),{mat:"skin"});
+  for(const s of [1,-1]){ ball(M,"ear"+s,[s*(Hw+2.5*hs),hy(-.07),-3*hs],[5*hs,12*hs,8*hs],"skin"); ball(M,"eye"+s,[s*17*hs,hy(.05),Hd*.9],[10.5*hs,13.5*hs,6*hs],"white"); ball(M,"pupil"+s,[s*15.4*hs,hy(.04),Hd*.9+4.6*hs],[4.4*hs,6.2*hs,2.6*hs],"dark"); ball(M,"brow"+s,[s*17.5*hs,hy(.215),Hd*.9],[11*hs,2.6*hs,4*hs],"hair"); }
+  ball(M,"nose",[0,hy(-.07),Hd*.98],[7*hs,6.4*hs,7.5*hs],"skin"); for(let i=-3;i<=3;i++) ball(M,"mouth"+i,[i*4.2*hs,hy(-.27)-(9-i*i)*.45*hs,Hd*(.9-Math.abs(i)*.022)],[3.6*hs,2.3*hs,4*hs],"mouth",3);
+  loft(M,"hairTop",[[.3,.96,.99],[.36,.93,.97],[.44,.74,.8],[.52,.48,.54],[.56,.1,.12]].map(([k,x,z])=>({p:[0,hy(k),-1.5*hs],rx:Hw*x*1.06,rz:Hd*z*1.06,n:2.25})),{mat:"hair"});
+  loft(M,"hairBack",[[-.3,.5,.4],[-.2,.96,.78],[.05,1.05,.9],[.26,1.04,.92],[.36,.8,.7]].map(([k,x,z])=>({p:[0,hy(k),-Hd*.2],rx:Hw*x,rz:Hd*z,n:2.3})),{mat:"hair"});
+  for(let i=-2;i<=2;i++) ball(M,"fringe"+i,[i*10.5*hs,hy(.335),Hd*.8-Math.abs(i)*4*hs],[7.4*hs,(i%2?8:6)*hs,6*hs],"hair",4);
+  M.height=hy(.56); M.V=new Float32Array(M.V); return M; }
+// MODEL -> VIEWS -> SVG. A view = orthographic z-buffer image (material + depth + light per pixel), then vectorised: colour areas, shadow
+// areas and the ink (a band along every silhouette, material edge and depth step) are traced with marching squares and written as paths.
+
+function raster(M,deg,S=3){ const th=deg*Math.PI/180, c=Math.cos(th), s=Math.sin(th), V=M.V, n=V.length/3, X=new Float32Array(n), Y=new Float32Array(n), Z=new Float32Array(n); let x0=1e9,x1=-1e9;
+  for(let i=0;i<n;i++){ const x=V[i*3], z=V[i*3+2]; X[i]=x*c+z*s; Z[i]=-x*s+z*c; Y[i]=V[i*3+1]; if(X[i]<x0)x0=X[i]; if(X[i]>x1)x1=X[i]; }
+  const pad=8, ox=Math.max(-x0,x1)+pad, W=Math.ceil(ox*2*S), H=Math.ceil((M.height+pad*2)*S), mat=new Int8Array(W*H).fill(-1), dep=new Float32Array(W*H).fill(-1e9), lit=new Float32Array(W*H), T=M.T, L=[-.45,.5,.74];
+  // vertex normals (smooth light) unless the preset is faceted
+  const N=new Float32Array(n*3); for(let t=0;t<T.length;t+=3){ const a=T[t],b=T[t+1],d=T[t+2], ux=X[b]-X[a],uy=Y[b]-Y[a],uz=Z[b]-Z[a],vx=X[d]-X[a],vy=Y[d]-Y[a],vz=Z[d]-Z[a], nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; for(const i of [a,b,d]){ N[i*3]+=nx; N[i*3+1]+=ny; N[i*3+2]+=nz; } }
+  const lv=new Float32Array(n); for(let i=0;i<n;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; lv[i]=(N[i*3+2]<0?-1:1)*(N[i*3]*L[0]+N[i*3+1]*L[1]+N[i*3+2]*L[2])/l; }
+  for(let t=0;t<T.length;t+=3){ const a=T[t],b=T[t+1],d=T[t+2], ax=(X[a]+ox)*S, ay=(M.height+pad-Y[a])*S, bx=(X[b]+ox)*S, by=(M.height+pad-Y[b])*S, cx=(X[d]+ox)*S, cy=(M.height+pad-Y[d])*S, ar=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax); if(Math.abs(ar)<1e-9) continue;
+    let fl=0; if(M.detail.flat){ const ux=X[b]-X[a],uy=Y[b]-Y[a],uz=Z[b]-Z[a],vx=X[d]-X[a],vy=Y[d]-Y[a],vz=Z[d]-Z[a]; let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; if(nz<0){nx=-nx;ny=-ny;nz=-nz;} fl=(nx*L[0]+ny*L[1]+nz*L[2])/l; }
+    const i0=Math.max(0,Math.floor(Math.min(ax,bx,cx))), i1=Math.min(W-1,Math.ceil(Math.max(ax,bx,cx))), j0=Math.max(0,Math.floor(Math.min(ay,by,cy))), j1=Math.min(H-1,Math.ceil(Math.max(ay,by,cy))), m=M.TM[t/3];
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const px=i+.5, py=j+.5, w0=((bx-px)*(cy-py)-(by-py)*(cx-px))/ar, w1=((cx-px)*(ay-py)-(cy-py)*(ax-px))/ar, w2=1-w0-w1; if(w0<-1e-4||w1<-1e-4||w2<-1e-4) continue; const z=Z[a]*w0+Z[b]*w1+Z[d]*w2, o=j*W+i; if(z>dep[o]){ dep[o]=z; mat[o]=m; lit[o]=M.detail.flat?fl:lv[a]*w0+lv[b]*w1+lv[d]*w2; } } }
+  return {W,H,S,mat,dep,lit,ox,top:M.height+pad}; }
+// loops of the zero level of a field (inside = negative), smoothed; corner: 0 smooth .. 1 straight runs (low-poly)
+function loops(F,W,H,smooth=2){ const pts=new Map(), link=new Map(), key=(i,j,h)=>(j*(W+1)+i)*2+h, ip=(i,j,i2,j2)=>{ const a=F[j*W+i], b=F[j2*W+i2], t=a/(a-b); return [i+(i2-i)*t+.5,j+(j2-j)*t+.5]; };
+  const E=(i,j,e)=>e===0?key(i,j,0):e===1?key(i+1,j,1):e===2?key(i,j+1,0):key(i,j,1), PT=(i,j,e)=>e===0?ip(i,j,i+1,j):e===1?ip(i+1,j,i+1,j+1):e===2?ip(i,j+1,i+1,j+1):ip(i,j,i,j+1), add=(i,j,a,b)=>{ const A=E(i,j,a),B=E(i,j,b); if(!pts.has(A))pts.set(A,PT(i,j,a)); if(!pts.has(B))pts.set(B,PT(i,j,b)); (link.get(A)||link.set(A,[]).get(A)).push(B); (link.get(B)||link.set(B,[]).get(B)).push(A); };
+  const TB=[[],[[3,0]],[[0,1]],[[3,1]],[[1,2]],[[3,0],[1,2]],[[0,2]],[[3,2]],[[2,3]],[[2,0]],[[0,1],[2,3]],[[2,1]],[[1,3]],[[1,0]],[[0,3]],[]];
+  for(let j=0;j<H-1;j++) for(let i=0;i<W-1;i++){ const c=(F[j*W+i]<0?1:0)|(F[j*W+i+1]<0?2:0)|(F[(j+1)*W+i+1]<0?4:0)|(F[(j+1)*W+i]<0?8:0); if(c&&c<15) for(const [a,b] of TB[c]) add(i,j,a,b); }
+  const out=[], seen=new Set(); for(const s0 of link.keys()){ if(seen.has(s0)) continue; const Lp=[]; let cur=s0, prev=-1; while(cur!==undefined&&!seen.has(cur)){ seen.add(cur); Lp.push(pts.get(cur)); const nb=link.get(cur), nx=nb[0]!==prev&&!seen.has(nb[0])?nb[0]:nb[1]; prev=cur; cur=nx; } if(Lp.length>=8){ let Q=Lp; for(let k=0;k<smooth;k++){ const n=Q.length; Q=Q.map((q,i)=>{ const a=Q[(i+n-1)%n], b=Q[(i+1)%n]; return [(a[0]+2*q[0]+b[0])/4,(a[1]+2*q[1]+b[1])/4]; }); } out.push(Q); } }
+  return out; }
+const dpR=(P,tol)=>{ const keep=new Uint8Array(P.length); keep[0]=keep[P.length-1]=1; const st=[[0,P.length-1]]; while(st.length){ const [a,b]=st.pop(); let mx=0,mi=-1; const ax=P[a][0],ay=P[a][1],ex=P[b][0]-ax,ey=P[b][1]-ay,l=Math.hypot(ex,ey)||1; for(let i=a+1;i<b;i++){ const d=Math.abs((P[i][0]-ax)*ey-(P[i][1]-ay)*ex)/l; if(d>mx){mx=d;mi=i;} } if(mx>tol){ keep[mi]=1; st.push([a,mi],[mi,b]); } } return P.filter((q,i)=>keep[i]); };
+const simp=(Q,tol)=>{ if(Q.length<8) return Q; let b=0,md=-1; for(let i=0;i<Q.length;i++){ const d=(Q[i][0]-Q[0][0])**2+(Q[i][1]-Q[0][1])**2; if(d>md){md=d;b=i;} } return [...dpR(Q.slice(0,b+1),tol).slice(0,-1),...dpR([...Q.slice(b),Q[0]],tol).slice(0,-1)]; };
+// closed loop -> path: straight runs (faceted) or smooth curves through the kept points
+function path(Q,S,flat,poly){ if(poly&&!flat){ const P=simp(Q,.3); return "M"+P.map(q=>(q[0]/S).toFixed(2)+" "+(q[1]/S).toFixed(2)).join("L")+"Z"; } const P=simp(Q,flat?1.5:.4).map(q=>[q[0]/S,q[1]/S]), n=P.length; if(n<3) return ""; const f=v=>v.toFixed(2); if(flat) return "M"+P.map(q=>f(q[0])+" "+f(q[1])).join("L")+"Z";
+  const tan=i=>{ const a=P[(i+n-1)%n], b=P[i], c=P[(i+1)%n], l1=Math.hypot(b[0]-a[0],b[1]-a[1])||1, l2=Math.hypot(c[0]-b[0],c[1]-b[1])||1, d1=[(b[0]-a[0])/l1,(b[1]-a[1])/l1], d2=[(c[0]-b[0])/l2,(c[1]-b[1])/l2]; if(d1[0]*d2[0]+d1[1]*d2[1]<.72) return [0,0]; const w=l1+l2; return [(d1[0]*l2+d2[0]*l1)/w,(d1[1]*l2+d2[1]*l1)/w]; };
+  let s="M"+f(P[0][0])+" "+f(P[0][1]); for(let i=0;i<n;i++){ const a=P[i], b=P[(i+1)%n], Lk=Math.hypot(b[0]-a[0],b[1]-a[1])/3, t0=tan(i), t1=tan((i+1)%n); s+="C"+f(a[0]+t0[0]*Lk)+" "+f(a[1]+t0[1]*Lk)+" "+f(b[0]-t1[0]*Lk)+" "+f(b[1]-t1[1]*Lk)+" "+f(b[0])+" "+f(b[1]); } return s+"Z"; }
+const blur=(F,W,H,r)=>{ const G=new Float32Array(F.length); for(let p=0;p<2;p++){ const A=p?G:F, B=p?F:G; for(let j=0;j<H;j++) for(let i=0;i<W;i++){ let s=0,c=0; for(let k=-r;k<=r;k++){ const x=p?i:i+k, y=p?j+k:j; if(x>=0&&x<W&&y>=0&&y<H){ s+=A[y*W+x]; c++; } } B[j*W+i]=s/c; } } return F; };
+function dist(E,W,H){ const D=new Float32Array(W*H).fill(1e6); for(let i=0;i<W*H;i++) if(E[i]) D[i]=0; for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const o=j*W+i; let d=D[o]; if(i>0) d=Math.min(d,D[o-1]+1); if(j>0){ d=Math.min(d,D[o-W]+1); if(i>0) d=Math.min(d,D[o-W-1]+1.414); if(i<W-1) d=Math.min(d,D[o-W+1]+1.414); } D[o]=d; }
+  for(let j=H-1;j>=0;j--) for(let i=W-1;i>=0;i--){ const o=j*W+i; let d=D[o]; if(i<W-1) d=Math.min(d,D[o+1]+1); if(j<H-1){ d=Math.min(d,D[o+W]+1); if(i<W-1) d=Math.min(d,D[o+W+1]+1.414); if(i>0) d=Math.min(d,D[o+W-1]+1.414); } D[o]=d; } return D; }
+function viewSvg(M,deg,o={}){ const st=o.style||COMIC, R=raster(M,deg,o.S||4), {W,H,S,mat,dep,lit}=R, flat=M.detail.flat, names=M.mats, out=[], mix=(c,k)=>"#"+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*k).toString(16).padStart(2,"0")).join("");
+  for(let m=0;m<names.length;m++){ const F=new Float32Array(W*H); let any=false; for(let i=0;i<W*H;i++){ if(mat[i]===m){ F[i]=1; any=true; } } if(!any) continue; if(!flat) blur(F,W,H,1); for(let i=0;i<W*H;i++) F[i]=.5-F[i];
+    const d=loops(F,W,H,flat?0:2).map(Q=>path(Q,S,flat,true)).join(""); if(d) out.push(`<path d="${d}" fill="${st.colours[names[m]]}" stroke="${st.colours[names[m]]}" stroke-width=".8" fill-rule="evenodd" data-mat="${names[m]}"/>`);
+    if(o.shade!==false&&!["white","dark","mouth","sole"].includes(names[m])){ const G=new Float32Array(W*H); for(let i=0;i<W*H;i++) G[i]=mat[i]===m&&lit[i]<(flat?.12:.1)?1:0; blur(G,W,H,flat?1:3); for(let i=0;i<W*H;i++) G[i]=mat[i]===m?.5-G[i]:.5; const ds=loops(G,W,H,flat?0:3).filter(Q=>Q.length>14).map(Q=>path(Q,S,flat,true)).join(""); if(ds) out.push(`<path d="${ds}" fill="${mix(st.colours[names[m]],.8)}" fill-rule="evenodd" data-shade="${names[m]}"/>`); } }
+  // ink: outer + material edges (thick), depth steps inside one material (thinner)
+  const E1=new Uint8Array(W*H), E2=new Uint8Array(W*H), thr=1.5; for(let j=0;j<H;j++) for(let i=0;i<W;i++){ const p=j*W+i, a=mat[p]; for(const q of [i<W-1?p+1:-1,j<H-1?p+W:-1]){ if(q<0) continue; const b=mat[q]; if(a<0&&b<0) continue; if((a<0)!==(b<0)){ E1[p]=E1[q]=1; } else if(a!==b){ const sm=(x,y)=>(names[x]==="shoe"&&names[y]==="sole")||(names[x]==="white"&&names[y]==="dark"); if(sm(a,b)||sm(b,a)) E2[p]=E2[q]=1; else E1[p]=E1[q]=1; } else if(Math.abs(dep[p]-dep[q])>thr) E2[dep[p]>dep[q]?q:p]=1; } }
+  const D1=dist(E1,W,H), D2=dist(E2,W,H), F=new Float32Array(W*H), h1=(o.inkW??st.inkW)*S/2, h2=(o.innerW??st.innerW)*S/2; for(let i=0;i<W*H;i++) F[i]=Math.min(D1[i]-h1,D2[i]-h2);
+  const di=loops(F,W,H,flat?1:4).map(Q=>path(Q,S,flat)).join(""); out.push(`<path d="${di}" fill="${st.ink}" fill-rule="evenodd" data-ink="1"/>`);
+  return {svg:out.join(""),w:W/S,h:H/S}; }
+const VIEWS=[0,45,90,135,180];
+function sheet(M,o={}){ const vs=(o.views||VIEWS).map(a=>({a,...viewSvg(M,a,o)})), gap=10, w=vs.reduce((s,v)=>s+v.w+gap,gap), h=Math.max(...vs.map(v=>v.h))+26; let x=gap; const cells=vs.map(v=>{ const s=`<g transform="translate(${x.toFixed(1)} ${(h-26-v.h).toFixed(1)})" data-view="${v.a}">${v.svg}</g><text x="${(x+v.w/2).toFixed(1)}" y="${h-8}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#444">${v.a}°</text>`; x+=v.w+gap; return s; });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" width="${(w*(o.zoom||2)).toFixed(0)}" height="${(h*(o.zoom||2)).toFixed(0)}"><rect width="100%" height="100%" fill="${o.bg||"#ece6d8"}"/>${cells.join("")}</svg>`; }
+// Page: sliders -> 3D base model -> front preview while dragging -> one click: 5 views as SVG.
+const $=q=>document.querySelector(q); let P=Object.fromEntries(COMIC.sliders.map(s=>[s[0],s[4]])), det="Smooth", views=null, timer=0;
+const model=(d)=>buildComic(P,d||det);
+function preview(){ const M=model(det==="Smooth"?"Medium":det), v=viewSvg(M,+$("#ang").value,{S:3}); $("#pv").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${v.w} ${v.h}">${v.svg}</svg>`; $("#info").textContent=`${COMIC.name} · ${det} · ${(M.T.length/3).toLocaleString()} triangles`; }
+function make(){ $("#go").disabled=true; $("#go").textContent="Drawing 5 views..."; setTimeout(()=>{ const M=model(); views=VIEWS.map(a=>({a,...viewSvg(M,a,{S:4})})); $("#sheet").innerHTML=views.map(v=>`<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${v.w} ${v.h}">${v.svg}</svg><figcaption>${v.a}°</figcaption></figure>`).join(""); $("#go").disabled=false; $("#go").textContent="Make 5 views"; $("#save").disabled=$("#save1").disabled=false; },30); }
+const dl=(name,text)=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"image/svg+xml"})); a.download=name; a.click(); };
+$("#sl").innerHTML=COMIC.sliders.map(([k,n,a,b,d])=>`<label><span>${n}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step=".01" value="${d}"><output>${d.toFixed(2)}</output></label>`).join("");
+document.querySelectorAll("[data-k]").forEach(e=>e.oninput=()=>{ P[e.dataset.k]=+e.value; e.nextElementSibling.textContent=(+e.value).toFixed(2); preview(); });
+$("#det").innerHTML=Object.keys(DETAIL).map(d=>`<button data-d="${d}" class="${d===det?"on":""}">${d}</button>`).join(""); document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ det=b.dataset.d; document.querySelectorAll("[data-d]").forEach(x=>x.classList.toggle("on",x===b)); preview(); });
+$("#ang").oninput=()=>{ $("#angv").textContent=$("#ang").value+"°"; preview(); }; $("#go").onclick=make;
+$("#save").onclick=()=>{ const M=model(); dl("character_5_views.svg",sheet(M,{S:4,zoom:2})); }; $("#save1").onclick=()=>views.forEach((v,i)=>setTimeout(()=>dl(`character_${String(v.a).padStart(3,"0")}.svg`,`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${v.w} ${v.h}" width="${v.w*3}" height="${v.h*3}">${v.svg}</svg>`),i*250));
+$("#rnd").onclick=()=>{ for(const [k,n,a,b] of COMIC.sliders){ P[k]=a+Math.random()*(b-a); const e=document.querySelector(`[data-k="${k}"]`); e.value=P[k]; e.nextElementSibling.textContent=P[k].toFixed(2); } preview(); };
+preview(); window.__b3={P,make,get views(){return views;}};
+</script></body></html>

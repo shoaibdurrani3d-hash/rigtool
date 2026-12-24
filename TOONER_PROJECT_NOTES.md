@@ -3837,3 +3837,15 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   Checked in a browser: 7 styles x 3 corner shapes, 763 body / outfit / random slider combinations, picture replacement, save / open / undo: no errors.
   KNOWN: sleeve end band shades a little differently from the blended top; sharp / bevel on clothes simplifies fills and lines separately (small
   mismatches possible); loose or open tops are not blended (old join); front view only; no bones; not in the app.
+
+### 3D BODY BUILDER, first step: thick-line comic (2026-12-24; owner: "create this model in 3d ... different style of cartoon character base 3d models
+### that I can via sliders set and get views from"; "build the first step for thick-line comic"; "if it failed then we will remove all the character
+### creator system from app and use the one cartoon animator uses")
+  docs/prototypes/body3d (no outside models): mesh.mjs = lofts (superellipse sections along an axis, from a front and a side outline) -> triangle mesh;
+  buildComic(sliders, detail) = the thick-line comic base (torso, hips, neck, legs, shoes + soles, sleeves, arms, palms, 4 fingers, thumb, head, ears,
+  nose, eyes, brows, mouth, hair); 5 sliders (height, build, belly, head, limb); DETAIL Low-poly / Medium / Smooth. render.mjs = orthographic z-buffer per
+  view (material, depth, light) -> marching squares -> SVG: colour areas, shadow areas, ink (thick on silhouettes and material edges, thinner on depth
+  steps). page.js + build.mjs -> Tooner_3D_Body_Builder.html (sliders, presets, turn preview, Make 5 views, save sheet / 5 SVG files).
+  Checked in a browser (scratchpad fc/b3t.cjs): preview, 5 views, save, 25 random slider sets, every slider at both ends in 3 presets: no errors.
+  NOT DONE: head is a simple 3D stand-in (not the Face Creator head); SVG = traced shapes per view, not yet the app's same-points-per-region turn format;
+  one style; no clothes choice; no bones; not in the app. Owner's verdict on this sheet decides: continue 3D, or drop the creator for the CTA system.
