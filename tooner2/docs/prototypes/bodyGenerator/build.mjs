@@ -1,6 +1,8 @@
 // node build.mjs -> Tooner_Body_Generator.html (one file, no network)
-import fs from "fs"; const strip=f=>fs.readFileSync(new URL(f,import.meta.url),"utf8").replace(/^import .*$/mg,"").replace(/^export /mg,"");
-const code=strip("curves.mjs")+strip("figure.mjs")+fs.readFileSync(new URL("app.js",import.meta.url),"utf8");
+import fs from "fs"; import { buildSync } from "esbuild"; import { fileURLToPath } from "url"; const strip=f=>fs.readFileSync(new URL(f,import.meta.url),"utf8").replace(/^import .*$/mg,"").replace(/^export /mg,"");
+// the app's own face generator, bundled as window.FC (faceHead, HUMAN_STARTS, randomHuman)
+const fc=buildSync({entryPoints:[fileURLToPath(new URL("faceHead.ts",import.meta.url))],bundle:true,format:"iife",globalName:"FC",write:false,minify:true,logLevel:"error"}).outputFiles[0].text;
+const code=strip("curves.mjs")+strip("figure.mjs")+strip("natural.mjs")+fs.readFileSync(new URL("app.js",import.meta.url),"utf8");
 const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tooner body generator</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#232227;color:#e8e6e0;display:flex;height:100vh}#left{flex:1;min-width:0;display:flex;flex-direction:column;background:#ece6d8}#st{flex:1;min-height:0;cursor:pointer}#st svg{width:100%;height:100%}#st [data-piece]:hover{filter:brightness(1.07)}
 #bar{display:flex;gap:6px;padding:8px;background:#d9d2c2;flex-wrap:wrap;align-items:center}#err{color:#a4201f;font-weight:600}#side{width:400px;display:flex;flex-direction:column}#tabs{display:flex}#tabs button{flex:1;border-radius:0;padding:12px 4px;background:#2d2c32;font-weight:600}#tabs button.on{background:#3f8e98}#pn{overflow:auto;padding:10px 14px 30px;flex:1}
@@ -11,5 +13,5 @@ details{border-top:1px solid #3a3940;padding:4px 0}summary{cursor:pointer;paddin
 @media(max-width:820px){body{flex-direction:column}#left{flex:none;height:50vh}#side{width:100%;flex:1;min-height:0}}</style></head><body>
 <div id="left"><div id="bar"><button id="bundo">Undo</button><button id="bsave">Save character</button><button id="bopen">Open</button><button id="bsvg">Save SVG</button><button id="bpng">Save PNG</button><input type="file" id="fopen" accept=".json" hidden><span id="err"></span></div><div id="st"></div></div>
 <div id="side"><div id="tabs"><button data-t="body">Body</button><button data-t="clothes">Clothes</button><button data-t="part">Selected part</button></div><div id="pn"></div></div>
-<script type="module">${code.replace(/<\/script/g,"<\\/script")}</script></body></html>`;
+<script>${fc.replace(/<\/script/g,"<\\/script")}</script><script type="module">${code.replace(/<\/script/g,"<\\/script")}</script></body></html>`;
 fs.writeFileSync(new URL("Tooner_Body_Generator.html",import.meta.url),html); console.log("built",(html.length/1024|0)+" KB");

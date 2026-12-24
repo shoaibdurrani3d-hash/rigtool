@@ -3806,3 +3806,15 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   - Tested in a browser (scratchpad t2.cjs): picture fills the hand's place and follows arm length / arms out, print cut to a shirt, SVG shoes, add pieces +
     range, save / open / undo, SVG + PNG export, 9 bodies x 19 outfits + 250 random slider sets with no NaN / error.
   NOT DONE: front view only; no bones / animation; not in the app (the app still has the traced tall.json); pictures are placed in the part's box, not bent.
+
+### BODY GENERATOR v3: the body is drawn in the FACE GENERATOR's style, with the real face on it (2026-12-24; owner: "still not the level I want, the
+### face generator we have is good ... you are not providing a good character body creator")
+  Finding: v1 / v2 bodies were a different art style from the Face Creator (thick black line, flat colour, noodle limbs + giant hands from one reference
+  sheet). The Face Creator draws thin outlines in a deep tone of each fill, cel / soft shading with a light side, natural proportions.
+  docs/prototypes/bodyGenerator: figure.mjs body style values lineMode auto (inkOf(fill)) / black, lineVar, shade none / cel / cel 2 tones / soft, shadeStr,
+  lightX (a shadow overlay per piece, clipped to it), hands natural (4 fingers) / cartoon; st.head = the real face (faceHead.ts: Face Creator render with
+  layers -> hair behind the body + face in front, its own neck / shirt left out). natural.mjs bodyForFace(head): proportions from the face's gender / age /
+  weight, style from the face's skin / outline / lineVar / shade / shadeStr / lightX, neck top = the face's neck. build.mjs bundles the Face Creator
+  (esbuild, window.FC). Page: Body tab > Face (14 start faces, Random face, Fit body to face) + "Drawing style" group.
+  Checked in a browser: 14 start faces + 40 random faces with fitted bodies, the earlier 421 combinations, picture replacement, save / open: no errors.
+  NOT DONE: front view only, no bones, not in the app; cel shading on wide merged sleeves makes hard bands; the T-shirt's round neck reads as a V.
