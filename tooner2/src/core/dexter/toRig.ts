@@ -249,7 +249,7 @@ function build(D: DexData, cid: Id): Built {
     let mainV: Views | null = null, mainAt: Partial<Record<Slot, Prim>> = {};
     lineUp(lists, first).forEach((m, i) => {
       const r = m.ref, views: Views = {}; let any: Slot | null = null; for (const v of SLOTS) { const p = m.at[v]; if (p && !p.img) { views[v] = { type: "path", d: xfPath(p.d, frame(o.bone, v)) }; any ??= v; } else views[v] = null; }
-      const kd = r.main && b.place.cont === "body" ? SLOTS.map((v) => (views[v] ? D.kinds?.[v]?.[b.id] ?? null : null)) : undefined, raw = SLOTS.map((v) => (views[v] as { d: string } | null)?.d ?? (r.main ? o.fillIn?.[v] ?? null : null)), ag = o.head ? { d: sameWay(raw), k: null } : agree(raw, kd); SLOTS.forEach((v, q) => { if (ag.d[q]) views[v] = { type: "path", d: ag.d[q]! }; });
+      const kd = r.main && b.place.cont === "body" ? SLOTS.map((v) => (views[v] ? D.kinds?.[v]?.[b.id] ?? null : null)) : undefined, raw = SLOTS.map((v) => (views[v] as { d: string } | null)?.d ?? (r.main ? o.fillIn?.[v] ?? null : null)), ag = o.head ? { d: sameWay(raw), k: null } : /^hand_/.test(b.place.key) /* a hand keeps every point: read again corner to corner, its fingertips turned into spikes */ ? { d: sameWay(raw), k: kd?.find((q, z) => !!q && !!raw[z]) ?? null } : agree(raw, kd); SLOTS.forEach((v, q) => { if (ag.d[q]) views[v] = { type: "path", d: ag.d[q]! }; });
       let near: Slot[] | null = null;
       if (o.smooth && r.main) { mainV = views; mainAt = m.at; }
       else if (o.smooth && (mainV ?? o.follow) && !r.img) { const MV2: Views = (mainV ?? o.follow)!, at = m.at; if (mainV && SLOTS.every((v) => !at[v] || (!!mainAt[v] && at[v]!.d === mainAt[v]!.d))) for (const v of SLOTS) views[v] = MV2[v] ?? null;

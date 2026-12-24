@@ -39,6 +39,11 @@ describe("Dexter characters in Tooner", () => {
       expect(worst).toBeLessThan(9);      // (of 300: the character's height)
       expect(shown(at(C.scene, C.id, { view: 90, hl: 0 }), C.id, "iris_l")).toBe(true); expect(shown(at(C.scene, C.id, { view: 120, hl: 0 }), C.id, "iris_l")).toBe(false); expect(shown(at(C.scene, C.id, { view: 180, hl: 0 }), C.id, "mouth")).toBe(false); }
   });
+  it("arms, legs, hands and shoes never get thin between two angles, and a hand keeps its round fingertips", () => {
+    const width = (s: Scene, name: string) => { const g = named(s, M.id, name), n = under(s, g).filter((q) => q.visible && q.fill && !/line/.test(q.name))[0], b = geomBox(n.geom); return b.x1 - b.x0; }, all = Array.from({ length: 37 }, (_, i) => at(M.scene, M.id, { view: i * 5, hl: 0 }));
+    for (const name of ["arm_L", "arm_R", "leg_L", "leg_R", "hand_L", "hand_R", "shoe_L", "shoe_R"]) all.forEach((s, i) => { const k = Math.min(3, Math.floor((i * 5) / 45)); expect(width(s, name), `${name} at ${i * 5}`).toBeGreaterThan(0.85 * Math.min(width(all[k * 9], name), width(all[(k + 1) * 9], name))); });
+    const pts = (g: unknown) => ((g as { d: string }).d.match(/[CL]/g) ?? []).length, v = (under(M.scene, named(M.scene, M.id, "hand_L"))[0].extra as { views: Record<number, unknown> }).views, own = /<path d="([^"]+)" fill="#/.exec(man.views[0].find((q) => q[0] === "handL")![1])![1]; expect(pts(v[0])).toBe((own.match(/[CL]/g) ?? []).length);
+  });
   it("exactly half way between two angles the drawings and the layer order agree (no face over the hair at 112.5)", () => {
     for (const v of [22.5, 67.5, 112.5, 157.5]) { const a = at(M.scene, M.id, { view: v, hl: 0 }), b = at(M.scene, M.id, { view: v - 0.01, hl: 0 }), vis = (s: Scene) => under(s, M.id).filter((q) => q.visible).map((q) => q.id); expect(vis(a)).toEqual(vis(b)); }
   });
