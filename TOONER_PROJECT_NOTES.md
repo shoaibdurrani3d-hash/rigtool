@@ -3783,3 +3783,10 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   - Not done (next steps of the plan): 360 Creator for body parts (step 2), body morph sliders (3), Composer / parts library (4), the
     other reference bases (5). His hair / face are Max's (the Face Creator gives faces); the side / back views are generated from the
     model, not drawn by a person (step 2 is where they get fixed by hand).
+
+### BODY GENERATOR, front view (2026-12-24; owner: "just create a good body generator, leave the face alone", "just make the front view, do not copy the view of the character")
+  docs/prototypes/bodyGenerator: front.mjs `body(params)` -> SVG from DESIGNED CURVES driven by numbers (not traced, not SDF / ellipsoids: both looked like dummies
+  and were rejected), curves.mjs (smooth curve, tapered brush line), build.mjs -> Tooner_Body_Generator.html (sliders, 6 bodies, clothes, colours, random, save SVG).
+  Look rules: sleeve and torso are one colour with no line over the shoulder, inner arm line open and tapered from the armpit, hand = one shape + tapered finger
+  lines, few fold lines. Head = placeholder (the app's face generator). Checked in a browser: slider extremes, 300 random bodies, no errors.
+  NOT DONE: not in the app yet (needs parts + bones + the face generator's head); front view only. The traced tall.json base in the app is to be replaced by this.
