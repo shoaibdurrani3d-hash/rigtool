@@ -48,7 +48,7 @@ import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type MaskItem, type RasterBump, type RasterJob, type RasterMask } from "./raster";
 import { Post, lookActive } from "./post";
 import { GPU_MAX, GpuRaster, gpuCan, type GpuJob } from "./gpuRaster";
-import { GpuSoft, gpuSoftCan } from "./gpuSoft";
+import { GpuSoft, gpuSoftCan, twice } from "./gpuSoft";
 import { loadTipImg, tipImgReady } from "../core/brushEngine";
 
 export interface View { cx: number; cy: number; zoom: number }      // world point at the canvas centre, CSS px per world unit
@@ -862,7 +862,7 @@ export class Renderer {
     const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape)$/;
     // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
     // 2a) GPU vector raster: every changed shape it can draw (solid fills / strokes, any outline) goes into its atlas slot NOW, on the GPU
-    let gpuN = 0, cpuJobs = jobs;      // (gradients, blur, masks: gpuSoft.ts)
+    let gpuN = 0, cpuJobs = jobs;      // (gradients, blur, masks and small shapes with thin lines: gpuSoft.ts)
     if (this.gpu && this.gpuOn && jobs.length) {
       const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [], soft: GpuJob[] = [];
       for (const j of jobs) {
@@ -873,7 +873,7 @@ export class Renderer {
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(mq.pw, mq.ph);
         if (!slot) { rest.push(j); continue; }
         this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;
-        (plain ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
+        (plain && !(this.soft && twice(j, mq.k, mq.pw, mq.ph)) ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
       }
       if (list.length + soft.length) {
         const all = [...list, ...soft]; this.ensureLayers(Math.max(...all.map((q) => q.page)) + 1);

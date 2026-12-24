@@ -56,6 +56,8 @@ interface Piece { x: number; y: number; w: number; h: number; s: number; sig: nu
 interface Item { q: GpuJob; col: Piece; msk: Piece | null; out: [number, number] }
 /** a blurred piece is drawn smaller, so the blur needs few steps */
 const small = (sig: number) => Math.max(1, sig / 2.5);
+/** a sharp piece is drawn twice as big and averaged down (16 samples per pixel): with 4 samples a line thinner than a pixel looked dotted */
+export const twice = (j: RasterJob, k: number, pw: number, ph: number) => pw * 2 + 4 <= SCR && ph * 2 + 4 <= SCR && (j.stroke && j.stroke.width > 0 ? j.stroke.width * k < 2.5 : pw * ph < 20000);
 
 export class GpuSoft {
   private paint: WebGLProgram; private blur: WebGLProgram; private comp: WebGLProgram; private vao: WebGLVertexArrayObject; private vbo: WebGLBuffer;
@@ -78,7 +80,7 @@ export class GpuSoft {
     let batch: Item[] = [], C: Shelf = { x: 0, y: 0, h: 0 }, M: Shelf = { x: 0, y: 0, h: 0 }, O: Shelf = { x: 0, y: 0, h: 0 };
     const flush = () => { if (batch.length) this.flush(batch, atlas, unit); batch = []; C = { x: 0, y: 0, h: 0 }; M = { x: 0, y: 0, h: 0 }; O = { x: 0, y: 0, h: 0 }; };
     for (const q of list) {
-      const j = q.job, sc = (j.blur ?? 0) * q.k, sm = (j.mask?.items[0]?.blur ?? 0) * q.k, kc = small(sc), km = small(sm), mg = sm > 0.05 ? Math.ceil((sm / km) * 2.8) : 0, size = (k: number, e = 0): [number, number] => [Math.ceil(q.pw / k) + 1 + 2 * e, Math.ceil(q.ph / k) + 1 + 2 * e];
+      const j = q.job, sc = (j.blur ?? 0) * q.k, sm = (j.mask?.items[0]?.blur ?? 0) * q.k, big = twice(j, q.k, q.pw, q.ph) ? 0.5 : 1, kc = sc > 0.05 ? small(sc) : big, km = sm > 0.05 ? small(sm) : big, mg = sm > 0.05 ? Math.ceil((sm / km) * 2.8) : 0, size = (k: number, e = 0): [number, number] => [Math.ceil(q.pw / k) + 1 + 2 * e, Math.ceil(q.ph / k) + 1 + 2 * e];
       for (let t = 0; t < 2; t++) {
         const c = place(C, ...size(kc)), m = j.mask ? place(M, ...size(km, mg)) : [0, 0], o = place(O, q.pw, q.ph); if (!c || !m || !o) { if (t) break; flush(); continue; }
         const pc = (xy: number[], k: number, sig: number, e = 0): Piece => { const [w, h] = size(k, e); return { x: xy[0], y: xy[1], w, h, s: k, sig: sig / k, mg: e }; };
@@ -115,6 +117,9 @@ export class GpuSoft {
     gl.useProgram(this.paint); gl.uniform1f(this.u(this.paint, "uS"), 2 / SCR); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW); let mx = 0, my = 0;
     list.forEach(({ p }, i) => { gl.scissor(p.x, p.y, p.w, p.h); mx = Math.max(mx, p.x + p.w); my = Math.max(my, p.y + p.h); for (const d of D[i]) this.one(d); });
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.base.msFb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, mx, my, 0, 0, mx, my, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // one pixel read back from the copy, on the GPU: the masks clear the same buffer right after the colours, and under load that clear could
+    // reach the copy (whole sheets of colours came out empty when several canvases drew at once). Do not remove.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.T[2].tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, 1, 1);
   }
   private one(d: Draw) {
     const gl = this.gl; gl.colorMask(false, false, false, false); gl.stencilFunc(gl.ALWAYS, 1, 0xff);
