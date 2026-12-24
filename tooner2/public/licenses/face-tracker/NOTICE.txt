@@ -1,0 +1,8 @@
+Face tracker used by Webcam Face
+
+1. MediaPipe Tasks Vision 0.10.21 (npm package @mediapipe/tasks-vision: the engine, JavaScript + WebAssembly)
+2. MediaPipe Face Landmarker model, float16, version 1 (face_landmarker.task: face detector, face mesh, blendshapes)
+   https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+
+Copyright The MediaPipe Authors. Licensed under the Apache License, Version 2.0 (LICENSE-APACHE-2.0.txt in this folder).
+Both are used unchanged. They run on this computer only; no picture and no data is sent anywhere.
