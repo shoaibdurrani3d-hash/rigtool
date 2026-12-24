@@ -3818,3 +3818,22 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   (esbuild, window.FC). Page: Body tab > Face (14 start faces, Random face, Fit body to face) + "Drawing style" group.
   Checked in a browser: 14 start faces + 40 random faces with fitted bodies, the earlier 421 combinations, picture replacement, save / open: no errors.
   NOT DONE: front view only, no bones, not in the app; cel shading on wide merged sleeves makes hard bands; the T-shirt's round neck reads as a V.
+
+### BODY GENERATOR v4: STYLES, SDF blending, corner shapes, outfit libraries (2026-12-24; owner: "more better"; "add countries dress, make a library,
+### from fields cloths, body shapes smoother ... good hands and feet with front side"; "SDF with better blending options"; "a way to create sharp corner,
+### bevel shape and full smooth shape characters ... create characters by categorising them by their styles" + 5 style sheets = reference only)
+  docs/prototypes/bodyGenerator:
+  - styles.mjs STYLES (7): Natural, Soft and round, Thick-line comic, Thick-line sitcom, Angular action, Angular fashion, Retro flat graphic. A style =
+    proportions + corner shape + blending + line + shading + the face settings (start face + faceSet) + a start outfit; styleBody(name, head).
+  - sdf2d.mjs sdfUnion(shapes with a blend radius each) -> grid distance, smooth minimum, marching squares, smoothed loops. figure.mjs body.blend = 1:
+    piece "skin" = torso + neck + legs + feet (+ bare arms) as ONE blended shape (fill, shading, outline); the old skin pieces become unseen click shapes
+    with only their detail lines. Closed tops: body + sleeves blended into one fill (g._sdf), the sleeve piece keeps its lines + an end band over the arm.
+    Sliders: blendShoulder / Neck / Hip / Ankle / Cloth, smooth.
+  - corner: smooth / bevel / sharp + cornerAmt (cornered(): Douglas-Peucker to straight runs, bevel cuts the corners) for every fill, line and loop.
+  - anatomy (outer / inner contours of bare legs and arms differ), highlight, castShadow (a piece's shadow on the pieces under it, clipped to them),
+    fold shadows, chin shadow, underwear top with a bust, feet front / side (front foot + front shoes), natural 4-finger hand.
+  - Clothes never narrower than the limb (sleeves + arm wraps add armX, trousers + leg wraps use legO / legI).
+  - OUTFIT_GROUPS: Everyday (22), Countries (18), Work and uniforms (17), all lists of the same pieces.
+  Checked in a browser: 7 styles x 3 corner shapes, 763 body / outfit / random slider combinations, picture replacement, save / open / undo: no errors.
+  KNOWN: sleeve end band shades a little differently from the blended top; sharp / bevel on clothes simplifies fills and lines separately (small
+  mismatches possible); loose or open tops are not blended (old join); front view only; no bones; not in the app.
