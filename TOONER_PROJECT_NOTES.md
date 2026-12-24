@@ -3893,3 +3893,11 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   a screenshot of every panel; the tests passed while one button covered the whole window.
 - Checked: bodyFaces, bodyRig, bodyClothes, bodyCreator, characterCreator, handShapes, turnFit, outlineMerge(+Body), composer, myChars tests; random clicks;
   walk in 6 views (Big Mo, Nico, Theo); new / apply / undo / mode switch in the browser.
+
+## 2026-12-24 (later) Character Creator: 360 window, styles, Dexter-style generator
+- `src/ui/bodyStudio.tsx` = what "Slider mode" opens (base, parts, morph, 360 Creator, onto the canvas; Blender keys G / R / S; layer order per angle; hand / foot sheets). The old window is "Classic slider window". CSS prefix `bst-` (`bs-` belongs to the brush panel).
+- `core/bodyCreator/edits.ts`: hand edits per part + angle over the sliders; parents carry children (`parentOf`). `sheets.ts`: hands / feet from SVG sheets (`addPremade` for new sets). `core/turnAnims.ts`: turn animations (Pose > Turn presets). Heads turn on past the side until the back takes over (`Head360.over`).
+- `core/faceCreator/styles.ts`: looks inside the realistic engine. OWNER: the default face generator is good for realistic faces only; other themes need their OWN generator with their OWN settings (he sends references one style at a time).
+- **Dexter-style cartoon** (his first theme): `core/faceCreator/dexter.ts` (faces; `look: "dexter"`, same named layers as the engine) and `core/bodyCreator/dexBody.ts` (bodies). Rule: a basic SHAPE per part + FFD-like modifiers; 26 head silhouettes drawn in 3/4 with the same points (mixable), hair = top + fringe + sides + back, one or two features far out of proportion, 3D look = soft shades over the flat shapes (`soft3d`). He rejected a first version whose heads were one shape with small changes ("all identical"): keep silhouettes really different. The reference sheets are guidance only, never traced or committed.
+- STATUS: mockup sent for approval. The generator draws front to 3/4; still to do after his OK: side, 3/4 back and back views, the panels in both windows, the rig, the style's 360 extras, guide entries.
+
