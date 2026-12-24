@@ -2,21 +2,22 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
-import { affApply, type Aff } from "../../src/core/geom";
-import { atRest, openPart, packPart, parsePart, PART_SLOTS, recolorSlot, skinOf, slotColors, slotParts, swapParts, type PartSlot } from "../../src/core/composer";
+import { affApply, geomBox, type Aff } from "../../src/core/geom";
+import { atRest, faceOf, isStick, openPart, packPart, parsePart, PART_SLOTS, putFace, recolorSlot, skinOf, slotColors, slotParts, swapParts, type PartSlot } from "../../src/core/composer";
 import { applyRigs, poseBones, rigOf, setRig, SLOTS } from "../../src/core/rig";
 import { applyLibAnim, type MotionLib } from "../../src/core/motionLib";
 import { applyPose } from "../../src/core/anim";
 import { addBaseChar, type BaseCharData } from "../../src/modes/baseChars";
-import { importCharacter } from "../../src/modes/character";
-import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
+import { addStickPerson } from "../../src/core/stickPerson";
+import { engine, HUMAN_STARTS, CREATURE_STARTS, randomHuman, type FaceParams } from "../../src/core/faceCreator";
+import { fcHeadOf } from "../../src/core/faceCreator/toScene";
 import type { Id, Scene, SceneNode } from "../../src/core/types";
 import MAX from "../../src/data/chars/max.json";
 import MIA from "../../src/data/chars/mia.json";
 import LIB from "../../src/data/stickrigLib.json";
 
 type C = { scene: Scene; id: Id }; let max: C, mia: C, svg: C;
-beforeAll(() => { const e = () => ({ ...emptyScene(), anim: newAnim() }); max = addBaseChar(e(), MAX as unknown as BaseCharData, 500, 800); mia = addBaseChar(e(), MIA as unknown as BaseCharData, 0, 0); const b = importCharacter(e(), BASE_CHARACTER_SVG, "biped"); svg = { scene: b.scene, id: b.id! }; });
+beforeAll(() => { const e = () => ({ ...emptyScene(), anim: newAnim() }); max = addBaseChar(e(), MAX as unknown as BaseCharData, 500, 800); mia = addBaseChar(e(), MIA as unknown as BaseCharData, 0, 0); svg = addStickPerson(e(), 400, 800, 300); });
 const kids = (s: Scene, id: Id) => (s.nodes[id] as SceneNode & { children: Id[] }).children;
 const slots = PART_SLOTS.map((q) => q.id);
 // nothing in the character points at a node that is gone
@@ -62,7 +63,7 @@ describe("composer", () => {
     const c = slotColors(max.scene, max.id, "body")[0], re = recolorSlot(max.scene, max.id, "body", c, "#112233"); expect(slotColors(re, max.id, "body")[0]).toBe("#112233"); expect(slotColors(re, max.id, "body")).not.toContain(c);
     const lines = (q: Scene) => new Set(subtree(q, slotParts(q, max.id, "body")[0].node, []).map((x) => q.nodes[x]).flatMap((n) => (n.kind === "shape" && n.stroke ? [n.stroke.color] : []))); expect([...lines(re)]).not.toEqual([...lines(max.scene)]);
   });
-  it("an imported SVG character: every slot both ways; legs with no hips piece keep this character's hips", () => {
+  it("another kind of character (stick person): every slot both ways; legs with no hips piece keep this character's hips", () => {
     for (const slot of slots) { const x = swapParts(max.scene, max.id, svg.scene, svg.id, slot), y = swapParts(svg.scene, svg.id, max.scene, max.id, slot); sound(x, max.id); sound(y, svg.id); for (const v of SLOTS) applyRigs(setRig(x, max.id, (r) => ({ ...r, view: v }))); }
     const x = swapParts(max.scene, max.id, svg.scene, svg.id, "legs"); expect(slotParts(x, max.id, "legs").some((p) => p.bone === "hips")).toBe(true);
   });
@@ -73,5 +74,38 @@ describe("composer", () => {
       const f = (s: Scene) => slotParts(s, max.id, slot).map((q) => [q.bone, q.bind.map((v) => +v.toFixed(4)), subtree(atRest(s, max.id), q.node, []).filter((x) => { const n = atRest(s, max.id).nodes[x]; return n.kind === "shape" && n.visible; }).length]); expect(f(a)).toEqual(f(b)); expect(slotColors(a, max.id, slot)).toEqual(slotColors(b, max.id, slot));
     }
     expect(parsePart("{}")).toBeNull();
+  });
+  // ---- faces: from the Face Creator
+  const P = (i: number): FaceParams => ({ ...engine().defaults(), ...HUMAN_STARTS[i].p, kind: "human" }), vis = (s: Scene, q: Id) => s.nodes[q].visible, by = (s: Scene, id: Id, n: string) => kids(s, id).find((q) => s.nodes[q].name === n)!;
+  const at = (s: Scene, id: Id, v: number) => applyRigs(setRig(s, id, (r) => ({ ...r, view: v })));
+  it("a Face Creator face replaces the head: the face from the front, the back of the head from behind, long hair behind the body", () => {
+    for (const c of [max, mia, svg]) { const s = putFace(c.scene, c.id, P(5)), id = c.id; sound(s, id); expect(faceOf(s, id)!.hairStyle).toBe(P(5).hairStyle); expect(fcHeadOf(s, id)).toBe(by(s, id, "head"));
+      for (const v of [0, 45, 90, -45, -90, 100]) { const q = at(s, id, v); expect([vis(q, by(q, id, "head")), vis(q, by(q, id, "hair_back")), vis(q, by(q, id, "head_back"))], `view ${v}`).toEqual([true, true, false]); }
+      for (const v of [135, 180, -135, 225, 120]) { const q = at(s, id, v); expect([vis(q, by(q, id, "head")), vis(q, by(q, id, "hair_back")), vis(q, by(q, id, "head_back"))], `view ${v}`).toEqual([false, false, true]); }
+      const k = kids(s, id); expect(k.indexOf(by(s, id, "hair_back"))).toBe(0); }
+  });
+  it("another face in the same place and size, again and again; the body has the face's skin colour; expressions work", () => {
+    let s = max.scene; const box = () => { const h = s.nodes[by(s, max.id, "head")], skin = subtree(s, h.id).map((q) => s.nodes[q]).find((n) => n.name === "Skin")!; return geomBox((skin as SceneNode & { geom: Parameters<typeof geomBox>[0] }).geom); }, ws: number[] = [];
+    for (const i of [0, 2, 8, 12, 0]) { s = putFace(s, max.id, P(i)); sound(s, max.id); ws.push(box().x1 - box().x0); expect(slotColors(s, max.id, "hands")[0]).toBe(String(P(i).skin).toLowerCase()); expect(rigOf(s.nodes[max.id])!.fx).toBeTruthy(); }
+    for (const w of ws) expect(w).toBeCloseTo(ws[0], 0); expect(kids(s, max.id).filter((q) => /head|hair/.test(s.nodes[q].name)).length).toBeLessThanOrEqual(3);
+    expect(Object.values(rigOf(s.nodes[max.id])!.vt ?? {}).flatMap((o) => Object.keys(o)).every((q) => s.nodes[q])).toBe(true);
+  });
+  it("every start face and 20 random ones go on without an error, with finite drawings", () => {
+    const all = [...HUMAN_STARTS.map((_, i) => P(i)), ...CREATURE_STARTS.map((q) => ({ ...engine().defaults(), ...q.p, kind: "creature" as const })), ...Array.from({ length: 20 }, () => randomHuman())];
+    for (const p of all) { const s = putFace(mia.scene, mia.id, p); for (const q of subtree(s, mia.id)) { const n = s.nodes[q]; if (n.kind === "shape" && n.geom.type === "path") expect(n.geom.d).not.toMatch(/NaN|undefined|Infinity/); } }
+  });
+  it("a saved face, or a character with one, gives its face to a body of another size; clothes keep the face", () => {
+    const a = putFace(mia.scene, mia.id, P(2)), p = parsePart(JSON.stringify(packPart(a, mia.id, "head", "f")))!, o = openPart(p, emptyScene()), s = swapParts(max.scene, max.id, o.scene, o.id, "head"); expect(faceOf(s, max.id)!.hairStyle).toBe("long"); sound(s, max.id);
+    const h = by(s, max.id, "head"), t = swapParts(s, max.id, mia.scene, mia.id, "legs"); expect(by(t, max.id, "head")).toBe(h); sound(t, max.id); expect(slotColors(swapParts(s, max.id, mia.scene, mia.id, "hands"), max.id, "hands")[0]).toBe(skinOf(s, max.id));
+  });
+  it("the pose, the view and the motion it had stay when the face changes", () => {
+    const s = setRig(max.scene, max.id, (r) => ({ ...r, view: 45, pose: { ...r.pose, uaL: 30 } })), q = putFace(s, max.id, P(3)), r = rigOf(q.nodes[max.id])!; expect(r.view).toBe(45); expect(r.pose.uaL).toBe(30); expect(r.bones).toEqual(rigOf(s.nodes[max.id])!.bones);
+  });
+  it("skin -> zombie -> ghost -> back is exact, the white collar and the clothes never change; gloves stay gloves", () => {
+    const cr = (i: number): FaceParams => ({ ...engine().defaults(), ...CREATURE_STARTS[i].p, kind: "creature" }), cols = (s: Scene) => ["body", "arms", "hands", "legs", "feet"].map((q) => slotParts(s, max.id, q as PartSlot).map((p) => [rigOf(s.nodes[max.id])!.bh?.[p.node]?.col, ...subtree(s, p.node).map((x) => s.nodes[x]).filter((n) => !/^Sprite shape/.test(n.name)).map((n) => (n.kind === "shape" ? [(n.fill as { color?: string })?.color, n.stroke?.color] : 0))]));
+    const a = putFace(max.scene, max.id, P(0)); let b = a; for (const i of [0, 3, 2, 5, 4]) { b = putFace(b, max.id, cr(i)); expect(slotColors(b, max.id, "hands")[0]).toBe(String(cr(i).skin).toLowerCase()); } expect(cols(putFace(b, max.id, P(0)))).toEqual(cols(a));
+    const g = putFace(b, max.id, cr(3)), old = slotColors(max.scene, max.id, "legs"); expect(slotColors(g, max.id, "legs")).toEqual(old); expect(slotColors(g, max.id, "feet")).toEqual(slotColors(max.scene, max.id, "feet"));
+    const h = swapParts(g, max.id, mia.scene, mia.id, "arms"); expect(slotColors(h, max.id, "arms")).toContain(String(cr(3).skin).toLowerCase()); expect(slotColors(swapParts(putFace(h, max.id, P(0)), max.id, mia.scene, mia.id, "body"), max.id, "body")).toContain(String(P(0).skin).toLowerCase());
+    expect(isStick(svg.scene, svg.id)).toBe(true); expect(isStick(a, max.id)).toBe(false);
   });
 });

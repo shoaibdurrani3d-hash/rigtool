@@ -10,7 +10,9 @@
 - Say plainly if something was NOT tested, so the owner can decide whether to run the full tests.
 - Every installer sent to the owner comes WITH a build-notes PDF (owner 2026-12-12): what this build changed, how to test it, what was
   not tested, before / after pictures on the real demo character. Make it with `node tooner2/scripts/build-notes-pdf.cjs notes.json out.pdf`.
-- Demos, tests and pictures use real art (the layered base character, ▶ Examples 18), never circle / rectangle placeholders.
+- Demos, tests and pictures use real art, never circle / rectangle placeholders. **NEVER use Ben** (= the layered base character / "Base character" /
+  hoodie guy, ▶ Examples 18) for tests, demos or pictures (owner, told many times, again 2026-12-24). Use Max / Mia bodies.
+- **Faces come from the Face Creator** (owner 2026-12-24), never from another character's head.
 
 Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
 All Tooner work lives on `claude/*` branches.
@@ -3867,3 +3869,11 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   app. NOT run: full suite, desktop (Tauri) build, Electron tests.
 - Limits: a character's style comes from its drawings; only Max and Mia are drawn in all 5 views. More drawn characters = more parts. Next
   candidates: one SVG / picture as a single part, accessories (hat, glasses, bag).
+- COMPOSER v2 (2026-12-24; owner: "without bugs and errors ... easy to use ... do not use that ben ... when we have face generator why keep using faces of
+  different charactor"): tabs Face / Outfit / Top (body + arms) / Trousers / Shoes / Hands. Ben is gone from it. Face = the Face Creator only: start faces,
+  random, or its own window (openFaceFor in ui/faceCreator.tsx). putFace() (core/composer.ts) sizes the head to the body, puts long hair behind the
+  body as its own part (hair_back), and draws the back of the head (head_back: skull + ears + hair outline) for 3/4 back and back (rig.vt hides / shows).
+  The Face Creator's ✔ Put on uses it too for rigged characters with whole head. Body skin follows the face: extra.cmpSk notes on shapes (exact both ways).
+  Preview = the app's renderer (ui/charPics.ts). Stick person: face only (isStick).
+  Checked: 18 composer tests, all 20 start faces + 20 random, random-click runs in the browser (new / Mia / Max / stick), walk in 6 views. Not run: full
+  suite, desktop build. Limit: no profile drawing in the Face Creator, so the side view shows its turned face.

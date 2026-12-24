@@ -4,10 +4,10 @@ import { create } from "zustand";
 import { isDesktop, openText, saveText } from "../platform";
 import { parsePart, type PartSlot, type SavedPart } from "../core/composer";
 
-export interface PartEntry { id: string; name: string; slot: PartSlot; created: number; thumb: string }
+export interface PartEntry { id: string; name: string; slot: PartSlot; tab?: string; created: number; thumb: string }
 export const useMyParts = create<{ list: PartEntry[]; loaded: boolean }>(() => ({ list: [], loaded: false }));
 const IDX = "t2.myParts", ONE = (id: string) => "t2.myPart." + id;
-const entry = (p: SavedPart): PartEntry => ({ id: p.id, name: p.name, slot: p.slot, created: p.created, thumb: p.thumb });
+const entry = (p: SavedPart): PartEntry => ({ id: p.id, name: p.name, slot: p.slot, tab: p.tab, created: p.created, thumb: p.thumb });
 async function file(name: string): Promise<string> { const { appDataDir, join } = await import("@tauri-apps/api/path"), fs = await import("@tauri-apps/plugin-fs"), d = await join(await appDataDir(), "characters"); if (!(await fs.exists(d))) await fs.mkdir(d, { recursive: true }); return join(d, name); }
 const fileOf = (id: string) => file(`part_${id.replace(/[^\w-]/g, "_")}.t2part.json`);
 async function write(path: string, text: string) { const fs = await import("@tauri-apps/plugin-fs"); await fs.writeTextFile(path + ".tmp", text); await fs.rename(path + ".tmp", path); }

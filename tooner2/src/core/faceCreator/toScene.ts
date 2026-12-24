@@ -206,7 +206,7 @@ const boxOf = (s: Scene, ids: Id[], to: ReturnType<typeof affInv>) => {
   ids.forEach(walk); return Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
 };
 /** Fill (or refill) a face group with the face's layers; `what` = whole head or face only. */
-function fillFace(s: Scene, gid: Id, P: FaceParams, what: FaceWhat, width: number): Scene {
+export function fillFace(s: Scene, gid: Id, P: FaceParams, what: FaceWhat, width: number): Scene {
   const nodes = { ...s.nodes }, g = nodes[gid] as SceneNode & { children: Id[] };
   const drop = (id: Id) => { const q = nodes[id]; if (!q) return; if (q.kind === "group") q.children.forEach(drop); delete nodes[id]; };
   g.children.forEach(drop);

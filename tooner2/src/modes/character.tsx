@@ -832,7 +832,7 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
   return <>
     <ExamplesMenu all={all} />
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
-      <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><button className="char-new char-composer" data-cmp-open="1" title="🧩 Composer: swap the head, body, arms, hands, legs or feet with another character's; the skeleton and motions stay" onClick={openComposer}>🧩 Composer</button><OpenEditor ch={id} /></div>
+      <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><button className="char-new char-composer" data-cmp-open="1" title="Make or change a character: a face from the Face Creator, then clothes, hands and shoes; skeleton and motions stay" onClick={openComposer}>🧩 Composer</button><OpenEditor ch={id} /></div>
       <CharLibrary />
       {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
@@ -970,7 +970,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow /><ComposerWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
