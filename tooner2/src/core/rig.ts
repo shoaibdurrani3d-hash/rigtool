@@ -12,14 +12,14 @@ import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
-import { applyHead360, ballYaw, BALL_SMALL, emptyHead, headPartOrder, smoothDeg, type Head360 } from "./head360";
+import { applyHead360, ballYaw, baseGeom, BALL_SMALL, emptyHead, headPartOrder, smoothDeg, type Head360 } from "./head360";
 import { sameWarp, type H360Warp, type Warp } from "./warp";
 import { apply360, aparse, layer360, restore360, rowOf } from "./angle360";
 import { exprOut, FEATS, mergeFrameKeys, propOf, type FaceFx } from "./faceSetup";
 import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
-import { geomToPaths, parseD, toD, type SubPath } from "./paths";
+import { geomOfPaths, parseD, pathsOfGeom, toD, type SubPath } from "./paths";
 import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, type CurlVals, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
 import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf, sprEdApply, type SprEd, type SpriteItem } from "./sprites";
 
@@ -76,13 +76,14 @@ export const hfFace = (v: number): 0 | 1 | 2 | 3 => (v >= 6 ? 3 : ((v % 3) as 0 
 export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; stretch?: boolean; keepBend?: boolean }
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
-export interface Rig { olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
+// hl = where the head looks while the body faces the front (degrees, + = the picture's right): Dexter-style characters are drawn with the head in 3/4; it goes away over the first 45 degrees of the body's turn
+export interface Rig { hl?: number; olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
 // angle; "snap" = the nearest angle's drawing, no blend; none = straight from drawing to drawing)
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
-export interface ShapeDraw { tw?: "curve" | "snap"; views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
+export interface ShapeDraw { seen?: Slot[];      /* drawn at every angle (so it turns without a jump) but shown only near these angles: the same piece in front here, behind there */ tw?: "curve" | "snap"; views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
 export const drawOf = (n: SceneNode | undefined): ShapeDraw | null => (n && n.kind === "shape" && (n.extra as { views?: Views } | undefined)?.views ? (n.extra as ShapeDraw) : null);
 
 export const rigOf = (n: SceneNode | undefined): Rig | null => (n && n.kind === "group" ? ((n.extra as { rig?: Rig } | undefined)?.rig ?? null) : null);
@@ -514,7 +515,7 @@ export function ikChain(rig: Rig, endId: string): [string, string] | null {
 }
 
 // ---- part drawings per view: morph or swap ----
-const pathsOf = (g: Geom): SubPath[] => (g.type === "path" ? parseD(g.d) : geomToPaths(g));
+const pathsOf = pathsOfGeom;
 const same = (a: SubPath[], b: SubPath[]) => a.length === b.length && a.every((s, i) => s.nodes.length === b[i].nodes.length && s.closed === b[i].closed);
 // ---- auto morph: two drawings with different points still morph (both outlines resampled to the same number of points, closed ones
 // turned / reversed to line up best, extra pieces grow out of a point) - the view changes smoothly instead of popping (owner 2026-12-04)
@@ -558,7 +559,7 @@ function autoPair(g0: Geom, g1: Geom) {
 function autoMorph(g0: Geom, g1: Geom, u: number): Geom {
   const r = autoPair(g0, g1), sp: SubPath[] = r.a.map((pa, i) => ({ closed: r.closed[i], nodes: pa.map((p, k) => { const q = r.b[i][k]; return { x: p[0] + (q[0] - p[0]) * u, y: p[1] + (q[1] - p[1]) * u, ix: 0, iy: 0, ox: 0, oy: 0 }; }) }));
   const ev = (g0.type === "path" && g0.evenodd) || undefined;
-  return { type: "path", d: toD(sp), ...(ev ? { evenodd: true } : {}) };
+  return geomOfPaths(sp, ev);
 }
 export function morphGeom(g0: Geom, g1: Geom, u: number, auto = false): Geom {
   if (u <= 0) return g0; if (u >= 1) return g1;
@@ -566,7 +567,7 @@ export function morphGeom(g0: Geom, g1: Geom, u: number, auto = false): Geom {
   if (!same(a, b)) return auto ? autoMorph(g0, g1, u) : u < 0.5 ? g0 : g1;      // different outlines: auto morph, or swap at the middle
   const m = a.map((s, i) => ({ closed: s.closed, nodes: s.nodes.map((p, j) => { const q = b[i].nodes[j]; return { x: lerp(p.x, q.x, u), y: lerp(p.y, q.y, u), ix: lerp(p.ix, q.ix, u), iy: lerp(p.iy, q.iy, u), ox: lerp(p.ox, q.ox, u), oy: lerp(p.oy, q.oy, u) }; }) }));
   const ev = (g0.type === "path" && g0.evenodd) || undefined;
-  return { type: "path", d: toD(m), ...(ev ? { evenodd: true } : {}) };
+  return geomOfPaths(m, ev);
 }
 // ---- Phase 0.7 (owner 2026-12-20 "work as Cartoon Animator or better"): TURN BY SWITCHING, not by melting. Between two drawn angles a
 // piece keeps ONE drawing that is moved / sized with its whole part (the part's box goes smoothly from one angle's box to the next), and
@@ -593,7 +594,7 @@ const XFG = new WeakMap<object, Map<string, Geom>>();
 function xfGeom(g: Geom, m: Aff): Geom {
   const key = m.map((q) => Math.round(q * 1e4)).join(","); let c = XFG.get(g); if (!c) XFG.set(g, (c = new Map())); const hit = c.get(key); if (hit) return hit;
   const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => { const [x, y] = affApply(m, v.x, v.y); return { x, y, ix: m[0] * v.ix + m[2] * v.iy, iy: m[1] * v.ix + m[3] * v.iy, ox: m[0] * v.ox + m[2] * v.oy, oy: m[1] * v.ox + m[3] * v.oy }; }) }));
-  const out: Geom = { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) };
+  const out = geomOfPaths(sp, g.type === "path" && g.evenodd);
   if (c.size > 300) c.clear(); c.set(key, out); return out;
 }
 // the drawing of a piece at angle a by switching (see above); undefined = not handled here (no plan / one angle) - the caller morphs
@@ -632,11 +633,11 @@ export function switchedGeom(v: Views, a: number, L: Aff, P: TurnPlan, out?: { A
   };
   const bake = (g: Geom, w: H360Warp): Geom => { const b = w.bs[0] as { cx: number; R: number; d: number; z: number; s?: [number, number] }, W = (x: number, y: number): [number, number] => { const [X, Y] = affApply(w.M, x, y), q = ballYaw(b.cx, b.R, b.d, b.z, b.s, X, Y); return affApply(w.Mi, q[0], q[1]) as [number, number]; };
     const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((n) => { const [x, y] = W(n.x, n.y), [ix, iy] = W(n.x + n.ix, n.y + n.iy), [ox, oy] = W(n.x + n.ox, n.y + n.oy); return { x, y, ix: ix - x, iy: iy - y, ox: ox - x, oy: oy - y }; }) }));
-    return { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) }; };
+    return geomOfPaths(sp, g.type === "path" && g.evenodd); };
   const keep = (g: Geom, S: Box4, sl: Slot): Geom => { if (ball) { const w = turnW(g, S, sl); if (out) { out.W = w; return g; } return bake(g, w); } if (!out || P.rigid) return fit(g, S, sl); out.A = mat(S, sl); return g; };      // the drawing as it is + its matrix (or its ball turn)
   const g0 = shownDrawing(v[r.s0]), g1 = shownDrawing(v[r.s1]);
   const half = opt?.half ?? SW_HALF, lo = 0.5 - half, hi = 0.5 + half;
-  if (!g0 || !g1) return r.u < 0.5 ? (g0 ? keep(g0, B0, r.s0) : null) : g1 ? keep(g1, B1, r.s1) : null;      // seen from one side only: it shows / hides at the switch
+  if (!g0 || !g1) return r.u < 0.5 + 1e-9 ? (g0 ? keep(g0, B0, r.s0) : null) : g1 ? keep(g1, B1, r.s1) : null;      // seen from one side only: it shows / hides at the switch
   if (r.u <= lo || (half <= 1e-6 && r.u < 0.5)) return keep(g0, B0, r.s0);
   if (r.u >= hi || half <= 1e-6) return keep(g1, B1, r.s1);
   const t = (r.u - lo) / (hi - lo), k = t * t * (3 - 2 * t);
@@ -654,7 +655,7 @@ export function geomAt(v: Views, a: number, auto = false): Geom | null | undefin
   const key = Math.round(a * 4) / 4 + (auto ? 1000 : 0); let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map()));
   if (c.has(key)) return c.get(key)!;
   const r = around(a, have)!; const g0 = v[r.s0] ?? null, g1 = v[r.s1] ?? null;
-  const g = !g0 || !g1 ? (r.u < 0.5 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);
+  const g = !g0 || !g1 ? (r.u < 0.5 + 1e-9 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);      // (exactly half way = still the angle before, as the layer order)
   if (c.size > 400) c.clear(); c.set(key, g); return g;
 }
 /** the drawing on the smooth curve through all 5 angles (drawings with the same points; anything else: as geomAt) */
@@ -665,7 +666,7 @@ export function curveAt(v: Views, a: number, auto = false): Geom | null | undefi
   if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
   const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), W = curveW(i, x / 45 - i), P = e.p, g0 = v[0]!, sum = (f: (q: SubPath[]) => number) => P.reduce((t, q, m) => t + (W[m] ? W[m] * f(q) : 0), 0);
   const sp = P[0].map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
-  const g: Geom = { type: "path", d: toD(sp), ...(g0.type === "path" && g0.evenodd ? { evenodd: true } : {}) }; if (e.c.size > 500) e.c.clear(); e.c.set(k, g); return g;
+  const g = geomOfPaths(sp, g0.type === "path" && g0.evenodd); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); return g;
 }
 export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
 
@@ -708,7 +709,7 @@ function mirrorGeom(g: Geom, jx: number): Geom {
   if (DERIVED.has(g) && MIRV.has(g)) return g;
   const c = MIRG.get(g); if (c && c.jx === jx) return c.g;
   const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => ({ x: 2 * jx - v.x, y: v.y, ix: -v.ix, iy: v.iy, ox: -v.ox, oy: v.oy })) }));
-  const out: Geom = { type: "path", d: toD(sp), ...((g.type === "path" && g.evenodd) ? { evenodd: true } : {}) };
+  const out = geomOfPaths(sp, g.type === "path" && g.evenodd);
   DERIVED.add(out); MIRV.add(out); MIRG.set(g, { jx, g: out }); return out;
 }
 const MIRV = new WeakSet<object>();      // 3D-2: a shoe bent at its toe -> the drawing it was bent from
@@ -731,7 +732,8 @@ function editTarget(d: ShapeDraw, a: number, sv: number, left: boolean): { key: 
   return left && d.noMirror ? { key: "viewsL", i: 0 } : { key: "views", i: 0 };
 }
 // (Max / Mia after a load) the shape still shows one of its own drawings (the same outline, another object after the file was read): not an edit
-const sameAsADrawing = (d: ShapeDraw, g: Geom): boolean => g.type === "path" && allGeoms(d).some((q) => !!q && (q as Geom).type === "path" && (q as { d: string }).d === g.d);
+// (jx: a head's drawing, also as it is shown turned left - mirrored about x = jx)
+const sameAsADrawing = (d: ShapeDraw, g: Geom, jx: number | null = null): boolean => g.type === "path" && allGeoms(d).some((q) => !!q && (q as Geom).type === "path" && ((q as { d: string }).d === g.d || (jx !== null && (mirrorGeom(q as Geom, jx) as { d: string }).d === g.d)));
 const allGeoms = (d: ShapeDraw): unknown[] => [...Object.values(d.views ?? {}), ...Object.values(d.viewsL ?? {}), ...(d.sets ?? []).flatMap((q) => Object.values(q))];
 // front / behind: a part bound to a limb that swings (z) is moved in front of the body (toward the camera) or behind it; the side of the
 // body a limb is on counts in 3/4 views (near side toward the camera). Parts with no swing keep the view's own order
@@ -896,7 +898,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // head keeps its front drawing and the 360 head moves the features (rig.hx = the head's own turn on top); past it the back view
     // (a Full 360 head draws the back too; extra.h3only: 1 = a layer shown only while the 360 head draws, 2 = only while the face is toward us)
     const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3o9 = !!rig0.h360?.over, h3f = !!he && (he.a <= (h3o9 ? 112.5 : 90) || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
-    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror ? -1 : 1) * he!.a) / 90 : 0);
+    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror ? -1 : 1) * he!.a) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     const EP = elPlan(rig0, rig, a, get);      // 3D-7 sprite keys / Hands Facing / Auto Hand Flip
@@ -938,6 +940,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     };
     // Phase 0.8: Max / Mia's drawn head views turn on the ball (the face model's Auto turn; Smooth Mode = the blend's width). ballH = the
     // head being drawn now (set round its eat), a piece's depth / turn = its own element's or the nearest group's above it (else on the face, ball)
+    let mirJ: number | null = null, headJ: number | null = null;      // (a head drawn in every view: the upright line it is mirrored about; mirJ only while it is turned left)
     let ballH: Head360 | null = null, ballR: Aff | null = null;      // ballR: turned left, the head is mirrored afterwards - its warp is put on mirrored (R W R)
     const ballOf = (nid: Id): BallOpt | undefined => {
       const h = ballH; if (!h) return undefined; const half = smoothDeg(h) / 2 / 45;
@@ -963,12 +966,15 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const left = mirror !== pa.mirror, cur = editTarget(d, pa.a, sv, left), dd = d;
       const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0), y = yBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1], by0: y[0], by1: y[1] }, P!, pa.a); })() : undefined;
       const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
-      if (cur && n.visible && !DERIVED.has(n.geom) && !isAuto(n.geom) && !isSkinned(n.geom) && !allGeoms(d).includes(n.geom) && !sameAsADrawing(d, n.geom)) {      // edited on its slot: keep it there
-        const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: n.geom } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: n.geom } };
+      const own = baseGeom(n);      // (an expression's bend is not an edit: the drawing it was bent from counts)
+      if (cur && n.visible && !DERIVED.has(own) && !isAuto(own) && !isSkinned(own) && !allGeoms(d).includes(own) && !sameAsADrawing(d, own, headJ)) {      // edited on its slot: keep it there
+        const mine: Geom = mirJ !== null ? { ...mirrorGeom(own, mirJ) } : own;      // (a head turned left shows its drawing mirrored: the edit goes back the right way round)
+        const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: mine } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: mine } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
       const swo: { A?: Aff; W?: H360Warp } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo, ballOf(nid)) : undefined;      // Phase 0.7: switch, not melt (0.8: turned on the ball)
-      const g = auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
+      const off = !!d.seen && !d.seen.includes(SLOTS[Math.max(0, Math.min(4, Math.ceil(Math.abs(pa.a) / 45 - 0.5 - 1e-12)))]);
+      const g = off ? null : auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); setBallW(nid, undefined); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
@@ -1079,8 +1085,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const hc = (q: Id) => { const m = get(q); if (!m) return; if (h3o(m)) { const v = h3vis(m); if (m.visible !== v) put({ ...m, visible: v }); return; } if (m.kind === "group") m.children.forEach(hc); }; hc(c);
         if (h3f && rig0.headViews) {      // (Max / Mia) head shapes drawn in every view: the drawing of the HEAD's own turn (body view + head turn), morphing between views; turned left = the right one mirrored about the head's middle
           const ang = ((((hxE * 90) % 360) + 540) % 360) - 180, pt = rig.parts.find((q) => q.node === c), jx = pt ? affInv(partBind(rig, pt))[4] : 0;
-          ballH = rig0.h360 && rig0.h360.auto !== false && swMode ? rig0.h360 : null; ballR = ang < -0.01 && ang > -179.99 ? [-1, 0, 0, 1, 2 * jx, 0] : null;
-          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0); ballH = null; ballR = null;
+          ballH = rig0.h360 && rig0.h360.auto !== false && swMode ? rig0.h360 : null; ballR = ang < -0.01 && ang > -179.99 ? [-1, 0, 0, 1, 2 * jx, 0] : null; headJ = jx; mirJ = ballR ? jx : null;
+          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0); ballH = null; ballR = null; headJ = null; mirJ = null;
           if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) setSwT(id, affMul(R, affMul(A, R)));
             }; mir(c); }      // (0.8: its ball turn was put on mirrored: setBallW / ballR)
           continue;

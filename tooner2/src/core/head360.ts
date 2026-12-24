@@ -246,6 +246,7 @@ export function boxInParent(get: (id: Id) => SceneNode | undefined, n: SceneNode
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const walk = (q: SceneNode, M: Aff, d: number) => {
     if (d > 12) return;
+    if (q.kind === "shape" && !q.visible && (q.extra as { views?: unknown } | undefined)?.views) return;      // a piece this angle does not show (it still holds the drawing of another angle)
     if (q.kind === "shape") { const gq = baseGeom(q); let b = boxCache.get(gq); if (!b) { b = geomBox(gq); boxCache.set(gq, b); } for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(M, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } return; }
     if (q.kind === "group") for (const c of q.children) { const k = get(c); if (k) walk(k, affMul(M, affOf((k.extra as { h3?: H3 } | undefined)?.h3?.t ?? k.t)), d + 1); }
   };

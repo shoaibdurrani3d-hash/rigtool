@@ -48,6 +48,7 @@ import { RasterPool } from "./rasterPool";
 import { measure, rasterBatch, type BatchResult, type MaskItem, type RasterBump, type RasterJob, type RasterMask } from "./raster";
 import { Post, lookActive } from "./post";
 import { GPU_MAX, GpuRaster, gpuCan, type GpuJob } from "./gpuRaster";
+import { GpuSoft, gpuSoftCan } from "./gpuSoft";
 import { loadTipImg, tipImgReady } from "../core/brushEngine";
 
 export interface View { cx: number; cy: number; zoom: number }      // world point at the canvas centre, CSS px per world unit
@@ -304,10 +305,11 @@ export class Renderer {
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
-    try { this.gpu = new GpuRaster(gl); } catch { this.gpu = null; }      // GPU vector raster (falls back to the CPU path if anything is missing)
+    try { this.gpu = new GpuRaster(gl); } catch { this.gpu = null; }
+    try { this.soft = this.gpu ? new GpuSoft(gl, this.gpu) : null; } catch (e) { console.warn("GPU soft raster off:", e); this.soft = null; }      // GPU vector raster (falls back to the CPU path if anything is missing)
   }
   // GPU vector raster: on unless switched off (localStorage t2.gpuRaster = "off", for comparing / old machines)
-  private gpu: GpuRaster | null = null;
+  private gpu: GpuRaster | null = null; private soft: GpuSoft | null = null;
   gpuOn = (() => { try { return localStorage.getItem("t2.gpuRaster") !== "off"; } catch { return true; } })();
 
   // the texture array grows (1, 2, 4, 8 layers) by copying the old layers: GPU memory follows what the scene needs
@@ -753,7 +755,7 @@ export class Renderer {
           const tex = bs.src === "texture" && bs.tex && this.texOk(scene, bs.tex) ? { type: "texture" as const, tex: bs.tex, scale: Math.max(4, bs.scale), angle: 0, ox: 0, oy: 0, bg: null, tint: "#ffffff", tintAmount: 0 } : undefined;
           if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(local, bs.node) } : {}) };
         }
-        if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask, bump]));
+        if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask ? { ...mask, items: mask.items.map((q) => ({ ...q, geom: objKey(q.geom) })) } : 0, bump]));
         // a huge shape (much bigger than the view: sky, ground, a long river at high zoom): rasterise only the part around the view (snapped to
         // half-view steps, so panning reuses it) - one shape never fills an atlas page with pixels nobody sees
         let crop: RasterJob["crop"]; const cBase = c;
@@ -860,29 +862,29 @@ export class Renderer {
     const NO_LIGHT = /(light cone|light pool|glint|halo|lamp glass|flame|ember|cast shadow|light shape|shadow shape)$/;
     // 2) a few small new bitmaps (an edit, a shape being changed): rasterise right now so the next frame is complete (no flicker)
     // 2a) GPU vector raster: every changed shape it can draw (solid fills / strokes, any outline) goes into its atlas slot NOW, on the GPU
-    let gpuN = 0, cpuJobs = jobs;
+    let gpuN = 0, cpuJobs = jobs;      // (gradients, blur, masks: gpuSoft.ts)
     if (this.gpu && this.gpuOn && jobs.length) {
-      const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [];
+      const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [], soft: GpuJob[] = [];
       for (const j of jobs) {
-        if (!gpuCan(j) || performance.now() - T > 14) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest)
+        const plain = gpuCan(j); if ((!plain && !(this.soft && gpuSoftCan(j))) || performance.now() - T > 24) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest)
         const mq = measure(j); if (!mq.ok || mq.pw > GPU_MAX || mq.ph > GPU_MAX) { rest.push(j); continue; }
         let slot = this.atlas.alloc(mq.pw, mq.ph);
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(mq.pw, mq.ph);
         while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(mq.pw, mq.ph);
         if (!slot) { rest.push(j); continue; }
         this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;
-        list.push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
+        (plain ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
       }
-      if (list.length) {
-        this.ensureLayers(Math.max(...list.map((q) => q.page)) + 1);
-        this.gpu.run(list, this.tex!);
-        for (const q of list) {      // live only if their page was not evicted meanwhile
+      if (list.length + soft.length) {
+        const all = [...list, ...soft]; this.ensureLayers(Math.max(...all.map((q) => q.page)) + 1);
+        this.gpu.run(list, this.tex!); this.soft?.run(soft, this.tex!);
+        for (const q of all) {      // live only if their page was not evicted meanwhile
           if ((this.pageUsed[q.page] ?? -1) !== this.frame) continue;
           this.entries.set(q.job.key, { slot: { page: q.page, x: q.x, y: q.y, w: q.pw, h: q.ph }, x0: q.x0, y0: q.y0, w: q.pw / q.k, h: q.ph / q.k });
           const at = q.job.key.lastIndexOf("@"), c = q.job.key.slice(0, at), kk = +q.job.key.slice(at + 1), lst = this.byContent.get(c) || [];
           if (!lst.includes(kk)) lst.push(kk); this.byContent.set(c, lst);
         }
-        gpuN = list.length; this.prof.gpuMs = (this.prof.gpuMs ?? 0) + performance.now() - T; this.prof.gpuJobs = (this.prof.gpuJobs ?? 0) + gpuN;
+        gpuN = all.length; this.prof.gpuMs = (this.prof.gpuMs ?? 0) + performance.now() - T; this.prof.gpuJobs = (this.prof.gpuJobs ?? 0) + gpuN;
       }
       cpuJobs = rest;
     }
@@ -971,8 +973,9 @@ export class Renderer {
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed, undefined, 0, undefined, undefined, 0, v.wp); } }
       let e = this.entries.get(v.key);
-      if (e) this.lastByNode.set(v.nd.id, v.key);
-      else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(v.nd.id); if (last) { e = this.entries.get(last); this.standIn = !!e; } } }
+      const lk = v.nd === scene.nodes[v.nd.id] ? v.nd.id : v.nd.id + "~";      // (a shape's inner shade is drawn as the same node: its picture must not stand in for the shape)
+      if (e) this.lastByNode.set(lk, v.key);
+      else { e = this.nearest(v.c, v.k); if (!e) { const last = this.lastByNode.get(lk); if (last) { e = this.entries.get(last); this.standIn = !!e; } } }
       let la: Vis["wa"];
       if (e && !v.wa && (nl || sun) && !(v.nd.blend && v.nd.blend !== "normal") && !NO_LIGHT.test(v.nd.name)) {
         let mask = 0;

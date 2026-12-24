@@ -52,6 +52,11 @@ export function toD(sp: SubPath[]): string {
   }
   return d;
 }
+// the same, kept per geometry object (a shape asks for its points many times per frame): READ ONLY - never change what it returns
+const KEPT = new WeakMap<object, SubPath[]>();
+export const pathsOfGeom = (g: Geom): SubPath[] => { let p = KEPT.get(g); if (!p) KEPT.set(g, (p = g.type === "path" ? parseD(g.d) : geomToPaths(g))); return p; };
+/** a path geometry from points you just made: its points are known already (never change them afterwards) */
+export const geomOfPaths = (sp: SubPath[], evenodd?: boolean): Geom => { const g: Geom = { type: "path", d: toD(sp), ...(evenodd ? { evenodd: true } : {}) }; KEPT.set(g, sp); return g; };
 // any geometry -> sub-paths in its local units
 export function geomToPaths(g: Geom): SubPath[] {
   switch (g.type) {

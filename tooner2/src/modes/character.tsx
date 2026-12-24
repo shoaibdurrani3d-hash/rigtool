@@ -45,6 +45,7 @@ import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
 import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
 import { ComposerWindow, openComposer } from "../ui/composerWindow";
+import { DexterTurn, DexterWindow, openDexter, pickedDexter } from "../ui/dexterWindow";
 import { keyTurnAnim, TURN_ANIMS, type TurnAnim } from "../core/turnAnims";
 import { BodyStudioWindow, openBodyStudio } from "../ui/bodyStudio";
 import { setOutlineMerge } from "../core/outlineMerge";
@@ -840,13 +841,13 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
       <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><div className="char-modes"><b>Make a character - pick a way</b>
         <button data-studio-open="1" title="Slider mode: pick a base, swap parts, morph the body with sliders, then fix any part at any angle in the 360 Creator" onClick={() => openBodyStudio()}><i>🎚</i>Slider mode<small>base, parts, sliders, 360 Creator</small></button>
-        <button data-cmp-open="1" title="Cartoon Animator mode: a face, then drawn clothes, shoes and hands swapped onto the skeleton" onClick={openComposer}><i>🧩</i>Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button><button data-cc-open="1" className="old" title="The slider window from before: five views next to each other, look-alikes" onClick={() => openCharacterCreator()}>Classic slider window (look-alikes)</button></div><OpenEditor ch={id} /></div>
+        <button data-cmp-open="1" title="Cartoon Animator mode: a face, then drawn clothes, shoes and hands swapped onto the skeleton" onClick={openComposer}><i>🧩</i>Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button><button data-dexter-open="1" title="Dexter style: its own builder with sliders, pen and FFD for face, hair, body and clothes; ✔ puts the character here, rigged, with the 360 turn" onClick={() => openDexter(charSpot, pickedDexter())}><i>🎭</i>Dexter style<small>own builder: face, hair, body, 360 turn</small></button><button data-cc-open="1" className="old" title="The slider window from before: five views next to each other, look-alikes" onClick={() => openCharacterCreator()}>Classic slider window (look-alikes)</button></div><OpenEditor ch={id} /></div>
       <CharLibrary />
       {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
     </Card>
     {id && rig ? <>
-      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><TurnStyle id={id} rig={rig} /></Card>
+      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><DexterTurn id={id} spot={charSpot} /><TurnStyle id={id} rig={rig} /></Card>
       <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
     </> : null}
   </>;
@@ -978,7 +979,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><BodyStudioWindow /><CharacterCreatorWindow /><FaceCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><BodyStudioWindow /><CharacterCreatorWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}

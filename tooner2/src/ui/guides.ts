@@ -442,6 +442,22 @@ const G: Record<string, Guide> = {
     ],
     tips: ["The quick way: pick a base, click hands, shoes, a top and a bottom, set the Body morph sliders, press 🙂 Face & hair, look at each angle in ④ and fix what is off, press ▶ turn preview, then ➕ New character.", "Turn All angles on before you size a part, so that it is the same size all round.", "Between the side and the back view the face changes to the back of the head at once: a face has no drawing in between.", "The slider window from before is still there: Classic slider window (look-alikes)."],
   },
+  "ch-dexter": {
+    title: "Dexter style",
+    intro: "Characters with thick outlines and big angular heads. They have their own builder, because this style has its own settings. ✔ puts the character on the canvas with bones, the 360 turn, expressions, lip-sync and 14 hands.",
+    options: [
+      ["🎭 Open", "Character › Characters › Dexter style. With nothing selected you make a new character. With a Dexter character selected you change that one."],
+      ["Face and Body", "The two buttons at the top of the builder. Face: head shape, eyes, brows, nose, mouth, hair in layers. Body: type, clothes, hands and feet. Every part can also be changed with the pen, the points and FFD."],
+      ["✔ Put into Tooner", "Makes the rigged character on the canvas. If you only made a face, it gets a body. Then use it like any other character: Pose, motions, keys, props."],
+      ["✎ Change it in the Dexter builder", "In the Turn card. Opens the builder with this character. ✔ Change this character keeps its place, poses, keys and motions. ➕ Add as new makes a second one."],
+      ["Head turn: Tooner 360", "Tooner's 360 head: eyes, brows, nose and mouth slide round the head like on a ball, while the face and the hair change shape smoothly. Best for most turns."],
+      ["Head turn: Drawing to drawing", "Every point goes straight from one drawn angle to the next (0, 45, 90, 135, 180), as in the builder. Switch between the two and turn the character to compare."],
+      ["Head looks: Left · Front · Right", "Where the head looks while the body faces you. Left is the Dexter look. It goes back to straight ahead while the body turns to the side."],
+      ["Turn · head pad", "The body turns with the Turn slider. The head can also turn on its own, left / right and up / down, with the 360 Head pad; both can have keys."],
+      ["Hands", "The 14 hands of the builder's sheet are the sprites of the two hand parts: pick a hand and choose one in Sprites. Morph blends from one to the next."],
+    ],
+    tips: ["💾 Save in the builder keeps the character as a file too; 📂 Open reads it back, also one you made in the HTML version.", "Colours, hair, clothes and shapes are changed in the builder; poses, turns and expressions in Tooner."],
+  },
   "ch-composer": {
     title: "Composer (Cartoon Animator mode)",
     intro: "Make a character in three steps: ① a face from the Face Creator, ② clothes, shoes and hands from drawn characters, ③ colours. Everything sits on the skeleton, so poses, motions, keys and the 360 turn work at once. Faces always come from the Face Creator, never from another character.",
