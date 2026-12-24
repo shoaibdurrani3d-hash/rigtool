@@ -24,6 +24,11 @@ function handles(K,s,closed,H){const n=K.length,S1=sections(K,s.map(v=>v<=.001),
   else{const w=Math.min(nx,pv);if(w===1){o=S1.O[i].slice();e=S1.I[i].slice()}else{const u=h=>{const a=h.O[i],b=h.I[i],l=ln(a),m=ln(b);return l>.01?[a[0]/l,a[1]/l]:m>.01?[-b[0]/m,-b[1]/m]:[1,0]},a=u(S0),b=u(S1);let d=[lerp(a[0],b[0],w),lerp(a[1],b[1],w)];const l=ln(d)||1;d=[d[0]/l,d[1]/l];const lo=lerp(ln(S0.O[i]),ln(S1.O[i]),w),li=lerp(ln(S0.I[i]),ln(S1.I[i]),w);o=[d[0]*lo,d[1]*lo];e=[-d[0]*li,-d[1]*li]}
    if(q>1.001){const cap=(v,j)=>{const g=Math.hypot(K[j][0]-K[i][0],K[j][1]-K[i][1])*.85,l=ln(v)||1,k=Math.min(q,Math.max(1,g/l));return[v[0]*k,v[1]*k]};o=cap(o,(i+1)%n);e=cap(e,(i-1+n)%n)}}
   if(H&&H[i]){if(H[i].o)o=H[i].o;if(H[i].i)e=H[i].i}O.push(o);I.push(e)}return{O,I}}
+/** points were moved by hand: every piece of the curve keeps the bend it had (K0 = where the points were) and is only turned and stretched between its own two points, so nothing swings further away */
+function localHandles(K0,K,s,closed,H){const h=handles(K0,s,closed),n=K.length,N=closed?n:n-1,O=K.map(()=>[0,0]),I=K.map(()=>[0,0]),ln=v=>Math.hypot(v[0],v[1]);let fresh=null;
+ for(let i=0;i<N;i++){const j=(i+1)%n,a=[K0[j][0]-K0[i][0],K0[j][1]-K0[i][1]],b=[K[j][0]-K[i][0],K[j][1]-K[i][1]],d=a[0]*a[0]+a[1]*a[1];if(d<9){fresh??=handles(K,s,closed);O[i]=fresh.O[i];I[j]=fresh.I[j];continue}const x=(b[0]*a[0]+b[1]*a[1])/d,y=(b[1]*a[0]-b[0]*a[1])/d,z=v=>[v[0]*x-v[1]*y,v[0]*y+v[1]*x],L=ln(b),cap=v=>{const l=ln(v),m=.62*L;return l>m?[v[0]/l*m,v[1]/l*m]:v};O[i]=cap(z(h.O[i]));I[j]=cap(z(h.I[j]))}
+ for(let i=0;i<n;i++){if(s[i]<=.001||(!closed&&(i===0||i===n-1)))continue;const a=ln(O[i]),b=ln(I[i]);if(a<.01||b<.01)continue;let u=[O[i][0]/a-I[i][0]/b,O[i][1]/a-I[i][1]/b],l=ln(u);if(l<.25){const p=K[(i-1+n)%n],q=K[(i+1)%n];u=[q[0]-p[0],q[1]-p[1]];l=ln(u)||1}u=[u[0]/l,u[1]/l];O[i]=[u[0]*a,u[1]*a];I[i]=[-u[0]*b,-u[1]*b]}
+ if(H)for(let i=0;i<n;i++)if(H[i]){if(H[i].o)O[i]=H[i].o;if(H[i].i)I[i]=H[i].i}return{O,I}}
 const bz=(s,t)=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*s[0][0]+b*s[1][0]+c*s[2][0]+d*s[3][0],a*s[0][1]+b*s[1][1]+c*s[2][1]+d*s[3][1]]};
 const cut=(s,t)=>{const m=(a,b)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)],a=m(s[0],s[1]),b=m(s[1],s[2]),c=m(s[2],s[3]),d=m(a,b),e=m(b,c),g=m(d,e);return[[s[0],a,d,g],[g,e,c,s[3]]]};
 
