@@ -3790,3 +3790,19 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   Look rules: sleeve and torso are one colour with no line over the shoulder, inner arm line open and tapered from the armpit, hand = one shape + tapered finger
   lines, few fold lines. Head = placeholder (the app's face generator). Checked in a browser: slider extremes, 300 random bodies, no errors.
   NOT DONE: not in the app yet (needs parts + bones + the face generator's head); front view only. The traced tall.json base in the app is to be replaced by this.
+
+### BODY GENERATOR v2: detailed body + MODULAR CLOTHES + replace a part with a picture (2026-12-24; owner: "extend it more ... clothing system more advanced
+### ... modular so I can create any kind of clothes for any region, not just premade templates ... select a part and replace it with image or SVG")
+  docs/prototypes/bodyGenerator: figure.mjs (engine), app.js (page), curves.mjs, build.mjs -> Tooner_Body_Generator.html (one file). front.mjs removed (replaced).
+  Research first (Spine slots + skins, Cartoon Animator sprites on bones + Layer Manager, Character Creator 4 layer numbers + conform + hidden skin,
+  MetaHuman parametric outfits + body mask, paper-doll tools redraw per body): ours = a STACK OF PIECES, each generated from the body's measurements.
+  - Body: measure(body) -> torso width curve, leg / arm centre lines + widths (monotone curves through the slider values); 58 body values in 8 groups
+    (size, neck, torso, arms incl. arms out / elbow bend, hands incl. 2-5 fingers + 4 poses, legs, feet, line), 9 start bodies.
+  - Clothes: st.clothes = [{kind, layer, from, len, ...}]; kinds top (any stretch of the torso: from > 0 = tube top / corset / waistband / sarong ...),
+    trousers, skirt, arm (any stretch of the arm), leg (any stretch, can cover the foot = socks), shoe, glove, belt, neck, back, apron. Layer = draw order
+    (tucked = top under the trousers' layer). LIB = 14 groups / about 125 pieces, OUTFITS = 19 lists of pieces; 12 patterns.
+  - Parts: every drawn piece has a key + a box that follows its body part; st.over[key] = colour, hide, move / size / turn, order, and a picture
+    (PNG / JPG / WebP / SVG; transparent margin trimmed; replace / inside the part's shape / on top; piece or whole body part; same on the other side).
+  - Tested in a browser (scratchpad t2.cjs): picture fills the hand's place and follows arm length / arms out, print cut to a shirt, SVG shoes, add pieces +
+    range, save / open / undo, SVG + PNG export, 9 bodies x 19 outfits + 250 random slider sets with no NaN / error.
+  NOT DONE: front view only; no bones / animation; not in the app (the app still has the traced tall.json); pictures are placed in the part's box, not bent.
