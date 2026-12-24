@@ -3849,3 +3849,21 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   Checked in a browser (scratchpad fc/b3t.cjs): preview, 5 views, save, 25 random slider sets, every slider at both ends in 3 presets: no errors.
   NOT DONE: head is a simple 3D stand-in (not the Face Creator head); SVG = traced shapes per view, not yet the app's same-points-per-region turn format;
   one style; no clothes choice; no bones; not in the app. Owner's verdict on this sheet decides: continue 3D, or drop the creator for the CTA system.
+
+### 🧩 COMPOSER, the Cartoon Animator way (2026-12-24; owner: "if it failed then we will remove all the charactor creator system from app and use the one cartoon animator uses", "No continue with cartoon animator ?")
+- DECISION: no generated bodies any more (sliders, SDF, 3D, traced: all rejected). Characters = DRAWN parts on bones, swapped in the Composer.
+  The Face Creator stays as it is.
+- REMOVED from the app: the slider Character (body) Creator (src/core/bodyCreator, ui/characterCreator*), the base "Tall man", their tests and
+  guides. The docs/prototypes pages stay in git as history only. core/outlineMerge.ts stays: characters saved with the old creator still
+  open and draw (tests/unit/outlineMerge.test.ts + fixtures/sliderBody.t2char.json).
+- core/composer.ts: swapParts(scene, to, srcScene, from, slot): slots head / body / arms / hands / legs (+ hips) / feet, matched by the
+  standard joints (boneMap). bind = scale x the source's bind (drawings live in the bone's space = same joint in every view). Scale: arms / legs
+  by the limb, body by hips + chest, head / hands / feet by the whole height. Layer order per view, bone hands, sprites, a360, h360 + fx (head),
+  masks, clips and part-named keys follow. Legs without a hips piece keep this character's hips in the new trousers' colour.
+  Skin match, slot colours (outline shades follow), size = PartFit.s, packPart / openPart (My parts = a saved character with one slot left).
+- ui/composerWindow.tsx (Character > Characters > 🧩 Composer), ui/myPartStore.ts (desktop: <app data>/characters/part_*.t2part.json).
+- Fix found on the way: placeCharacter copied the generated finger shapes of bone hands (a second frozen hand under the live one): noSlots().
+- Checked: tests composer, myChars, outlineMerge, baseChars, guides; looked at Max <-> Mia <-> Hoodie guy, every slot, 5 views, and a walk in the
+  app. NOT run: full suite, desktop (Tauri) build, Electron tests.
+- Limits: a character's style comes from its drawings; only Max and Mia are drawn in all 5 views. More drawn characters = more parts. Next
+  candidates: one SVG / picture as a single part, accessories (hat, glasses, bag).

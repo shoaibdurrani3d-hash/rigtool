@@ -32,16 +32,15 @@ export interface BaseCharData {
   head: { shell: VSh[]; hair: VSh[]; beard?: VSh[]; feats: Record<string, { shapes: Sh[]; at: Record<string, number[]> }> };      // beard: on the face, under the features (the mouth shows in it)
   boneHands?: boolean;      // false = keep the drawn hands (a base drawn to match a reference); bone hands stay one click away (Pose > Hands & feet)
 }
-export type BaseCharId = "max" | "mia" | "tall";
+export type BaseCharId = "max" | "mia";
 export const BASE_CHARS: { id: BaseCharId; name: string; tip: string }[] = [
   { id: "max", name: "Max", tip: "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, bending arms and legs, 360 head with face expressions - ready for poses, 2D and 3D motion" },
   { id: "mia", name: "Mia", tip: "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, bending arms and legs, long hair, 360 head with face expressions - ready for poses, 2D and 3D motion" },
-  { id: "tall", name: "Tall man", tip: "Tall man (Character System step 1): the first base made to match a reference sheet - long thin legs, rolled sleeves and cuffs, big hands, turned-out shoes, full beard; every view drawn from one model, exact skeleton, bending arms and legs, 360 head with face expressions" },
 ];
 const cache = new Map<BaseCharId, BaseCharData>();
 export async function loadBaseChar(which: BaseCharId): Promise<BaseCharData> {
   let d = cache.get(which);
-  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : which === "tall" ? await import("../data/chars/tall.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
+  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
   return d;
 }
 

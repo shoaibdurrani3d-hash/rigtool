@@ -43,7 +43,7 @@ import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
-import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
+import { ComposerWindow, openComposer } from "../ui/composerWindow";
 import { setOutlineMerge } from "../core/outlineMerge";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
@@ -832,7 +832,7 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
   return <>
     <ExamplesMenu all={all} />
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
-      <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><OpenEditor ch={id} /></div>
+      <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><button className="char-new char-composer" data-cmp-open="1" title="🧩 Composer: swap the head, body, arms, hands, legs or feet with another character's; the skeleton and motions stay" onClick={openComposer}>🧩 Composer</button><OpenEditor ch={id} /></div>
       <CharLibrary />
       {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
@@ -906,7 +906,7 @@ function CharLibrary() {
   return <div className="char-lib">
     <div className="char-lib-hd">Ready-made</div>
     <div className="char-lib-grid">
-      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["tall", "Tall man", "Tall man: the first base made to match a reference sheet (long thin legs, rolled sleeves and cuffs, big hands, turned-out shoes, beard); every view drawn from one model, exact skeleton, arms and legs that bend, 360 head with expressions - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
+      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
         <button key={k} className="char-lib-item" data-ready={k} title={tip} onClick={() => { void addBaseChar(k).then((id) => id && S().say(`${nm} added (every view drawn, rigged, face ready)`)).catch(err); }}>{mpic[k] ? <img src={svgUrl(mpic[k])} alt="" /> : <i />}<span>{nm}</span></button>)}
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>
@@ -970,7 +970,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow /><CharacterCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><FaceCreatorWindow /><ComposerWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
@@ -989,13 +989,12 @@ function Panel() {
 // the character as named head layers that turn in 360
 function FaceCreatorCard({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), pick = sel[0] ?? id, tg = targetOf(sc, pick), made = !!faceParamsFor(sc, pick);
-  const ch0 = pick ? charOf(sc, pick) : null, bodyCh = ch0 && (ch0.extra as { bodyCreator?: unknown } | undefined)?.bodyCreator ? ch0 : null;      // a Character Creator body: merged outlines switch
+  const ch0 = pick ? charOf(sc, pick) : null, bodyCh = ch0 && (ch0.extra as { bodyCreator?: unknown } | undefined)?.bodyCreator ? ch0 : null;      // a body from the old slider creator (removed 2026-12-24): its merged outlines switch
   const what = tg.kind === "none" ? "Nothing picked: the face becomes an object of its own (or ➕ New character in the window)." : tg.kind === "replace" ? `${tg.name}: ✔ Put on replaces its stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...).` : tg.kind === "rig" ? `${tg.name}: the face goes on its head bone (Whole head hides the old head drawing; Face only puts the features on it).` : `${tg.name}: the face goes on this object and moves with it (Face only = eyes, brows, nose, mouth; Whole head = a full head).`;
   return <div className="fc-card">
     <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
-      <button className="char-btn" data-cc-open="1" title="Make a body with sliders in 5 key views, then ➕ New character or ✔ Apply it to the picked character (rigged: library motions, 360 Turn)" onClick={() => openCharacterCreator()}>🧑 Character Creator</button>
     </div>
     {bodyCh ? <label className="prop chk" data-olmerge="1" title="Body parts that meet at a joint (hips, shoulders, neck) show one outer outline there; lines away from the joints stay. Drawing only: the shapes, bones, keys and views are not changed."><input type="checkbox" checked={rigOf(bodyCh)?.olMerge !== false} onChange={(e) => S().setScene(setOutlineMerge(S().doc.scene, bodyCh.id, e.target.checked), e.target.checked ? "Merged outlines on" : "Merged outlines off")} /><span>Merged outlines at joints</span></label> : null}
   </div>;

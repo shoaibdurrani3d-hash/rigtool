@@ -6,6 +6,7 @@ import { copyNodes, subtree, uid } from "./doc";
 import { affApply, geomBox, worldAff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 import { applyRigs, rigOf, setRig } from "./rig";
+import { isSpriteSlot } from "./sprites";
 import type { Id, Paint, Scene, SceneNode, Texture, UserAsset } from "./types";
 
 export const CHAR_FORMAT = "tooner2-character";
@@ -55,8 +56,14 @@ export function packCharacter(s: Scene, id: Id, name: string, savedId = "c" + ui
   return { format: CHAR_FORMAT, version: 1, id: savedId, name: name.trim() || ch.name || "Character", created: Date.now(), thumb: charThumb(s, id), roots: [id], nodes: clip.nodes,
     box: { x0: (b.x0 - ox) / sx, y0: (b.y0 - oy) / sy, x1: (b.x1 - ox) / sx, y1: (b.y1 - oy) / sy }, textures: used(s.textures), lib: used(s.lib), fonts: used(s.fonts) };
 }
+// the shapes the rig draws a hand's fingers / sprite with are named after their part (core/sprites.ts SLOT): a copy makes its own, else the
+// old ones would stay under it as a second, frozen hand
+export function noSlots(nodes: Record<Id, SceneNode>): Record<Id, SceneNode> {
+  return Object.fromEntries(Object.entries(nodes).filter(([, n]) => !isSpriteSlot(n)).map(([k, n]) => [k, n.kind === "group" && n.children.some((q) => isSpriteSlot(nodes[q])) ? { ...n, children: n.children.filter((q) => !isSpriteSlot(nodes[q])) } : n]));
+}
 // a saved character onto the scene: new ids everywhere (the rig's part references too), standing with its feet at (x, y)
 export function placeCharacter(s: Scene, c: SavedChar, x: number, y: number): { scene: Scene; id: Id } {
+  c = { ...c, nodes: noSlots(c.nodes) };
   const map = new Map<string, string>(); for (const k of Object.keys(c.nodes)) map.set(k, uid(c.nodes[k].kind === "group" ? "g" : "s"));
   const re = (v: unknown): unknown => typeof v === "string" ? map.get(v) ?? v : Array.isArray(v) ? v.map(re) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, q]) => [map.get(k) ?? k, re(q)])) : v;      // ids as keys and as values (parts, masks, clips, sprites...)
   const nodes = re(JSON.parse(JSON.stringify(c.nodes))) as Record<Id, SceneNode>, rid = map.get(c.roots[0])!, root = nodes[rid];
