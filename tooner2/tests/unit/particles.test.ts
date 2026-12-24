@@ -16,10 +16,11 @@ beforeEach(resetParticles);
 
 describe("same frame = same picture", () => {
   for (const q of VFX_PRESETS) it(q.id + ": playing, jumping and scrubbing back agree", () => {
-    const { scene: s, id } = addEmitter(base(), q.id);
-    let played: number[] = []; for (let f = 0; f <= 150; f++) { const a = pic(s, id, f / 24); if (f === 131) played = a; }
-    expect(played.length).toBeGreaterThan(0);
-    const back = pic(s, id, 131 / 24); resetParticles(); const jump = pic(s, id, 131 / 24);
+    const r = addEmitter(base(), q.id), s = r.scene, g = s.nodes[r.id], ids = g.kind === "group" ? g.children : [r.id], FR = [97, 98, 109, 131];      // (an effect of several layers is a group)
+    const all = (f: number) => ids.flatMap((id) => pic(s, id, f / 24));
+    const played: number[][] = []; for (let f = 0; f <= 150; f++) { const a = all(f); if (FR.includes(f)) played.push(a); }
+    expect(played.flat().length).toBeGreaterThan(0);
+    const back = FR.map(all); resetParticles(); const jump = [...FR].reverse().map(all).reverse();
     expect(jump).toEqual(played); expect(back).toEqual(played);
   });
   it("between two frames too (60 fps preview, export at any rate)", () => { const { scene: s, id } = addEmitter(base(), "sparks"); for (let f = 0; f < 60; f++) pic(s, id, f / 24); const a = pic(s, id, 60.4 / 24); resetParticles(); expect(pic(s, id, 60.4 / 24)).toEqual(a); });
@@ -50,4 +51,25 @@ describe("where it comes from", () => {
 describe("presets", () => {
   it("changing the preset replaces its own forces", () => { const r = addEmitter(base(), "confetti"), n = r.scene.mods!.length, s = applyVfx(r.scene, r.id, "fireflies"); expect(n).toBe(3); expect(s.mods).toHaveLength(0); expect(emitOf(s.nodes[r.id])!.art).toBe("firefly"); });
   it("smoke is darker in a night scene", () => { const day = { ...base(), frame: { w: 1920, h: 1080, bg: "#ffffff" } }, q = { v: 1 as const, art: "smoke", p: { c0: "#cccccc", c1: "#cccccc", c2: "#cccccc" } }; expect(moodColors(day, q).p.c0).toBe("#cccccc"); expect(parseInt(String(moodColors({ ...day, frame: { ...day.frame, bg: "#0a1430" } }, q).p.c0).slice(1, 3), 16)).toBeLessThan(0x90); });
+});
+describe("merged blobs, layers, following", () => {
+  it("fire = flames + smoke + embers in one group; flames are merged with holes and a hot core", () => {
+    const r = addEmitter(base(), "fire", [700, 800]), g = r.scene.nodes[r.id]; expect(g.kind).toBe("group"); if (g.kind !== "group") return; expect(g.children).toHaveLength(3);
+    const fl = g.children.map((id) => r.scene.nodes[id] as ShapeNode).find((n) => emitOf(n)!.preset === "fire")!, d = drawnAt(r.scene, fl, 2, r.scene.camera)!;
+    expect(d.blob).toBeTruthy(); expect(d.blob!.core).toBeGreaterThan(0); let cut = 0; for (let i = 0; i < d.n; i++) cut += d.data[i * INST + 6]; expect(cut).toBeGreaterThan(0); expect(cut).toBeLessThan(d.n / 2);
+    const q = snapAt(r.scene, fl.id, 48)!; let sx = 0; for (let i = 0; i < q.n; i++) sx += q.s[i * F + PF.x] / q.n; expect(Math.abs(sx - 700)).toBeLessThan(90);      // born where the group stands
+  });
+  it("follows a character: born on the outline of all its parts, and moves with it", () => {
+    const { s: s0, id } = one({ zone: "shape", edge: "edge", mode: "burst", count: 80, speed: 0, life: 9 }), a = makeShape({ type: "rect", w: 100, h: 100 }, -100, 0, "#ff0000"), b = makeShape({ type: "rect", w: 100, h: 100 }, 100, 0, "#00ff00"), gid = "g1";
+    const grp = { id: gid, kind: "group" as const, name: "Max", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 1000, y: 300, rot: 0, sx: 1, sy: 1 }, children: [a.id, b.id] };
+    const s = { ...s0, nodes: { ...s0.nodes, [a.id]: { ...a, parent: gid }, [b.id]: { ...b, parent: gid }, [gid]: grp, [id]: setEmit(s0.nodes[id], { src: gid }) }, root: [...s0.root, gid] }, q = snapAt(s, id, 0)!; let L = 0, R = 0;
+    for (let i = 0; i < q.n; i++) { const x = q.s[i * F + PF.x] - 1000, y = q.s[i * F + PF.y] - 300; expect(Math.abs(y)).toBeLessThanOrEqual(51); expect(Math.abs(Math.abs(x) - 100)).toBeLessThanOrEqual(51); if (x < 0) L++; else R++; }
+    expect(L).toBeGreaterThan(15); expect(R).toBeGreaterThan(15);
+  });
+  it("follows a path: an emitter on a Path follow modifier is born along the path", () => {
+    let { s, id } = one({ rate: 120, speed: 0, life: 3, lifeVar: 0, pre: 0 }); const road = { ...makeShape({ type: "path", d: "M 0 0 L 1000 0" }, 400, 700, "#000000") }, m = newMod("path", [id]);
+    s = { ...s, nodes: { ...s.nodes, [road.id]: road }, root: [...s.root, road.id], mods: [{ ...m, p: { ...m.p, path: road.id, speed: 0.5, auto: true } }] };
+    const q = snapAt(s, id, 40)!, xs = Array.from({ length: q.n }, (_, i) => q.s[i * F + PF.x]), ys = Array.from({ length: q.n }, (_, i) => q.s[i * F + PF.y]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500); for (const y of ys) expect(Math.abs(y - 700)).toBeLessThan(30);
+  });
 });

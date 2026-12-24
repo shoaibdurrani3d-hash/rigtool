@@ -1042,8 +1042,8 @@ export class Renderer {
     for (const q of parts) {
       calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
       const d = drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK); if (!d) continue;
-      this.parts ??= new ParticleGL(gl); calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n;
-      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n;
+      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0);
     }
     calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
     this.drawingHdr = false;

@@ -6,7 +6,7 @@ import { ART, drawArtCell, drawSplash } from "../core/particleArt";
 import type { Scene, ShapeNode } from "../core/types";
 
 // what part of the page the picture shows (centre x / y as a share of the frame) and at which frame
-const SHOT: Record<string, [number, number, number]> = { rain: [0.5, 0.82, 60], storm: [0.5, 0.82, 60], snow: [0.5, 0.45, 40], blizzard: [0.5, 0.45, 40], sparks: [0.5, 0.66, 40], embers: [0.5, 0.62, 60], smoke: [0.5, 0.4, 60], fireflies: [0.5, 0.7, 47], dust: [0.5, 0.78, 9], motes: [0.5, 0.55, 60], splash: [0.5, 0.64, 9], confetti: [0.5, 0.35, 16] };
+const SHOT: Record<string, [number, number, number]> = { fire: [0.5, 0.66, 40], blacksmoke: [0.5, 0.5, 60], fog: [0.5, 0.8, 60], thunder: [0.5, 0.36, 8], debris: [0.5, 0.62, 12], crack: [0.5, 0.84, 40], ripple: [0.5, 0.78, 40], shockwave: [0.5, 0.6, 6], hit: [0.5, 0.55, 2], rain: [0.5, 0.82, 60], storm: [0.5, 0.82, 60], snow: [0.5, 0.45, 40], blizzard: [0.5, 0.45, 40], sparks: [0.5, 0.66, 40], embers: [0.5, 0.62, 60], smoke: [0.5, 0.45, 60], fireflies: [0.5, 0.7, 47], dust: [0.5, 0.78, 9], motes: [0.5, 0.55, 60], splash: [0.5, 0.64, 9], confetti: [0.5, 0.35, 16] };
 const cache = new Map<string, string>(), RES = 96;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 function draw(id: string, data: Parameters<typeof addEmitter>[3], W: number, H: number): string {
@@ -17,6 +17,14 @@ function draw(id: string, data: Parameters<typeof addEmitter>[3], W: number, H: 
   let cx = fx * 1920, cy = fy * 1080;
   if (q.view < 200) { let best = 0; for (let i = 0; i < d.n; i++) { const o = i * INST, w = d.data[o + 7] * Math.hypot(d.data[o + 2], d.data[o + 3]); if (w > best) { best = w; cx = d.data[o]; cy = d.data[o + 1]; } } }      // tiny things: a close look at one of them
   const k = W / q.view, ox = W / 2 - cx * k, oy = H / 2 - cy * k, A = ART[d.art] ?? ART.flake, nl = A.variants * A.frames, cells = new Map<string, HTMLCanvasElement>();
+  if (d.blob) {      // merged blobs: the shaded shape, the body on top, the hot core, the holes cut out
+    const b = d.blob, L2 = document.createElement("canvas"); L2.width = W; L2.height = H; const x = L2.getContext("2d")!, hex = (v: number[]) => `rgb(${v.map((q) => Math.round(q * 255))})`;
+    const disc = (col: string, dx: number, dy: number, kr: number, only: (o: number) => boolean) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i < d.n; i++) { const o = i * INST, D = d.data; if (!only(o)) continue; const r = Math.hypot(D[o + 2], D[o + 3]) * k * 0.3 * kr * Math.sqrt(Math.min(1, D[o + 7])), px = D[o] * k + ox + dx * r, py = D[o + 1] * k + oy + dy * r; x.moveTo(px + r, py); x.arc(px, py, r, 0, 6.2832); } x.fill(); };
+    const body = (o: number) => d.data[o + 6] < 0.5;
+    disc(hex(b.c2), 0, 0, 1, body); x.globalCompositeOperation = "source-atop"; disc(hex(b.c1), -0.22, -0.3, 0.95, body); if (b.core > 0) disc(hex(b.c0), 0, 0, 0.75, (o) => body(o) && d.data[o + 8] > 1 - b.core);
+    x.globalCompositeOperation = "destination-out"; disc("#000", 0, 0, 1.15, (o) => !body(o));
+    if (b.soft > 0.5) c.filter = `blur(${Math.round(W / 22)}px)`; c.globalAlpha = b.op; c.drawImage(L2, 0, 0); c.filter = "none"; c.globalAlpha = 1; return cv.toDataURL();
+  }
   for (const pass of d.glow > 0 ? [0, 1] : [1]) for (let i = 0; i < d.n; i++) {
     const o = i * INST, D = d.data, x = D[o] * k + ox, y = D[o + 1] * k + oy, s = Math.hypot(D[o + 2], D[o + 3]) * k; if (x < -s * 3 || y < -s * 3 || x > W + s * 3 || y > H + s * 3) continue;
     const col = [D[o + 8], D[o + 9], D[o + 10]].map((v) => Math.round(Math.min(1, v) * 15) * 17);

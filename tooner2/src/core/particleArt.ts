@@ -1,7 +1,7 @@
 // The drawings of the VFX particles (F1): flat cartoon shapes in the scenery's style, drawn as vectors into three "slots" - light, body and
 // shade - so one drawing takes any colour over its life and keeps its cartoon shading. An art = variants (picked per particle) x frames
 // (played over its life, or looped). Own space: -1..1 both ways, right = the way it flies. The renderer rasterises them once.
-export interface ArtDef { id: string; label: string; variants: number; frames: number; res: number; loop?: number; flip?: boolean; draw: (c: Ctx2, v: number, f: number) => void }      // f = 0..1 through the frames; loop = frames / s
+export interface ArtDef { id: string; label: string; variants: number; frames: number; res: number; loop?: number; grow?: number; flip?: boolean; draw: (c: Ctx2, v: number, f: number) => void }      // f = 0..1 through the frames; loop = frames / s
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export const L = "#ff0000", B = "#00ff00", S = "#0000ff";
 const TAU = Math.PI * 2;
@@ -89,6 +89,32 @@ export const ARTS: ArtDef[] = [
     else if (v === 3) { const p: number[] = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, d = i % 2 ? 0.38 : 0.86; p.push(Math.cos(a) * d, Math.sin(a) * d); } fill(c, B, () => poly(c, p)); for (let i = 0; i < 10; i += 2) fill(c, S, () => poly(c, [0, 0, p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3]])); }
     else if (v === 4) { fill(c, B, () => poly(c, [-0.62, 0.52, 0.02, -0.66, 0.66, 0.44])); fill(c, S, () => poly(c, [0.1, 0.48, 0.02, -0.66, 0.66, 0.44])); }
     else { fill(c, B, () => c.ellipse(0, 0, 0.56, 0.56, 0, 0, TAU)); fill(c, S, () => { c.arc(0, 0, 0.56, -0.5, 1.75); c.closePath(); }); } } },
+  // ---- hits and weather shapes ----
+  { id: "ring", label: "Ring (shockwave, ripple)", variants: 1, frames: 6, res: 256, draw: (c, _v, f) => {      // a ring that thins and breaks as it grows
+    const th = 0.12 * (1 - f * 0.75), R = 0.95; c.lineCap = "round";
+    const arc = (col: string, r: number, w: number, a0: number, a1: number) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, a0, a1); c.stroke(); };
+    const gaps = f > 0.55 ? 5 : 1; for (let i = 0; i < gaps; i++) { const a0 = (i / gaps) * TAU + 0.3, a1 = a0 + (TAU / gaps) * (gaps > 1 ? 1 - (f - 0.5) * 1.1 : 1); arc(B, R - th / 2, th, a0, a1); if (th > 0.06) arc(L, R - th * 0.72, th * 0.3, a0 + 3.4, Math.min(a1 + 3.4, a0 + 5)); } } },
+  { id: "burst", label: "Hit star", variants: 3, frames: 5, res: 192, flip: true, draw: (c, v, f) => {      // an impact flash: a spiky star that opens and breaks into bits
+    const n = 9 + v * 2, k = [0.45, 1, 0.92, 0.8, 0.7][Math.round(f * 4)], hole = Math.max(0, f - 0.25) * 1.25;
+    const sp = (R: number, r: number) => () => { for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU + v, d = i % 2 ? r : R * (0.62 + 0.38 * r1(v, i)); if (!i) c.moveTo(Math.cos(a) * d, Math.sin(a) * d); else c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.closePath(); };
+    fill(c, S, sp(0.98 * k, 0.4 * k)); fill(c, B, sp(0.84 * k, 0.32 * k)); fill(c, L, sp(0.55 * k, 0.2 * k));
+    if (hole > 0) { c.save(); c.globalCompositeOperation = "destination-out"; fill(c, "#000", () => circ(c, 0, 0, hole * 0.8 * k)); c.restore(); } } },
+  { id: "bolt", label: "Lightning bolt", variants: 4, frames: 4, res: 256, draw: (c, v, f) => {      // flies to the right: a jagged bolt with branches; flickers, then breaks up
+    const k = Math.round(f * 3), pts: number[] = [-0.98, 0]; let y = 0; const N = 9; for (let i = 1; i <= N; i++) { y = i === N ? 0 : Math.max(-0.3, Math.min(0.3, y + (r1(v, i) - 0.5) * 0.42)); pts.push(-0.98 + (1.96 * i) / N + (i < N ? (r1(v, i + 30) - 0.5) * 0.08 : 0), y); }
+    const line = (p: number[], w0: number, col: string) => { for (let i = 0; i + 3 < p.length; i += 2) { if (k === 3 && r1(v, i + 50) < 0.55) continue; const t = i / (p.length - 2), w = w0 * (1 - 0.6 * t), dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * w, ny = (dx / l) * w, w2 = w0 * (1 - 0.6 * (t + 1 / N)) / w; fill(c, col, () => poly(c, [p[i] + nx, p[i + 1] + ny, p[i + 2] + nx * w2, p[i + 3] + ny * w2, p[i + 2] - nx * w2, p[i + 3] - ny * w2, p[i] - nx, p[i + 1] - ny])); } };
+    const br: number[][] = []; for (let b = 0; b < 3; b++) { const i0 = 2 + b * 2 + (v % 2), q = [pts[i0 * 2], pts[i0 * 2 + 1]], sg = b % 2 ? 1 : -1; for (let j = 1; j <= 4; j++) q.push(q[0] + j * 0.13 + r1(v, b * 7 + j) * 0.06, q[1] + sg * (j * 0.11 + r1(v, b * 5 + j + 9) * 0.12)); br.push(q); }
+    const w = [0.034, 0.022, 0.04, 0.02][k]; if (k !== 1) br.forEach((q) => line(q, w * 0.9, B)); line(pts, w * 1.6, B); line(pts, w * 0.75, L); if (k !== 1) br.forEach((q) => line(q, w * 0.4, L)); } },
+  { id: "crack", label: "Crack", variants: 3, frames: 6, res: 256, grow: 0.12, flip: true, draw: (c, v, f) => {      // cracks running out from the hit; grows fast, then stays
+    c.lineCap = "round"; c.lineJoin = "round"; const n = 5 + v, grow = 0.25 + 0.75 * f;
+    for (let i = 0; i < n; i++) { let a = (i / n) * TAU + r1(v, i) * 0.8, x = 0, y = 0; const len = (0.5 + r1(v, i + 20) * 0.45) * grow, st = 5, P: number[] = [0, 0];
+      for (let j = 1; j <= st; j++) { a += (r1(v, i * 9 + j) - 0.5) * 0.9; x += (Math.cos(a) * len) / st; y += (Math.sin(a) * len) / st; P.push(x, y); }
+      for (let j = 0; j < st; j++) { c.strokeStyle = S; c.lineWidth = 0.075 * (1 - j / st) + 0.012; c.beginPath(); c.moveTo(P[j * 2], P[j * 2 + 1]); c.lineTo(P[j * 2 + 2], P[j * 2 + 3]); c.stroke(); }
+      if (f > 0.5 && i % 2 === 0) { const j = 2, b = a + 1.1; c.lineWidth = 0.022; c.beginPath(); c.moveTo(P[j * 2], P[j * 2 + 1]); c.lineTo(P[j * 2] + Math.cos(b) * len * 0.3, P[j * 2 + 1] + Math.sin(b) * len * 0.3); c.stroke(); } }
+    fill(c, S, () => { for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + v, d = 0.07 + r1(v, i + 70) * 0.07; if (!i) c.moveTo(Math.cos(a) * d, Math.sin(a) * d); else c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.closePath(); }); } },
+  { id: "rock", label: "Debris", variants: 5, frames: 1, res: 128, flip: true, draw: (c, v) => {      // faceted chunks: light top, body, dark side
+    const n = 5 + (v % 3), P: number[][] = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r1(v, i) * 0.6, d = 0.6 + r1(v, i + 11) * 0.36; P.push([Math.cos(a) * d, Math.sin(a) * d * 0.82]); }
+    fill(c, B, () => poly(c, P.flat())); const m = [r1(v, 40) * 0.2 - 0.1, r1(v, 41) * 0.2 - 0.15];
+    P.forEach((p, i) => { const q = P[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (my > 0.15 || mx > 0.45) fill(c, S, () => poly(c, [...p, ...q, ...m])); else if (my < -0.2 && mx < 0.2) fill(c, L, () => poly(c, [...p, ...q, ...m])); }); } },
 ];
 export const ART: Record<string, ArtDef> = Object.fromEntries(ARTS.map((a) => [a.id, a]));
 // draw one cell (variant v, frame k) into a res x res square whose top left corner is at (x, y)

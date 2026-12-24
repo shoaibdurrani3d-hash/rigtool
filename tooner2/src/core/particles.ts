@@ -17,7 +17,7 @@ export const emitOf = (n: SceneNode | undefined): Emitter | undefined => (n?.kin
 export const EMK = "em.";      // track props of an emitter's settings: "em.rate", "em.c0"...
 
 // ---- settings ----
-export interface EmParam { k: string; label: string; g: "emit" | "look" | "motion" | "ground"; def: EmitVal; min?: number; max?: number; step?: number; unit?: string; color?: boolean; bool?: boolean; options?: [string, string][]; nokey?: boolean; tip?: string }
+export interface EmParam { k: string; label: string; g: "emit" | "look" | "blob" | "motion" | "ground"; def: EmitVal; min?: number; max?: number; step?: number; unit?: string; color?: boolean; bool?: boolean; options?: [string, string][]; nokey?: boolean; tip?: string }
 export const EM_PARAMS: EmParam[] = [
   { k: "zone", label: "Comes from", g: "emit", def: "area", nokey: true, options: [["point", "Point"], ["line", "Line"], ["area", "Area"], ["shape", "Shape"], ["cursor", "Cursor"]] },
   { k: "edge", label: "On the shape", g: "emit", def: "edge", nokey: true, options: [["edge", "Along its edge"], ["fill", "Inside it"]] },
@@ -55,6 +55,13 @@ export const EM_PARAMS: EmParam[] = [
   { k: "add", label: "Adds light", g: "look", def: 0, min: 0, max: 1, step: 0.01 },
   { k: "lit", label: "Lit by the scene's lights", g: "look", def: true, bool: true, nokey: true },
 
+  { k: "flat", label: "Lies flat", g: "look", def: 0, min: 0, max: 0.95, step: 0.01, tip: "Squashed like a ring on the ground" },
+  { k: "merge", label: "Merge into one cartoon shape", g: "blob", def: false, bool: true, nokey: true },
+  { k: "core", label: "Hot core", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "The young part takes the birth colour" },
+  { k: "cut", label: "Holes (dark puffs)", g: "blob", def: 0, min: 0, max: 0.6, step: 0.01, tip: "Some puffs cut holes instead: curling fire and smoke" },
+  { k: "soft", label: "Soft edge", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "0 = hard cartoon edge, 1 = fog" },
+  { k: "wob", label: "Edge wobble", g: "blob", def: 6, min: 0, max: 60, step: 0.5 },
+  { k: "line", label: "Outline", g: "blob", def: 0, min: 0, max: 12, step: 0.1 },
   { k: "speed", label: "Speed", g: "motion", def: 100, min: 0, max: 3000, step: 1 },
   { k: "speedVar", label: "Speed variation", g: "motion", def: 0.3, min: 0, max: 1, step: 0.01 },
   { k: "dir", label: "Direction°", g: "motion", def: 90, min: -180, max: 180, step: 1, tip: "0 = right, 90 = down, -90 = up" },
@@ -113,6 +120,18 @@ function zoneOf(g: Geom): Zone {
   const n = seg.length / 4, cum = new Float32Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + Math.hypot(seg[i * 4 + 2] - seg[i * 4], seg[i * 4 + 3] - seg[i * 4 + 1]);
   z = { edge: new Float32Array(seg), cum, box: geomBox(g), loops, ring: loops.length > 0 }; ZONES.set(g, z); return z;
 }
+// a whole object or character: the outlines of all its shapes, in its own space
+const NZ = new WeakMap<object, Zone>();
+function zoneNode(s: Scene, n: SceneNode): Zone {
+  if (n.kind === "shape") return zoneOf(n.geom); let z = NZ.get(n); if (z) return z;
+  const seg: number[] = [], loops: number[][] = [], B = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const eat = (q: SceneNode, m: Aff) => { if (!q.visible) return; if (q.kind === "group") { q.children.forEach((c) => s.nodes[c] && eat(s.nodes[c], affMul(m, affOf(s.nodes[c].t)))); return; } if (emitOf(q) || !q.fill) return; const zz = zoneOf(q.geom), E = zz.edge;
+    for (let i = 0; i < E.length; i += 2) { const x = m[0] * E[i] + m[2] * E[i + 1] + m[4], y = m[1] * E[i] + m[3] * E[i + 1] + m[5]; seg.push(x, y); B.x0 = Math.min(B.x0, x); B.x1 = Math.max(B.x1, x); B.y0 = Math.min(B.y0, y); B.y1 = Math.max(B.y1, y); }
+    for (const L of zz.loops) { const o: number[] = []; for (let i = 0; i < L.length; i += 2) o.push(m[0] * L[i] + m[2] * L[i + 1] + m[4], m[1] * L[i] + m[3] * L[i + 1] + m[5]); loops.push(o); } };
+  eat(n, [1, 0, 0, 1, 0, 0]);
+  const k = seg.length / 4, cum = new Float32Array(k + 1); for (let i = 0; i < k; i++) cum[i + 1] = cum[i] + Math.hypot(seg[i * 4 + 2] - seg[i * 4], seg[i * 4 + 3] - seg[i * 4 + 1]);
+  z = { edge: new Float32Array(seg), cum, box: k ? B : { x0: -10, y0: -10, x1: 10, y1: 10 }, loops, ring: true }; NZ.set(n, z); return z;
+}
 const inLoops = (L: number[][], x: number, y: number) => { let c = false; for (const p of L) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 // a birth point (x, y) + the outline's direction outwards there (nx, ny; 0, 0 = none)
 function birthPoint(z: Zone, zone: string, edge: boolean, seed: number, i: number): [number, number, number, number] {
@@ -125,7 +144,7 @@ function birthPoint(z: Zone, zone: string, edge: boolean, seed: number, i: numbe
     if (nx * (x - (B.x0 + B.x1) / 2) + ny * (y - (B.y0 + B.y1) / 2) < 0) { nx = -nx; ny = -ny; }
     return [x, y, nx, ny];
   }
-  for (let k = 0; k < 24; k++) { const x = B.x0 + (B.x1 - B.x0) * rnd(seed, i, 1 + k * 2), y = B.y0 + (B.y1 - B.y0) * rnd(seed, i, 2 + k * 2); if (!z.loops.length || inLoops(z.loops, x, y)) return [x, y, 0, 0]; }
+  for (let k = 0; k < 24; k++) { const x = B.x0 + (B.x1 - B.x0) * rnd(seed, i, 1 + k * 2), y = B.y0 + (B.y1 - B.y0) * rnd(seed, i, 2 + k * 2); if (!z.loops.length || (z.ring && z.loops.length > 4 ? z.loops.some((q) => inLoops([q], x, y)) : inLoops(z.loops, x, y))) return [x, y, 0, 0]; }
   return [(B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2, 0, 0];
 }
 
@@ -140,12 +159,12 @@ const ids = new WeakMap<object, number>(); let idSeq = 1; const oid = (o: object
 
 const modsFor = (s: Scene, id: Id) => (s.mods ?? []).filter((m) => m.on && m.targets.includes(id));
 const chain = (s: Scene, n: SceneNode): SceneNode[] => { const out: SceneNode[] = [n]; let p = n.parent ? s.nodes[n.parent] : undefined; while (p && out.length < 99) { out.push(p); p = p.parent ? s.nodes[p.parent] : undefined; } return out; };
-const LOOK = new Set(EM_PARAMS.filter((q) => q.g === "look" && !["size", "sizeVar"].includes(q.k)).map((q) => q.k));      // read when drawing: changing them keeps the simulation
+const LOOK = new Set(EM_PARAMS.filter((q) => (q.g === "look" || q.g === "blob") && !["size", "sizeVar"].includes(q.k)).map((q) => q.k));      // read when drawing: changing them keeps the simulation
 function simKey(s: Scene, n: ShapeNode, e: Emitter): string {
   const T = s.anim?.tracks ?? {}, tr = T[n.id] ?? {}, bare = (id: Id, t: SceneNode["t"]) => { const k = T[id] ?? {}; return Object.entries(t).filter(([a]) => !k["t." + a]); };
   const src = e.src ? s.nodes[e.src] : undefined, holders = [n as SceneNode, ...(src ? [src] : [])].flatMap((q) => chain(s, q));
   return JSON.stringify([e.src, e.cur ? oid(e.cur) : 0, Object.entries(e.p).filter(([k]) => !LOOK.has(k) && !tr[EMK + k]), Object.entries(tr).filter(([k]) => k.startsWith(EMK) && !LOOK.has(k.slice(3))), s.anim?.fps ?? 24, s.frame.w, s.frame.h, T["wind:"] ?? s.wind,
-    holders.map((q) => [q.id, bare(q.id, q.t), Object.entries(T[q.id] ?? {}).filter(([k]) => k.startsWith("t.")), (q.extra as { rig?: unknown } | undefined)?.rig ? [oid(T[q.id]), oid(s.anim?.mclips)] : 0]), oid(src?.kind === "shape" ? src.geom : n.geom),
+    holders.map((q) => [q.id, bare(q.id, q.t), Object.entries(T[q.id] ?? {}).filter(([k]) => k.startsWith("t.")), (q.extra as { rig?: unknown } | undefined)?.rig ? [oid(T[q.id]), oid(s.anim?.mclips)] : 0]), oid(src?.kind === "shape" ? src.geom : src ?? n.geom),
     (s.mods ?? []).filter((m) => m.on && holders.some((q) => m.targets.includes(q.id))).map((m) => { const k = T[MODK + m.id] ?? {}; return [m.id, m.type, Object.entries(m.p).filter(([a]) => !k["p." + a]), k, m.targets.indexOf(n.id)]; })]);
 }
 // where the emitter (or the shape it follows) stands at frame f: its keys, its parents' keys, its motion modifiers, a rigged parent's pose
@@ -186,7 +205,7 @@ function step(s: Scene, sim: Sim, n: ShapeNode, e: Emitter, f: number) {
   // 2) births between f and f + 1
   const k = g - sim.f0, c0 = Math.floor(sim.cum[k - 1] ?? 0), c1 = Math.floor(sim.cum[k] ?? 0), srcN = zone === "shape" && e.src ? s.nodes[e.src] : undefined, holder = srcN ?? n;
   if (c1 > c0) {
-    const Z = zoneOf(srcN?.kind === "shape" ? srcN.geom : n.geom), edge = emVal(e, "edge") !== "fill", ca = zone === "cursor" ? cursorAt(e.cur, f) ?? cursorAt(e.cur, g) : null, cb = zone === "cursor" ? cursorAt(e.cur, g) ?? ca : null;
+    const Z = srcN ? zoneNode(s, srcN) : zoneOf(n.geom), edge = emVal(e, "edge") !== "fill", ca = zone === "cursor" ? cursorAt(e.cur, f) ?? cursorAt(e.cur, g) : null, cb = zone === "cursor" ? cursorAt(e.cur, g) ?? ca : null;
     const A = ca ? ([1, 0, 0, 1, ca[0], ca[1]] as Aff) : matAt(s, sim, holder, f), B = cb ? ([1, 0, 0, 1, cb[0], cb[1]] as Aff) : matAt(s, sim, holder, g);
     const need = (w + c1 - c0) * F_N; if (S.length < need) { const q = new Float32Array(Math.max(need, S.length * 2)); q.set(S); sim.s = S = q; }
     const V = (q: string) => R(q, g), life = V("life"), lifeVar = V("lifeVar"), size = V("size"), sizeVar = V("sizeVar"), sp = V("speed"), spV = V("speedVar"), dir = V("dir"), spr = V("spread"), spin = V("spin"), spinVar = V("spinVar"), strip = V("strip"), carry = V("carry"), align = !!emVal(e, "align"), out = !!emVal(e, "out"), deep = num(emVal(e, "deep"));      // far ones land further back
@@ -276,7 +295,8 @@ export function snapAt(s: Scene, id: Id, f: number): Snap | null {
 export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity, r, g, b, haze
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
-export interface Drawn { n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
+export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; soft: number; wob: number; line: number; px: number; op: number }
+export interface Drawn { blob?: Blob; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024);
 // the particles of one emitter at a time (seconds), in page units through the scene camera; valid until the next call
 export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera"], op = 1, hazeK = 0): Drawn | null {
@@ -285,7 +305,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
   const now = u > 0 ? t : fl, R = reader(s, n.id, e), V = (k: string) => R(k, now), tr = s.anim?.tracks[n.id], C = (k: string) => rgb(String((tr?.[EMK + k]?.length ? valueAt(tr[EMK + k], Math.max(0, now)) : undefined) ?? emVal(e, k)));
   const A = ART[e.art] ?? ART.flake, own = e.pics?.length ? e.pics.length : 0, nv = own || A.variants, fr = own ? 1 : A.frames, seed = num(emVal(e, "seed")), land = String(emVal(e, "land")), splashAt = nv * fr;
   const s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), list = emVal(e, "cmode") === "random" ? String(emVal(e, "cols")).split(",").filter(Boolean).map(rgb) : null, cVar = V("cVar");
-  const fin = V("fin"), fout = V("fout"), o0 = V("op") * op, tw = V("tw"), twf = V("twf"), tum = V("tum"), str = V("str"), align = !!emVal(e, "align"), deep = V("deep"), spl = V("spl"), base = V("size"), fw = s.frame.w, fh = s.frame.h, tsec = now / fps;
+  const fin = V("fin"), fout = V("fout"), o0 = V("op") * op, tw = V("tw"), twf = V("twf"), tum = V("tum"), str = V("str"), align = !!emVal(e, "align"), deep = V("deep"), spl = V("spl"), base = V("size"), flat = V("flat"), mg = !!emVal(e, "merge"), cut = V("cut"), fw = s.frame.w, fh = s.frame.h, tsec = now / fps;
   if (BUF.length < S0.n * INST) BUF = new Float32Array(S0.n * INST * 2);
   const P = S0.s, D = BUF, prev = S0.f - 1; let k = 0;
   for (let i = 0; i < S0.n; i++) {
@@ -300,7 +320,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       layer = splashAt + Math.min(SPLASH_FRAMES - 1, Math.floor(a * SPLASH_FRAMES)); sx = sy = spl * far * (0.55 + 0.45 * (P[q + 11] / Math.max(1, base))); ang = 0; if (rnd(seed, id, 71) < 0.5) sx = -sx;
     } else {
       const m = age < mid ? s0 + (s1 - s0) * ease(age / mid) : s1 + (s2 - s1) * ease((age - mid) / (1 - mid)), v = Math.floor(rnd(seed, id, 72) * nv) % nv; sx = sy = P[q + 11] * m * far; if (sx <= 0.01) continue;
-      layer = v * fr + (fr < 2 ? 0 : A.loop ? Math.floor((tsec * A.loop + rnd(seed, id, 73) * fr)) % fr : Math.min(fr - 1, Math.floor(age * fr)));
+      layer = v * fr + (fr < 2 ? 0 : A.loop ? Math.floor((tsec * A.loop + rnd(seed, id, 73) * fr)) % fr : Math.min(fr - 1, Math.floor(Math.min(1, age / (A.grow ?? 1)) * fr)));
       ang = ((P[q + 9] + (P[q + 8] - P[q + 9]) * w) * Math.PI) / 180;
       if (align) ang = Math.atan2(ey, ex); else if (A.flip && rnd(seed, id, 74) < 0.5) sx = -sx;
       if (str && !(landed && land === "stay")) sx *= 1 + (str * Math.hypot(ex, ey)) / 1000;
@@ -308,15 +328,17 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       if (fin > 0 && age < fin) o *= age / fin; if (fout > 0 && age > 1 - fout) o *= (1 - age) / fout;
       if (tw) { const z = 0.5 + 0.5 * Math.sin((tsec * twf * (0.7 + 0.6 * rnd(seed, id, 77)) + rnd(seed, id, 78)) * 6.283); o *= 1 - tw * (1 - z * z); }
     }
+    if (flat && !(landed && ends)) sy *= 1 - flat;
     if (o <= 0.003) continue;
     let cr: number, cg: number, cb: number;
     if (list?.length) { const c = list[Math.floor(rnd(seed, id, 79) * list.length) % list.length]; cr = c[0]; cg = c[1]; cb = c[2]; }
     else { const a = age < mid ? c0 : c1, b = age < mid ? c1 : c2, z = age < mid ? age / mid : (age - mid) / (1 - mid); cr = a[0] + (b[0] - a[0]) * z; cg = a[1] + (b[1] - a[1]) * z; cb = a[2] + (b[2] - a[2]) * z; }
     const j = dark * (1 + cVar * (rnd(seed, id, 80) - 0.5) * 0.9), c = Math.cos(ang), si = Math.sin(ang), z = k++ * INST;
+    if (mg) { layer = rnd(seed, id, 81) < cut ? 1 : 0; cr = 1 - age; cg = rnd(seed, id, 82); }
     D[z] = M[0] * x + M[4]; D[z + 1] = M[3] * y + M[5]; D[z + 2] = c * sx * M[0]; D[z + 3] = si * sx * M[0]; D[z + 4] = -si * sy * M[0]; D[z + 5] = c * sy * M[0];
-    D[z + 6] = layer; D[z + 7] = o; D[z + 8] = cr * j; D[z + 9] = cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
+    D[z + 6] = layer; D[z + 7] = mg ? o / Math.max(0.01, o0) : o; D[z + 8] = mg ? cr : cr * j; D[z + 9] = mg ? cg : cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
   }
-  return k ? { n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
+  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), soft: V("soft"), wob: V("wob"), line: V("line"), px: base, op: o0 } } : {}), n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
 }
 export const SPLASH_FRAMES = 6;
 export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;
