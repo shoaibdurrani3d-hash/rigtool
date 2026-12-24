@@ -29,7 +29,7 @@ export interface QuickSet { r: number; u: number; l: number; d: number; mask: bo
 // smooth = Smooth Mode: the degrees over which two drawings of an element blend where one changes into the next (0 = a hard swap)
 export type FaceTurn = "ball" | "sprite" | "fixed";
 export interface FaceEl { r?: string; d?: number; t?: FaceTurn }
-export interface Head360 { layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
+export interface Head360 { over?: number;      /* how far past the last pad column the turn goes on (a head with a drawn back keeps turning until the back takes over) */ layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
 export const QUICK_DEFAULT: QuickSet = { r: 40, u: 30, l: 40, d: 15, mask: true, layer: true, hair: true };
 // the ball model: a cartoon face is flatter than a ball - the slide round it is 0.8 of a ball's (up / down 0.5: with 0.8 the eyes went
 // under the bangs at Up 30 on the owner's base character)
@@ -130,7 +130,7 @@ function blendGrid<T>(h: Head360, get: (p: HPoint) => T | undefined, x: number, 
 }
 function blendAt<T>(h: Head360, get: (p: HPoint) => T | undefined, hx: number, hy: number, ops: Ops<T>): T {
   const xs = padXs(h.layout), ys = padYs(h.layout), R = padRange(h.layout);
-  const x = Math.max(-R, Math.min(R, hx)), y = Math.max(-1, Math.min(1, hy));
+  const Rx = R + (h.over ?? 0), x = Math.max(-Rx, Math.min(Rx, hx)), y = Math.max(-1, Math.min(1, hy));
   const cell = (v: number[], q: number) => { let i = 0; while (i < v.length - 2 && q > v[i + 1]) i++; return [v[i], v[i + 1], (q - v[i]) / (v[i + 1] - v[i])] as const; };
   const [x0, x1, u] = cell(xs, x), [y0, y1, w] = cell(ys, y), g = (a: number, b: number) => blendGrid(h, get, a, b, ops);
   return ops.lerp(ops.lerp(g(x0, y0), g(x1, y0), u), ops.lerp(g(x0, y1), g(x1, y1), u), w);

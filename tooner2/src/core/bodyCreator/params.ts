@@ -12,20 +12,24 @@ export interface BodyParams {
   arm: { len: number; w: number[]; spread: number; elbow: number };        // w: shoulder, upper, elbow, fore, wrist
   leg: { w: number[]; gap: number; spread: number; knee: number };         // w: hip, thigh, knee, calf, ankle
   hand: HandParams;
-  shoe: { L: number; w: number; h: number; sole: number; top: number; col: string; soleCol: string };
+  shoe: { L: number; w: number; h: number; sole: number; top: number; col: string; soleCol: string; kind: ShoeKind };
   top: TopParams; bottom: BottomParams;
   skin: string; style: { ow: number; ink: string; shade: ShadeKind; shadeK: number; light: number };      // shade (C7): flat / cel / cel + rim, how dark 0..1, the light's direction (deg, -90 = left)
+  morph: { fat: number; muscle: number };                                   // body morph 0..100 (50 = as the sliders say): thin <-> heavy, slim <-> muscle
+  edits?: import("./edits").BodyEdits;                                      // 360 Creator: hand edits per part and angle, over the sliders
+  sheets?: { hand?: import("./sheets").BodySheet; foot?: import("./sheets").BodySheet };      // hands / feet from a sprite sheet
   face: Record<string, unknown>;                                            // C6: the Face Creator's settings that differ from its defaults (skin = the body's)
 }
 // H1 hands of any shape: fingers 3-5 (the thumb counts), size in head heights; the rest are multipliers (1 = the standard hand) or 0..1.
 // style = the last Hand style picked (a set of the values below; the sliders then change them freely).
+export type ShoeKind = "plain" | "sneaker" | "boot" | "sandal" | "bare" | "heel";
 export type ShadeKind = "flat" | "cel" | "rim";
 export type HandStyle = "cartoon" | "realistic" | "mitten" | "claw" | "toon3";
 export interface HandParams {
   fingers: 3 | 4 | 5; size: number; style?: HandStyle;
-  palmW: number; palmL: number; fingerL: number; fingerW: number; spread: number; split: number; thumb: number; tip: number; claw: number;
+  palmW: number; palmL: number; fingerL: number; fingerW: number; spread: number; split: number; thumb: number; tip: number; claw: number; curl: number; glove: OnOff; gloveCol: string;      // curl 0 open .. 1 fist
 }
-export const HAND0: Omit<HandParams, "fingers" | "size"> = { style: "cartoon", palmW: 1, palmL: 1, fingerL: 0.85, fingerW: 1, spread: 0, split: 0.35, thumb: 1, tip: 0, claw: 0 };
+export const HAND0: Omit<HandParams, "fingers" | "size"> = { style: "cartoon", palmW: 1, palmL: 1, fingerL: 0.85, fingerW: 1, spread: 0, split: 0.35, thumb: 1, tip: 0, claw: 0, curl: 0, glove: "off", gloveCol: "#f7f4ee" };
 /** Hand style: a starting set of hand values (fingers and size stay the body's own unless the style needs other fingers) */
 export const HAND_STYLES: Record<HandStyle, Partial<HandParams>> = {
   cartoon: { ...HAND0, style: "cartoon", fingers: 4 },
@@ -47,10 +51,11 @@ export interface TopParams {
 }
 export interface BottomParams {
   col: string; type: "pants" | "shorts" | "skirt" | "dress"; len: number;   // len 0..1 down the leg (skirt: crotch -> floor)
+  loose: number;                                                            // how wide the trousers are (1 = close, 2.4 = shalwar)
   flare: number; pattern: Exclude<Pattern, "band"> | "hemband"; acc: string; patN: number; patW: number; belt: OnOff; cuff: OnOff;
 }
 export const TOP0: Omit<TopParams, "col" | "sleeve" | "hem"> = { kind: "tee", neck: "crew", open: 0, inner: "#f7f4ee", pattern: "plain", acc: "#f4e3b5", patN: 4, patW: 0.4, cuff: "off" };
-export const BOTTOM0: Omit<BottomParams, "col" | "type" | "len"> = { flare: 0.3, pattern: "plain", acc: "#2a2326", patN: 4, patW: 0.4, belt: "off", cuff: "off" };
+export const BOTTOM0: Omit<BottomParams, "col" | "type" | "len"> = { loose: 1, flare: 0.3, pattern: "plain", acc: "#2a2326", patN: 4, patW: 0.4, belt: "off", cuff: "off" };
 export const isSkirt = (P: BodyParams) => P.bottom.type === "skirt" || P.bottom.type === "dress";
 export type PresetId = "retro" | "tvflat" | "stylised";
 export const PRESET_NAMES: Record<PresetId, string> = { retro: "Retro shape-based", tvflat: "Modern TV flat", stylised: "Stylised teen / adult" };
@@ -80,21 +85,21 @@ export const PRESETS: Record<PresetId, BodyParams> = {
     head: { ...base.head, shape: "box", w: 1.02, n: 2.6, df: 0.92 }, neck: { len: 0.02, w: 0.4 },
     shape: { type: "ball", W: 98, d: 0.78, belly: 0.22, drop: 0.06, n: 2.2 },
     arm: { len: 1.02, w: [11, 10, 9, 8.5, 8], spread: 16, elbow: 24 }, leg: { w: [12, 11, 10, 10, 9], gap: 0.32, spread: 2, knee: 0 },
-    hand: { ...HAND0, fingers: 4, size: 0.5 }, shoe: { L: 0.48, w: 0.11, h: 11, sole: 3, top: 1, col: "#2a2326", soleCol: "#2a2326" },
+    hand: { ...HAND0, fingers: 4, size: 0.5 }, shoe: { L: 0.48, w: 0.11, h: 11, sole: 3, top: 1, col: "#2a2326", soleCol: "#2a2326", kind: "plain" },
     top: { ...TOP0, col: "#c8302c", sleeve: 0.36, hem: 0.82, kind: "shirt", neck: "collar", pattern: "vstripes", acc: "#f4e3b5", patN: 8, patW: 0.25 },
-    bottom: { ...BOTTOM0, col: "#6e6a3a", type: "pants", len: 0.95, belt: "on", acc: "#2a2326" }, style: { ow: 3.2, ink: "#1d1b22", shade: "flat", shadeK: 0.5, light: -55 }, face: FACES["Big Mo"] },
+    bottom: { ...BOTTOM0, col: "#6e6a3a", type: "pants", len: 0.95, belt: "on", acc: "#2a2326" }, style: { ow: 3.2, ink: "#1d1b22", shade: "flat", shadeK: 0.5, light: -55 }, morph: { fat: 50, muscle: 50 }, face: FACES["Big Mo"] },
   tvflat: { ...base, preset: "tvflat", name: "Nico", mode: "anat", H: 300, heads: 3.5, legF: 0.37, skin: "#e9b48e",
     head: { ...base.head, shape: "round", w: 0.92 }, neck: { len: 0.12, w: 0.16 }, anat: { sh: 34, ch: 31, wa: 27, hp: 29, chD: 0.55, beD: 0.5, buD: 0.58 },
     arm: { len: 1.12, w: [10, 9.5, 9, 8.5, 8], spread: 7, elbow: 16 }, leg: { w: [12, 11.5, 11, 11, 10], gap: 0.5, spread: 4, knee: 2 },
-    hand: { ...HAND0, fingers: 4, size: 0.3 }, shoe: { L: 0.42, w: 0.1, h: 14, sole: 5, top: 1, col: "#f4f2ec", soleCol: "#d9d4c8" },
+    hand: { ...HAND0, fingers: 4, size: 0.3 }, shoe: { L: 0.42, w: 0.1, h: 14, sole: 5, top: 1, col: "#f4f2ec", soleCol: "#d9d4c8", kind: "sneaker" },
     top: { ...TOP0, col: "#3fae8f", sleeve: 0.32, hem: 0.74, pattern: "band", acc: "#f2efe4" },
-    bottom: { ...BOTTOM0, col: "#41608f", type: "pants", len: 0.86, cuff: "on", acc: "#6a88b5" }, style: { ow: 1.8, ink: "#1d1b22", shade: "flat", shadeK: 0.5, light: -55 }, face: FACES.Nico },
+    bottom: { ...BOTTOM0, col: "#41608f", type: "pants", len: 0.86, cuff: "on", acc: "#6a88b5" }, style: { ow: 1.8, ink: "#1d1b22", shade: "flat", shadeK: 0.5, light: -55 }, morph: { fat: 50, muscle: 50 }, face: FACES.Nico },
   stylised: { ...base, preset: "stylised", name: "Theo", mode: "anat", H: 330, heads: 6.6, legF: 0.49, skin: "#e5a683",
     head: { ...base.head, shape: "egg", w: 0.76, df: 0.98, chin: 0.4 }, neck: { len: 0.3, w: 0.27 }, anat: { sh: 52, ch: 45, wa: 35, hp: 37, chD: 0.62, beD: 0.52, buD: 0.62 },
     arm: { len: 1.12, w: [17, 14.5, 11.5, 11, 8.5], spread: 8, elbow: 16 }, leg: { w: [23, 19, 13, 15.5, 9], gap: 0.5, spread: 7, knee: 3 },
-    hand: { ...HAND0, ...HAND_STYLES.realistic, fingers: 5, size: 0.6 }, shoe: { L: 0.78, w: 0.15, h: 15, sole: 5, top: 1.9, col: "#f6f4f0", soleCol: "#d8d3ca" },
+    hand: { ...HAND0, ...HAND_STYLES.realistic, fingers: 5, size: 0.6 }, shoe: { L: 0.78, w: 0.15, h: 15, sole: 5, top: 1.9, col: "#f6f4f0", soleCol: "#d8d3ca", kind: "sneaker" },
     top: { ...TOP0, col: "#b8302e", sleeve: 0.6, hem: 0.8, neck: "v", cuff: "on", acc: "#a32826" },
-    bottom: { ...BOTTOM0, col: "#242226", type: "shorts", len: 0.44 }, style: { ow: 2, ink: "#241a24", shade: "rim", shadeK: 0.5, light: -55 }, face: FACES.Theo },
+    bottom: { ...BOTTOM0, col: "#242226", type: "shorts", len: 0.44 }, style: { ow: 2, ink: "#241a24", shade: "rim", shadeK: 0.5, light: -55 }, morph: { fat: 50, muscle: 50 }, face: FACES.Theo },
 };
 type Deep<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : Deep<T[K]>) : T[K] };
 /** a body from a preset plus changed values (nested objects are merged, arrays replaced) */

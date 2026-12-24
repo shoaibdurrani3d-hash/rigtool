@@ -11,11 +11,16 @@ import { affApply, affInv, affMul, type Aff } from "../geom";
 import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type RigPart, type Slot, type Views } from "../rig";
 import { bendPreset } from "../bend";
 import { add, prj, silhouettePts, type V3 } from "./geom3";
-import { capsule, capsuleBand, ccw, cutLine, dense, resample, smoothLimb, yBand, type P2 } from "./shape2";
+import { capsule, capsuleBand, ccw, dense, smoothLimb, type P2 } from "./shape2";
 import { cuffLayers, legCloth, skirtClothes, torsoClothes } from "./clothes";
 import type { JointMerge } from "../outlineMerge";
 import { buildStandin, type StandIn } from "./standin";
-import { shoeHull } from "./draw";
+import { footLayers } from "./foot";
+import { shaped } from "./morph";
+import { effOf, hasEdits, orderWith, PART_BY, PARTS, viewEdit, type ViewEdit } from "./edits";
+import { frameCount, framesOf, sheetLayers, type SheetRole } from "./sheets";
+import { setSprites, type SpriteRef } from "../sprites";
+import { setOff } from "../views";
 import { handDrawing, wristColour } from "./hand2";
 import type { BodyParams } from "./params";
 import { RIM_INK, SHADE_INK, rimBand, shadeBand } from "./shading";
@@ -25,14 +30,17 @@ import { faceOf, hasPutFace, putFace } from "../composer";
 interface Piece { sp: P2[][]; closed: boolean }
 interface Layer { name: string; fill: string | null; stroke: { color: string; width: number } | null; geo: Partial<Record<Slot, Piece>> }
 export interface BodyPartDef { key: string; name: string; bone: string; skin?: string[]; layers: Layer[] }
-export interface BodyRigDef { bones: Bone[]; parts: BodyPartDef[]; order: Record<Slot, string[]>; S: StandIn }
+export interface BodyRigDef { bones: Bone[]; parts: BodyPartDef[]; order: Record<Slot, string[]>; S: StandIn; ed: Record<Slot, ViewEdit>; P: BodyParams }      // P = the body with its morph worked in; ed = the hand edits of each angle
 
 const LN = 26;      // points along a limb's side
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const pieceD = (pc: Piece, m: Aff): string => pc.sp.map((P) => P.map((p, i) => { const [x, y] = affApply(m, p[0], p[1]); return `${i ? "L" : "M"} ${r2(x)} ${r2(y)}`; }).join(" ") + (pc.closed ? " Z" : "")).join(" ");
 
+// a bone's end after the edits: the next joint, or (hand, foot, head: no bone after them) its own part's move
+const NEXT: Record<string, string> = { hips: "chest", chest: "neck", neck: "head", head: "headTop", uaR: "faR", uaL: "faL", faR: "haR", faL: "haL", thR: "shR", thL: "shL", shR: "ftR", shL: "ftL" };
+const tipOf = (E: ViewEdit, id: string, t: P2): { x: number; y: number } => { const m = E.M(id), q: P2 = NEXT[id] ? E.joint(NEXT[id]) : [m[0] * t[0] + m[2] * t[1] + m[4], m[1] * t[0] + m[3] * t[1] + m[5]]; return { x: q[0], y: q[1] }; };
 // ---- the skeleton: the biped's bones with every key view's rest from the stand-in's joints ----
-export function bodyBones(P: BodyParams, S: StandIn = buildStandin(P)): Bone[] {
+export function bodyBones(P: BodyParams, S: StandIn = buildStandin(P), ed?: Partial<Record<Slot, ViewEdit>>): Bone[] {
   const J = S.joints, handLen = P.hand.size * S.hh * 0.85, footLen = P.shoe.L * S.hh * 0.6;
   const end: Record<string, () => V3> = { hips: () => J.chest, chest: () => J.neck, neck: () => J.head, head: () => J.headTop };
   for (const s of ["R", "L"] as const) {
@@ -43,17 +51,17 @@ export function bodyBones(P: BodyParams, S: StandIn = buildStandin(P)): Bone[] {
     const st = J[b.id], en = end[b.id]; if (!st || !en) return b;
     const rest: Partial<Record<Slot, BoneRest>> = {};
     for (const v of SLOTS) {
-      const a = prj(st, v), t = prj(en(), v), len = Math.hypot(t.x - a.x, t.y - a.y);
+      const E = ed?.[v], pa = E ? E.joint(b.id) : null, a = pa ? { x: pa[0], y: pa[1] } : prj(st, v), t0 = prj(en(), v), t = E ? tipOf(E, b.id, [t0.x, t0.y]) : t0, len = Math.hypot(t.x - a.x, t.y - a.y);
       rest[v] = b.role === "foot" ? { x: a.x, y: a.y, ang: 0, len: footLen }      // the foot bone points forward (the biped's way); the shoe's view drawing does the rest
         : { x: a.x, y: a.y, ang: len > 1e-3 ? (Math.atan2(t.y - a.y, t.x - a.x) * 180) / Math.PI : b.rest[v]?.ang ?? 90, len: Math.max(0.5, len) };
     }
-    return { ...b, rest };
+    return { ...b, rest, curve: 1 as const };      // the turn on one smooth curve
   });
 }
 
 // ---- the parts: every layer's outline in every key view (character space as that view shows it, unmirrored) ----
-export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRigDef {
-  const S = buildStandin(P), bones = bodyBones(P, S), st = P.style, ink = st.ink, ow = st.ow;
+export function bodyRigDef(P0: BodyParams, opts: { head?: boolean } = {}): BodyRigDef {
+  const P = shaped(P0), S = buildStandin(P), st = P.style, ink = st.ink, ow = st.ow;
   const parts = new Map<string, BodyPartDef>(), order = {} as Record<Slot, string[]>;
   const part = (key: string, name: string, bone: string, skin?: string[]): BodyPartDef => { let p = parts.get(key); if (!p) parts.set(key, (p = { key, name, bone, skin, layers: [] })); return p; };
   const layer = (p: BodyPartDef, i: number, name: string, fill: string | null, stroke: Layer["stroke"], v: Slot, pc: Piece) => { const l = p.layers[i] ?? (p.layers[i] = { name, fill, stroke, geo: {} }); l.geo[v] = pc; };
@@ -68,7 +76,6 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
     const pj = (q: V3): P2 => { const p = prj(q, v); return [p.x, p.y]; };
     const depth: Record<string, number> = {};
     for (const s of ["R", "L"] as const) {
-      const sd = s === "R" ? -1 : 1;
       // arm: skin, sleeve over it (fraction "sleeve" along the arm), cuff, then the OUTLINE as a line on top (not an ink copy under the
       // skin: masks at joints / the swing wipe then only ever touch a line, never stacked fills that would mix into a light halo)
       const c = S.arms[s], { pts, W: aw } = smoothLimb(c.pts.map(pj), c.w), full = capsuleBand(pts, aw, 0, 1, LN), arm = part(`arm${s}`, `Arm ${s}`, `ua${s}`, [`ua${s}`, `fa${s}`]);
@@ -82,12 +89,14 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       addL(arm, `Arm ${s} line`, null, line(ow), v, { sp: [full], closed: true });
       depth[`arm${s}`] = prj(c.pts[0], v).d;
       // hand (hand2.ts): a 3D hand of any shape projected in this view
-      const Hd = handDrawing(P, S, s, v, ow / 2), hand = part(`hand${s}`, `Hand ${s}`, `ha${s}`);
+      const Hd = handDrawing(P, S, s, v, ow / 2), hand = part(`hand${s}`, `Hand ${s}`, `ha${s}`), sheetH = P.sheets?.hand;
+      if (sheetH) for (const l of sheetLayers(P, S, sheetH, "hand", s, v, sheetH.at[v] ?? 0)) addL(hand, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed });
+      else {
       // the ink round every piece, the wrist patch, the skin of all the pieces (they merge), detail lines on top
       layer(hand, 0, `Hand ${s} line`, null, line(ow * 2), v, { sp: Hd.ink, closed: false }); layer(hand, 1, `Hand ${s} wrist`, wristColour(P), null, v, { sp: [Hd.wrist], closed: true });
-      layer(hand, 2, `Hand ${s}`, P.skin, null, v, { sp: Hd.fill, closed: true }); layer(hand, 3, `Hand ${s} details`, null, line(ow * 0.55), v, { sp: Hd.lines, closed: false });
+      layer(hand, 2, `Hand ${s}`, P.hand.glove === "on" ? P.hand.gloveCol : P.skin, null, v, { sp: Hd.fill, closed: true }); layer(hand, 3, `Hand ${s} details`, null, line(ow * 0.55), v, { sp: Hd.lines, closed: false }); }
       // leg: trousers (looser) down to "len", skin below
-      const g = S.legs[s], bl = legCloth(P), loose = P.bottom.type === "shorts" ? 1.3 : 1.08;
+      const g = S.legs[s], bl = legCloth(P), loose = (P.bottom.type === "shorts" ? 1.3 : 1.08) * (P.bottom.loose ?? 1);
       const W = g.w.map((w, i) => ([0, 0.25, 0.5, 0.66, 1][i] <= bl + 0.02 ? Math.max(w * loose, g.w[0] * (P.bottom.type === "shorts" ? 0.95 : 0.7)) : w));
       const { pts: lp, W: lw } = smoothLimb(g.pts.map(pj), W), lf = capsuleBand(lp, lw, 0, 1, LN), leg = part(`leg${s}`, `Leg ${s}`, `th${s}`, [`th${s}`, `sh${s}`]);
       const bl1 = Math.min(1, bl);      // trousers and bare skin side by side too
@@ -98,9 +107,10 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
       addL(leg, `Leg ${s} line`, null, line(ow), v, { sp: [lf], closed: true });
       depth[`leg${s}`] = prj(g.pts[0], v).d;
       // shoe: fill, sole (below the sole line), sole line, outline
-      const a = g.pts[4], sh = ccw(resample(shoeHull([a[0], 0, a[2]], sd, v, P, S.hh), 44)), sole = yBand(sh, -P.shoe.sole, 1e9), shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`);
-      layer(shoe, 0, `Shoe ${s}`, P.shoe.col, null, v, { sp: [sh], closed: true }); layer(shoe, 1, `Sole ${s}`, P.shoe.soleCol, null, v, { sp: [sole], closed: true });
-      layer(shoe, 2, `Sole line ${s}`, null, line(ow * 0.8), v, { sp: [cutLine(sh, -P.shoe.sole)], closed: false }); shadeOn(shoe, `Shoe ${s}`, sh, P.shoe.h * 0.3, v); addL(shoe, `Shoe ${s} line`, null, line(ow), v, { sp: [sh], closed: true });
+      const a = g.pts[4], shoe = part(`shoe${s}`, `Shoe ${s}`, `ft${s}`), sheetF = P.sheets?.foot;
+      if (sheetF) for (const l of sheetLayers(P, S, sheetF, "foot", s, v, sheetF.at[v] ?? 0)) addL(shoe, l.name, l.fill, l.stroke, v, { sp: l.sp, closed: l.closed });
+      else { const Ft = footLayers([a[0], 0, a[2]], s, v, P, S.hh); for (const l of Ft.layers) addL(shoe, l.name, l.fill, l.stroke === "line" ? line(ow) : l.stroke ? line(ow * (/^Sole/.test(l.name) ? 0.8 : 0.5)) : null, v, { sp: l.sp, closed: l.closed });
+        shadeOn(shoe, `Shoe ${s}`, Ft.outline, P.shoe.h * 0.3, v); addL(shoe, `Shoe ${s} line`, null, line(ow), v, { sp: [Ft.outline], closed: true }); }
     }
     // neck
     const nk = [pj([0, S.chin - S.hh * 0.18, -S.hh * 0.08]), pj([0, S.shY + 6, -2])], nw = P.neck.w * S.hh, nc = capsule(nk, [nw, nw * 1.05], 0, 1, 6, 6), neck = part("neck", "Neck", "neck");
@@ -117,7 +127,17 @@ export function bodyRigDef(P: BodyParams, opts: { head?: boolean } = {}): BodyRi
     const legs = (["R", "L"] as const).map((s) => ({ s, d: depth[`leg${s}`] })).sort((x, y) => x.d - y.d);
     order[v] = [...far.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...legs.flatMap((q) => [`leg${q.s}`, `shoe${q.s}`]), "neck", "torso", ...(sk ? ["skirt"] : []), ...nearA.flatMap((q) => [`arm${q.s}`, `hand${q.s}`]), ...(opts.head !== false ? ["head"] : [])];
   }
-  return { bones, parts: [...parts.values()], order, S };
+  // ---- the hand edits: every layer of every angle, the joints, the layer order, drawn strokes
+  const list = [...parts.values()], raw = (v: Slot) => (key: string): P2[] => { const p = parts.get(key); if (!p) return []; const o = p.layers.find((l) => / line$/.test(l.name) && l.geo[v]?.closed) ?? p.layers.find((l) => l.geo[v]?.closed && l.fill); return o ? o.geo[v]!.sp.flat() : p.layers.flatMap((l) => l.geo[v]?.sp.flat() ?? []); };
+  const boxes = Object.fromEntries(SLOTS.map((v) => [v, new Map(list.map((p) => [p.key, raw(v)(p.key)]))])) as unknown as Record<Slot, Map<string, P2[]>>;
+  const ed = Object.fromEntries(SLOTS.map((v) => [v, viewEdit(P0.morph ? { ...P, morph: P0.morph } : P, S, v, (k) => boxes[v].get(k) ?? [])])) as Record<Slot, ViewEdit>;
+  if (hasEdits(P)) {
+    for (const [i, d] of (P.edits?.draw ?? []).entries()) { const q = PART_BY[d.part], p = q && parts.get(q.layer); if (!p) continue;      // a stroke shows in its own angle; elsewhere it waits as a point in the part's middle
+      for (const v of SLOTS) { const b = ed[v].box(d.part); const n = d.pts.length, m: P2 = b ? [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] : [0, 0]; addL(p, `Drawn ${i + 1}`, null, { color: d.col, width: Math.max(0.2, d.w * P.H) }, v, { sp: [v === d.v && b ? d.pts.map(([x, y]): P2 => [b.x0 + x * (b.x1 - b.x0), b.y0 + y * (b.y1 - b.y0)]) : Array.from({ length: n }, (): P2 => m)], closed: false }); } }
+    for (const v of SLOTS) for (const p of list) { const E = ed[v], keys = PARTS.filter((q) => q.layer === p.key).map((q) => q.key), hid = keys.length && keys.every((k) => E.hidden(k)); for (const l of p.layers) { const g = l.geo[v]; if (g) g.sp = g.sp.map((q) => q.map((pt) => (hid ? E.joint(PART_BY[keys[0]].joint) : E.point(p.key, pt)))); } }
+  }
+  for (const v of SLOTS) order[v] = orderWith(order[v], P.edits?.order?.[v]?.filter((k) => k !== "hair"));
+  return { bones: bodyBones(P, S, hasEdits(P) ? ed : undefined), parts: list, order, S, ed, P };
 }
 
 // ---- into the scene ----
@@ -133,7 +153,7 @@ function buildNodes(P: BodyParams, cid: Id, rig: Rig, head: boolean): Built {
     nodes.push(g); ids.set(p.key, gid); parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!), ...(p.key === "skirt" ? { cover: "legs" as const } : {}), ...(/^(arm|hand)[RL]$/.test(p.key) ? { swingFade: true } : {}) }); if (p.skin) skins.push([gid, p.skin]);
     for (const l of p.layers) {
       const views = Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: pieceD(l.geo[v]!, frame(p.bone, v)) } as Geom])) as Views, sid = uid("p");
-      const n: ShapeNode = { id: sid, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: views[0]!, fill: l.fill ? { type: "solid", color: l.fill } : null, stroke: l.stroke ? { ...l.stroke } : null, extra: { views } as never };
+      const n: ShapeNode = { id: sid, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: views[0]!, fill: l.fill ? { type: "solid", color: l.fill } : null, stroke: l.stroke ? { ...l.stroke } : null, extra: { views, tw: P.edits?.turn && PARTS.some((q) => q.layer === p.key && P.edits!.turn![q.key]) ? "snap" : "curve" } as never };
       nodes.push(n); (g as SceneNode & { children: Id[] }).children.push(sid);
       if (/^(Arm|Leg|Hand) [RL] line$|^Neck line$|^Torso line$/.test(l.name)) outlines.set(p.key, sid);      // the part's outline (merged at joints)
     }
@@ -158,7 +178,7 @@ function addJointNotes(P: BodyParams, def: BodyRigDef, nodes: SceneNode[], ids: 
     const b = rest.get(bone), byId = ids.get(by), atId = ids.get(at); if (!b || !byId || !atId || !outlines.has(line) || !(r > 0)) return;
     const l = notes.get(line) ?? []; l.push({ by: byId, at: atId, x: b.x, y: b.y, r }); notes.set(line, l);
   };
-  for (const q of jointList(P, S)) note(q.line, q.by, q.at, q.bone, q.r);
+  for (const q of jointList(def.P, S)) note(q.line, q.by, q.at, q.bone, q.r);
   for (const [k, jm] of notes) { const id = outlines.get(k)!, i = nodes.findIndex((n) => n.id === id); if (i >= 0) nodes[i] = { ...nodes[i], extra: { ...(nodes[i].extra as object), jm } as never } as SceneNode; }
 }
 const orderOf = (b: Built, extraHead: Id[] = []): Partial<Record<Slot, Id[]>> => Object.fromEntries(SLOTS.map((v) => [v, [...b.def.order[v].map((k) => b.ids.get(k)!).filter(Boolean), ...extraHead]])) as never;
@@ -169,17 +189,36 @@ function bendLimbs(s: Scene, cid: Id, b: Built): Scene {
 }
 const RIG_FLAGS = { template: "biped", morph: "auto", autoTurn: false, endsFollow: true } as const;
 
+/** where the face goes, with the head moved by hand in the front view */
+const spotOf = (def: BodyRigDef) => { const at = headSpot(def.S), E = def.ed[0], a = E.joint0("head"), b = E.joint("head"); return { ...at, x: at.x + b[0] - a[0], chin: at.chin + b[1] - a[1] }; };
+/** what the drawings alone cannot hold: the head turned / sized by hand per angle, the hair's place in the layer order, the sheets as sliders */
+function finish(s0: Scene, cid: Id, P: BodyParams, b: Built): Scene {
+  let s = s0; const r = rigOf(s.nodes[cid]); if (!r) return s; const heads = r.parts.filter((p) => r.bones.find((q) => q.id === p.bone)?.role === "head").map((p) => p.node), kids = (s.nodes[cid] as SceneNode & { children: Id[] }).children;
+  const E = SLOTS.map((v) => effOf(b.def.ed ? { ...b.def.P, morph: P.morph, edits: P.edits } : P, v, "head")); const r0 = (E[0]?.r ?? 0) + b.def.ed[0].turn("head");      // the head's bone already turns it from the front to each angle; the front's own turn comes on top
+  if (r0 || E.some((e) => e && (e.sx !== 1 || e.sy !== 1 || e.h))) s = setRig(s, cid, (q) => { let vt = q.vt; SLOTS.forEach((v, i) => { const e = E[i]; for (const h of heads) { const was = vt?.[`${v}:0`]?.[h]?.h ?? (s.nodes[h].name === "head_back" && v < 113 ? 1 : 0); vt = setOff(vt, `${v}:0`, h, { r: r0, s: e ? Math.sqrt(Math.abs(e.sx * e.sy)) : 1, h: e?.h ? 1 : was || 0.001 }); } }); return { ...q, vt }; });
+  const hair = kids.find((q) => s.nodes[q].name === "hair_back" && heads.includes(q)), O = P.edits?.order;
+  if (hair && O && Object.values(O).some((l) => l?.includes("hair"))) s = setRig(s, cid, (q) => ({ ...q, order: Object.fromEntries(Object.entries(q.order ?? {}).map(([v, l]) => { const own = O[+v as Slot], i = own?.indexOf("hair") ?? -1; if (!own || i < 0) return [v, l]; const rest = l!.filter((x) => x !== hair), before = own.slice(0, i).map((k) => (k === "head" ? heads.find((h) => s.nodes[h].name === "head") : b.ids.get(k))).filter((x): x is Id => !!x && rest.includes(x)), at = before.length ? Math.max(...before.map((x) => rest.indexOf(x))) + 1 : 0; return [v, [...rest.slice(0, at), hair, ...rest.slice(at)]]; })) as Rig["order"] }));
+  for (const role of ["hand", "foot"] as SheetRole[]) { const sh = P.sheets?.[role]; if (!sh) continue; const def = b.def, D = def.P, n = frameCount(D, sh), r1 = rigOf(s.nodes[cid])!, M0 = poseBones({ ...r1, view: 0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, 0);
+    for (const sd of ["R", "L"] as const) { const id = b.ids.get(role === "hand" ? `hand${sd}` : `shoe${sd}`), bone = role === "hand" ? `ha${sd}` : `ft${sd}`, m = M0.get(bone); if (!id || !m) continue; void m;
+      // the frames as they stand in the front view, already in the part's own space (its bind = the bone's front rest)
+      const list: SpriteRef[] = Array.from({ length: n }, (_, f) => { const L = sheetLayers(D, def.S, sh, role, sd, 0, f), key = role === "hand" ? `hand${sd}` : `shoe${sd}`, items = L.map((l) => ({ d: pieceD({ sp: l.sp.map((q) => q.map((p) => def.ed[0].point(key, p))), closed: l.closed }, [1, 0, 0, 1, 0, 0]), fill: l.fill ? { type: "solid" as const, color: l.fill } : null, stroke: l.stroke ? { ...l.stroke } : null })), pts = L.flatMap((l) => l.sp.flat());
+        return { own: { name: framesOf(D, sh)[f]?.name ?? `${f + 1}`, items, local: true, box: { x0: Math.min(...pts.map((p) => p[0])), y0: Math.min(...pts.map((p) => p[1])), x1: Math.max(...pts.map((p) => p[0])), y1: Math.max(...pts.map((p) => p[1])) } } }; });
+      s = setSprites(s, id, () => ({ list, ...(sh.morph ? { morph: true } : {}) })); } }
+  return applyRigs(s);
+}
+/** the skin the body is drawn in (the face takes over from it: a hand sheet has its own colours, so it cannot be read off the hands) */
+const skinNow = (P: BodyParams): string | undefined => (typeof P.skin === "string" ? P.skin.slice(0, 7).toLowerCase() : undefined);
 /** ➕ New character: a biped rig built from this body, at (x, y) (feet on y). */
 export function addBodyChar(s: Scene, x: number, y: number, P: BodyParams, name = P.name || "Character"): { scene: Scene; id: Id } {
   const cid = uid("ch"), rig0: Rig = { bones: [], parts: [], view: 0, pose: {}, ...RIG_FLAGS }, b = buildNodes(P, cid, rig0, true);
   const rig: Rig = { ...rig0, bones: b.def.bones, parts: b.parts, order: orderOf(b) };
-  const group: SceneNode = { id: cid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: [], extra: { rig, bodyCreator: structuredClone(P) } as never };
+  const group: SceneNode = { id: cid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: [], extra: { rig, bodyCreator: structuredClone(P), cmpSkin: skinNow(P) } as never };
   let sc = addNodes(s, [group]);
   const tops = b.nodes.filter((n) => n.parent === cid), byParent = new Map<Id, SceneNode[]>();
   for (const n of b.nodes) if (n.parent !== cid) { const l = byParent.get(n.parent!) ?? []; l.push(n); byParent.set(n.parent!, l); }
   sc = addNodes(sc, tops.map((n) => ({ ...n, children: [] }) as SceneNode), cid);
   for (const t of tops) sc = addNodes(sc, byParent.get(t.id) ?? [], t.id);
-  sc = applyRigs(bendLimbs(sc, cid, b)); const f = fullFace(P); return { scene: f ? putFace(sc, cid, f, headSpot(b.def.S)) : sc, id: cid };
+  sc = applyRigs(bendLimbs(sc, cid, b)); const f = fullFace(P); return { scene: finish(f ? putFace(sc, cid, f, spotOf(b.def)) : sc, cid, P, b), id: cid };
 }
 
 /** The body this character was made from (to edit it again), or null. */
@@ -197,7 +236,7 @@ export function applyBody(s: Scene, charId: Id, P: BodyParams): Scene {
   for (const c of ch.children) if (!keep.includes(c)) drop(c);
   for (const n of b.nodes) nodes[n.id] = n;
   const tops = b.nodes.filter((n) => n.parent === charId).map((n) => n.id);
-  nodes[charId] = { ...ch, children: [...tops, ...keep], extra: { ...(ch.extra as object), bodyCreator: structuredClone(P) } as never } as SceneNode;
+  nodes[charId] = { ...ch, children: [...tops, ...keep], extra: { ...(ch.extra as object), bodyCreator: structuredClone(P), cmpSkin: skinNow(P) } as never } as SceneNode;
   // the kept head: its middle on the new head, its width the new head's width
   const S = b.def.S, M0 = poseBones({ ...rig0, ...RIG_FLAGS, bones: b.def.bones, view: 0, pose: {}, fw: {}, z: {}, root: undefined, mv: undefined, ls: undefined, vo: undefined }, 0), hw = 2 * Math.max(...S.head.lv.map((l) => l.hw));
   const kept: RigPart[] = keep.map((k) => { const w0 = (nodes[k].extra as { fcW?: number }).fcW ?? FC_HEAD_W, f = (nodes[k].extra as { fcWhat?: string }).fcWhat === "features" ? 0.95 : 1, sc = (hw * f) / w0;
@@ -208,5 +247,5 @@ export function applyBody(s: Scene, charId: Id, P: BodyParams): Scene {
     sprite: byNode(rig0.sprite), flip: byNode(rig0.flip), hf: byNode(rig0.hf), shape: byNode(rig0.shape), pa: byNode(rig0.pa), bh: byNode(rig0.bh), a360: undefined, a3ed: undefined, a3chk: undefined, clip: undefined, vt: undefined,
     ...(keep.length ? {} : { h360: undefined, fx: undefined, fv: undefined, headViews: undefined }) };
   nodes[charId] = { ...nodes[charId], extra: { ...(nodes[charId].extra as object), rig } as never } as SceneNode;
-  const out = applyRigs(bendLimbs({ ...s, nodes }, charId, b)); return f ? putFace(out, charId, f, headSpot(S)) : out;
+  const out = applyRigs(bendLimbs({ ...s, nodes }, charId, b)); return finish(f ? putFace(out, charId, f, spotOf(b.def)) : out, charId, P, b);
 }

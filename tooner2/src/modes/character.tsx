@@ -45,6 +45,8 @@ import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
 import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
 import { ComposerWindow, openComposer } from "../ui/composerWindow";
+import { keyTurnAnim, TURN_ANIMS, type TurnAnim } from "../core/turnAnims";
+import { BodyStudioWindow, openBodyStudio } from "../ui/bodyStudio";
 import { setOutlineMerge } from "../core/outlineMerge";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
@@ -139,7 +141,10 @@ function TurnPresets({ id }: { id: Id }) {
   const [len, setLen] = useState(12), [style, setStyle] = useState<InStyle>("smooth");
   const go = (label: string, d: number, back: boolean) => { const s0 = S().doc.scene, r = rigOf(s0.nodes[id]); if (!r) return; const f = S().frame, to = r.view + d;
     S().setScene(keyTurn(s0, id, to, f, len, style, 0.5, back), "Turn preset"); S().say(`${label}: frames ${f} - ${f + len} (${style}) - press Space to play`); };
-  return <div className="turn-presets"><span className="ced-p">Keyed from the playhead, the view turns over the frames.</span>
+  const [dir, setDir] = useState<1 | -1>(1), anim = (a: TurnAnim) => { const f = S().frame; S().setScene(keyTurnAnim(S().doc.scene, id, a, f, a.len, dir), "Turn animation: " + a.label); S().say(`${a.label}: frames ${f} - ${f + a.len} - press Space to play`); };
+  return <div className="turn-presets"><div className="ced-p">Turn animations: the whole body turns softly, the head a little ahead (from the playhead)</div>
+    <div className="row wrap">{TURN_ANIMS.map((a) => <button key={a.id} className="mini turn-anim" data-turn-anim={a.id} title={`${a.hint} (${a.len} frames)`} onClick={() => anim(a)}>{a.label}</button>)}<button className="mini" title="Which way it turns" onClick={() => setDir(dir > 0 ? -1 : 1)}>{dir > 0 ? "→ to the right" : "← to the left"}</button></div>
+    <span className="ced-p">Or only the view, with your own length and style:</span>
     <div className="row wrap">{TURNS.map(([l, d, b]) => <button key={l} className="mini turn-preset" data-d={d} onClick={() => go(l, d, b)}>{l}</button>)}</div>
     <div className="row"><label className="prop slider"><span>Frames</span><input type="range" className="turn-len" min={2} max={72} value={len} onChange={(e) => setLen(+e.target.value)} /><code>{len}</code></label></div>
     <label className="prop"><span>Style</span><select className="turn-style" value={style} onChange={(e) => setStyle(e.target.value as InStyle)}>{STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label></div>;
@@ -834,8 +839,8 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
     <ExamplesMenu all={all} />
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
       <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><div className="char-modes"><b>Make a character - pick a way</b>
-        <button data-cc-open="1" title="Slider mode: start from 12 characters in 3 styles, change anything with sliders, drawn in 5 views" onClick={() => openCharacterCreator()}><i>🎚</i>Slider mode<small>12 start characters, every size and shape by slider</small></button>
-        <button data-cmp-open="1" title="Cartoon Animator mode: a face, then drawn clothes, shoes and hands swapped onto the skeleton" onClick={openComposer}><i>🧩</i>Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button></div><OpenEditor ch={id} /></div>
+        <button data-studio-open="1" title="Slider mode: pick a base, swap parts, morph the body with sliders, then fix any part at any angle in the 360 Creator" onClick={() => openBodyStudio()}><i>🎚</i>Slider mode<small>base, parts, sliders, 360 Creator</small></button>
+        <button data-cmp-open="1" title="Cartoon Animator mode: a face, then drawn clothes, shoes and hands swapped onto the skeleton" onClick={openComposer}><i>🧩</i>Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button><button data-cc-open="1" className="old" title="The slider window from before: five views next to each other, look-alikes" onClick={() => openCharacterCreator()}>Classic slider window (look-alikes)</button></div><OpenEditor ch={id} /></div>
       <CharLibrary />
       {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
@@ -973,7 +978,7 @@ function Panel() {
   const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><CharacterCreatorWindow /><FaceCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><BodyStudioWindow /><CharacterCreatorWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}

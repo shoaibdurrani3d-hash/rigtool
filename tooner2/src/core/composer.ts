@@ -194,6 +194,7 @@ export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number
   for (const q of all) sc = bindPart(sc, charId, q, hb);
   if (size !== 1) for (const q of all) sc = fitPart(sc, charId, q, { x: 0, y: 0, r: 0, s: size });
   sc = turnOnChar(ensure360(applyRigs(sc), charId).scene, charId, hid, P, at.w);
+  if (backs[bid]) sc = setRig(sc, charId, (r) => ({ ...r, h360: r.h360 && { ...r.h360, over: 0.25 } }));      // it goes on turning past the side until the back of the head takes over (it used to fall back to the front there)
   const skin1 = typeof P.skin === "string" ? P.skin.toLowerCase() : null;
   if (skin0 && skin1) { for (const k of PART_SLOTS) if (k.id !== "head") for (const p of slotParts(sc, charId, k.id)) sc = tintSkin(sc, charId, p.node, skin0, skin1); sc = { ...sc, nodes: { ...sc.nodes, [charId]: { ...sc.nodes[charId], extra: { ...(sc.nodes[charId].extra as object), cmpSkin: skin1 } as never } } }; }
   sc = ensureFx(applyRigs(sc), charId).scene;

@@ -20,15 +20,15 @@ function Thumb({ sp, on, onClick, n, name }: { sp: Sprite | null; on: boolean; o
 const setIdx = (id: Id, partId: Id, v: number) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, sprite: { ...(r.sprite ?? {}), [partId]: v } })), "Sprite " + v, "rig-p:" + id + partId);
 // the slider (Pose mode, and on top of the card)
 export function SpriteSlider({ id, rig, partId, short, keyBtn }: { id: Id; rig: Rig; partId: Id; short?: boolean; keyBtn?: KeyFn }) {
-  const sc = useApp((s) => s.doc.scene), set = spriteSetOf(sc.nodes[partId]), n = set?.list.length ?? 0, v = Math.min(n, Math.round(rig.sprite?.[partId] ?? 0)), role = spriteRole(rig, partId);
+  const sc = useApp((s) => s.doc.scene), set = spriteSetOf(sc.nodes[partId]), n = set?.list.length ?? 0, raw = rig.sprite?.[partId] ?? 0, v = Math.min(n, set?.morph ? raw : Math.round(raw)), role = spriteRole(rig, partId);
   if (!n) return null;
   const go = (x: number) => setIdx(id, partId, Math.max(0, Math.min(n, x)));
-  return <div className="prop slider spr-slider" data-k="sprite" title={`${label(role)} sprite: 0 = its own drawing, 1-${n} = its sprites (keys switch)`}>
+  return <div className="prop slider spr-slider" data-k="sprite" title={`${label(role)} sprite: 0 = its own drawing, 1-${n} = its sprites (${set?.morph ? "Morph is on: keys blend from drawing to drawing" : "keys switch"})`}>
     {short ? null : <span>{`${label(role)} · ${sc.nodes[partId]?.name}`}</span>}
-    <button className="mini spr-prev" onClick={() => go(v - 1)} disabled={v <= 0}>◀</button>
-    <input type="range" className="spr-range" min={0} max={n} step={1} value={v} onChange={(e) => go(+e.target.value)} />
-    <button className="mini spr-next" onClick={() => go(v + 1)} disabled={v >= n}>▶</button>
-    <code className="spr-val">{v}/{n}</code>{keyBtn?.(id, "rig.p." + partId, `${sc.nodes[partId]?.name} sprite`)}
+    <button className="mini spr-prev" onClick={() => go(Math.ceil(v) - 1)} disabled={v <= 0}>◀</button>
+    <input type="range" className="spr-range" min={0} max={n} step={set?.morph ? 0.05 : 1} value={v} onChange={(e) => go(+e.target.value)} />
+    <button className="mini spr-next" onClick={() => go(Math.floor(v) + 1)} disabled={v >= n}>▶</button>
+    <code className="spr-val">{set?.morph ? v.toFixed(1) : v}/{n}</code>{keyBtn?.(id, "rig.p." + partId, `${sc.nodes[partId]?.name} sprite`)}
   </div>;
 }
 // the card (Edit mode, the selected part)
@@ -51,6 +51,7 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
       {keyBtn?.(id, "rig.x." + partId, `${sc.nodes[partId]?.name} flip`)}
     </div>
     <SpriteSlider id={id} rig={rig} partId={partId} short keyBtn={keyBtn} />
+    {list.length > 1 ? <label className="prop chk spr-morph" title="On: between two drawings the hand / foot morphs, and keys blend. Off: it switches from drawing to drawing"><input type="checkbox" checked={!!set?.morph} onChange={(e) => edit((q) => ({ ...q, morph: e.target.checked || undefined }), e.target.checked ? "Sprite morph on" : "Sprite morph off")} /><span>Morph in between</span></label> : null}
     {list.length ? <div className="spr-grid">{[null, ...list].map((r, i) => <Thumb key={i} n={i} sp={r ? spriteOf(r) : null} name={r && "sheet" in r ? r.sheet : undefined} on={i === v} onClick={() => setIdx(id, partId, i)} />)}</div>
       : <p className="dim spr-hint">{role === "hand" ? "Give this hand the hand library (54 hands) or your own sprites: the slider then switches it like Cartoon Animator's sprite switch." : "No sprites yet: import an SVG sheet (one group = one sprite), or draw / reshape it (Views studio, Edit points) and add the drawing as a sprite."}</p>}
     <div className="ced-btns spr-btns">

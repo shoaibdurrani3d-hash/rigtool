@@ -6,6 +6,8 @@ import { buildStandin, type Chain, type StandIn } from "./standin";
 import { viewOf, type BodyParams } from "./params";
 import { cuffLayers, layerSvg, legCloth, skirtClothes, torsoClothes } from "./clothes";
 import type { P2 } from "./shape2";
+import { shaped } from "./morph";
+import { shoeHull } from "./foot";
 import { handDrawing } from "./hand2";
 
 export interface BodyPart { name: string; bone: string; depth: number; svg: string }
@@ -52,18 +54,6 @@ export function handShape(W: V3, D: V3, sd: number, th: number, size: number, fi
   F.push([tb, add(tb, td, fl * 0.45), add(tb, nrm(add(td, D, 0.6)), fl * 0.8)]);
   return { palm: hull(pts), fingers: F.map((f) => ({ pts: f.map((q) => prj(q, th)), w: [fw, fw * 0.95, fw * 0.8] })) };
 }
-/** the shoe's outline points: cross-sections along the foot (toes turned out a little), hull (C3 makes rig drawings from it too) */
-export function shoeHull(A: V3, sd: number, th: number, P: BodyParams, hh: number): [number, number][] {
-  const S = P.shoe, L = S.L * hh, sw = S.w * hh, F: V3 = [sd * Math.sin(12 * R), 0, Math.cos(12 * R)], Sx: V3 = [Math.cos(12 * R), 0, -sd * Math.sin(12 * R)];
-  const hw = (u: number) => sw * (u < 0 ? 0.8 + 0.2 * (1 + u / 0.28) : u > 0.6 ? Math.sqrt(Math.max(0.02, 1 - ((u - 0.6) / 0.42) ** 2)) : 1);
-  const hgt = (u: number) => S.h * (u < 0.12 ? S.top : u < 0.45 ? mix(S.top, 1, Math.pow((u - 0.12) / 0.33, 0.7)) : mix(1, 0.6, (u - 0.45) / 0.55));
-  const pts: [number, number][] = [];
-  for (const u of [-0.28, -0.2, -0.05, 0.1, 0.25, 0.4, 0.55, 0.7, 0.82, 0.92, 1]) {
-    const C = add(A, F, u * L);
-    for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI, p = prj(add(add(C, Sx, hw(u) * Math.cos(t)), [0, -hgt(u) * Math.sin(t), 0]), th); pts.push([p.x, p.y]); }
-  }
-  return hull(pts);
-}
 /** shoe: outline = hull, sole band clipped inside */
 function shoe(A: V3, sd: number, th: number, P: BodyParams, hh: number, st: St) {
   const S = P.shoe;
@@ -72,7 +62,8 @@ function shoe(A: V3, sd: number, th: number, P: BodyParams, hh: number, st: St) 
     `<path d="M-9999 ${f1(-S.sole)}H9999" stroke="${st.ink}" stroke-width="${f1(st.ow * 0.8)}"/></g><path d="${d}" fill="none" stroke="${st.ink}" stroke-width="${f1(st.ow)}" stroke-linejoin="round"/>`;
 }
 
-export function drawView(P: BodyParams, angle = 0): BodyView {
+export function drawView(P0: BodyParams, angle = 0): BodyView {
+  const P = shaped(P0);
   const { view: th, flip } = viewOf(angle), S = buildStandin(P), st: St = P.style, parts: BodyPart[] = [];
   const pj = (c: Chain) => c.pts.map((q) => prj(q, th));
   // arms (sleeve colour up to "sleeve", skin below) with hands

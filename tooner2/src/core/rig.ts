@@ -21,7 +21,7 @@ import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, parseD, toD, type SubPath } from "./paths";
 import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, type CurlVals, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
-import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf, sprEdApply, type SprEd } from "./sprites";
+import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf, sprEdApply, type SprEd, type SpriteItem } from "./sprites";
 
 export type Role = "root" | "spine" | "chest" | "neck" | "head" | "upperArm" | "forearm" | "hand" | "thigh" | "shin" | "foot" | "tail" | "wing" | "ear" | "antenna" | "jaw" | "extra";
 export type Side = "L" | "R" | "C";
@@ -30,7 +30,7 @@ export const SLOTS = [0, 45, 90, 135, 180] as const;
 export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
-export interface Bone { id: string; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
+export interface Bone { id: string; curve?: 1; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
 export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs"; swingFade?: boolean }      // cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body; swingFade (outline fix): an arm part that swings behind the body FADES behind it where they overlap (extra.behind, drawn by the renderer) instead of jumping a layer in one frame      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
 // its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
@@ -79,8 +79,10 @@ export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
 export interface Rig { olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
+// (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
+// angle; "snap" = the nearest angle's drawing, no blend; none = straight from drawing to drawing)
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
-export interface ShapeDraw { views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
+export interface ShapeDraw { tw?: "curve" | "snap"; views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
 export const drawOf = (n: SceneNode | undefined): ShapeDraw | null => (n && n.kind === "shape" && (n.extra as { views?: Views } | undefined)?.views ? (n.extra as ShapeDraw) : null);
 
 export const rigOf = (n: SceneNode | undefined): Rig | null => (n && n.kind === "group" ? ((n.extra as { rig?: Rig } | undefined)?.rig ?? null) : null);
@@ -104,11 +106,22 @@ export function around(a: number, have: Slot[]): { s0: Slot; s1: Slot; u: number
   return { s0: lo, s1: hi, u: (a - lo) / (hi - lo) };
 }
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
+// The turn on one curve (owner 2026-12-24: "body 360 view also needs to work same as face 360 with smooth transitions"): the weights of the 5
+// drawn angles between angle i and i + 1. A cubic through the neighbours (Catmull-Rom); past the front and the back it goes on as a turning
+// body does (a point at c + a cos t + b sin t), so the turn also runs on smoothly into the mirrored side.
+const CW = new Map<number, number[]>();
+export function curveW(i: number, u: number): number[] {
+  const key = i * 1e4 + Math.round(u * 2000); let w = CW.get(key); if (w) return w; w = [0, 0, 0, 0, 0]; const t = u, c = [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2], h = Math.SQRT1_2, d = 1 - 2 * h;
+  c.forEach((q, k) => { const j = i - 1 + k; if (j >= 0 && j <= 4) w![j] += q; else { const [a, b, e] = j < 0 ? [0, 1, 2] : [4, 3, 2]; w![a] += q * (-h / d + h); w![b] += q / d; w![e] += q * (-h / d - h); } });
+  if (CW.size > 9000) CW.clear(); CW.set(key, w); return w;
+}
 const lerpAng = (a: number, b: number, u: number) => { let d = ((b - a) % 360 + 540) % 360 - 180; return a + d * u; };
 export function restAt(b: Bone, a: number): BoneRest {
   const have = SLOTS.filter((q) => b.rest[q]), r = around(a, have);
   if (!r) return { x: 0, y: 0, ang: 90, len: 10 };
   const p = b.rest[r.s0]!, q = b.rest[r.s1]!;
+  if (b.curve && have.length === SLOTS.length && r.u > 0) { const i = SLOTS.indexOf(r.s0), R = SLOTS.map((k) => b.rest[k]!), W = curveW(i, r.u), sum = (f: (o: BoneRest) => number) => R.reduce((t, o, k) => t + W[k] * f(o), 0);
+    const ux = sum((o) => Math.cos((o.ang * Math.PI) / 180) * o.len), uy = sum((o) => Math.sin((o.ang * Math.PI) / 180) * o.len), len = Math.hypot(ux, uy); return { x: sum((o) => o.x), y: sum((o) => o.y), ang: b.role === "foot" || len < 1e-6 ? lerpAng(p.ang, q.ang, r.u) : (Math.atan2(uy, ux) * 180) / Math.PI, len: Math.max(0.5, len) }; }
   return { x: lerp(p.x, q.x, r.u), y: lerp(p.y, q.y, r.u), ang: lerpAng(p.ang, q.ang, r.u), len: lerp(p.len, q.len, r.u) };
 }
 const T = (x: number, y: number): Aff => [1, 0, 0, 1, x, y];
@@ -384,7 +397,7 @@ export function elPlan(rig0: Rig, rig: Rig, a: number, get: (id: Id) => SceneNod
   const out = new Map<Id, ElPlan>(), has = (part: Id, tag: string) => { const g = get(part); return !!g && g.kind === "group" && g.children.some((c) => elOfShape(get(c)) === tag); };
   for (const p of rig.parts) {
     const g = get(p.node); if (!g || g.kind !== "group") continue; const role = rig.bones.find((b) => b.id === p.bone)?.role;
-    const set = spriteSetOf(g), idx = Math.round(rig0.sprite?.[p.node] ?? 0), ref = set && idx > 0 ? set.list[Math.min(idx, set.list.length) - 1] : undefined;
+    const set = spriteSetOf(g), raw = rig0.sprite?.[p.node] ?? 0, idx = set?.morph && raw >= 1 ? raw : Math.round(raw), ref = set && idx > 0 ? set.list[Math.floor(Math.min(idx, set.list.length)) - 1] : undefined;
     const hf = role === "hand" ? Math.round(rig0.hf?.[p.node] ?? 0) : 0, ho = role === "hand" ? rig0.hand?.p?.[p.node] : undefined, flip = hfFlip(hf) !== !!ho?.flip;
     if (role === "hand" && rig0.bh?.[p.node]) { out.set(p.node, { idx: 0, force: "-", flip }); continue; }      // 3D-5 a bone hand: drawn by bonePass (its own drawings hidden)
     let force: string | null = null, slot = idx;
@@ -644,8 +657,25 @@ export function geomAt(v: Views, a: number, auto = false): Geom | null | undefin
   const g = !g0 || !g1 ? (r.u < 0.5 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);
   if (c.size > 400) c.clear(); c.set(key, g); return g;
 }
+/** the drawing on the smooth curve through all 5 angles (drawings with the same points; anything else: as geomAt) */
+const CGEO = new WeakMap<object, { p: SubPath[][] | null; c: Map<number, Geom> }>();
+export function curveAt(v: Views, a: number, auto = false): Geom | null | undefined {
+  if (SLOTS.includes(a as Slot)) return geomAt(v, a, auto);
+  let e = CGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k]), P = G.every((g) => !!g) ? G.map((g) => pathsOf(g!)) : null; CGEO.set(v, (e = { p: P && P.every((q) => same(P[0], q)) ? P : null, c: new Map() })); }
+  if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
+  const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), W = curveW(i, x / 45 - i), P = e.p, g0 = v[0]!, sum = (f: (q: SubPath[]) => number) => P.reduce((t, q, m) => t + (W[m] ? W[m] * f(q) : 0), 0);
+  const sp = P[0].map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
+  const g: Geom = { type: "path", d: toD(sp), ...(g0.type === "path" && g0.evenodd ? { evenodd: true } : {}) }; if (e.c.size > 500) e.c.clear(); e.c.set(k, g); return g;
+}
 export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
 
+/** a place between two drawings of a sprite list whose Morph is on: item by item, colours blend too; an item only one of them has grows / goes */
+const blendHex = (a: string, b: string, u: number): string => { const f = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), A = f(a), B = f(b); return A.some(isNaN) || B.some(isNaN) ? (u < 0.5 ? a : b) : "#" + A.map((q, i) => Math.round(q + (B[i] - q) * u).toString(16).padStart(2, "0")).join(""); };
+export function blendItems(A: SpriteItem[], B: SpriteItem[], u: number): SpriteItem[] {
+  return Array.from({ length: Math.max(A.length, B.length) }, (_, i) => { const a = A[i], b = B[i]; if (!a || !b) return { ...(a ?? b)!, opacity: ((a ?? b)!.opacity ?? 1) * (a ? 1 - u : u) };
+    const g = morphGeom({ type: "path", d: a.d }, { type: "path", d: b.d }, u, true) as { d: string }, fa = a.fill, fb = b.fill;
+    return { ...(u < 0.5 ? a : b), d: g.d, fill: fa?.type === "solid" && fb?.type === "solid" ? { ...fa, color: blendHex(fa.color, fb.color, u) } : u < 0.5 ? fa : fb, stroke: a.stroke && b.stroke ? { ...a.stroke, color: blendHex(a.stroke.color, b.stroke.color, u), width: a.stroke.width + (b.stroke.width - a.stroke.width) * u } : u < 0.5 ? a.stroke : b.stroke }; });
+}
 // ---- pose every character in the scene ----
 const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1, k = sx > 1e-9 ? (m[0] * m[2] + m[1] * m[3]) / sx : 0; return Math.abs(k) > 1e-6 ? { x: m[4], y: m[5], rot, sx, sy, k } : { x: m[4], y: m[5], rot, sx, sy }; };      // V4: the shear too (a foreshortened bone squashes its part along the bone, at an angle to the drawing)
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -688,8 +718,9 @@ export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = 
   const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return { ...d.views, ...d.viewsL }; return d.views; } return d.sets?.[i - 1] ?? d.views; };
   const n = (d.sets?.length ?? 0), v = Math.max(0, Math.min(n, sv)), i0 = Math.floor(v), i1 = Math.min(n, i0 + 1), u = v - i0;
   const t0 = tab(i0); if (!t0) return undefined;
-  const g0 = geomAt(t0, a, auto); if (u < 1e-6 || i1 === i0) return g0;
-  const g1 = geomAt(tab(i1) ?? t0, a, auto);
+  const one = (t: Views) => (d.tw === "curve" ? curveAt(t, a, auto) : geomAt(t, d.tw === "snap" ? nearestSlot(a) : a, auto));
+  const g0 = one(t0); if (u < 1e-6 || i1 === i0) return g0;
+  const g1 = one(tab(i1) ?? t0);
   if (g0 === undefined) return g1; if (!g0 || !g1) return u < 0.5 ? g0 : g1;
   return morphGeom(g0, g1, u, auto);
 }
@@ -864,7 +895,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // F2 + 3D: a character with a 360 head turns its FACE with the head bone's view (not the auto turn's squash): up to the profile the
     // head keeps its front drawing and the 360 head moves the features (rig.hx = the head's own turn on top); past it the back view
     // (a Full 360 head draws the back too; extra.h3only: 1 = a layer shown only while the 360 head draws, 2 = only while the face is toward us)
-    const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3f = !!he && (he.a <= 90 || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
+    const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3o9 = !!rig0.h360?.over, h3f = !!he && (he.a <= (h3o9 ? 112.5 : 90) || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
     const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror ? -1 : 1) * he!.a) / 90 : 0);
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
@@ -1007,7 +1038,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
       const pn = get(c); if (!pn || pn.kind !== "group") return false;
-      const set = spriteSetOf(pn), idx = EP.get(c)?.idx ?? Math.round(rig0.sprite?.[c] ?? 0), sp = set && idx > 0 ? spriteOf(set.list[Math.min(idx, set.list.length) - 1]) : null, part = rig.parts.find((p) => p.node === c);
+      const set = spriteSetOf(pn), raw = rig0.sprite?.[c] ?? 0, idx = EP.get(c)?.idx ?? (set?.morph && raw >= 1 ? raw : Math.round(raw)), i0 = set ? Math.floor(Math.min(idx, set.list.length)) : 0, sp = set && idx > 0 ? spriteOf(set.list[i0 - 1]) : null, mu = set?.morph ? Math.min(idx, set.list.length) - i0 : 0, sp1 = mu > 1e-3 && set ? spriteOf(set.list[i0]) : null, part = rig.parts.find((p) => p.node === c);
       const bhO = part && rig0.bh?.[c];      // 3D-5 a bone hand: drawn here from its finger curls (in the sprite slots, its own drawings hidden)
       if (!bhO && BH_LAST.has(c)) BH_LAST.delete(c);
       if (!bhO && (!sp || !set || !part)) {
@@ -1023,7 +1054,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const X = Ln[0] * x + Ln[2] * y + Ln[4], Y = Ln[1] * x + Ln[3] * y + Ln[5]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } };
       own(c, [1, 0, 0, 1, 0, 0], true);
       const bi = affInv(partBind(rig, part!)), J: [number, number] = [bi[4], bi[5]], dir = (Math.atan2(bi[1], bi[0]) * 180) / Math.PI;
-      const diag = isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50, items = bhO ? boneItems(c, part!, bhO, J, dir, diag) : placeSprite(set!, sp!, J, dir, diag);
+      const diag = isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50, items = bhO ? boneItems(c, part!, bhO, J, dir, diag) : sp1 ? blendItems(placeSprite(set!, sp!, J, dir, diag), placeSprite(set!, sp1, J, dir, diag), mu) : placeSprite(set!, sp!, J, dir, diag);
       for (const k of pn.children) { const q = get(k); if (!q || isSpriteSlot(q)) continue; const qx = q.extra as { sprKeep?: 1; sprHid?: number } | undefined;
         if (qx?.sprKeep) { if (qx.sprHid) { const { sprHid: _h, ...ex } = qx; void _h; put({ ...q, visible: true, extra: ex as never }); } continue; }
         if (!q.visible) continue; put({ ...q, visible: false, extra: { ...(q.extra as object), sprHid: 1 } as never }); }      // Phase 0.5: a shape drawn onto the hand by the user (sprKeep) stays over it

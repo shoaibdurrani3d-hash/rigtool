@@ -8,3 +8,8 @@ export * from "./creator";
 export * from "./face";
 export { bodyPicture, bodyPictures, pictureBox } from "./picture";
 export { addBodyChar, applyBody, bodyBones, bodyParamsOf, bodyRigDef, type BodyPartDef, type BodyRigDef } from "./toRig";
+export * from "./edits";
+export * from "./sheets";
+export { shaped } from "./morph";
+export { shoeHull } from "./foot";
+export { LIBRARY, type LibPart, type LibRow } from "./library";

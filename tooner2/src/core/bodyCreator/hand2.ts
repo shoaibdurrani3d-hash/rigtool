@@ -65,11 +65,11 @@ export function handLook(psi: number, h: HandParams = HD): HandLook {
   // fingers (first finger at the thumb side) and the thumb, as 3D capsules: base centre, tip centre, radius
   // a relaxed hand: each finger curls a little more than the one before it (seen from the side they fan out, not one thin finger)
   const F = Array.from({ length: nF }, (_, fi) => {
-    const curl = ((14 + (fi * 16) / Math.max(1, nF - 1)) * Math.PI) / 180, a = (((nF - 1) / 2 - fi) * h.spread * 16 * Math.PI) / 180, d = nrm3([Math.sin(a), -Math.sin(curl), Math.cos(a) * Math.cos(curl)]);
-    const K: V = [hw - sp / 2 - fi * sp, hd * 0.15, pl - r * 0.9], L = fl * LEN[nF][fi], T: V = [K[0] + d[0] * (L - r), K[1] + d[1] * (L - r), K[2] + d[2] * (L - r)];
+    const curl = ((14 + (fi * 16) / Math.max(1, nF - 1) + 92 * (h.curl ?? 0)) * Math.PI) / 180, a = (((nF - 1) / 2 - fi) * h.spread * 16 * Math.PI) / 180, d = nrm3([Math.sin(a), -Math.sin(curl), Math.cos(a) * Math.cos(curl)]);
+    const K: V = [hw - sp / 2 - fi * sp, hd * 0.15, pl - r * 0.9], L = fl * LEN[nF][fi] * (1 - 0.42 * (h.curl ?? 0)), T: V = [K[0] + d[0] * (L - r), K[1] + d[1] * (L - r), K[2] + d[2] * (L - r)];
     return { K, T, r };
   });
-  const tr = clamp(0.06 * h.fingerW * Math.sqrt(h.thumb), 0.022, 0.13), tL = 0.27 * h.thumb, td = nrm3([0.45, -0.55, 0.7]);
+  const tr = clamp(0.06 * h.fingerW * Math.sqrt(h.thumb), 0.022, 0.13), tL = 0.27 * h.thumb, cu = h.curl ?? 0, td = nrm3([0.45 - 1.15 * cu, -0.55 - 0.35 * cu, 0.7 - 0.3 * cu]);
   const tK: V = [hw * 0.72, -hd * 0.45, pl * 0.42], tT: V = [tK[0] + td[0] * (tL - tr), tK[1] + td[1] * (tL - tr), tK[2] + td[2] * (tL - tr)];
   const caps = [...F, { K: tK, T: tT, r: tr }];
   let digits = caps.map((c) => capsule2(to2(c.K), to2(c.T), c.r, h.tip, claw));
@@ -131,4 +131,4 @@ const drop = (ow: number) => (ln: P2[]): P2[] => {
   const e = ln[ln.length - 1]; return L < Math.max(2, ow * 3) ? ln.map(() => [e[0], e[1]] as P2) : ln;
 };
 /** the arm's colour at the wrist (the wrist patch): skin, or the sleeve / its cuff when the sleeve reaches the hand */
-export const wristColour = (P: BodyParams) => (P.top.sleeve >= 0.98 ? (P.top.cuff === "on" ? P.top.acc : P.top.col) : P.skin);
+export const wristColour = (P: BodyParams) => (P.hand.glove === "on" ? P.hand.gloveCol : P.top.sleeve >= 0.98 ? (P.top.cuff === "on" ? P.top.acc : P.top.col) : P.skin);

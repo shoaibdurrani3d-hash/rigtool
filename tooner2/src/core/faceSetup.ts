@@ -8,6 +8,7 @@
 // Applied in the 360 head pass (head360.ts) BEFORE the head turn, so an expression rides every angle point.
 import type { Id, Scene } from "./types";
 import { setRig, rigOf, SLOTS } from "./rig";
+import { VISEMES } from "./visemes";
 import { setClip } from "./charViews";
 import { faceLayer, headLayers, type HeadLayer } from "./headLayers";
 import { boxInParent, latticeAt, type HXf } from "./head360";
@@ -21,7 +22,7 @@ export interface ExpLayer { dv?: number[]; xf?: HXf; spr?: number }      // dv =
 export interface Exp { layers: Record<Id, ExpLayer>; area?: number }
 export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>> }
 
-export const VISEMES = ["AEI", "L", "QW", "TH", "N", "CDGKNRSTXYZ", "BMP", "FV", "EE", "O", "U", "CHJSH"];      // the lip-sync set's mouths (12)
+export { VISEMES };      // the lip-sync set's mouths (12)
 // Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
 // (owner 2026-12-21, front face check: Smile was a white crescent with no lips, Frown / Sad a dark pressed blob) Smile = the character's own
 // closed mouth bent up, Smile Open = the open AEI mouth bent up, Frown / Sad = the own mouth turned over (MOUTH_FLIP)

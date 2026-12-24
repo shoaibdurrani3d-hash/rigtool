@@ -8,7 +8,8 @@
 import type { Id, Scene } from "./types";
 import { removeKeys, setKey, valueAt } from "./anim";
 import { rigOf, setRig } from "./rig";
-import { VISEMES, type FaceFx } from "./faceSetup";
+import type { FaceFx } from "./faceSetup";
+import { VISEMES } from "./visemes";
 
 export const LIP_P = "rig.lip";
 export const LIPS = ["None", ...VISEMES];      // index = the key's value
