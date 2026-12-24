@@ -1,0 +1,54 @@
+const $=s=>document.querySelector(s),W=640,HT=860,lerp=(a,b,t)=>a+(b-a)*t,cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),f=v=>Math.round(v*100)/100,clone=o=>JSON.parse(JSON.stringify(o));
+// ------------------------------------------------------------------ colour
+const toHsl=h=>{const v=parseInt(h.slice(1,7),16),r=(v>>16)/255,g=((v>>8)&255)/255,b=(v&255)/255,x=Math.max(r,g,b),n=Math.min(r,g,b),l=(x+n)/2,d=x-n;if(!d)return[0,0,l];const s=d/(1-Math.abs(2*l-1)),q=x===r?((g-b)/d+6)%6:x===g?(b-r)/d+2:(r-g)/d+4;return[q*60,s,l]};
+const hsl=(h,s,l)=>{h=((h%360)+360)%360;const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs(h/60%2-1)),m=l-c/2,k=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return'#'+k.map(v=>Math.round(cl(v+m)*255).toString(16).padStart(2,'0')).join('')};
+const deep=(c,k)=>{const[h,s,l]=toHsl(c);return hsl(h+(h<60||h>330?-9*k:h>180?8*k:0),cl(s*(1-.4*k*cl(l/.74))),cl(l*(1-k*lerp(.66,.5,cl((l-.25)/.4)))))},lite=(c,k)=>{const[h,s,l]=toHsl(c);return hsl(h+(h<45?6*k:0),s*(1-.18*k*(l<.5?1:0)),cl(l+(1-l)*.6*k))},mix=(a,b,t)=>{const p=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),x=p(a),y=p(b);return'#'+x.map((v,i)=>Math.round(lerp(v,y[i],t)).toString(16).padStart(2,'0')).join('')};
+// ------------------------------------------------------------------ the curve: every point has a softness s (0 = sharp, 1 = smooth, above 1 = rounder)
+const wrap=x=>{while(x>Math.PI)x-=2*Math.PI;while(x<=-Math.PI)x+=2*Math.PI;return x};
+/** Hobby's spline through P; gives each point's handle to the next (o) and from the one before (i) */
+function hobby(P,closed){const n=P.length,O=P.map(()=>[0,0]),I=P.map(()=>[0,0]);if(n<2)return{O,I};if(n===2&&!closed){const dx=(P[1][0]-P[0][0])/3,dy=(P[1][1]-P[0][1])/3;O[0]=[dx,dy];I[1]=[-dx,-dy];return{O,I}}
+ const m=closed?n:n-1,D=[],A=[];for(let i=0;i<m;i++){const a=P[i],b=P[(i+1)%n];D[i]=Math.hypot(b[0]-a[0],b[1]-a[1])||1e-4;A[i]=Math.atan2(b[1]-a[1],b[0]-a[0])}
+ const T=[];for(let i=0;i<n;i++)T[i]=closed||(i>0&&i<n-1)?wrap(A[i%m]-A[(i-1+m)%m]):0;const M=Array.from({length:n},()=>new Float64Array(n)),R=new Float64Array(n);
+ for(let i=0;i<n;i++){if(!closed&&i===0){M[0][0]=1;M[0][1]=1;R[0]=-T[1];continue}if(!closed&&i===n-1){M[i][i-1]=1;M[i][i]=1;continue}const p=(i-1+n)%n,q=(i+1)%n,a=1/D[(i-1+m)%m],b=1/D[i%m];M[i][p]+=a;M[i][i]+=2*(a+b);M[i][q]+=b;R[i]=-(2*a*T[i]+b*T[q])}
+ for(let i=0;i<n;i++){let k=i;for(let j=i+1;j<n;j++)if(Math.abs(M[j][i])>Math.abs(M[k][i]))k=j;[M[i],M[k]]=[M[k],M[i]];const t=R[i];R[i]=R[k];R[k]=t;for(let j=i+1;j<n;j++){const q=M[j][i]/M[i][i];if(!q)continue;for(let c=i;c<n;c++)M[j][c]-=q*M[i][c];R[j]-=q*R[i]}}
+ const th=new Float64Array(n);for(let i=n-1;i>=0;i--){let s=R[i];for(let c=i+1;c<n;c++)s-=M[i][c]*th[c];th[i]=s/M[i][i]}
+ const rho=(a,b)=>{const x=Math.sqrt(2)*(Math.sin(a)-Math.sin(b)/16)*(Math.sin(b)-Math.sin(a)/16)*(Math.cos(a)-Math.cos(b));return cl((2+x)/(3*(1+.618*Math.cos(a)+.382*Math.cos(b))),.05,.8)};
+ for(let i=0;i<m;i++){const j=(i+1)%n,t=wrap(th[i]),ph=wrap(closed||j<n-1?-T[j]-th[j]:-th[j]),r=rho(t,ph)*D[i],s=rho(ph,t)*D[i];O[i]=[r*Math.cos(A[i]+t),r*Math.sin(A[i]+t)];I[j]=[-s*Math.cos(A[i]-ph),-s*Math.sin(A[i]-ph)]}return{O,I}}
+/** split at the sharp points, one spline between them */
+function sections(P,cor,closed){const n=P.length,O=P.map(()=>[0,0]),I=P.map(()=>[0,0]),c=[];for(let i=0;i<n;i++)if(cor[i]||(!closed&&(i===0||i===n-1)))c.push(i);if(!c.length)return hobby(P,true);const run=(a,len)=>{const ix=[];for(let k=0;k<=len;k++)ix.push((a+k)%n);const h=hobby(ix.map(i=>P[i]),false);ix.forEach((i,k)=>{if(k<len)O[i]=h.O[k];if(k>0)I[i]=h.I[k]})};
+ for(let k=0;k<c.length;k++){const last=k===c.length-1;if(last&&!closed)break;const a=c[k],b=last?c[0]+n:c[k+1];run(a,b-a)}return{O,I}}
+/** all handles of an outline. K = positions, s = softness, H = handles set by hand (or none) */
+function handles(K,s,closed,H){const n=K.length,S1=sections(K,s.map(v=>v<=.001),closed),part=v=>v>.001&&v<.999?v:1,any=s.some(v=>v>.001&&v<.999),S0=any?sections(K,s.map(v=>v<.999),closed):S1,O=[],I=[],ln=v=>Math.hypot(v[0],v[1]);
+ for(let i=0;i<n;i++){const nx=part(s[(i+1)%n]),pv=part(s[(i-1+n)%n]),q=s[i];let o,e;if(q<=.001){o=S0.O[i].map((v,k)=>lerp(v,S1.O[i][k],nx));e=S0.I[i].map((v,k)=>lerp(v,S1.I[i][k],pv))}
+  else if(q<.999){o=S1.O[i].map(v=>v*q);e=S1.I[i].map(v=>v*q)}
+  else{const w=Math.min(nx,pv);if(w===1){o=S1.O[i].slice();e=S1.I[i].slice()}else{const u=h=>{const a=h.O[i],b=h.I[i],l=ln(a),m=ln(b);return l>.01?[a[0]/l,a[1]/l]:m>.01?[-b[0]/m,-b[1]/m]:[1,0]},a=u(S0),b=u(S1);let d=[lerp(a[0],b[0],w),lerp(a[1],b[1],w)];const l=ln(d)||1;d=[d[0]/l,d[1]/l];const lo=lerp(ln(S0.O[i]),ln(S1.O[i]),w),li=lerp(ln(S0.I[i]),ln(S1.I[i]),w);o=[d[0]*lo,d[1]*lo];e=[-d[0]*li,-d[1]*li]}
+   if(q>1.001){const cap=(v,j)=>{const g=Math.hypot(K[j][0]-K[i][0],K[j][1]-K[i][1])*.85,l=ln(v)||1,k=Math.min(q,Math.max(1,g/l));return[v[0]*k,v[1]*k]};o=cap(o,(i+1)%n);e=cap(e,(i-1+n)%n)}}
+  if(H&&H[i]){if(H[i].o)o=H[i].o;if(H[i].i)e=H[i].i}O.push(o);I.push(e)}return{O,I}}
+const bz=(s,t)=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*s[0][0]+b*s[1][0]+c*s[2][0]+d*s[3][0],a*s[0][1]+b*s[1][1]+c*s[2][1]+d*s[3][1]]};
+const cut=(s,t)=>{const m=(a,b)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)],a=m(s[0],s[1]),b=m(s[1],s[2]),c=m(s[2],s[3]),d=m(a,b),e=m(b,c),g=m(d,e);return[[s[0],a,d,g],[g,e,c,s[3]]]};
+
+const hav=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),dist=hav,ease=t=>{t=cl(t);return t*t*(3-2*t)},rnd=(s)=>{let a=s*7919+17;return()=>((a=(a*16807)%2147483647)/2147483647)};
+const mk=a=>a.map(q=>({x:q[0],y:q[1],s:q[2]??1,l:q[3]??0,...(q[4]||{})}));
+const rot=(x,y,cx,cy,a)=>{const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return[cx+(x-cx)*c-(y-cy)*s,cy+(x-cx)*s+(y-cy)*c]};
+const bb=P=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const[x,y]of P){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}return[a,b,c-a,d-b]};
+const cr=(a,b,c,d,t)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+/** a smooth function through [x, y] stops that never overshoots (Fritsch-Carlson) */
+function pchip(S){const n=S.length,d=[],m=[];for(let i=0;i<n-1;i++)d.push((S[i+1][1]-S[i][1])/(S[i+1][0]-S[i][0]));m[0]=d[0];m[n-1]=d[n-2];for(let i=1;i<n-1;i++)m[i]=d[i-1]*d[i]<=0?0:2/(1/d[i-1]+1/d[i]);return x=>{if(x<=S[0][0])return S[0][1]+m[0]*(x-S[0][0])*.4;if(x>=S[n-1][0])return S[n-1][1];let i=0;while(x>S[i+1][0])i++;const h=S[i+1][0]-S[i][0],t=(x-S[i][0])/h,t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*S[i][1]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*S[i+1][1]+(t3-t2)*h*m[i+1]}}
+/** smooth polyline -> path */
+const sp=(Q,first=true)=>{let o=first?`M${f(Q[0][0])} ${f(Q[0][1])}`:'';for(let i=0;i<Q.length-1;i++){const a=Q[Math.max(0,i-1)],b=Q[i],c=Q[i+1],d=Q[Math.min(Q.length-1,i+2)];o+=`C${f(b[0]+(c[0]-a[0])/6)} ${f(b[1]+(c[1]-a[1])/6)} ${f(c[0]-(d[0]-b[0])/6)} ${f(c[1]-(d[1]-b[1])/6)} ${f(c[0])} ${f(c[1])}`}return o};
+const dOf=(segs,close)=>{let o='';segs.forEach((s,k)=>{s.b.forEach((b,j)=>{if(!k&&!j)o+=`M${f(b[0][0])} ${f(b[0][1])}`;o+=`C${f(b[1][0])} ${f(b[1][1])} ${f(b[2][0])} ${f(b[2][1])} ${f(b[3][0])} ${f(b[3][1])}`})});return o+(close?'Z':'')};
+const flat=(segs,n=14)=>{const o=[];segs.forEach((s,k)=>s.b.forEach((b,j)=>{for(let i=k||j?1:0;i<=n;i++)o.push(bz(b,i/n))}));return o};
+/** width along a line: ws = numbers spread evenly, or [{t, w}] */
+const widthAt=(ws,t)=>{if(!ws.length)return 1;if(typeof ws[0]==='number'){if(ws.length===1)return ws[0];const q=t*(ws.length-1),j=Math.min(ws.length-2,Math.floor(q));return lerp(ws[j],ws[j+1],ease(q-j))}const S=ws;if(t<=S[0].t)return S[0].w;for(let i=0;i<S.length-1;i++)if(t<=S[i+1].t)return lerp(S[i].w,S[i+1].w,ease((t-S[i].t)/(S[i+1].t-S[i].t||1)));return S[S.length-1].w};
+const stopsOf=ws=>typeof ws[0]==='number'?ws.map((w,i)=>({t:i/(ws.length-1||1),w})):ws;
+/** a line with width: ends sharp / round / bevel / flat, corners sharp / bevel / round. L = beziers (list of [p0, c1, c2, p1]) */
+function brushLine(L,ws,k=1,capA='sharp',capB='sharp',join='sharp'){const P=[];let tot=0;const seg=L.map(b=>{let l=0,p=b[0];for(let i=1;i<=8;i++){const q=bz(b,i/8);l+=hav(p,q);p=q}tot+=l;return l});if(tot<.5)return'';const der=(b,t)=>{const e=.002,a=bz(b,Math.max(0,t-e)),c=bz(b,Math.min(1,t+e)),m=hav(a,c)||1;return[(c[0]-a[0])/m,(c[1]-a[1])/m]};let at=0;const runs=[[]];L.forEach((b,i)=>{const n=cl(Math.ceil(seg[i]/8),3,26);if(i){const a=der(L[i-1],1),c=der(b,0);if(a[0]*c[0]+a[1]*c[1]<.9)runs.push([])}const R=runs[runs.length-1];for(let j=R.length?1:0;j<=n;j++){const t=j/n;R.push({p:bz(b,t),d:der(b,t),t:(at+seg[i]*t)/tot})}at+=seg[i]});
+ const A=[],B=[],off=(q,s,w)=>[q.p[0]-q.d[1]*w*s,q.p[1]+q.d[0]*w*s];const wOf=q=>Math.max(.02,widthAt(ws,q.t)*k/2);runs.forEach((R,r)=>{const a=R.map(q=>off(q,1,wOf(q))),b=R.map(q=>off(q,-1,wOf(q)));A.push(a);B.push(b)});
+ const joinP=(S,s)=>{let o=sp(S[0]);for(let r=1;r<S.length;r++){const q=runs[r-1],a=q[q.length-1],b=runs[r][0],w=wOf(b),x=a.d[0]*b.d[1]-a.d[1]*b.d[0],outer=x*s<0,E=S[r-1][S[r-1].length-1],F=S[r][0];if(outer&&join==='sharp'){const c=a.d[0]*b.d[0]+a.d[1]*b.d[1],h=Math.min(4.5*w,w*Math.sqrt(2/(1+Math.max(-.95,c)))),mx=(E[0]+F[0])/2-b.p[0],my=(E[1]+F[1])/2-b.p[1],m=Math.hypot(mx,my)||1;o+=`L${f(b.p[0]+mx/m*h)} ${f(b.p[1]+my/m*h)}`}else if(outer&&join==='round')o+=`A${f(w)} ${f(w)} 0 0 ${s<0?1:0} ${f(F[0])} ${f(F[1])}`;o+=`L${f(F[0])} ${f(F[1])}`+sp(S[r],false)}return o};
+ const cap=(q,s,kind)=>{const w=wOf(q),d=[q.d[0]*s,q.d[1]*s],a=off(q,s,w),b=off(q,-s,w);if(w<.35)return`L${f(b[0])} ${f(b[1])}`;if(kind==='round')return`A${f(w)} ${f(w)} 0 0 0 ${f(b[0])} ${f(b[1])}`;if(kind==='sharp')return`L${f(q.p[0]+d[0]*w*1.7)} ${f(q.p[1]+d[1]*w*1.7)}L${f(b[0])} ${f(b[1])}`;if(kind==='bevel')return`L${f(b[0]+d[0]*w*1.5)} ${f(b[1]+d[1]*w*1.5)}L${f(b[0])} ${f(b[1])}`;return`L${f(b[0])} ${f(b[1])}`};
+ const Br=B.map(b=>b.slice().reverse()).reverse();const back=(()=>{let o='';for(let r=0;r<Br.length;r++){if(r){const i=Br.length-1-r,q=runs[i],a=q[q.length-1],b=runs[i+1][0],w=wOf(b),x=a.d[0]*b.d[1]-a.d[1]*b.d[0],outer=x>0,E=Br[r-1][Br[r-1].length-1],F=Br[r][0];if(outer&&join==='sharp'){const c=a.d[0]*b.d[0]+a.d[1]*b.d[1],h=Math.min(4.5*w,w*Math.sqrt(2/(1+Math.max(-.95,c)))),mx=(E[0]+F[0])/2-b.p[0],my=(E[1]+F[1])/2-b.p[1],m=Math.hypot(mx,my)||1;o+=`L${f(b.p[0]+mx/m*h)} ${f(b.p[1]+my/m*h)}`}else if(outer&&join==='round')o+=`A${f(w)} ${f(w)} 0 0 0 ${f(F[0])} ${f(F[1])}`;o+=`L${f(F[0])} ${f(F[1])}`}o+=sp(Br[r],false)}return o})();
+ const R0=runs[0][0],Rn=runs[runs.length-1].slice(-1)[0];return joinP(A,1)+cap(Rn,1,capB)+back+cap(R0,-1,capA)+'Z'}
+const beziers=segs=>segs.flatMap(s=>s.b);
+/** a smooth line through points as beziers */
+const lineB=(P,closed)=>{const h=hobby(P,!!closed),o=[],n=P.length;for(let i=0;i<(closed?n:n-1);i++){const j=(i+1)%n;o.push([P[i],[P[i][0]+h.O[i][0],P[i][1]+h.O[i][1]],[P[j][0]+h.I[j][0],P[j][1]+h.I[j][1]],P[j]])}return o};
+const dB=L=>dOf([{b:L}]);

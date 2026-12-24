@@ -1,0 +1,2 @@
+// node build.cjs -> ../character-builder.html (one file, no libraries)
+const fs=require('fs'),d=__dirname+'/',r=n=>fs.readFileSync(d+n,'utf8');fs.writeFileSync(d+'../character-builder.html',r('index.html').replace('/*CSS*/',()=>r('style.css')).replace('/*JS*/',()=>['core.js','data-face.js','data-body.js','draw.js','app.js'].map(r).join('\n')));console.log('built',fs.statSync(d+'../character-builder.html').size);
