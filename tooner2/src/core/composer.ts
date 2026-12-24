@@ -148,7 +148,8 @@ function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams): Record<Id, Scene
   const copy = (id: Id) => { const map = new Map(subtree(s, id, []).map((q) => [q, uid("s")])), re = (v: unknown): unknown => typeof v === "string" ? map.get(v) ?? v : Array.isArray(v) ? v.map(re) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, q]) => [k, re(q)])) : v; for (const [a, b] of map) out[b] = { ...(re(JSON.parse(JSON.stringify(s.nodes[a]))) as SceneNode), ...(a === id ? { parent: bid } : {}) }; kids.push(map.get(id)!); };
   const face = layer("Face"), skin = face && kidsOf(s, face).map((q) => s.nodes[q]).find((n): n is ShapeNode => n.kind === "shape" && n.name === "Skin"); if (!skin) return out;
   const b = geomBox(skin.geom), W = b.x1 - b.x0, H = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, f = (v: number) => +v.toFixed(2), col = (q: ShapeNode["fill"], d: string) => (q?.type === "solid" ? q.color.slice(0, 7) : q && "stops" in q ? q.stops[Math.floor(q.stops.length / 2)].color.slice(0, 7) : d);
-  const lw = skin.stroke?.width ?? W * 0.012, own = (k: string, d: string) => (typeof P[k] === "string" && rgb(P[k]) ? (P[k] as string).slice(0, 7) : d), sk = own("skin", col(skin.fill, "#eebd97")), line = skin.stroke?.color ?? hex(rgb(sk)!.map((v) => v * 0.55));
+  const fl = shapesIn(s, face!).filter((n) => n.stroke && !(n.extra as { isMask?: boolean } | undefined)?.isMask && n.stroke.width < W * 0.08).sort((x, y) => y.stroke!.width - x.stroke!.width)[0]?.stroke, lw = ((0.4 + Number(P.outline ?? 0.45) * 2.6) * W) / (200 * (Number(P.faceW) || 1)),      // the Face Creator's own outline width (its face is 200 wide)
+    own = (k: string, d: string) => (typeof P[k] === "string" && rgb(P[k]) ? (P[k] as string).slice(0, 7) : d), sk = own("skin", col(skin.fill, "#eebd97")), line = P.lineCol === "black" ? "#1a1418" : fl?.color?.slice(0, 7) ?? skin.stroke?.color ?? hex(rgb(sk)!.map((v) => v * 0.55));
   // a skull `r` wider than the face, from its top down to `to` (part of the face's height), closed with a soft round
   const skull = (r: number, to: number, round: number) => { const x0 = b.x0 - r, x1 = b.x1 + r, y0 = b.y0 - r, my = b.y0 + H * 0.42, y1 = b.y0 + H * to, k = 0.5523, hw = (x1 - x0) / 2, bw = hw * 0.72;
     return `M ${f(cx)} ${f(y0)} C ${f(cx + hw * k)} ${f(y0)} ${f(x1)} ${f(my - (my - y0) * k)} ${f(x1)} ${f(my)} C ${f(x1)} ${f(my + (y1 - my) * 0.6)} ${f(cx + bw + hw * 0.12)} ${f(y1)} ${f(cx + bw)} ${f(y1)} Q ${f(cx)} ${f(y1 + H * round)} ${f(cx - bw)} ${f(y1)} C ${f(cx - bw - hw * 0.12)} ${f(y1)} ${f(x0)} ${f(my + (y1 - my) * 0.6)} ${f(x0)} ${f(my)} C ${f(x0)} ${f(my - (my - y0) * k)} ${f(cx - hw * k)} ${f(y0)} ${f(cx)} ${f(y0)} Z`; };
@@ -158,7 +159,7 @@ function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams): Record<Id, Scene
   const front = solid(layer("Hair front")), back = solid(layer("Hair back"));
   if (front.length || back.length) {
     const top = Math.max(0, ...front.map(area)), main = front.filter((n) => area(n) > top * 0.3), bt = Math.max(0, ...back.map(area)), long = back.filter((n) => area(n) > bt * 0.5).slice(0, 1);
-    const hc = own("hairCol", "#4a3022"), dark = hex(rgb(hc)!.map((v) => v * 0.55)), ds = [skull(W * 0.03, 0.74, 0.05), ...[...main, ...long].map((n) => (n.geom as { d: string }).d)];
+    const hc = own("hairCol", "#4a3022"), dark = P.lineCol === "black" ? line : hex(rgb(hc)!.map((v) => v * 0.55)), ds = [skull(W * 0.03, 0.74, 0.05), ...[...main, ...long].map((n) => (n.geom as { d: string }).d)];
     for (const d of ds) put("Hair outline", d, dark, { color: dark, width: lw * 2 });
     for (const d of ds) put("Hair", d, hc, null);
     const low = Math.max(b.y0 + H * 0.66, ...long.map((n) => geomBox(n.geom).y1 - H * 0.12));      // a few strands from the crown down
@@ -169,9 +170,9 @@ function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams): Record<Id, Scene
   return out;
 }
 /** Puts a Face Creator face on the character as its whole head (named layers that turn in 360); the body takes the face's skin colour. */
-export function putFace(s0: Scene, charId: Id, P: FaceParams): Scene {
+export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number; chin: number; w: number }): Scene {
   let sc = atRest(s0, charId); const r0 = rigOf(sc.nodes[charId]); if (!r0) return s0; const hb = boneMap(r0).head; if (!hb) return s0;
-  const at = faceSpot(sc, charId), old = slotParts(sc, charId, "head"), size = old[0]?.fit?.s ?? 1, skin0 = skinOf(sc, charId), main = old.find((p) => /^head$/i.test(sc.nodes[p.node].name)) ?? old[old.length - 1], hid = uid("fchead");
+  const at = spot ?? faceSpot(sc, charId), old = slotParts(sc, charId, "head"), size = old[0]?.fit?.s ?? 1, skin0 = skinOf(sc, charId), main = old.find((p) => /^head$/i.test(sc.nodes[p.node].name)) ?? old[old.length - 1], hid = uid("fchead");
   const gone = new Set(old.map((p) => p.node)), swap = (l: Id[]): Id[] => { const o = main && l.includes(main.node) ? l.map((q) => (q === main.node ? hid : q)) : [...l, hid]; return o.filter((q) => !gone.has(q)); }, kids = swap(kidsOf(sc, charId));
   sc = deleteNodes(sc, [...gone]);
   sc = { ...sc, nodes: { ...sc.nodes, [hid]: { id: hid, kind: "group", name: FC_NAME, parent: charId, visible: true, locked: false, opacity: 1, depth: 1, t: { x: at.x, y: at.chin, rot: 0, sx: 1, sy: 1 }, children: [], extra: { cmpFace: at } } as unknown as SceneNode, [charId]: { ...(sc.nodes[charId] as G), children: kids } } };
@@ -261,15 +262,29 @@ export function recolorSlot(s: Scene, charId: Id, slot: PartSlot, from: string, 
 
 // ---- pictures ----------------------------------------------------------------------------------------------------------------------
 const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
+let PN = 0;
+/** Drawn shapes (shapesOf) as SVG: fills, gradients, blur, masks; ids are unique, so many pictures can share a page. */
+export function pathsSvg(paths: ReturnType<typeof shapesOf>["paths"]): { defs: string; body: string } {
+  const defs: string[] = [], pre = "pp" + (PN++).toString(36) + "_", r = (v: number) => Math.round(v * 100) / 100, r4 = (v: number) => +v.toFixed(5); let i = 0;
+  const stops = (l: { at: number; color: string }[]) => l.map((q) => `<stop offset="${r(q.at)}" stop-color="${esc(q.color)}"/>`).join("");
+  const body = paths.filter((p) => { const q = (p.d.match(/-?\d+\.?\d*(?:e-?\d+)?/g) ?? []).map(Number); let a = Infinity, z = -Infinity, c = Infinity, w = -Infinity; q.forEach((v, k) => { if (k % 2) { c = Math.min(c, v); w = Math.max(w, v); } else { a = Math.min(a, v); z = Math.max(z, v); } }); return Math.max(z - a, w - c) > 0.3; }).map((p) => {      // a drawing shrunk to a point (not seen from this side) is left out
+    let cl = "", fill = p.fill, fl = "";
+    if (p.clip && !p.clipOut) { const id = pre + i++; defs.push(`<clipPath id="${id}"><path d="${esc(p.clip)}"/></clipPath>`); cl = ` clip-path="url(#${id})"`; }
+    if (p.paint && p.W && (p.paint.type === "linear" || p.paint.type === "radial")) { const id = pre + i++, t = ` id="${id}" gradientUnits="userSpaceOnUse" gradientTransform="matrix(${p.W.map(r4).join(" ")})"`, g = p.paint;
+      defs.push(g.type === "linear" ? `<linearGradient${t} x1="${r(g.x0)}" y1="${r(g.y0)}" x2="${r(g.x1)}" y2="${r(g.y1)}">${stops(g.stops)}</linearGradient>` : `<radialGradient${t} cx="${r(g.cx)}" cy="${r(g.cy)}" r="${r(g.r)}">${stops(g.stops)}</radialGradient>`); fill = `url(#${id})`; }
+    if (p.blur) { const id = pre + i++; defs.push(`<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${r(p.blur)}"/></filter>`); fl = ` filter="url(#${id})"`; }
+    const q = `<path d="${esc(p.d)}" fill="${esc(fill)}"${p.ev ? ' fill-rule="evenodd"' : ""} stroke="${esc(p.stroke)}" stroke-width="${r(p.w)}" stroke-linejoin="round" stroke-linecap="round"${p.op < 1 ? ` opacity="${r(p.op)}"` : ""}${fl}/>`;
+    return cl ? `<g${cl}>${q}</g>` : q; }).join("");
+  return { defs: defs.join(""), body };
+}
 /** The character (or only some of its parts) as an SVG picture, as it stands now. */
 export function partsSvg(s: Scene, charId: Id, only: Id[] | null = null, box?: { x0: number; y0: number; x1: number; y1: number }): { svg: string; box: { x0: number; y0: number; x1: number; y1: number } | null } {
   const lists = only ? only.map((q) => shapesOf(s, q)) : [shapesOf(s, charId)]; let b = box ?? null;
   if (!b) for (const l of lists) if (l.box) b = b ? { x0: Math.min(b.x0, l.box.x0), y0: Math.min(b.y0, l.box.y0), x1: Math.max(b.x1, l.box.x1), y1: Math.max(b.y1, l.box.y1) } : l.box;
   const r = (v: number) => Math.round(v * 10) / 10; if (!b) return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>', box: null };
-  const m = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.05, defs: string[] = []; let i = 0;
-  const body = lists.flatMap((l) => l.paths).filter((p) => { const q = (p.d.match(/-?\d+\.?\d*(?:e-?\d+)?/g) ?? []).map(Number); let a = Infinity, z = -Infinity, c = Infinity, w = -Infinity; q.forEach((v, k) => { if (k % 2) { c = Math.min(c, v); w = Math.max(w, v); } else { a = Math.min(a, v); z = Math.max(z, v); } }); return Math.max(z - a, w - c) > 0.3; }).map(      /* a drawing shrunk to a point (not seen from this side) is left out */(p) => { let cl = ""; if (p.clip && !p.clipOut) { const id = "c" + i++; defs.push(`<clipPath id="${id}"><path d="${esc(p.clip)}"/></clipPath>`); cl = ` clip-path="url(#${id})"`; }
-    return `<path d="${esc(p.d)}" fill="${esc(p.fill)}"${p.ev ? ' fill-rule="evenodd"' : ""} stroke="${esc(p.stroke)}" stroke-width="${r(p.w)}" stroke-linejoin="round" stroke-linecap="round"${p.op < 1 ? ` opacity="${r(p.op)}"` : ""}${cl}/>`; }).join("");
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r(b.x0 - m)} ${r(b.y0 - m)} ${r(b.x1 - b.x0 + 2 * m)} ${r(b.y1 - b.y0 + 2 * m)}"><defs>${defs.join("")}</defs>${body}</svg>`, box: b };
+  const m = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.05;
+  const { defs, body } = pathsSvg(lists.flatMap((l) => l.paths));
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r(b.x0 - m)} ${r(b.y0 - m)} ${r(b.x1 - b.x0 + 2 * m)} ${r(b.y1 - b.y0 + 2 * m)}"><defs>${defs}</defs>${body}</svg>`, box: b };
 }
 
 // ---- My parts: a saved part = a saved character with only that slot's parts left (so it opens like any character and swaps the same way)

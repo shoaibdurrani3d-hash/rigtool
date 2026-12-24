@@ -23,16 +23,16 @@ const colorOf = (p: Paint | null | undefined): string => (!p ? "none" : p.type =
 const esc = (t: string) => t.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 // the character's shapes as they show on the page (rig applied), with their box
 export function shapesOf(s: Scene, id: Id) {
-  const out: { d: string; fill: string; stroke: string; w: number; op: number; ev: boolean; clip?: string; clipOut?: boolean }[] = [];  /* ev = the shape fills even-odd (else nonzero, as the canvas); clip = the mask's outline (a layer clipped by another: eyes by the face) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const out: { d: string; fill: string; stroke: string; w: number; op: number; ev: boolean; clip?: string; clipOut?: boolean; paint?: Paint; W?: [number, number, number, number, number, number]; blur?: number }[] = [];  /* ev = the shape fills even-odd (else nonzero, as the canvas); clip = the mask's outline (a layer clipped by another: eyes by the face) */ let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const vis = (q: Id) => { for (let n: SceneNode | undefined = s.nodes[q]; n; n = n.parent ? s.nodes[n.parent] : undefined) if (!n.visible || n.opacity <= 0.001) return false; return true; };
   const outline = (q: Id): string => subtree(s, q, []).map((k) => s.nodes[k]).filter((n): n is SceneNode & { kind: "shape" } => !!n && n.kind === "shape" && n.geom.type !== "text" && vis(n.id)).map((n) => { const W = worldAff(s, n, false); return toD(mapPaths(n.geom.type === "path" ? parseD(n.geom.d) : geomToPaths(n.geom), (x, y) => affApply(W, x, y) as [number, number])); }).join(" ");
   const maskOf = (q: Id): { id: Id; invert?: boolean } | undefined => { for (let n: SceneNode | undefined = s.nodes[q]; n; n = n.parent ? s.nodes[n.parent] : undefined) { const m = (n.extra as { mask?: { id: Id; invert?: boolean } } | undefined)?.mask; if (m && s.nodes[m.id]) return m; } return undefined; };
   for (const q of subtree(s, id, [])) {
-    const n = s.nodes[q]; if (!n || n.kind !== "shape" || n.geom.type === "text" || !vis(q)) continue;
+    const n = s.nodes[q]; if (!n || n.kind !== "shape" || n.geom.type === "text" || !vis(q) || (n.extra as { isMask?: boolean } | undefined)?.isMask) continue;      /* a mask is not drawn itself */
     const W = worldAff(s, n, false), sp = mapPaths(n.geom.type === "path" ? parseD(n.geom.d) : geomToPaths(n.geom), (x, y) => affApply(W, x, y) as [number, number]);
     for (const p of sp) for (const v of p.nodes) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
     const m = maskOf(q);
-    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity, ev: n.geom.type === "path" && !!n.geom.evenodd, ...(m ? { clip: outline(m.id), clipOut: !!m.invert } : {}) });
+    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity, ev: n.geom.type === "path" && !!n.geom.evenodd, ...(n.fill && (n.fill.type === "linear" || n.fill.type === "radial") ? { paint: n.fill, W: [...W] as never } : {}), ...((n as { blur?: number }).blur ? { blur: (n as { blur?: number }).blur! * Math.hypot(W[0], W[1]) } : {}), ...(m ? { clip: outline(m.id), clipOut: !!m.invert } : {}) });
   }
   return { paths: out, box: x1 > x0 ? { x0, y0, x1, y1 } : null };
 }

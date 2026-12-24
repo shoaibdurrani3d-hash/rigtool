@@ -3877,3 +3877,19 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   Preview = the app's renderer (ui/charPics.ts). Stick person: face only (isStick).
   Checked: 18 composer tests, all 20 start faces + 20 random, random-click runs in the browser (new / Mia / Max / stick), walk in 6 views. Not run: full
   suite, desktop build. Limit: no profile drawing in the Face Creator, so the side view shows its turned face.
+
+### TWO MODES: 🎚 Slider mode (the approved mockup's Character Creator, finished) + 🧩 Cartoon Animator mode (2026-12-24)
+- Owner: "you share this image as a mockup but you never ever created such system ... make this system also and make the option to choose between
+  cartoon animator mode or this charactor mode". The slider creator (C1-C4 + H1, removed in e088d54) is BACK and its missing steps are built:
+  C6 faces / hair: BodyParams.face = Face Creator settings that differ from its defaults (skin = the body's); bodyCreator/face.ts fullFace / setFace /
+  headSpot; FACES in params.ts = the 12 start bodies' faces; putFace (core/composer.ts) puts them on. C7: bodyCreator/shading.ts flat / cel / cel + rim,
+  strength, light direction, as bands of the outline's own points (same points per view). Limbs are smooth curves (shape2.smoothLimb).
+- Window pictures = bodyCreator/picture.ts: the rig's own layers as SVG (what you see is what you get), lines merged at the joints, head per view cached.
+- Choice: Character > Characters "pick a way"; both windows have the mode switch at the top.
+- MERGE METHOD the owner asked about (not SDF) = "Merged outlines at joints" (29f321c, core/outlineMerge.ts, approved "Looks right now"): draw-time only.
+  It is on for every slider character and now also shown in the creator window. Off switch: Face card, "Merged outlines at joints".
+- NOT built from the mockup: FFD per view inside the window, hand poses, the 3 other style groups (cut-out, comic, realistic), a head profile for the side.
+- Lesson: ids / classes in the creator window share the Face Creator's CSS (FC_CSS re-scoped): never name something #cc-<an #fc- id> or .big. LOOK at
+  a screenshot of every panel; the tests passed while one button covered the whole window.
+- Checked: bodyFaces, bodyRig, bodyClothes, bodyCreator, characterCreator, handShapes, turnFit, outlineMerge(+Body), composer, myChars tests; random clicks;
+  walk in 6 views (Big Mo, Nico, Theo); new / apply / undo / mode switch in the browser.
