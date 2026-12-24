@@ -5,7 +5,7 @@
 // bigger dots on keys).
 import { useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { affApply, affInv, affMul, camAff, worldAff, type Aff } from "../core/geom";
+import { affApply, affInv, affMul, camAff, camOf, worldAff, type Aff } from "../core/geom";
 import { clickTarget, updateNodes } from "../core/doc";
 import { newAnim, valueAt, type Key } from "../core/anim";
 import { hitTest } from "./hit";
@@ -16,7 +16,7 @@ export const mrec = { keys: "every" as "every" | "smart", every: 2, tolerance: 4
 const S = () => useApp.getState();
 interface Sample { f: number; x: number; y: number }
 // view (canvas) point <-> the node's own t.x / t.y space (its parents and the camera parallax)
-export function parentMap(s: Scene, n: SceneNode): Aff { return affMul(camAff(s.camera, s.frame.w, s.frame.h, n.depth), n.parent && s.nodes[n.parent] ? worldAff(s, s.nodes[n.parent], false) : [1, 0, 0, 1, 0, 0]); }
+export function parentMap(s: Scene, n: SceneNode): Aff { return affMul(camAff(camOf(s), s.frame.w, s.frame.h, n.depth), n.parent && s.nodes[n.parent] ? worldAff(s, s.nodes[n.parent], false) : [1, 0, 0, 1, 0, 0]); }
 
 // samples -> one value per whole frame (linear between samples), smoothed with a moving average
 export function perFrame(samples: Sample[], smooth: number): Sample[] {

@@ -1,0 +1,41 @@
+const { chromium } = require("playwright"),fs=require("fs"),P=require("./panel.js");
+(async()=>{const b=await chromium.launch();const p=await (await b.newContext({viewport:{width:1600,height:1000},deviceScaleFactor:2})).newPage();p.on("pageerror",e=>console.log("ERR",e.message));
+await require("./scene.js")(p);
+await p.evaluate(()=>{window.__t2.useApp.setState({mode:"camera",timeline:true,frame:34});});await p.waitForTimeout(1500);
+const cam={x:-190,y:150,zoom:1.7,roll:-6,focus:1,blur:22};
+const snap=async(c)=>{await p.evaluate(c=>{const s=window.__t2.useApp.getState();s.setView({cx:960,cy:540,zoom:.5});s.preview({...s.doc.scene,camera:c})},c);await p.waitForTimeout(1300);const r=await p.evaluate(()=>{const r=document.querySelector(".t2-viewport").getBoundingClientRect(),v=window.__t2.useApp.getState().view;return {x:r.left+r.width/2-960*v.zoom,y:r.top+r.height/2-540*v.zoom,width:1920*v.zoom,height:1080*v.zoom}});const vp=await p.evaluate(()=>{const r=document.querySelector(".t2-viewport").getBoundingClientRect();return r.toJSON()});r.x=Math.max(r.x,vp.x);r.width=Math.min(r.width,vp.width);return "data:image/png;base64,"+(await p.screenshot({clip:r})).toString("base64")};
+const live=await snap(cam),s1=await snap({x:-190,y:210,zoom:2.6}),s2=await snap({x:0,y:0,zoom:1});
+await p.evaluate(()=>{const s=window.__t2.useApp.getState();s.setView({cx:985,cy:570,zoom:.44})});await p.waitForTimeout(1200);
+await p.addStyleTag({content:fs.readFileSync(__dirname+"/cam.css","utf8")+".guide-btn.mk{font-size:10px;border:1px solid #3a5a8a;border-radius:4px;padding:0 3px;background:#1f2b40}"});
+await p.evaluate(({html,live,cam})=>{
+ const mp=document.querySelector(".t2-modepanel");[...mp.children].forEach(c=>c.style.display="none");mp.insertAdjacentHTML("beforeend",html);
+ const hd=[...document.querySelectorAll("*")].find(e=>e.childElementCount===0&&e.textContent==="Select"&&e.getBoundingClientRect().x>85&&e.getBoundingClientRect().x<130);if(hd)hd.textContent="Camera";document.querySelectorAll("button,b,span").forEach(e=>{[...e.childNodes].forEach(t=>{if(t.nodeType===3&&t.textContent.trim()==="Select")t.textContent="Camera";if(t.nodeType===3&&t.textContent.includes("Select and move shapes"))t.textContent=": drag inside = pan · corners = zoom · round knob = roll · Shift = straight / 15° steps"})});
+ const v=document.querySelector(".t2-viewport"),W=v.clientWidth,H=v.clientHeight,vw=window.__t2.useApp.getState().view,c=document.createElement("canvas");c.width=W*2;c.height=H*2;c.style.cssText="position:absolute;inset:0;width:100%;height:100%";v.appendChild(c);const x=c.getContext("2d");x.setTransform(2*vw.zoom,0,0,2*vw.zoom,2*(W/2-vw.cx*vw.zoom),2*(H/2-vw.cy*vw.zoom));const px=1/vw.zoom;
+ const hw=960/cam.zoom,hh=540/cam.zoom,cx=960+cam.x,cy=540+cam.y,a=cam.roll*Math.PI/180;
+ x.save();x.fillStyle="rgba(12,13,18,.52)";x.beginPath();x.rect(-3000,-3000,9000,9000);const C=(u,w)=>[cx+Math.cos(a)*u-Math.sin(a)*w,cy+Math.sin(a)*u+Math.cos(a)*w];const q=[C(-hw,-hh),C(-hw,hh),C(hw,hh),C(hw,-hh)];x.moveTo(...q[0]);q.slice(1).forEach(k=>x.lineTo(...k));x.closePath();x.fill("evenodd");x.restore();
+ x.save();x.translate(cx,cy);x.rotate(a);
+ x.strokeStyle="rgba(255,255,255,.5)";x.lineWidth=px;x.beginPath();for(const t of[-1/3,1/3]){x.moveTo(t*hw,-hh);x.lineTo(t*hw,hh);x.moveTo(-hw,t*hh);x.lineTo(hw,t*hh)}x.stroke();
+ x.strokeStyle="rgba(120,230,160,.85)";x.setLineDash([6*px,4*px]);x.strokeRect(-hw*.9,-hh*.9,hw*1.8,hh*1.8);x.setLineDash([]);
+ x.strokeStyle="#ff9a3c";x.lineWidth=2.2*px;x.strokeRect(-hw,-hh,hw*2,hh*2);
+ x.beginPath();x.moveTo(0,-hh);x.lineTo(0,-hh-26*px);x.stroke();
+ const h=(X,Y)=>{x.fillStyle="#fff";x.strokeStyle="#ff9a3c";x.lineWidth=1.8*px;x.beginPath();x.rect(X-5*px,Y-5*px,10*px,10*px);x.fill();x.stroke()};for(const i of[-1,0,1])for(const j of[-1,0,1])if(i||j)h(i*hw,j*hh);
+ x.beginPath();x.arc(0,-hh-32*px,7*px,0,7);x.fillStyle="#ff9a3c";x.fill();x.strokeStyle="#fff";x.stroke();
+ x.strokeStyle="#ff9a3c";x.lineWidth=2*px;x.beginPath();x.arc(0,0,11*px,0,7);x.moveTo(-17*px,0);x.lineTo(17*px,0);x.moveTo(0,-17*px);x.lineTo(0,17*px);x.stroke();
+ x.font=`600 ${12*px}px system-ui`;const t="🎥 Main camera  1.70×  -6°";const tw=x.measureText(t).width+14*px;x.fillStyle="#ff9a3c";x.fillRect(-hw,-hh-27*px,tw,20*px);x.fillStyle="#201204";x.fillText(t,-hw+7*px,-hh-13*px);x.restore();
+ v.insertAdjacentHTML("beforeend",`<div class="cam-live"><header>👁 Live preview<span>what the export shows</span><button>✕</button></header><img src="${live}"></div>`);
+ // timeline rows
+ const L=document.querySelector(".tl-left"),R=document.querySelector(".tl-right"),first=document.querySelector(".tl-left .tl-layer"),lane0=[...R.children].find(e=>e.classList.contains("tl-lanes"))??R.children[1];
+ const pr=(on,at,l,val)=>`<div class="tl-row tlprop"><button class="sw ${on?"on":""}">⏱</button><span class="pl">${l}</span><input type="number" class="pv" value="${val}"><button class="addk ${at?"on":""}">◆</button></div>`;
+ const rows=[[1,0,"Pan X",-190,[10,34,58,90]],[1,0,"Pan Y",150,[10,34]],[1,1,"Zoom","1.70",[10,34,58,90]],[1,0,"Roll","-6.00",[20,34,48]],[0,0,"Dolly zoom","0.00",[]],[0,0,"Focus depth","1.00",[]],[0,0,"Depth blur","22.00",[]],[0,0,"Shake","0.00",[]]];
+ const LL=document.createElement("div");LL.className="tl-layer";LL.innerHTML=`<div class="tl-row layer camrow"><button class="tw">▾</button><span class="nm"><b>🎥 Camera</b> ◆</span></div><div class="tl-row tlprop"><i class="sw">✂</i><span class="pl">Shots (cuts)</span><button class="addk" style="font-size:10px">＋ Cut ▾</button></div>`+rows.map(r=>pr(...r)).join("");first.before(LL);
+ const X=f=>{const t=[...document.querySelectorAll(".tl-ruler .tick")];const a=t[0].getBoundingClientRect().left,b=t[t.length-1].getBoundingClientRect().left,l=R.getBoundingClientRect().left,n=+t[t.length-1].textContent;return parseFloat(t[0].style.left)+(parseFloat(t[t.length-1].style.left)-parseFloat(t[0].style.left))*f/n};
+ const dia=f=>`<i style="position:absolute;left:${X(f)-4.5}px;top:6px;width:9px;height:9px;transform:rotate(45deg);background:${f===34?"#ff8a5c":"#c8d0dc"};border:1px solid #1a1a1a"></i>`;
+ const sp=(a,b,c,n)=>`<span class="tl-shotspan" style="left:${X(a)}px;width:${X(b)-X(a)}px;background:${c}">${n}</span>`;
+ const RR=document.createElement("div");RR.innerHTML=`<div class="tl-lane camrow layer">${[10,20,34,48,58,90].map(dia).join("")}</div><div class="tl-lane tlprop">${sp(0,58,"#555b6b","Main camera")+sp(58,82,"#3f8fd8","Close-up")+sp(82,104,"#d8783f","Wide")+sp(104,120,"#555b6b","Main camera")}${[58,82,104].map(dia).join("")}</div>`+rows.map(r=>`<div class="tl-lane tlprop">${r[4].map(dia).join("")}</div>`).join("");lane0.before(RR);
+ const ph=document.querySelector(".tl-playhead");if(ph)ph.style.left=X(34)+"px";document.querySelectorAll(".t2-timeline input").forEach(e=>{if(e.value==="0"&&e.getBoundingClientRect().top<680&&e.getBoundingClientRect().left<760)e.value=34});
+},{html:P({full:false}),live,cam});
+await p.waitForTimeout(300);await p.screenshot({path:__dirname+"/mock-1.png"});
+// whole panel, two columns
+await p.setViewportSize({width:1600,height:1500});await p.evaluate(({html})=>{document.body.insertAdjacentHTML("beforeend",`<div id="fullp" style="position:fixed;inset:0;z-index:99;background:#1d1d21;padding:18px"><div class="t2-modepanel" style="width:600px;padding:0;display:block"><div id="fp" style="column-count:2;column-gap:22px;width:560px"></div></div></div>`);fp.innerHTML=html.replace('class="cam-panel"','class="cam-panel" style="display:block"');fp.querySelectorAll(".cam-panel>*").forEach(e=>{e.style.breakInside="avoid";e.style.marginBottom="7px"})},{html:P({full:true,shots:[s1,s2]})});
+await p.waitForTimeout(400);const bb=await p.evaluate(()=>{const r=document.getElementById("fp").getBoundingClientRect();return {x:0,y:0,width:596,height:r.bottom+14}});await p.screenshot({path:__dirname+"/mock-2.png",clip:bb});
+await b.close()})();

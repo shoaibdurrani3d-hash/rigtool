@@ -1,5 +1,5 @@
 // Save / load the open "tooner2" JSON format: versioned, validated, migrated; unknown fields are kept (in `extra`) so newer files are not damaged.
-import { FORMAT, VERSION, type Doc, type Id, type Look, type SceneNode } from "./types";
+import { FORMAT, VERSION, type Camera, type Doc, type Id, type Look, type SceneNode } from "./types";
 import { emptyScene, defaultLook, defaultWind, DEFAULT_PALETTE } from "./doc";
 import { fixArmRests, type Rig } from "./rig";
 import { dropFalseHandEdits } from "./rigEdit";
@@ -14,6 +14,13 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => Record<string
   1: (raw) => { const sc = { ...((raw.scene as Record<string, unknown>) || {}) }; sc.look ??= defaultLook(); sc.camera ??= { x: 0, y: 0, zoom: 1 }; sc.palette ??= [...DEFAULT_PALETTE]; return { ...raw, scene: sc, version: 2 }; },
 };
 // merge a stored object onto defaults, keeping only known keys with the right type
+// the camera's optional values (Camera mode): kept when they are real numbers
+function camExtra(v: unknown): Partial<Camera> {
+  const c = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, out: Record<string, unknown> = {};
+  for (const k of ["roll", "dolly", "focus", "blur", "shake", "shakeSpeed", "shakeRoll"]) if (typeof c[k] === "number" && Number.isFinite(c[k])) out[k] = c[k];
+  if (typeof c.shot === "string" && c.shot) out.shot = c.shot;
+  return out as Partial<Camera>;
+}
 function merge<T>(def: T, v: unknown): T {
   if (!v || typeof v !== "object" || Array.isArray(v)) return def;
   const out: Record<string, unknown> = { ...(def as Record<string, unknown>) };
@@ -64,9 +71,9 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
   const root = (Array.isArray(sc.root) ? (sc.root as Id[]) : []).filter((id) => nodes[id] && !nodes[id].parent);
   for (const n of Object.values(nodes)) if (!n.parent && !root.includes(n.id)) root.push(n.id);
   const meta = (raw.meta || {}) as Record<string, unknown>;
-  const look = merge<Look>(defaultLook(), sc.look), cam = merge(base.camera, sc.camera);
+  const look = merge<Look>(defaultLook(), sc.look), cam = { ...merge(base.camera, sc.camera), ...camExtra(sc.camera) };
   const palette = Array.isArray(sc.palette) && sc.palette.every((c) => typeof c === "string") ? (sc.palette as string[]) : [...DEFAULT_PALETTE];
-  const out: { doc: Doc; warnings: string[] } = { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette, wind: merge(defaultWind(), sc.wind), ...(sc.lib && typeof sc.lib === "object" ? { lib: sc.lib as never } : {}), ...(Array.isArray(sc.lights) ? { lights: sc.lights as never } : {}), ...(typeof sc.autoLights === "boolean" ? { autoLights: sc.autoLights } : {}), ...(typeof sc.depthSort === "boolean" ? { depthSort: sc.depthSort } : {}), ...(sc.textures && typeof sc.textures === "object" ? { textures: sc.textures as never } : {}), ...(sc.ground && typeof sc.ground === "object" ? { ground: sc.ground as never } : {}), ...(sc.world && typeof sc.world === "object" ? { world: sc.world as never } : {}), ...(sc.anim && typeof sc.anim === "object" && typeof (sc.anim as { fps?: unknown }).fps === "number" ? { anim: sc.anim as never } : {}), ...(Array.isArray(sc.mods) ? { mods: sc.mods as never } : {}), ...(sc.sun && typeof sc.sun === "object" && typeof (sc.sun as { time?: unknown }).time === "number" ? { sun: sc.sun as never } : {}), ...(sc.lookBase && typeof sc.lookBase === "object" ? { lookBase: sc.lookBase as never } : {}), ...(sc.fonts && typeof sc.fonts === "object" ? { fonts: sc.fonts as never } : {}), ...(sc.audio && typeof sc.audio === "object" && Array.isArray((sc.audio as { clips?: unknown }).clips) ? { audio: sc.audio as never } : {}), ...(sc.story && typeof sc.story === "object" && Array.isArray((sc.story as { nodes?: unknown }).nodes) && Array.isArray((sc.story as { links?: unknown }).links) ? { story: sc.story as never } : {}) } }, warnings };
+  const out: { doc: Doc; warnings: string[] } = { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, ...(Array.isArray(sc.shots) ? { shots: sc.shots as never } : {}), ...(sc.camFollow && typeof sc.camFollow === "object" ? { camFollow: sc.camFollow as never } : {}), palette, wind: merge(defaultWind(), sc.wind), ...(sc.lib && typeof sc.lib === "object" ? { lib: sc.lib as never } : {}), ...(Array.isArray(sc.lights) ? { lights: sc.lights as never } : {}), ...(typeof sc.autoLights === "boolean" ? { autoLights: sc.autoLights } : {}), ...(typeof sc.depthSort === "boolean" ? { depthSort: sc.depthSort } : {}), ...(sc.textures && typeof sc.textures === "object" ? { textures: sc.textures as never } : {}), ...(sc.ground && typeof sc.ground === "object" ? { ground: sc.ground as never } : {}), ...(sc.world && typeof sc.world === "object" ? { world: sc.world as never } : {}), ...(sc.anim && typeof sc.anim === "object" && typeof (sc.anim as { fps?: unknown }).fps === "number" ? { anim: sc.anim as never } : {}), ...(Array.isArray(sc.mods) ? { mods: sc.mods as never } : {}), ...(sc.sun && typeof sc.sun === "object" && typeof (sc.sun as { time?: unknown }).time === "number" ? { sun: sc.sun as never } : {}), ...(sc.lookBase && typeof sc.lookBase === "object" ? { lookBase: sc.lookBase as never } : {}), ...(sc.fonts && typeof sc.fonts === "object" ? { fonts: sc.fonts as never } : {}), ...(sc.audio && typeof sc.audio === "object" && Array.isArray((sc.audio as { clips?: unknown }).clips) ? { audio: sc.audio as never } : {}), ...(sc.story && typeof sc.story === "object" && Array.isArray((sc.story as { nodes?: unknown }).nodes) && Array.isArray((sc.story as { links?: unknown }).links) ? { story: sc.story as never } : {}) } }, warnings };
   out.doc.scene = dropFalseHandEdits(out.doc.scene);      // Phase 0.7: false hand edits from a turn in the 0.5 / 0.6 builds
   return out;
 }

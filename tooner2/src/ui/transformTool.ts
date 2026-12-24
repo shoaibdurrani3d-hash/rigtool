@@ -3,7 +3,7 @@
 // Inside the box = move. Shift keeps proportions / snaps angles to 15 degrees, Alt scales from the centre.
 // Move / scale / rotate keep a shape's geometry (it stays a rectangle, ellipse...); skew that cannot be kept, distort, perspective and warp
 // bake the shape into an editable path (Edit points tool, D). Generated items (trees...) take move / scale / rotate as their generator edits.
-import { affApply, affInv, affMul, camAff, worldAff, type Aff } from "../core/geom";
+import { affApply, affInv, affMul, camAff, camOf, worldAff, type Aff } from "../core/geom";
 import { homography, mapPaths, toD, geomToPaths, warpFn, type WarpStyle } from "../core/paths";
 import type { Id, Paint, Scene, SceneNode, ShapeNode } from "../core/types";
 import { hitTest, worldBox } from "./hit";
@@ -59,7 +59,7 @@ export function applyMap(base: Scene, ids: Id[], map: Map2): { scene: Scene; ski
   const { shapes, items } = t0, nodes = { ...base.nodes };
   const fw = base.frame.w, fh = base.frame.h;
   for (const n of shapes) {
-    const Wc = worldAff(base, n, true), par = n.parent ? base.nodes[n.parent] : undefined, Pc = affMul(camAff(base.camera, fw, fh, n.depth), par ? worldAff(base, par, false) : [1, 0, 0, 1, 0, 0]), Pi = affInv(Pc);
+    const Wc = worldAff(base, n, true), par = n.parent ? base.nodes[n.parent] : undefined, Pc = affMul(camAff(camOf(base), fw, fh, n.depth), par ? worldAff(base, par, false) : [1, 0, 0, 1, 0, 0]), Pi = affInv(Pc);
     if (map.kind === "affine") {      // keep the geometry when the result has no skew
       const L = affMul(Pi, affMul(map.m, Wc)), sx = Math.hypot(L[0], L[1]), sy = (L[0] * L[3] - L[1] * L[2]) / (sx || 1), skew = Math.abs(L[0] * L[2] + L[1] * L[3]) / Math.max(1e-9, sx * Math.abs(sy));
       if (skew < 1e-4 && sx > 1e-6) { nodes[n.id] = { ...n, t: { x: L[4], y: L[5], rot: (Math.atan2(L[1], L[0]) * 180) / Math.PI, sx, sy } } as SceneNode; continue; }

@@ -1,6 +1,6 @@
 // Light tool (Look & Light): click empty canvas = add a point light there, drag a light's handle to move it, drag the ring = radius,
 // drag the small dot of a sun / spot = its direction. Alt+click a light = delete. Handles show for every light while the tool is on.
-import { affApply, affInv, camAff } from "../core/geom";
+import { affApply, affInv, camAff, camOf } from "../core/geom";
 import type { Light, Scene } from "../core/types";
 import { newLight } from "../gen/lightsets";
 import type { Ptr, ToolHandler } from "./tools";
@@ -8,7 +8,7 @@ import { useApp } from "./store";
 
 const S = () => useApp.getState();
 type Grab = { id: string; kind: "pos" | "radius" | "dir" };
-const toScreen = (sc: Scene) => camAff(sc.camera, sc.frame.w, sc.frame.h, 1);
+const toScreen = (sc: Scene) => camAff(camOf(sc), sc.frame.w, sc.frame.h, 1);
 // where each light's handles are, in world (view) units
 export function lightHandles(sc: Scene, L: Light) {
   const m = toScreen(sc), k = Math.hypot(m[0], m[1]) || 1, a = (L.angle * Math.PI) / 180;

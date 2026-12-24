@@ -126,7 +126,15 @@ export interface Look {
   grade: { exposure: number; contrast: number; saturation: number; tint: string; tintAmount: number; tone?: "soft" | "filmic" | "off" };      // tone = HDR tone mapping
   kit: string;                                                                 // style kit for new shapes
 }
-export interface Camera { x: number; y: number; zoom: number }      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
+export interface Camera {      // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
+  x: number; y: number; zoom: number;
+  // Camera mode (all optional: a file without them = the camera as before): roll (deg, clockwise), dolly = the background's size against the
+  // main plane (0 = normal, > 0 = the background comes closer, the main plane keeps its size), focus = the sharp depth, blur = depth blur
+  // (frame units at a depth difference of 1), shake = handheld shake (frame units), its speed and roll (deg), shot = the saved shot on air
+  roll?: number; dolly?: number; focus?: number; blur?: number; shake?: number; shakeSpeed?: number; shakeRoll?: number; shot?: Id;
+}
+export interface CamShot { id: Id; name: string; color: string; cam: Camera }      // a saved shot (framing): cut to on the switch track, or moved to with keys
+export interface CamFollow { id: Id; f0: number; f1: number; damp: number; lead: number; ax: "xy" | "x" | "y"; center: boolean }      // the last "follow an object" (so it can be made again)
 export interface Wind { strength: number; direction: number; gustSize: number; gustSpeed: number }      // direction: -1 (to the left) .. 1 (to the right)
 // Lights 2.0 (Stage 3): light objects. sun = the key light (direction of the sharp rim light on every shape); point / spot light the objects
 // near them (fall-off by radius); halo = the visible glow in the air. Light linking: "only" / "except" lists of node or generator ids.
@@ -147,7 +155,7 @@ export interface Light {
 // blend: add = light, multiply = negative light (darkens: shadows), subtract; rimOnly = lights only the rims (a rim light);
 // rimGroup = which surfaces' rims (all / characters / props); normals = use the surface maps (off = flat light); rim = rim strength
 export interface LightSurf { blend?: "add" | "multiply" | "subtract"; rimOnly?: boolean; rimGroup?: "all" | "char" | "prop"; normals?: boolean; rim?: number; height?: number }      // height = above the art (object maps: low = side light, high = top light)
-export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }>; audio?: import("./audio").SceneAudio; assetTemplate?: { id: string; cat: string }; shadowView?: "side" | "top"; mapLight?: Partial<import("./objmaps").MapLight> }      // shadowView: how cast shadows fall (side / 3/4 = on the ground below; top = away from each light)      // fonts = the user's own font files (family -> name + data URL)
+export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[]; look: Look; camera: Camera; shots?: CamShot[]; camFollow?: CamFollow; palette: string[]; wind: Wind; lib?: Record<string, UserAsset>; lights?: Light[]; autoLights?: boolean; depthSort?: boolean; textures?: Record<string, Texture>; ground?: Ground; world?: World3; anim?: import("./anim").Anim; mods?: import("./mods").Modifier[]; story?: import("./story").Story; sun?: import("./sun").SunTime; lookBase?: LookBase; fonts?: Record<string, { name: string; data: string }>; audio?: import("./audio").SceneAudio; assetTemplate?: { id: string; cat: string }; shadowView?: "side" | "top"; mapLight?: Partial<import("./objmaps").MapLight> }      // shadowView: how cast shadows fall (side / 3/4 = on the ground below; top = away from each light)      // fonts = the user's own font files (family -> name + data URL)
 // the look before the first mood / light setup was applied (Look & Light "Back to before setups")
 export interface LookBase { look: Look; bg: string; lights: Light[]; autoLights?: boolean; palette: string[]; gens: Record<Id, string[]> }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }

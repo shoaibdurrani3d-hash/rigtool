@@ -1,6 +1,6 @@
 // Stage tool (phase C2b): drag a character that stands in the 3D world to move it on the ground (its feet follow the pointer on the ground
 // plane); Shift + drag = turn it to face where you drag. One undo step per drag.
-import { affApply, affInv, camAff } from "../core/geom";
+import { affApply, affInv, camAff, camOf } from "../core/geom";
 import type { Id, Scene } from "../core/types";
 import { rigHeight, rigOf, setRig } from "../core/rig";
 import { groundAt, stageOf } from "../core/stage";
@@ -8,7 +8,7 @@ import { useApp } from "./store";
 import type { ToolHandler } from "./tools";
 
 const S = () => useApp.getState();
-const toFrame = (sc: Scene, x: number, y: number) => affApply(affInv(camAff(sc.camera, sc.frame.w, sc.frame.h, 1)), x, y);
+const toFrame = (sc: Scene, x: number, y: number) => affApply(affInv(camAff(camOf(sc), sc.frame.w, sc.frame.h, 1)), x, y);
 function hit(sc: Scene, x: number, y: number): Id | null {
   let best: Id | null = null, bd = Infinity;
   for (const n of Object.values(sc.nodes)) {
@@ -39,7 +39,7 @@ export function stageTool(): ToolHandler {
     up() { if (drag) { S().commitFrom(drag.base, drag.turn ? "Turn on stage" : "Move on stage"); drag = null; } },
     overlay(x, px) {
       const sc = S().doc.scene; if (!sc.world?.on) return;
-      const m = camAff(sc.camera, sc.frame.w, sc.frame.h, 1);
+      const m = camAff(camOf(sc), sc.frame.w, sc.frame.h, 1);
       for (const n of Object.values(sc.nodes)) {
         const st = stageOf(rigOf(n)); if (!st || !(st.depth && st.depth > 0)) continue;
         const [fx, fy] = affApply(m, n.t.x, n.t.y), a = ((st.h - sc.world.cam.yaw) * Math.PI) / 180, L = 26 * px;

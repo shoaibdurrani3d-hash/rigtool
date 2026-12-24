@@ -12,6 +12,13 @@ precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; o
 void main() { vec4 s = texture(uT, vUV) * .227;
   s += (texture(uT, vUV + uDir * 1.385) + texture(uT, vUV - uDir * 1.385)) * .316;
   s += (texture(uT, vUV + uDir * 3.231) + texture(uT, vUV - uDir * 3.231)) * .070; o = s; }`;
+// depth blur (Camera mode): a soft gauss of 17 taps; uDir = one tap's step
+const DOF = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o;
+void main() { vec4 s = vec4(0.); float k = 0.; for (int i = -8; i <= 8; i++) { float f = float(i), w = exp(-f * f / 24.); s += texture(uT, vUV + uDir * f) * w; k += w; } o = s / k; }`;
+const COPY = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o;
+void main() { o = (texture(uT, vUV + uDir) + texture(uT, vUV - uDir) + texture(uT, vUV + vec2(uDir.x, -uDir.y)) + texture(uT, vUV + vec2(-uDir.x, uDir.y))) * .25; }`;
 // light shafts (screen-space scattering): every pixel marches all the way to the light and gathers the bright pixels on the way; Length = how slowly they fade
 const RAYS = `#version 300 es
 precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uLight; uniform float uLen; out vec4 o;
@@ -69,6 +76,7 @@ export class Post {
     };
     this.progs.bright = mk(BRIGHT, ["uT", "uTh"]);
     this.progs.blur = mk(BLUR, ["uT", "uDir"]);
+    this.progs.dof = mk(DOF, ["uT", "uDir"]); this.progs.copy = mk(COPY, ["uT", "uDir"]);
     this.progs.rays = mk(RAYS, ["uT", "uLight", "uLen"]);
     this.progs.comp = mk(COMP, ["uScene", "uBloom", "uRays", "uView", "uSize", "uFrame", "uBloomK", "uRaysC", "uFog", "uFogBand", "uGrain", "uVig", "uGrade", "uTint", "uTone"]);
     this.vao = gl.createVertexArray()!;
@@ -97,6 +105,25 @@ export class Post {
     srcs.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     setup(pr.u);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // depth blur: layerBegin = a clear full-size picture to draw some layers on; layerEnd = blur it (r = radius in pixels) and lay it over dst
+  private lay: Target | null = null;
+  private layS: Record<number, [Target, Target]> = {};
+  layerBegin(W: number, H: number) {
+    const gl = this.gl; this.lay = this.target(this.lay, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lay.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  layerEnd(dst: WebGLFramebuffer | null, W: number, H: number, r: number) {
+    const gl = this.gl, ds = r > 16 ? 4 : r > 7 ? 2 : 1, w = Math.max(1, Math.ceil(W / ds)), h = Math.max(1, Math.ceil(H / ds)), q = this.layS[ds];
+    const A = this.target(q?.[0] ?? null, w, h), B = this.target(q?.[1] ?? null, w, h); this.layS[ds] = [A, B];
+    let src = this.lay!.tex; gl.activeTexture(gl.TEXTURE0);
+    if (ds > 1) { const k = ds / 4; this.pass("copy", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, k / W, k / H); }, [src]); src = A.tex; }
+    const st = r / 8;      // 8 taps reach the radius
+    this.pass("dof", B, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, st / W, 0); }, [src]);
+    this.pass("dof", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, 0, st / H); }, [B.tex]);
+    const pr = this.progs.copy;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst); gl.viewport(0, 0, W, H); gl.useProgram(pr.p); gl.bindVertexArray(this.vao);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindTexture(gl.TEXTURE_2D, A.tex); gl.uniform1i(pr.u.uT, 0); gl.uniform2f(pr.u.uDir, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   // run the effects and write the final picture to the screen
   finish(L: Look, W: number, H: number, view: { cx: number; cy: number; pxPerUnit: number }, fw: number, fh: number) {

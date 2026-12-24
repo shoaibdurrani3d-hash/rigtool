@@ -26,16 +26,30 @@ export const IDA: Aff = [1, 0, 0, 1, 0, 0];
 
 // 2D camera with parallax: a layer at depth d moves by d x the camera move and zooms by 1 + (zoom - 1) d around the frame centre
 // (d = 0: fixed to the frame (sky), d = 1: the main plane, d > 1: foreground, moves more). Camera at rest = identity.
+// dolly: the background grows / shrinks against the main plane (perspective of a camera moving while its lens keeps the main plane's size);
+// roll turns every layer except depth 0 (captions and other things fixed to the frame)
 export function camAff(cam: Camera | undefined, fw: number, fh: number, depth: number): Aff {
-  if (!cam || (cam.x === 0 && cam.y === 0 && cam.zoom === 1)) return IDA;
-  const s = Math.max(0.01, 1 + (cam.zoom - 1) * depth), cx = fw / 2, cy = fh / 2;
-  return [s, 0, 0, s, cx - s * (cx + cam.x * depth), cy - s * (cy + cam.y * depth)];
+  if (!cam || (cam.x === 0 && cam.y === 0 && cam.zoom === 1 && !cam.roll && !cam.dolly)) return IDA;
+  let s = Math.max(0.01, 1 + (cam.zoom - 1) * depth); const cx = fw / 2, cy = fh / 2;
+  if (cam.dolly && depth > 0) { const k = Math.max(-0.9, cam.dolly); s *= (1 + k) / Math.max(0.05, 1 + k * depth); }
+  const px = cx + cam.x * depth, py = cy + cam.y * depth;
+  if (!cam.roll || depth <= 0) return [s, 0, 0, s, cx - s * px, cy - s * py];
+  const a = (-cam.roll * Math.PI) / 180, c = Math.cos(a) * s, n = Math.sin(a) * s;
+  return [c, n, -n, c, cx - (c * px - n * py), cy - (n * px + c * py)];
+}
+// what the optional camera values are when a file does not have them
+export const CAM_DEF = { x: 0, y: 0, zoom: 1, roll: 0, dolly: 0, focus: 1, blur: 0, shake: 0, shakeSpeed: 1, shakeRoll: 0 } as const;
+export type CamProp = keyof typeof CAM_DEF;
+// the camera that is on air: the saved shot the switch track names at this frame, else the scene camera (with its keys)
+export function camOf(s: Scene): Camera {
+  const id = s.camera?.shot; if (!id || !s.anim?.tracks["cam:"]?.shot?.length) return s.camera;
+  return s.shots?.find((q) => q.id === id)?.cam ?? s.camera;
 }
 // world matrix of a node (parents first), seen through the scene camera
 export function worldAff(scene: Scene, n: SceneNode, withCamera = true): Aff {
   let m = affOf(n.t), p = n.parent ? scene.nodes[n.parent] : undefined;
   while (p) { m = affMul(affOf(p.t), m); p = p.parent ? scene.nodes[p.parent] : undefined; }
-  return withCamera ? affMul(camAff(scene.camera, scene.frame.w, scene.frame.h, n.depth), m) : m;
+  return withCamera ? affMul(camAff(camOf(scene), scene.frame.w, scene.frame.h, n.depth), m) : m;
 }
 
 // ---- local bounds (geometry is centred on the node origin) -------------------

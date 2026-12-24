@@ -5,7 +5,8 @@
 // (an edit) are rasterised on the spot. Stage 1: camera parallax by depth, depth haze, blend modes, glow sprites, post effects (post.ts).
 // Stage 2 motion: drift / bob / twinkle change a shape's matrix or alpha per frame (no new bitmap); wind sway BENDS the bitmap on the GPU
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
-import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTexture, strokePad, texReady, worldAff, type Aff } from "../core/geom";
+import { camShake, dofRuns } from "../core/camera";
+import { affApply, affInv, affMul, affOf, affScale, camAff, camOf, geomBox, hashStr, loadTexture, strokePad, texReady, worldAff, type Aff } from "../core/geom";
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder, zSorted } from "../core/doc";
@@ -393,7 +394,7 @@ export class Renderer {
     if (this.held.size) { const now = performance.now(); for (const [k, t] of this.held) if (now - t > 400) this.held.delete(k); if (this.held.size) this.retrySoon(); }      // try those again (also when nothing else redraws)
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
+    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam0 = camOf(scene), hand = camShake(cam0, time), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 || hand ? { ...cam0, x: (cam0?.x ?? 0) + sfxScreen.dx + (hand?.dx ?? 0), y: (cam0?.y ?? 0) + sfxScreen.dy + (hand?.dy ?? 0), zoom: (cam0?.zoom ?? 1) * sfxScreen.zoom, roll: (cam0?.roll ?? 0) + (hand?.roll ?? 0) } : cam0;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
     interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
@@ -822,16 +823,16 @@ export class Renderer {
     if (sfxScreen.flash) { const fl = flashShape(fw, fh, sfxScreen.flash.color); override.set(fl.id, fl); walk([fl.id], [1, 0, 0, 1, 0, 0], sfxScreen.flash.a); override.delete(fl.id); }      // a caption emotion's flash
     const ordered = stageSort(scene, depthSortRuns(scene, vis, (v) => v.nd), (v) => v.nd);      // + characters on the 3D stage among the world objects by distance      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
-    const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];
+    const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), roll = cam?.roll ?? 0, LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];
     const FALL = { smooth: 0, linear: 1, inverse: 2, constant: 3 } as const;
     let sun: Light | null = null;
     for (const L of scene.lights ?? []) {
       if (!L.on) continue;
       if (L.type === "sun") { if (!sun) sun = L; continue; }
-      const [x, y] = affApply(camL, L.x, L.y), a = (L.angle * Math.PI) / 180;
+      const [x, y] = affApply(camL, L.x, L.y), a = ((L.angle - roll) * Math.PI) / 180;
       const col = L.kelvin ? kelvinRGB(L.kelvin) : hex(L.color), area = L.type === "area", inner = Math.min(Math.max(0, L.inner ?? L.spread * 0.6), Math.max(1, L.spread));
       LT.push({ x, y, r: Math.max(1, L.radius * camS), I: L.intensity, col, spot: L.type === "spot" ? [Math.cos(a), Math.sin(a), Math.cos((Math.max(1, L.spread) * Math.PI) / 180), 1] : [0, 0, 0, 0], light: L,
-        X: [Math.max(0, Math.min(0.95, L.near ?? 0)), FALL[L.falloff ?? "smooth"] ?? 0, area ? 1 : Math.max(0.05, L.aspect ?? 1), area ? ((L.rot ?? 0) * Math.PI) / 180 : ((L.rot ?? 0) * Math.PI) / 180], Y: [Math.cos((inner * Math.PI) / 180), area ? ((L.w ?? 400) / 2) * camS : 0, area ? ((L.h ?? 200) / 2) * camS : 0, area ? 1 : 0] });
+        X: [Math.max(0, Math.min(0.95, L.near ?? 0)), FALL[L.falloff ?? "smooth"] ?? 0, area ? 1 : Math.max(0.05, L.aspect ?? 1), ((((L.rot ?? 0) - roll) * Math.PI) / 180)], Y: [Math.cos((inner * Math.PI) / 180), area ? ((L.w ?? 400) / 2) * camS : 0, area ? ((L.h ?? 200) / 2) * camS : 0, area ? 1 : 0] });
     }
     if (scene.autoLights !== false) for (const v of ordered) {
       if (LT.length >= 8) break;
@@ -966,8 +967,11 @@ export class Renderer {
     const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
     const [br, bg, bb] = hex(scene.frame.bg);
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
+    // depth blur (Camera mode): each layer's blur in frame units by its distance from the focus depth (depth 0 = fixed to the frame: sharp)
+    const dofB = Math.max(0, cam?.blur ?? 0), dofF = cam?.focus ?? 1, dof: number[] | null = dofB > 0 ? [0] : null; let dofNow = 0;
     for (const v of ordered) {
       this.standIn = false;
+      if (dof) { while (dof.length < n) dof.push(dofNow); dofNow = v.nd.depth > 0 ? dofB * Math.abs(v.nd.depth - dofF) : 0; }
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed, undefined, 0, undefined, undefined, 0, v.wp); } }
       let e = this.entries.get(v.key);
@@ -993,6 +997,7 @@ export class Renderer {
       if (ue && !this.entries.has(v.key)) push(v.m, ue.x0, ue.y0, ue.w, ue.h, ue.slot, v.o, v.o, v.o, v.o, BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, undefined, v.seed, la, v.fade, v.fx, sfa, v.cid ?? 0);
       if (e) push(v.m, e.x0, e.y0, e.w, e.h, e.slot, v.o, v.o, v.o, v.o, v.wa ? WATER : BLEND_CODE[v.nd.blend ?? "normal"] ?? 0, haze, v.sw, v.seed, v.wa ?? la, v.fade, v.fx, sfa, v.cid ?? 0, v.wp);
     }
+    if (dof) while (dof.length < n) dof.push(dofNow);
     // light halos: the visible glow of each light in the air (additive, gets bloom too)
     if (scene.lights?.some((L) => L.on && L.halo > 0)) {
       const hk = "__halo@1";
@@ -1001,7 +1006,7 @@ export class Renderer {
       if (he) for (const L of scene.lights ?? []) {
         if (!L.on || L.halo <= 0 || L.type === "sun") continue;
         const [x, y] = affApply(camL, L.x, L.y), S = (L.radius * camS * 0.4 * (L.haloSize ?? 1)) / 64, c = L.kelvin ? kelvinRGB(L.kelvin) : hex(L.color), a = Math.min(1, L.halo * L.intensity * 0.55);
-        const sx = L.type === "area" ? S * Math.max(0.3, (L.w ?? 400) / Math.max(1, L.radius)) : S, sy = L.type === "area" ? S * Math.max(0.3, (L.h ?? 200) / Math.max(1, L.radius)) : S / Math.max(0.05, L.aspect ?? 1), rr = ((L.rot ?? 0) * Math.PI) / 180, co = Math.cos(rr), si = Math.sin(rr);
+        const sx = L.type === "area" ? S * Math.max(0.3, (L.w ?? 400) / Math.max(1, L.radius)) : S, sy = L.type === "area" ? S * Math.max(0.3, (L.h ?? 200) / Math.max(1, L.radius)) : S / Math.max(0.05, L.aspect ?? 1), rr = (((L.rot ?? 0) - roll) * Math.PI) / 180, co = Math.cos(rr), si = Math.sin(rr);
         push([sx * co, sx * si, -sy * si, sy * co, x, y], he.x0, he.y0, he.w, he.h, he.slot, c[0] * a, c[1] * a, c[2] * a, a, BLEND_CODE.add, 0);
       }
     }
@@ -1033,7 +1038,18 @@ export class Renderer {
     gl.clearColor(r0, g0, b0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
     this.drawingHdr = usePost && this.post.hdr;
-    let calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    let calls = 0;
+    const mainFb = usePost ? this.post.begin(W, H) : null, runs = dof ? dofRuns(dof, this.blends, 0.5 / pxPerUnit) : null;
+    if (!runs) calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    else {      // each run of layers with the same blur: drawn on its own clear picture, blurred, laid over what is there
+      for (const q of runs) {
+        if (q.r > 0) this.post.layerBegin(W, H); else { gl.bindFramebuffer(gl.FRAMEBUFFER, mainFb); gl.viewport(0, 0, W, H); }
+        calls += this.drawRange(q.a, q.b, W, H, pxPerUnit, view, [hr, hg, hb], time);
+        if (q.r > 0) { this.post.layerEnd(mainFb, W, H, q.r * pxPerUnit); calls += 4; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); }
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mainFb); gl.viewport(0, 0, W, H);
+      if (sceneN > dof!.length) calls += this.drawRange(dof!.length, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);      // light halos: on top, as they are
+    }
     this.drawingHdr = false;
     if (usePost) {
       this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);

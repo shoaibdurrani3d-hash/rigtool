@@ -6,6 +6,7 @@
 import { applyRigs, charOf, depthNeighbours, getRigLock, getRigProp, ikChain, poseBones, rigKeyProps, rigOf, setRigLock, setRigProp, viewSide, type Rig } from "./rig";
 import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
+import { CAM_DEF } from "./geom";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow, calloutOf } from "./callout";
@@ -114,7 +115,7 @@ const LIGHT_DEF = (l: Light): Record<string, number> => ({ near: 0, aspect: 1, r
 export const lightPropsFor = (l: Light) => LIGHT_PROPS.filter((q) => l.type === "sun" ? ["angle", "color", "intensity", "rim", "halo"].includes(q.id) : l.type === "point" ? !["angle", "spread", "inner", "w", "h", "rim"].includes(q.id) : l.type === "spot" ? !["w", "h", "rim"].includes(q.id) : !["spread", "inner", "rim"].includes(q.id)).filter((q) => q.id !== "kelvin" || typeof l.kelvin === "number");
 export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id === WCAMK || id === WINDK || id === SCK || id.startsWith(LITK) || id.startsWith(FXK);
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
-  if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p]; return typeof v === "number" ? v : undefined; }
+  if (id === CAMK) { if (p === "shot") return s.camera.shot ?? ""; return (s.camera as unknown as Record<string, number>)[p] ?? (CAM_DEF as Record<string, number>)[p]; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WCAMK) { const v = (s.world?.cam as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WINDK) { const v = (s.wind as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
@@ -126,7 +127,7 @@ export function readVal(s: Scene, id: Id, p: string): number | string | undefine
   const n = s.nodes[id]; return n ? getProp(n, p) : undefined;
 }
 export function writeVal(s: Scene, id: Id, p: string, v: number | string): Scene {
-  if (id === CAMK) return typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
+  if (id === CAMK) return p === "shot" ? { ...s, camera: { ...s.camera, shot: String(v) || undefined } } : typeof v === "number" ? { ...s, camera: { ...s.camera, [p]: v } } : s;
   if (id === SUNK) return typeof v === "number" && s.sun ? { ...s, sun: { ...s.sun, [p]: v } } : s;
   if (id === WCAMK) return typeof v === "number" && s.world ? setWorld(s, { ...s.world, cam: { ...s.world.cam, [p]: v } }) : s;
   if (id === WINDK) return typeof v === "number" ? { ...s, wind: { ...s.wind, [p]: v } } : s;
@@ -301,7 +302,7 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
   for (const id in A.tracks) {
     const fi = fOf(id);
     if (isSpecial(id)) { if (nodes && (id.startsWith(FXK) || id === WCAMK)) { out = { ...out, nodes }; nodes = null; }      // FX settings / the 3D world rebuild nodes: keep the poses so far
-      for (const p in A.tracks[id]) { const v = valueAt(A.tracks[id][p], fi); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
+      for (const p in A.tracks[id]) { const v = (id === CAMK && p === "shot" ? holdAt : valueAt)(A.tracks[id][p], fi); if (v !== undefined && readVal(out, id, p) !== v) out = writeVal(out, id, p, v); } continue; }
     const n0 = (nodes ?? out.nodes)[id]; if (!n0) continue;
     if (keep && !keep.has(rootOf(out, id))) continue;
     let n = n0;
@@ -362,7 +363,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip" || p === "seq";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip" || p === "seq" || p === "shot";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
 // ... unless its sprite list morphs (drawings blend from one to the next: a hand closing)
 const holds = (s: Scene, p: string) => holdProp(p) && !(p.startsWith("rig.p.") && (s.nodes[p.slice(6)]?.extra as { spr?: { morph?: boolean } } | undefined)?.spr?.morph);
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
