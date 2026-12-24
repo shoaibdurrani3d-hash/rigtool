@@ -1,0 +1,96 @@
+// Draws VFX particles (F1, core/particles.ts): one instanced draw call per emitter (a second one for its glow). The art is rasterised once
+// into a texture array of its own (a layer per variant x frame, with mipmaps: tiny flakes stay clean), in light / body / shade slots that
+// the shader turns into the particle's colour. The scene's lights, global light and depth haze act on particles as on every other shape.
+import type { Id, Scene, SceneNode } from "../core/types";
+import { INST, SPLASH_FRAMES, type Drawn } from "../core/particles";
+import { ART, drawArtCell, drawSplash } from "../core/particleArt";
+import { affApply, affInv, affMul, contentKey, geomBox, paintShape, worldAff } from "../core/geom";
+
+const VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aP; layout(location=1) in vec4 aM; layout(location=2) in vec2 aL; layout(location=3) in vec4 aC;
+uniform vec3 uView; uniform vec2 uSize; uniform float uGrow; uniform float uGlob; uniform int uMask; uniform int uNL;
+uniform vec4 uLP[8]; uniform vec3 uLC[8]; uniform vec4 uLS[8]; uniform vec4 uLX[8]; uniform vec4 uLY[8]; uniform vec4 uLB[8];
+out vec2 vQ; flat out vec2 vL; flat out vec4 vC; out vec3 vAdd; out vec3 vMul; out vec3 vSub;
+const vec2 Q[6] = vec2[6](vec2(-.5,-.5), vec2(.5,-.5), vec2(-.5,.5), vec2(.5,-.5), vec2(.5,.5), vec2(-.5,.5));
+void main() {
+  vec2 q = Q[gl_VertexID], w = uGrow > 0. ? aP + q * uGrow * length(aM.xy) : aP + aM.xy * q.x + aM.zw * q.y;
+  vQ = q + .5; vL = aL; vC = aC; vAdd = vec3(0.); vMul = vec3(1.); vSub = vec3(0.);
+  if (uGrow == 0. && uMask > 0) for (int i = 0; i < 8; i++) {      // the scene's point / spot / area lights: the same fall-off as in the main shader, per corner
+    if (i >= uNL) break; if (((uMask >> i) & 1) == 0 || uLB[i].y < 0.) continue;
+    vec2 d = w - uLP[i].xy; float cr = cos(uLX[i].w), sr = sin(uLX[i].w); vec2 p = vec2(cr * d.x + sr * d.y, -sr * d.x + cr * d.y); p.y *= uLX[i].z;
+    float dist = uLY[i].w > .5 ? length(max(abs(p) - uLY[i].yz, 0.)) : length(p), t = clamp((dist / uLP[i].z - uLX[i].x) / max(1. - uLX[i].x, 1e-3), 0., 1.); int ft = int(uLX[i].y + .5);
+    float f = ft == 1 ? 1. - t : ft == 2 ? (1. / (1. + 16. * t * t) - 1. / 17.) * 17. / 16. : ft == 3 ? 1. - step(1., t) : (1. - t) * (1. - t);
+    if (uLS[i].w > .5) f *= smoothstep(uLS[i].z, max(uLY[i].x, uLS[i].z + .02), dot(d / max(length(d), 1e-3), uLS[i].xy));
+    float I = uLP[i].w * f; if (uLB[i].x > 1.5) vSub += uLC[i] * I; else if (uLB[i].x > .5) vMul *= mix(vec3(1.), uLC[i], clamp(I, 0., 1.)); else vAdd += uLC[i] * I;
+  }
+  vec2 s = (w - uView.yz) * uView.x + uSize * .5; gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.);
+}`;
+const FS = `#version 300 es
+precision highp float; precision mediump sampler2DArray;
+in vec2 vQ; flat in vec2 vL; flat in vec4 vC; in vec3 vAdd; in vec3 vMul; in vec3 vSub;
+uniform sampler2DArray uTex; uniform float uGrow; uniform float uGlob; uniform float uShade; uniform float uAddK; uniform float uGlow; uniform vec3 uHaze; uniform float uOwn; out vec4 o;
+void main() {
+  if (uGrow > 0.) { float r = length(vQ - .5) * 2.; if (r >= 1.) discard; float g = (1. - r) * (1. - r); o = vec4(vC.rgb * g * g * uGlow * vL.y, 0.); return; }
+  vec4 t = texture(uTex, vec3(vQ, vL.x)); if (t.a < .004) discard;
+  vec3 b = vC.rgb, li = mix(b, vec3(1.), .5 * uShade), sh = b * mix(vec3(1.), vec3(.60, .62, .80), uShade);
+  vec3 c = uOwn > .5 ? t.rgb * b : li * t.r + b * t.g + sh * t.b;
+  vec3 alb = c; c *= uGlob; c += vAdd * (alb * .75 + t.a * .06); c *= vMul; c = max(c - vSub * t.a * .6, 0.);
+  c = mix(c, uHaze * t.a, vC.a); o = vec4(c, t.a * (1. - uAddK)) * vL.y;
+}`;
+export interface PartLights { n: number; P: Float32Array; C: Float32Array; S: Float32Array; X: Float32Array; Y: Float32Array; B: Float32Array }
+interface Tex { tex: WebGLTexture; used: number; own: boolean }
+export class ParticleGL {
+  private prog: WebGLProgram; private vao: WebGLVertexArrayObject; private vbo: WebGLBuffer; private loc: Record<string, WebGLUniformLocation | null> = {};
+  private texs = new Map<string, Tex>(); private tick = 0;
+  constructor(readonly gl: WebGL2RenderingContext) {
+    const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "particle shader"); return x; };
+    const p = (this.prog = gl.createProgram()!); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "particle link");
+    for (const u of ["uView", "uSize", "uGrow", "uGlob", "uMask", "uNL", "uLP", "uLC", "uLS", "uLX", "uLY", "uLB", "uTex", "uShade", "uAddK", "uGlow", "uHaze", "uOwn"]) this.loc[u] = gl.getUniformLocation(p, u);
+    this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    [[2, 0], [4, 2], [2, 6], [4, 8]].forEach(([n, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, INST * 4, o * 4); gl.vertexAttribDivisor(i, 1); });
+  }
+  // the art's texture array: variants x frames, then the splash frames; own pictures: one layer each, then the splash frames
+  private texFor(scene: Scene, art: string, pics: Id[] | undefined): Tex {
+    const own = (pics ?? []).filter((id) => scene.nodes[id]), key = own.length ? "own:" + own.map((id) => leaves(scene, id).map((q) => contentKey(q.geom, q.fill, q.stroke) + q.rel.map((v) => Math.round(v * 100)).join()).join("+")).join("|") : art;
+    let t = this.texs.get(key); if (t) { t.used = ++this.tick; return t; }
+    const gl = this.gl, A = ART[art] ?? ART.flake, res = own.length ? 256 : A.res, n = own.length || A.variants * A.frames, N = n + SPLASH_FRAMES, tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(res)) - 1, gl.RGBA8, res, res, N); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    const cv = new OffscreenCanvas(res, res), c = cv.getContext("2d")!;
+    for (let i = 0; i < N; i++) {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, res, res);
+      if (i >= n) { c.translate(res / 2, res / 2); c.scale(res / 2 - 1.5, res / 2 - 1.5); drawSplash(c, i - n); }
+      else if (own.length) {
+        const list = leaves(scene, own[i]); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const q of list) { const b = geomBox(q.geom); for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const p = affApply(q.rel, x, y); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } }
+        const k = (res - 6) / Math.max(1e-3, x1 - x0, y1 - y0);
+        for (const q of list) { c.setTransform(k, 0, 0, k, res / 2 - ((x0 + x1) / 2) * k, res / 2 - ((y0 + y1) / 2) * k); c.transform(...q.rel); c.globalAlpha = q.op; paintShape(c, q.geom, q.fill, q.stroke); c.globalAlpha = 1; }
+      } else drawArtCell(c, A, Math.floor(i / A.frames), i % A.frames, 0, 0, res);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, res, res, 1, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+    t = { tex, used: ++this.tick, own: own.length > 0 }; this.texs.set(key, t);
+    if (this.texs.size > 24) { let old: string | null = null; for (const [k, q] of this.texs) if (old === null || q.used < this.texs.get(old)!.used) old = k; if (old) { gl.deleteTexture(this.texs.get(old)!.tex); this.texs.delete(old); } }
+    return t;
+  }
+  // returns the draw calls made; the caller binds its own program / buffers again afterwards
+  draw(scene: Scene, d: Drawn, pics: Id[] | undefined, W: number, H: number, view: { x: number; y: number; k: number }, haze: number[], glob: number, LT: PartLights, mask: number): number {
+    const gl = this.gl, L = this.loc, T = this.texFor(scene, d.art, pics); let calls = 1;
+    gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, d.data.subarray(0, d.n * INST), gl.STREAM_DRAW);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.tex); gl.uniform1i(L.uTex, 0);
+    gl.uniform3f(L.uView, view.k, view.x, view.y); gl.uniform2f(L.uSize, W, H); gl.uniform1f(L.uShade, d.shade); gl.uniform1f(L.uAddK, d.add); gl.uniform1f(L.uGlow, d.glow); gl.uniform1f(L.uOwn, T.own ? 1 : 0); gl.uniform3f(L.uHaze, haze[0], haze[1], haze[2]);
+    gl.uniform1f(L.uGlob, d.lit ? glob : 1); gl.uniform1i(L.uMask, d.lit ? mask : 0); gl.uniform1i(L.uNL, LT.n);
+    if (d.lit && mask && LT.n) { gl.uniform4fv(L.uLP, LT.P); gl.uniform3fv(L.uLC, LT.C); gl.uniform4fv(L.uLS, LT.S); gl.uniform4fv(L.uLX, LT.X); gl.uniform4fv(L.uLY, LT.Y); gl.uniform4fv(L.uLB, LT.B); }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (d.glow > 0) { gl.uniform1f(L.uGrow, d.glowSize); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); calls++; }
+    gl.uniform1f(L.uGrow, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); return calls;
+  }
+}
+// the shapes of an own picture (an object or a group), in its own space
+type Leaf = { geom: import("../core/types").Geom; fill: import("../core/types").Paint | null; stroke: import("../core/types").Stroke | null; op: number; rel: [number, number, number, number, number, number] };
+function leaves(s: Scene, id: Id): Leaf[] {
+  const root = s.nodes[id]; if (!root) return []; const inv = affInv(worldAff(s, root, false)), out: Leaf[] = [];
+  const eat = (n: SceneNode, op: number) => { if (n !== root && !n.visible) return; if (n.kind === "group") n.children.forEach((c) => s.nodes[c] && eat(s.nodes[c], op * n.opacity)); else out.push({ geom: n.geom, fill: n.fill, stroke: n.stroke, op: op * n.opacity, rel: affMul(inv, worldAff(s, n, false)) }); };
+  eat(root, 1); return out;
+}

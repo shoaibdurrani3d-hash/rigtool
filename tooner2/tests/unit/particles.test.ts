@@ -1,0 +1,53 @@
+// F1 particles: same frame = same picture, forces, keys, landing, cursor, burst
+import { beforeEach, describe, expect, it } from "vitest";
+import { emptyScene, makeShape } from "../../src/core/doc";
+import { addEmitter, applyVfx, moodColors, VFX_PRESETS } from "../../src/core/particlePresets";
+import { INST, MAX_ALIVE, PF, aliveAt, cursorAt, drawnAt, emitOf, resetParticles, setEmit, snapAt, type EmitVal } from "../../src/core/particles";
+import { applyPose, getProp, setKey } from "../../src/core/anim";
+import { newMod } from "../../src/core/mods";
+import { physicsAt } from "../../src/core/physics";
+import type { Scene, ShapeNode } from "../../src/core/types";
+
+const F = 20;
+const base = (): Scene => ({ ...emptyScene(), anim: { fps: 24, frames: 240, tracks: {} } });
+const one = (p: Record<string, EmitVal>, s0 = base()): { s: Scene; id: string } => { const r = addEmitter(s0, "smoke", [500, 500]); return { id: r.id, s: { ...r.scene, wind: { ...r.scene.wind, strength: 0 }, nodes: { ...r.scene.nodes, [r.id]: setEmit(r.scene.nodes[r.id], {}, { wan: 0, wind: 0, ...p }) } } }; };
+const pic = (s: Scene, id: string, t: number) => { const d = drawnAt(s, s.nodes[id] as ShapeNode, t, s.camera); return d ? Array.from(d.data.slice(0, d.n * INST)) : []; };
+beforeEach(resetParticles);
+
+describe("same frame = same picture", () => {
+  for (const q of VFX_PRESETS) it(q.id + ": playing, jumping and scrubbing back agree", () => {
+    const { scene: s, id } = addEmitter(base(), q.id);
+    let played: number[] = []; for (let f = 0; f <= 150; f++) { const a = pic(s, id, f / 24); if (f === 131) played = a; }
+    expect(played.length).toBeGreaterThan(0);
+    const back = pic(s, id, 131 / 24); resetParticles(); const jump = pic(s, id, 131 / 24);
+    expect(jump).toEqual(played); expect(back).toEqual(played);
+  });
+  it("between two frames too (60 fps preview, export at any rate)", () => { const { scene: s, id } = addEmitter(base(), "sparks"); for (let f = 0; f < 60; f++) pic(s, id, f / 24); const a = pic(s, id, 60.4 / 24); resetParticles(); expect(pic(s, id, 60.4 / 24)).toEqual(a); });
+  it("another seed = another picture", () => { const a = one({ seed: 1 }), b = one({ seed: 2 }); expect(pic(a.s, a.id, 2)).not.toEqual(pic(b.s, b.id, 2)); });
+});
+describe("birth and life", () => {
+  it("rate x life = how many are alive", () => { const { s, id } = one({ rate: 48, life: 2, lifeVar: 0, pre: 5 }); expect(Math.abs(aliveAt(s, id, 100) - 96)).toBeLessThan(5); });
+  it("a burst comes at its frame and repeats", () => { const { s, id } = one({ mode: "burst", count: 30, start: 10, every: 50, life: 1, lifeVar: 0 }); expect([9, 10, 40, 60].map((f) => aliveAt(s, id, f))).toEqual([0, 30, 0, 30]); });
+  it("a keyed amount changes over time and is still the same after a jump", () => { let { s, id } = one({ life: 0.5, lifeVar: 0, pre: 0 }); s = setKey(setKey(s, id, "em.rate", 0, 0), id, "em.rate", 100, 200); expect(aliveAt(s, id, 5)).toBeLessThan(aliveAt(s, id, 90)); const a = pic(s, id, 90 / 24); resetParticles(); expect(pic(s, id, 90 / 24)).toEqual(a); expect(getProp(applyPose(s, 50).nodes[id], "em.rate")).toBeCloseTo(100, 0); });
+  it("stays under the limit", () => { const { s, id } = one({ rate: 1e6, life: 4, lifeVar: 0, pre: 4 }); expect(aliveAt(s, id, 100)).toBeLessThanOrEqual(MAX_ALIVE + 2); });
+});
+describe("forces = the physics modifiers", () => {
+  it("gravity pulls like on any object; the emitter itself stays", () => {
+    const { s: s0, id } = one({ mode: "burst", count: 1, speed: 0, life: 9, lifeVar: 0, spin: 0 }), box = makeShape({ type: "rect", w: 60, h: 60 }, 500, 500, "#ff0000"), s = { ...s0, nodes: { ...s0.nodes, [box.id]: box }, root: [...s0.root, box.id], mods: [newMod("gravity", [id, box.id])] };
+    const y = snapAt(s, id, 24)!.s[PF.y] - 500, ph = physicsAt(s, 24)!; expect(ph.has(id)).toBe(false); expect(Math.abs(y - ph.get(box.id)!.dy)).toBeLessThan(25); expect(y).toBeGreaterThan(400);
+  });
+  it("attractor pulls in, a repulsor pushes away", () => { const d = (mode: string) => { const { s, id } = one({ mode: "burst", count: 1, speed: 0, life: 9, lifeVar: 0 }); const m = newMod("attract", [id]); const q = snapAt({ ...s, mods: [{ ...m, p: { ...m.p, cx: 800, cy: 500, mode } }] }, id, 20)!; return q.s[PF.x]; }; expect(d("attract")).toBeGreaterThan(520); expect(d("repel")).toBeLessThan(480); });
+  it("the ground: bounce stays above it, splash / vanish end there", () => {
+    for (const land of ["bounce", "splash", "gone", "stay"]) { const { s: s0, id } = one({ mode: "burst", count: 20, speed: 0, life: 6, lifeVar: 0, land, strip: 0 }), g = newMod("gravity", [id]), c = newMod("collide", [id]), s = { ...s0, mods: [g, { ...c, p: { ...c.p, floor: 700, walls: false } }] }, q = snapAt(s, id, 60);
+      if (land === "splash" || land === "gone") expect(q?.n ?? 0).toBe(0); else { expect(q!.n).toBe(20); for (let i = 0; i < 20; i++) expect(q!.s[i * F + PF.y]).toBeLessThanOrEqual(701); } }
+  });
+});
+describe("where it comes from", () => {
+  it("along another shape's edge", () => { const { s: s0, id } = one({ zone: "shape", edge: "edge", mode: "burst", count: 60, speed: 0, life: 9 }), e = makeShape({ type: "ellipse", rx: 200, ry: 200 }, 900, 400, "#00ff00"), s = { ...s0, nodes: { ...s0.nodes, [e.id]: e, [id]: setEmit(s0.nodes[id], { src: e.id }) } }, q = snapAt(s, id, 0)!; for (let i = 0; i < q.n; i++) expect(Math.abs(Math.hypot(q.s[i * F + PF.x] - 900, q.s[i * F + PF.y] - 400) - 200)).toBeLessThan(4); });
+  it("from a recorded cursor, only while pressed", () => { const cur = [10, 100, 100, 1, 20, 300, 100, 0]; expect(cursorAt(cur, 15)).toEqual([200, 100]); expect(cursorAt(cur, 5)).toBeNull(); expect(cursorAt(cur, 25)).toBeNull(); const { s: s0, id } = one({ zone: "cursor", rate: 240, life: 0.5, lifeVar: 0 }), s = { ...s0, nodes: { ...s0.nodes, [id]: setEmit(s0.nodes[id], { cur }) } }; expect(aliveAt(s, id, 9)).toBe(0); expect(aliveAt(s, id, 18)).toBeGreaterThan(50); expect(aliveAt(s, id, 60)).toBe(0); });
+  it("a moving emitter leaves a trail where it was", () => { let { s, id } = one({ rate: 100, speed: 0, life: 2, lifeVar: 0, pre: 0 }); s = setKey(setKey(s, id, "t.x", 0, 0), id, "t.x", 40, 1000); const q = snapAt(s, id, 40)!, xs = Array.from({ length: q.n }, (_, i) => q.s[i * F + PF.x]); expect(Math.min(...xs)).toBeLessThan(80); expect(Math.max(...xs)).toBeGreaterThan(900); });
+});
+describe("presets", () => {
+  it("changing the preset replaces its own forces", () => { const r = addEmitter(base(), "confetti"), n = r.scene.mods!.length, s = applyVfx(r.scene, r.id, "fireflies"); expect(n).toBe(3); expect(s.mods).toHaveLength(0); expect(emitOf(s.nodes[r.id])!.art).toBe("firefly"); });
+  it("smoke is darker in a night scene", () => { const day = { ...base(), frame: { w: 1920, h: 1080, bg: "#ffffff" } }, q = { v: 1 as const, art: "smoke", p: { c0: "#cccccc", c1: "#cccccc", c2: "#cccccc" } }; expect(moodColors(day, q).p.c0).toBe("#cccccc"); expect(parseInt(String(moodColors({ ...day, frame: { ...day.frame, bg: "#0a1430" } }, q).p.c0).slice(1, 3), 16)).toBeLessThan(0x90); });
+});

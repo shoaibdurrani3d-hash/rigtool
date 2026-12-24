@@ -31,6 +31,8 @@ import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { gridLines, warpBox, warpPoint, type Warp } from "../core/warp";
 import { layerSkin } from "../core/freeBones";
+import { drawnAt, emitOf } from "../core/particles";
+import { ParticleGL } from "./particlesGL";
 import "./layerEdge";      // registers the Subdivision mesh of each layer (Density / Expand / Alignment)
 import { anchorOf, arrowPoints, boxEdge, drawOnGeom, drawOnOf, headGeom, polyD, trimPoints, type Callout } from "../core/callout";
 // deformed shapes: cached per node object + frame + modifier settings (playback loops reuse them; one frame = one new outline)
@@ -389,14 +391,14 @@ export class Renderer {
       if (typeof document !== "undefined") void loadUserFont(document.fonts, fam, data).then(fontsChanged);
     }
     const T0 = performance.now(), gl = this.gl;
-    this.frame++;
+    this.frame++; this.particles = 0;
     if (this.held.size) { const now = performance.now(); for (const [k, t] of this.held) if (now - t > 400) this.held.delete(k); if (this.held.size) this.retrySoon(); }      // try those again (also when nothing else redraws)
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
+    interface Vis { em?: number; nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const gusts = gustField(scene, Math.round(time * (scene.anim?.fps ?? 24)));      // E6: the mouse gusts blowing now
     const lampG = new Map<Id, number>(), lampGlow = (nd: SceneNode): number => {      // E6: a lamp's brightness (its glass, light cone and light)
@@ -682,6 +684,7 @@ export class Renderer {
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
           walk(zSorted(scene, nd.children), local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; continue;
         }
+        if (emitOf(nd)) { if (!shadowing && !shading && o > 0) { count++; vis.push({ nd, m: local, o, c: "", k: 1, key: "", seed: 0, em: tm }); } continue; }      // VFX (F1): an emitter draws its particles here, in its place in the layers
         const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd" || c.m.type === "bones") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd" && c.m.type !== "bones") : dc;
         if (odc.length) { const r = deformCached(scene, nd, odc, tm); if (r) nd = r; }      // deformers / stroke modifiers reshape the outline
         if (fdc.length) {      // V6 FFD: the bitmap is drawn on a mesh bent by the lattice (on top of the bones' warp) - nothing re-rasterised
@@ -966,7 +969,9 @@ export class Renderer {
     const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
     const [br, bg, bb] = hex(scene.frame.bg);
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
+    const parts: { at: number; v: Vis; mask: number }[] = [];      // VFX emitters: where they come in the drawing order
     for (const v of ordered) {
+      if (v.em !== undefined) { let mask = 0; if (v.nd.depth > 0) for (let i = 0; i < nl; i++) if (linked(LT[i].light, v.nd)) mask |= 1 << i; parts.push({ at: n, v, mask }); continue; }
       this.standIn = false;
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
       if (v.gk) { const g = this.entries.get(v.gk) || this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k); if (g) { const a = v.o * v.nd.glow!.strength; push(v.m, g.x0, g.y0, g.w, g.h, g.slot, a, a, a, a, BLEND_CODE.add, 0, v.sw, v.seed, undefined, 0, undefined, undefined, 0, v.wp); } }
@@ -1033,7 +1038,14 @@ export class Renderer {
     gl.clearColor(r0, g0, b0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
     this.drawingHdr = usePost && this.post.hdr;
-    let calls = this.drawRange(0, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    let calls = 0, from = 0;
+    for (const q of parts) {
+      calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
+      const d = drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK); if (!d) continue;
+      this.parts ??= new ParticleGL(gl); calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n;
+      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    }
+    calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
     this.drawingHdr = false;
     if (usePost) {
       this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
@@ -1111,6 +1123,8 @@ export class Renderer {
   async idle() { await this.pool.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
   // ---- object maps (9d) ----
   private globK = 1;
+  private parts: ParticleGL | null = null;
+  particles = 0;      // VFX particles in the last frame
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
   private mapMeta = new Map<string, { s: number; x0: number; y0: number; W: number }>();

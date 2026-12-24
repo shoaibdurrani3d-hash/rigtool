@@ -1,0 +1,98 @@
+// The drawings of the VFX particles (F1): flat cartoon shapes in the scenery's style, drawn as vectors into three "slots" - light, body and
+// shade - so one drawing takes any colour over its life and keeps its cartoon shading. An art = variants (picked per particle) x frames
+// (played over its life, or looped). Own space: -1..1 both ways, right = the way it flies. The renderer rasterises them once.
+export interface ArtDef { id: string; label: string; variants: number; frames: number; res: number; loop?: number; flip?: boolean; draw: (c: Ctx2, v: number, f: number) => void }      // f = 0..1 through the frames; loop = frames / s
+export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export const L = "#ff0000", B = "#00ff00", S = "#0000ff";
+const TAU = Math.PI * 2;
+const r1 = (i: number, c: number) => { const s = Math.sin(i * 127.1 + c * 311.7) * 43758.5453; return s - Math.floor(s); };
+const fill = (c: Ctx2, col: string, f: () => void) => { c.fillStyle = col; c.beginPath(); f(); c.fill(); };
+const poly = (c: Ctx2, p: number[]) => { c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); };
+const circ = (c: Ctx2, x: number, y: number, r: number) => { if (r > 0) { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); } };
+// a drop: round at the front (right), a long tapered tail
+const drop = (c: Ctx2, x0: number, x1: number, h: number, y = 0) => { c.moveTo(x0, y); c.bezierCurveTo(x0 + (x1 - x0) * 0.55, y - h * 0.35, x1 - h * 1.5, y - h, x1 - h * 0.7, y - h); c.arc(x1 - h, y, h, -Math.PI / 2, Math.PI / 2); c.bezierCurveTo(x1 - h * 1.5, y + h, x0 + (x1 - x0) * 0.55, y + h * 0.35, x0, y); };
+// a star with n pointed arms, curved in between
+const star = (c: Ctx2, x: number, y: number, n: number, R: number, r: number, rot = 0, sq = 1) => { for (let i = 0; i <= n; i++) { const a = rot + (i / n) * TAU, px = x + Math.cos(a) * R * (i % 2 ? sq : 1), py = y + Math.sin(a) * R * (i % 2 ? sq : 1); if (!i) c.moveTo(px, py); else { const m = a - TAU / n / 2; c.quadraticCurveTo(x + Math.cos(m) * r, y + Math.sin(m) * r, px, py); } } };
+
+// ---- puffs: a cloud of lobes with a shaded underside and a light cap; at the end each lobe thins into a curl and is gone ----
+interface Lobe { x: number; y: number; r: number }
+const lobes = (v: number, flat: number): Lobe[] => {
+  const n = 7 + (v % 2), out: Lobe[] = [{ x: 0, y: 0, r: 0.46 }];
+  for (let i = 0; i < n; i++) { const a = (i / n) * TAU + (r1(v, i) - 0.5) * 0.5 + v, up = Math.sin(a) < 0.2, r = (0.27 + r1(v, i + 40) * 0.13) * (up ? 1.08 : 0.9), d = 0.9 - r - r1(v, i + 20) * 0.1; out.push({ x: Math.cos(a) * d, y: Math.sin(a) * d * flat, r }); }
+  return out;
+};
+function puff(c: Ctx2, v: number, f: number, flat: number) {
+  const Q = lobes(v, flat), late = Math.max(0, (f - 0.4) / 0.6);
+  const one = (dx: number, dy: number, k: number, only?: (q: Lobe) => boolean) => () => Q.forEach((q, i) => { if (only && !only(q)) return; const z = i ? 1 - late * (0.2 + 0.5 * r1(v, i + 60)) : 1 - late * 0.75; circ(c, q.x * (1 + late * 0.08) + dx, q.y * (1 + late * 0.08) + dy, q.r * k * z); });
+  c.save(); fill(c, S, one(0, 0, 1)); c.clip();      // everything stays inside the silhouette
+  fill(c, B, one(-0.05, -0.1, 0.98)); fill(c, L, one(-0.17, -0.27, 0.86, (q) => q.y < 0.12 && q.x < 0.45));
+  c.restore();
+  if (late > 0) {      // each lobe is eaten from below right: round puff -> curl -> nothing
+    c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; c.beginPath();
+    Q.forEach((q, i) => { const k = Math.max(0, late * 1.35 - 0.3 * r1(v, i + 80)); if (k > 0) circ(c, q.x + q.r * 0.75 * (1.1 - k), q.y + q.r * 0.85 * (1.1 - k), q.r * Math.min(1.25, k * 1.12)); });
+    c.fill(); c.restore();
+  }
+}
+// ---- the six splash frames (rain hitting the ground, drops landing): a crown that rises, opens and breaks into droplets ----
+export function drawSplash(c: Ctx2, k: number) {
+  const u = k / 5, w = 0.3 + 0.62 * Math.sqrt(u), h = [0.3, 0.62, 0.7, 0.5, 0.2, 0][k], y = 0.35, th = 0.13 * (1 - u * 0.75);
+  c.save();
+  fill(c, k > 3 ? L : B, () => { c.ellipse(0, y, w, w * 0.26, 0, 0, TAU); c.moveTo(w - th, y); c.ellipse(0, y, w - th, Math.max(0.01, w * 0.26 - th * 0.5), 0, TAU, 0, true); });
+  if (h > 0) for (const [sx, k2] of [[-1, 1], [1, 0.9], [-0.42, 1.25], [0.46, 1.15]]) {      // tongues of water leaning out
+    const x = sx * w * 0.86, tipX = x + sx * 0.2 * (0.4 + u), tip = y - h * k2, b = 0.11 * (1 - u * 0.6);
+    fill(c, Math.abs(sx) < 0.8 ? L : B, () => { c.moveTo(x - b, y); c.quadraticCurveTo(x - b * 0.5, (y + tip) / 2, tipX, tip); c.quadraticCurveTo(x + b * 0.9, (y + tip) / 2, x + b, y); c.closePath(); });
+  }
+  if (k > 0) for (let i = 0; i < 5; i++) { const a = -Math.PI * (0.14 + 0.18 * i), d = 0.35 + u * 0.75, px = Math.cos(a) * d * 0.95, py = y + Math.sin(a) * d * 0.95 + u * u * 0.55, r = 0.075 * (1 - u * 0.65); if (py < y) fill(c, i % 2 ? L : B, () => { c.moveTo(px, py - r * 2); c.quadraticCurveTo(px + r * 1.3, py, px, py + r); c.quadraticCurveTo(px - r * 1.3, py, px, py - r * 2); }); }
+  c.restore();
+}
+
+export const ARTS: ArtDef[] = [
+  { id: "rain", label: "Rain streak", variants: 3, frames: 1, res: 128, draw: (c, v) => {
+    const h = [0.062, 0.05, 0.075][v], a = [-0.95, -0.6, -0.85][v]; fill(c, B, () => drop(c, a, 0.95, h)); fill(c, L, () => drop(c, a * 0.15, 0.9, h * 0.45, -h * 0.2)); } },
+  { id: "drop", label: "Water drop", variants: 3, frames: 1, res: 128, draw: (c, v) => {
+    const h = [0.42, 0.34, 0.5][v], a = [-0.95, -0.8, -0.6][v]; fill(c, S, () => drop(c, a, 0.8, h)); c.save(); c.beginPath(); drop(c, a, 0.8, h); c.clip(); fill(c, B, () => drop(c, a - 0.1, 0.72, h * 0.95, -h * 0.22)); c.restore(); fill(c, L, () => c.ellipse(0.8 - h * 1.05, -h * 0.42, h * 0.38, h * 0.2, -0.25, 0, TAU)); } },
+  { id: "flake", label: "Snowflake", variants: 5, frames: 1, res: 128, flip: true, draw: (c, v) => {
+    if (v > 2) {      // soft clumps of snow: an uneven little ball with a shaded side
+      const q = [[0, 0, 0.56], [0.26, -0.2, 0.36], [-0.28, 0.12, 0.4], [0.16, 0.26, 0.38], [-0.16, -0.26, 0.38]], k = v === 3 ? 1 : 0.8; c.save(); fill(c, S, () => q.forEach(([x, y, r]) => circ(c, x * k, y * (v === 3 ? 1 : -1) * k, r * k))); c.clip(); fill(c, L, () => q.forEach(([x, y, r]) => circ(c, x * k - 0.09, y * (v === 3 ? 1 : -1) * k - 0.12, r * k))); c.restore(); return; }
+    c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = L;
+    for (let i = 0; i < 6; i++) { c.save(); c.rotate((i / 6) * TAU); c.lineWidth = 0.13; c.beginPath(); c.moveTo(0, 0); c.lineTo(0.86, 0); c.stroke(); c.lineWidth = 0.105; c.beginPath();
+      if (v === 0) { c.moveTo(0.76, -0.22); c.lineTo(0.54, 0); c.lineTo(0.76, 0.22); c.moveTo(0.44, -0.16); c.lineTo(0.28, 0); c.lineTo(0.44, 0.16); }
+      else if (v === 1) { c.moveTo(0.72, -0.27); c.lineTo(0.42, 0); c.lineTo(0.72, 0.27); }
+      else { c.moveTo(0.4, -0.23); c.lineTo(0.4, 0.23); }
+      c.stroke(); if (v === 2) fill(c, L, () => poly(c, [0.66, 0, 0.8, -0.14, 0.95, 0, 0.8, 0.14])); c.restore(); }
+    fill(c, S, () => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; if (!i) c.moveTo(0.2, 0); else c.lineTo(Math.cos(a) * 0.2, Math.sin(a) * 0.2); } c.closePath(); }); } },
+  { id: "spark", label: "Spark", variants: 3, frames: 1, res: 128, draw: (c, v) => {
+    const h = [0.11, 0.085, 0.14][v], x = [0.45, 0.6, 0.3][v];
+    fill(c, S, () => poly(c, [-0.98, 0, x - 0.2, -h * 1.15, x, -h * 1.5, 0.98, 0, x, h * 1.5, x - 0.2, h * 1.15])); fill(c, B, () => poly(c, [-0.7, 0, x, -h, 0.86, 0, x, h])); fill(c, L, () => poly(c, [-0.2, 0, x + 0.05, -h * 0.55, 0.72, 0, x + 0.05, h * 0.55])); } },
+  { id: "ember", label: "Ember", variants: 4, frames: 1, res: 96, flip: true, draw: (c, v) => {
+    const n = [5, 6, 5, 4][v], P = (k: number) => { const p: number[] = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r1(v, i) * 0.5, d = (0.55 + r1(v, i + 9) * 0.4) * k; p.push(Math.cos(a) * d, Math.sin(a) * d * 0.72); } return p; };
+    fill(c, S, () => poly(c, P(1))); fill(c, B, () => poly(c, P(0.74))); fill(c, L, () => poly(c, P(0.4))); } },
+  { id: "smoke", label: "Smoke puff", variants: 4, frames: 8, res: 256, flip: true, draw: (c, v, f) => puff(c, v, f, 0.92) },
+  { id: "dust", label: "Dust puff", variants: 4, frames: 8, res: 192, flip: true, draw: (c, v, f) => { c.translate(0, 0.12); puff(c, v + 7, f, 0.58); } },
+  { id: "mote", label: "Dust speck", variants: 4, frames: 1, res: 64, flip: true, draw: (c, v) => {
+    if (v < 2) { fill(c, B, () => star(c, 0, 0, 4, 0.95, 0.12, 0, v ? 0.6 : 1)); fill(c, L, () => star(c, 0, 0, 4, 0.5, 0.1, 0, v ? 0.6 : 1)); }
+    else if (v === 2) { c.strokeStyle = B; c.lineCap = "round"; c.lineWidth = 0.2; c.beginPath(); c.moveTo(-0.7, 0.25); c.quadraticCurveTo(-0.1, -0.6, 0.7, 0.05); c.stroke(); }
+    else { fill(c, B, () => poly(c, [-0.6, 0.1, -0.1, -0.55, 0.6, -0.2, 0.35, 0.5, -0.25, 0.5])); fill(c, L, () => poly(c, [-0.35, 0.05, -0.05, -0.32, 0.3, -0.12, 0.05, 0.12])); } } },
+  { id: "firefly", label: "Firefly", variants: 1, frames: 4, res: 128, loop: 14, flip: true, draw: (c, _v, f) => {
+    const up = [1, 0.4, -0.2, 0.4][Math.round(f * 3)];      // wing beat
+    c.lineCap = "round"; c.strokeStyle = S; c.lineWidth = 0.05; c.beginPath(); c.moveTo(0.62, -0.12); c.quadraticCurveTo(0.74, -0.42, 0.92, -0.4); c.moveTo(0.66, -0.08); c.quadraticCurveTo(0.84, -0.26, 0.97, -0.2); c.stroke();      // feelers
+    for (const [px, k, col] of [[0.24, 0.85, S], [0.1, 1, L]] as [number, number, string][]) { c.save(); c.translate(px, -0.14); c.rotate(-2.15 + (1 - up) * 0.55 + (1 - k) * 2); fill(c, col, () => { c.moveTo(0, 0); c.bezierCurveTo(0.2, -0.2, 0.62, -0.24, 0.78, -0.02); c.bezierCurveTo(0.7, 0.16, 0.25, 0.16, 0, 0); }); c.restore(); }
+    fill(c, B, () => { c.moveTo(0.16, -0.16); c.bezierCurveTo(-0.2, -0.3, -0.72, -0.16, -0.88, 0.2); c.bezierCurveTo(-0.6, 0.44, -0.1, 0.4, 0.16, 0.16); });      // the lit tail
+    fill(c, L, () => { c.moveTo(0.02, -0.08); c.bezierCurveTo(-0.24, -0.16, -0.56, -0.06, -0.7, 0.18); c.bezierCurveTo(-0.5, 0.3, -0.16, 0.28, 0.02, 0.1); });
+    c.strokeStyle = B; c.lineWidth = 0.05; c.beginPath(); for (const x of [-0.18, -0.4]) { c.moveTo(x, -0.2); c.quadraticCurveTo(x - 0.1, 0.06, x + 0.02, 0.34); } c.stroke();
+    fill(c, S, () => { c.ellipse(0.27, 0, 0.2, 0.19, 0, 0, TAU); c.moveTo(0.73, -0.02); c.ellipse(0.57, -0.02, 0.16, 0.15, 0, 0, TAU); }); } },
+  { id: "confetti", label: "Confetti", variants: 6, frames: 1, res: 128, flip: true, draw: (c, v) => {
+    if (v < 2) { const w = v ? 0.34 : 0.5, h = v ? 0.8 : 0.36; fill(c, B, () => poly(c, [-w, -h, w, -h * 0.92, w * 0.96, h, -w, h * 0.94])); fill(c, S, () => poly(c, [w * 0.1, -h * 0.95, w, -h * 0.92, w * 0.96, h, w * 0.4, h * 0.97])); fill(c, L, () => poly(c, [-w, -h, -w * 0.62, -h * 0.98, -w * 0.62, h * 0.95, -w, h * 0.94])); }
+    else if (v === 2) {      // a curled paper streamer: front and back faces take turns
+      const y = (t: number) => Math.sin(t * 9.4) * 0.3, n = 40, th = 0.17; for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1.35) / n, X = (t: number) => -0.92 + 1.84 * Math.min(1, t); fill(c, Math.cos(a * 9.4) > 0 ? B : S, () => poly(c, [X(a), y(a) - th, X(b), y(b) - th, X(b), y(b) + th, X(a), y(a) + th])); }
+      c.fillStyle = L; for (const t of [0.167, 0.835]) { c.beginPath(); c.ellipse(-0.92 + 1.84 * t, y(t) - th * 0.55, 0.13, 0.045, 0, 0, TAU); c.fill(); } }
+    else if (v === 3) { const p: number[] = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, d = i % 2 ? 0.38 : 0.86; p.push(Math.cos(a) * d, Math.sin(a) * d); } fill(c, B, () => poly(c, p)); for (let i = 0; i < 10; i += 2) fill(c, S, () => poly(c, [0, 0, p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3]])); }
+    else if (v === 4) { fill(c, B, () => poly(c, [-0.62, 0.52, 0.02, -0.66, 0.66, 0.44])); fill(c, S, () => poly(c, [0.1, 0.48, 0.02, -0.66, 0.66, 0.44])); }
+    else { fill(c, B, () => c.ellipse(0, 0, 0.56, 0.56, 0, 0, TAU)); fill(c, S, () => { c.arc(0, 0, 0.56, -0.5, 1.75); c.closePath(); }); } } },
+];
+export const ART: Record<string, ArtDef> = Object.fromEntries(ARTS.map((a) => [a.id, a]));
+// draw one cell (variant v, frame k) into a res x res square whose top left corner is at (x, y)
+export function drawArtCell(c: Ctx2, a: ArtDef, v: number, k: number, x: number, y: number, res: number) {
+  c.save(); c.beginPath(); c.rect(x, y, res, res); c.clip(); c.translate(x + res / 2, y + res / 2); c.scale(res / 2 - 1.5, res / 2 - 1.5);
+  a.draw(c, v, a.frames > 1 ? k / (a.frames - 1) : 0); c.restore();
+}

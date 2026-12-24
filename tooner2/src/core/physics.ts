@@ -8,13 +8,14 @@ import { poseNode, newAnim, valueAt, MODK, type Key } from "./anim";
 import { affApply, geomBox, worldAff } from "./geom";
 import { geomToPaths } from "./paths";
 import { noise1, seedOf } from "./motion";
+import { emitOf } from "./particles";
 
 const SUB = 4;
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
 interface Body { id: Id; r: number; m: number; mods: Modifier[]; spring?: Modifier; x: number; y: number; vx: number; vy: number; a: number; va: number; ox: number; oy: number; held?: boolean; px?: number; py?: number; hull?: [number, number][]; a0?: number; I?: number }      // hull (exact collisions, phase 5): convex outline around the centre at the start angle a0; I = moment of inertia
 interface Sim { key: string; bodies: Body[]; done: number; out: Map<Id, Float32Array>; frames: number }
 let cache: Sim | null = null;
-const physMods = (s: Scene) => (s.mods ?? []).filter((m) => m.on && PHYS.includes(m.type) && m.targets.length);
+const physMods = (s: Scene) => (s.mods ?? []).filter((m) => m.on && PHYS.includes(m.type) && m.targets.length).map((m) => (m.targets.some((id) => emitOf(s.nodes[id])) ? { ...m, targets: m.targets.filter((id) => !emitOf(s.nodes[id])) } : m)).filter((m) => m.targets.length);      // VFX emitters: the force acts on their particles (core/particles.ts), the emitter itself stays
 // the size of a node (shape or group) on the page: radius of a circle that roughly fills it
 function radiusOf(s: Scene, n: SceneNode): { r: number; ox: number; oy: number } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -228,11 +229,11 @@ export function bakePhysics(s: Scene, every = 1): Scene {
     for (let f = 0; f <= frames; f += Math.max(1, every)) { const o = physicsAt(s, f)!.get(id); if (!o) continue; const n = poseNode(s, s.nodes[id], f); kx.push({ f, v: Math.round((n.t.x + o.dx) * 100) / 100, i: "linear", o: "linear" }); ky.push({ f, v: Math.round((n.t.y + o.dy) * 100) / 100, i: "linear", o: "linear" }); kr.push({ f, v: Math.round((n.t.rot + o.drot) * 100) / 100, i: "linear", o: "linear" }); }
     tr["t.x"] = kx; tr["t.y"] = ky; tr["t.rot"] = kr; tracks[id] = tr;
   }
-  return { ...s, anim: { ...A, tracks }, mods: (s.mods ?? []).map((m) => (PHYS.includes(m.type) ? { ...m, on: false } : m)) };
+  return { ...s, anim: { ...A, tracks }, mods: (s.mods ?? []).map((m) => (PHYS.includes(m.type) && !m.targets.some((id) => emitOf(s.nodes[id])) ? { ...m, on: false } : m)) };
 }
 // canvas guides: floors, water lines, attractor / vortex centres (dashed, while the timeline is open)
 export function drawPhysicsGuides(x: CanvasRenderingContext2D, px: number, s: Scene) {
-  const mods = physMods(s); if (!mods.length) return;
+  const mods = (s.mods ?? []).filter((m) => m.on && PHYS.includes(m.type) && m.targets.length); if (!mods.length) return;
   x.save(); x.setLineDash([8 * px, 6 * px]); x.lineWidth = 1.5 * px; x.font = `${11 * px}px system-ui, sans-serif`;
   for (const m of mods) {
     if (m.type === "collide") { const y = num(m.p.floor, s.frame.h), a = (num(m.p.angle) * Math.PI) / 180, pvx = num(m.p.px, s.frame.w / 2), L = s.frame.w + 2000, dx = Math.cos(a) * L, dy = Math.sin(a) * L; x.strokeStyle = "#ffb04d"; x.beginPath(); x.moveTo(pvx - dx, y - dy); x.lineTo(pvx + dx, y + dy); x.stroke(); x.fillStyle = "#ffb04d"; x.fillText("floor · " + m.name, 8 * px, y - 6 * px + Math.tan(a) * (8 * px - pvx)); }

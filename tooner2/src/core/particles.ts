@@ -1,0 +1,322 @@
+// VFX particles (F1): an emitter is a scene object (a shape node with extra.emit) - its outline is where particles are born, its depth, place
+// and layer order are the object's own. Forces are the physics modifiers (core/mods.ts) that have the emitter in their list.
+// Same frame = same picture: every particle's random numbers come from the seed + its number, and a particle only depends on its own
+// history. So frame F can be simulated from "F minus the longest life" and gives exactly what playing from the start gives (scrub, export).
+// Built to be extended (F2 ripples, F3 fire, F4 impacts): new art = particleArt.ts, new looks = particlePresets.ts, new forces = applyForces.
+import type { Geom, Id, Scene, SceneNode, ShapeNode, Wind } from "./types";
+import { PHYS, effectOf, modIndex, type Modifier } from "./mods";
+import { MODK, applyPose, poseNode, valueAt } from "./anim";
+import { affMul, affOf, camAff, cubicAt, geomBox, type Aff } from "./geom";
+import { geomToPaths } from "./paths";
+import { noise1, windAt } from "./motion";
+import { ART } from "./particleArt";
+
+export type EmitVal = number | string | boolean;
+export interface Emitter { v: 1; preset?: string; art: string; pics?: Id[]; src?: Id; p: Record<string, EmitVal>; cur?: number[] }      // pics = own pictures (nodes used as particles); src = the shape it emits along; cur = a recorded cursor path [frame, x, y, on]...
+export const emitOf = (n: SceneNode | undefined): Emitter | undefined => (n?.kind === "shape" ? (n.extra as { emit?: Emitter } | undefined)?.emit : undefined);
+export const EMK = "em.";      // track props of an emitter's settings: "em.rate", "em.c0"...
+
+// ---- settings ----
+export interface EmParam { k: string; label: string; g: "emit" | "look" | "motion" | "ground"; def: EmitVal; min?: number; max?: number; step?: number; unit?: string; color?: boolean; bool?: boolean; options?: [string, string][]; nokey?: boolean; tip?: string }
+export const EM_PARAMS: EmParam[] = [
+  { k: "zone", label: "Comes from", g: "emit", def: "area", nokey: true, options: [["point", "Point"], ["line", "Line"], ["area", "Area"], ["shape", "Shape"], ["cursor", "Cursor"]] },
+  { k: "edge", label: "On the shape", g: "emit", def: "edge", nokey: true, options: [["edge", "Along its edge"], ["fill", "Inside it"]] },
+  { k: "mode", label: "Timing", g: "emit", def: "flow", nokey: true, options: [["flow", "Continuous"], ["burst", "Burst"]] },
+  { k: "rate", label: "Amount / s", g: "emit", def: 60, min: 0, max: 3000, step: 1 },
+  { k: "count", label: "Burst amount", g: "emit", def: 80, min: 1, max: 3000, step: 1 },
+  { k: "every", label: "Repeat every", g: "emit", def: 0, min: 0, max: 480, step: 1, nokey: true, tip: "Frames between bursts; 0 = one burst only" },
+  { k: "start", label: "Start frame", g: "emit", def: 0, min: 0, max: 5000, step: 1, nokey: true },
+  { k: "stop", label: "Stop frame", g: "emit", def: 0, min: 0, max: 5000, step: 1, nokey: true, tip: "0 = never" },
+  { k: "pre", label: "Pre-run (s)", g: "emit", def: 0, min: 0, max: 20, step: 0.5, nokey: true, tip: "Started this long before frame 0" },
+  { k: "life", label: "Life (s)", g: "emit", def: 2, min: 0.05, max: 20, step: 0.05 },
+  { k: "lifeVar", label: "Life variation", g: "emit", def: 0.3, min: 0, max: 1, step: 0.01 },
+  { k: "seed", label: "Seed", g: "emit", def: 1, min: 0, max: 999, step: 1, nokey: true },
+
+  { k: "size", label: "Size", g: "look", def: 30, min: 1, max: 600, step: 1 },
+  { k: "sizeVar", label: "Size variation", g: "look", def: 0.4, min: 0, max: 1, step: 0.01 },
+  { k: "s0", label: "Size at birth", g: "look", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "s1", label: "Size in middle", g: "look", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "s2", label: "Size at end", g: "look", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "mid", label: "Middle is at", g: "look", def: 0.5, min: 0.05, max: 0.95, step: 0.01 },
+  { k: "cmode", label: "Colour", g: "look", def: "life", nokey: true, options: [["life", "Over its life"], ["random", "Random from a list"]] },
+  { k: "c0", label: "Colour at birth", g: "look", def: "#ffffff", color: true },
+  { k: "c1", label: "Colour in middle", g: "look", def: "#ffffff", color: true },
+  { k: "c2", label: "Colour at end", g: "look", def: "#ffffff", color: true },
+  { k: "cols", label: "Colours", g: "look", def: "#ff5d5d,#ffc83d,#4cc38a,#4da3ff,#b07cff", nokey: true },
+  { k: "cVar", label: "Colour variation", g: "look", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "shade", label: "Cartoon shading", g: "look", def: 0.6, min: 0, max: 1, step: 0.01 },
+  { k: "op", label: "Opacity", g: "look", def: 1, min: 0, max: 1, step: 0.01 },
+  { k: "fin", label: "Fade in", g: "look", def: 0.05, min: 0, max: 1, step: 0.01 },
+  { k: "fout", label: "Fade out", g: "look", def: 0.2, min: 0, max: 1, step: 0.01 },
+  { k: "glow", label: "Glow", g: "look", def: 0, min: 0, max: 2, step: 0.01 },
+  { k: "glowSize", label: "Glow size", g: "look", def: 3, min: 1, max: 12, step: 0.1 },
+  { k: "tw", label: "Twinkle", g: "look", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "twf", label: "Twinkle speed", g: "look", def: 1, min: 0.05, max: 10, step: 0.05 },
+  { k: "add", label: "Adds light", g: "look", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "lit", label: "Lit by the scene's lights", g: "look", def: true, bool: true, nokey: true },
+
+  { k: "speed", label: "Speed", g: "motion", def: 100, min: 0, max: 3000, step: 1 },
+  { k: "speedVar", label: "Speed variation", g: "motion", def: 0.3, min: 0, max: 1, step: 0.01 },
+  { k: "dir", label: "Direction°", g: "motion", def: 90, min: -180, max: 180, step: 1, tip: "0 = right, 90 = down, -90 = up" },
+  { k: "out", label: "Straight out of the edge", g: "motion", def: false, bool: true, nokey: true, tip: "Shape emitters: fly away from the outline" },
+  { k: "spread", label: "Spread°", g: "motion", def: 20, min: 0, max: 360, step: 1 },
+  { k: "wind", label: "Scene wind", g: "motion", def: 0.5, min: 0, max: 4, step: 0.01, tip: "How much the scene's wind carries it" },
+  { k: "wan", label: "Wander", g: "motion", def: 0, min: 0, max: 400, step: 1, tip: "Each one drifts its own way" },
+  { k: "wanf", label: "Wander speed", g: "motion", def: 0.5, min: 0.05, max: 4, step: 0.01 },
+  { k: "spin", label: "Spin°/s", g: "motion", def: 0, min: -1080, max: 1080, step: 1 },
+  { k: "spinVar", label: "Spin variation", g: "motion", def: 1, min: 0, max: 1, step: 0.01 },
+  { k: "tum", label: "Tumble (flips/s)", g: "motion", def: 0, min: 0, max: 8, step: 0.05, tip: "Turns over like paper" },
+  { k: "align", label: "Point where it flies", g: "motion", def: false, bool: true, nokey: true },
+  { k: "str", label: "Speed stretch", g: "motion", def: 0, min: 0, max: 4, step: 0.01 },
+  { k: "carry", label: "Emitter's speed", g: "motion", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "follow", label: "Sticks to emitter", g: "motion", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "deep", label: "Depth spread", g: "motion", def: 0, min: 0, max: 1, step: 0.01, tip: "Some far (small, slow), some near" },
+
+  { k: "land", label: "When it lands", g: "ground", def: "bounce", nokey: true, options: [["bounce", "Bounce"], ["splash", "Splash"], ["stay", "Stay"], ["gone", "Vanish"]] },
+  { k: "strip", label: "Ground depth", g: "ground", def: 0, min: 0, max: 800, step: 1, tip: "Land spread over a strip of ground this tall" },
+  { k: "spl", label: "Splash size", g: "ground", def: 40, min: 4, max: 300, step: 1 },
+];
+export const EM_BY = new Map(EM_PARAMS.map((q) => [q.k, q]));
+const DEF: Record<string, EmitVal> = Object.fromEntries(EM_PARAMS.map((q) => [q.k, q.def]));
+export const emVal = (e: Emitter, k: string): EmitVal => e.p[k] ?? DEF[k];
+export const emProp = (n: SceneNode, p: string): number | string | undefined => { const e = emitOf(n), q = EM_BY.get(p.slice(EMK.length)); if (!e || !q || q.nokey) return undefined; const v = emVal(e, q.k); return typeof v === "boolean" ? undefined : v; };
+export function setEmit(n: SceneNode, patch: Partial<Emitter>, p?: Record<string, EmitVal>): SceneNode {
+  const e = emitOf(n); if (!e) return n;
+  return { ...n, extra: { ...(n.extra ?? {}), emit: { ...e, ...patch, p: { ...e.p, ...(p ?? {}) } } } } as SceneNode;
+}
+export const setEmProp = (n: SceneNode, p: string, v: number | string): SceneNode => (emProp(n, p) === undefined || emProp(n, p) === v ? n : setEmit(n, {}, { [p.slice(EMK.length)]: v }));
+
+// ---- numbers ----
+const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && !Number.isNaN(+v) ? +v : d);
+// a random number 0..1 for particle i, channel c (no state: any particle can be made at any time)
+export function rnd(seed: number, i: number, c: number): number {
+  let h = Math.imul(seed + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(i + 1, 0xc2b2ae35) ^ Math.imul(c + 7, 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); h ^= h >>> 15; return (h >>> 0) / 4294967296;
+}
+export const MAX_ALIVE = 20000;      // per emitter: the amount is lowered to stay under it
+const SPLASH_S = 0.34, SUB = 2;
+
+// ---- where particles are born: points on / in an outline (local space) ----
+interface Zone { edge: Float32Array; cum: Float32Array; box: { x0: number; y0: number; x1: number; y1: number }; loops: number[][]; ring: boolean }      // edge = x0 y0 x1 y1 per segment
+const ZONES = new WeakMap<Geom, Zone>();
+function zoneOf(g: Geom): Zone {
+  let z = ZONES.get(g); if (z) return z;
+  const seg: number[] = [], loops: number[][] = [];
+  for (const sp of geomToPaths(g)) {
+    const N = sp.nodes, loop: number[] = []; if (!N.length) continue;
+    for (let i = 0; i < (sp.closed ? N.length : N.length - 1); i++) {
+      const a = N[i], b = N[(i + 1) % N.length], flat = !a.ox && !a.oy && !b.ix && !b.iy, K = flat ? 1 : 12; let x = a.x, y = a.y; loop.push(x, y);
+      for (let k = 1; k <= K; k++) { const [qx, qy] = flat ? [b.x, b.y] : cubicAt([a.x, a.y], [a.x + a.ox, a.y + a.oy], [b.x + b.ix, b.y + b.iy], [b.x, b.y], k / K); seg.push(x, y, qx, qy); if (k < K) loop.push(qx, qy); x = qx; y = qy; }
+    }
+    if (loop.length >= 6) loops.push(loop);
+  }
+  const n = seg.length / 4, cum = new Float32Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + Math.hypot(seg[i * 4 + 2] - seg[i * 4], seg[i * 4 + 3] - seg[i * 4 + 1]);
+  z = { edge: new Float32Array(seg), cum, box: geomBox(g), loops, ring: loops.length > 0 }; ZONES.set(g, z); return z;
+}
+const inLoops = (L: number[][], x: number, y: number) => { let c = false; for (const p of L) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+// a birth point (x, y) + the outline's direction outwards there (nx, ny; 0, 0 = none)
+function birthPoint(z: Zone, zone: string, edge: boolean, seed: number, i: number): [number, number, number, number] {
+  const B = z.box;
+  if (zone === "point" || zone === "cursor") { const a = rnd(seed, i, 1) * 6.283185, r = Math.sqrt(rnd(seed, i, 2)); return [(B.x0 + B.x1) / 2 + (Math.cos(a) * r * (B.x1 - B.x0)) / 2, (B.y0 + B.y1) / 2 + (Math.sin(a) * r * (B.y1 - B.y0)) / 2, 0, 0]; }
+  if ((zone === "line" || (zone === "shape" && edge)) && z.cum.length > 1) {
+    const L = z.cum[z.cum.length - 1] * rnd(seed, i, 1); let lo = 0, hi = z.cum.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (z.cum[m] <= L) lo = m; else hi = m - 1; }
+    const o = lo * 4, E = z.edge, d = z.cum[lo + 1] - z.cum[lo] || 1, u = (L - z.cum[lo]) / d; let nx = (E[o + 3] - E[o + 1]) / d, ny = -(E[o + 2] - E[o]) / d; const x = E[o] + (E[o + 2] - E[o]) * u, y = E[o + 1] + (E[o + 3] - E[o + 1]) * u;
+    if (zone === "line") return [x, y, 0, 0];
+    if (nx * (x - (B.x0 + B.x1) / 2) + ny * (y - (B.y0 + B.y1) / 2) < 0) { nx = -nx; ny = -ny; }
+    return [x, y, nx, ny];
+  }
+  for (let k = 0; k < 24; k++) { const x = B.x0 + (B.x1 - B.x0) * rnd(seed, i, 1 + k * 2), y = B.y0 + (B.y1 - B.y0) * rnd(seed, i, 2 + k * 2); if (!z.loops.length || inLoops(z.loops, x, y)) return [x, y, 0, 0]; }
+  return [(B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2, 0, 0];
+}
+
+// ---- the simulation of one emitter ----
+const F_N = 20;      // numbers per particle
+export const PF = { birth: 0, life: 1, x: 2, y: 3, px: 4, py: 5, vx: 6, vy: 7, a: 8, pa: 9, va: 10, size: 11, i: 12, land: 13, ex: 14, ey: 15, pex: 16, pey: 17, g: 18, d: 19 } as const;      // land = the frame it touched the ground (-1 = in the air); ex / ey = the speed it is seen moving at (with wind); g = its own ground offset; d = its depth share
+export interface Snap { n: number; s: Float32Array; f: number }      // everything alive between frame f - 1 and f, with where it was at both
+interface Sim { key: string; f0: number; cum: number[]; at: number; n: number; s: Float32Array; win: number; snaps: Map<number, Snap>; mats: Map<number, Aff>; posed: Map<number, Scene> }
+const SIMS = new Map<Id, Sim>();
+export const resetParticles = () => SIMS.clear();
+const ids = new WeakMap<object, number>(); let idSeq = 1; const oid = (o: object | undefined) => { if (!o) return 0; let v = ids.get(o); if (!v) ids.set(o, (v = idSeq++)); return v; };
+
+const modsFor = (s: Scene, id: Id) => (s.mods ?? []).filter((m) => m.on && m.targets.includes(id));
+const chain = (s: Scene, n: SceneNode): SceneNode[] => { const out: SceneNode[] = [n]; let p = n.parent ? s.nodes[n.parent] : undefined; while (p && out.length < 99) { out.push(p); p = p.parent ? s.nodes[p.parent] : undefined; } return out; };
+const LOOK = new Set(EM_PARAMS.filter((q) => q.g === "look" && !["size", "sizeVar"].includes(q.k)).map((q) => q.k));      // read when drawing: changing them keeps the simulation
+function simKey(s: Scene, n: ShapeNode, e: Emitter): string {
+  const T = s.anim?.tracks ?? {}, tr = T[n.id] ?? {}, bare = (id: Id, t: SceneNode["t"]) => { const k = T[id] ?? {}; return Object.entries(t).filter(([a]) => !k["t." + a]); };
+  const src = e.src ? s.nodes[e.src] : undefined, holders = [n as SceneNode, ...(src ? [src] : [])].flatMap((q) => chain(s, q));
+  return JSON.stringify([e.src, e.cur ? oid(e.cur) : 0, Object.entries(e.p).filter(([k]) => !LOOK.has(k) && !tr[EMK + k]), Object.entries(tr).filter(([k]) => k.startsWith(EMK) && !LOOK.has(k.slice(3))), s.anim?.fps ?? 24, s.frame.w, s.frame.h, T["wind:"] ?? s.wind,
+    holders.map((q) => [q.id, bare(q.id, q.t), Object.entries(T[q.id] ?? {}).filter(([k]) => k.startsWith("t.")), (q.extra as { rig?: unknown } | undefined)?.rig ? [oid(T[q.id]), oid(s.anim?.mclips)] : 0]), oid(src?.kind === "shape" ? src.geom : n.geom),
+    (s.mods ?? []).filter((m) => m.on && holders.some((q) => m.targets.includes(q.id))).map((m) => { const k = T[MODK + m.id] ?? {}; return [m.id, m.type, Object.entries(m.p).filter(([a]) => !k["p." + a]), k, m.targets.indexOf(n.id)]; })]);
+}
+// where the emitter (or the shape it follows) stands at frame f: its keys, its parents' keys, its motion modifiers, a rigged parent's pose
+function matAt(s: Scene, sim: Sim, n: SceneNode, f: number): Aff {
+  const hit = sim.mats.get(f); if (hit) return hit;
+  const F = Math.max(0, f), C = chain(s, n), fps = s.anim?.fps ?? 24; let S = s;
+  if (C.some((q) => (q.extra as { rig?: unknown } | undefined)?.rig)) { let q = sim.posed.get(F); if (!q) { if (sim.posed.size > 64) sim.posed.clear(); sim.posed.set(F, (q = applyPose(s, F, new Set([C[C.length - 1].id])))); } S = q; }
+  const MI = s.mods?.length ? modIndex(s) : null; let m: Aff = [1, 0, 0, 1, 0, 0];
+  for (const q0 of C) {
+    const q = S === s ? poseNode(s, q0, F) : S.nodes[q0.id] ?? q0, ml = MI?.get(q.id)?.filter((x) => !PHYS.includes(x.m.type) && x.m.type !== "wind"), e = ml?.length ? effectOf(s, q.id, ml, f / fps) : null;
+    m = affMul(affOf(e ? { ...q.t, x: q.t.x + e.dx, y: q.t.y + e.dy, rot: q.t.rot + e.drot, sx: q.t.sx * (1 + e.ds), sy: q.t.sy * (1 + e.ds) } : q.t), m);
+  }
+  if (sim.mats.size > 4000) sim.mats.clear(); sim.mats.set(f, m); return m;
+}
+// the recorded cursor at frame f (null = not pressed)
+export function cursorAt(cur: number[] | undefined, f: number): [number, number] | null {
+  if (!cur?.length) return null; let i = 0; while (i + 4 < cur.length && cur[i + 4] <= f) i += 4;
+  if (cur[i] > f || !cur[i + 3]) return null; if (i + 4 >= cur.length) return cur[i] >= f ? [cur[i + 1], cur[i + 2]] : null;
+  const u = (f - cur[i]) / Math.max(1e-6, cur[i + 4] - cur[i]); return [cur[i + 1] + (cur[i + 5] - cur[i + 1]) * u, cur[i + 2] + (cur[i + 6] - cur[i + 2]) * u];
+}
+// a setting at a frame (its keys, else its value)
+function reader(s: Scene, id: Id, e: Emitter) { const tr = s.anim?.tracks[id]; return (k: string, f: number): number => { const ks = tr?.[EMK + k]; return ks?.length ? num(valueAt(ks, Math.max(0, f)), num(DEF[k])) : num(emVal(e, k)); }; }
+const maxOf = (s: Scene, id: Id, e: Emitter, k: string) => { const ks = s.anim?.tracks[id]?.[EMK + k]; return ks?.length ? Math.max(...ks.map((q) => num(q.v))) : num(emVal(e, k)); };
+const at = (s: Scene, m: Modifier, f: number): Modifier["p"] => { const tr = s.anim?.tracks[MODK + m.id]; if (!tr) return m.p; const p = { ...m.p }; for (const k in tr) { const v = valueAt(tr[k], Math.max(0, f)); if (v !== undefined) p[k.slice(2)] = v; } return p; };
+
+function simStart(s: Scene, n: ShapeNode, e: Emitter, key: string): Sim {
+  const fps = s.anim?.fps ?? 24, start = num(emVal(e, "start")), pre = emVal(e, "mode") === "burst" || emVal(e, "zone") === "cursor" ? 0 : Math.round(num(emVal(e, "pre")) * fps);
+  const win = Math.ceil(maxOf(s, n.id, e, "life") * (1 + num(emVal(e, "lifeVar"))) * fps + SPLASH_S * fps) + 2;
+  return { key, f0: start - pre - 1, cum: [0], at: -Infinity, n: 0, s: new Float32Array(F_N * 256), win, snaps: new Map(), mats: new Map(), posed: new Map() };
+}
+// one frame: f -> f + 1 (the dead leave, new ones are born, forces, wind, the ground)
+function step(s: Scene, sim: Sim, n: ShapeNode, e: Emitter, f: number) {
+  const fps = s.anim?.fps ?? 24, R = reader(s, n.id, e), g = f + 1, seed = num(emVal(e, "seed")), zone = String(emVal(e, "zone")), land = String(emVal(e, "land")), burst = emVal(e, "mode") === "burst";
+  // 1) the dead leave (their order stays: the drawing order never jumps)
+  let S = sim.s, w = 0; const ends = land === "splash" || land === "gone";
+  for (let i = 0; i < sim.n; i++) { const o = i * F_N, end = S[o + PF.land] >= 0 && ends ? S[o + PF.land] + (land === "splash" ? SPLASH_S * fps : 0) : S[o] + S[o + 1]; if (end <= f) continue; if (w !== i) S.copyWithin(w * F_N, o, o + F_N); w++; }
+  sim.n = w; const old = w;
+  // 2) births between f and f + 1
+  const k = g - sim.f0, c0 = Math.floor(sim.cum[k - 1] ?? 0), c1 = Math.floor(sim.cum[k] ?? 0), srcN = zone === "shape" && e.src ? s.nodes[e.src] : undefined, holder = srcN ?? n;
+  if (c1 > c0) {
+    const Z = zoneOf(srcN?.kind === "shape" ? srcN.geom : n.geom), edge = emVal(e, "edge") !== "fill", ca = zone === "cursor" ? cursorAt(e.cur, f) ?? cursorAt(e.cur, g) : null, cb = zone === "cursor" ? cursorAt(e.cur, g) ?? ca : null;
+    const A = ca ? ([1, 0, 0, 1, ca[0], ca[1]] as Aff) : matAt(s, sim, holder, f), B = cb ? ([1, 0, 0, 1, cb[0], cb[1]] as Aff) : matAt(s, sim, holder, g);
+    const need = (w + c1 - c0) * F_N; if (S.length < need) { const q = new Float32Array(Math.max(need, S.length * 2)); q.set(S); sim.s = S = q; }
+    const V = (q: string) => R(q, g), life = V("life"), lifeVar = V("lifeVar"), size = V("size"), sizeVar = V("sizeVar"), sp = V("speed"), spV = V("speedVar"), dir = V("dir"), spr = V("spread"), spin = V("spin"), spinVar = V("spinVar"), strip = V("strip"), carry = V("carry"), align = !!emVal(e, "align"), out = !!emVal(e, "out"), deep = num(emVal(e, "deep"));      // far ones land further back
+    const evx = (B[4] - A[4]) * fps * carry, evy = (B[5] - A[5]) * fps * carry;
+    for (let i = c0 + 1; i <= c1; i++) {
+      const o = w++ * F_N, u = burst ? 1 : (i - sim.cum[k - 1]) / Math.max(1e-9, sim.cum[k] - sim.cum[k - 1]), [lx, ly, nx, ny] = birthPoint(Z, zone, edge, seed, i);
+      const m = A.map((q, j) => q + (B[j] - q) * u) as Aff, x = m[0] * lx + m[2] * ly + m[4], y = m[1] * lx + m[3] * ly + m[5];
+      let base = (dir * Math.PI) / 180 + Math.atan2(m[1], m[0]); if (out && (nx || ny)) base = Math.atan2(m[1] * nx + m[3] * ny, m[0] * nx + m[2] * ny);
+      const an = base + ((rnd(seed, i, 61) - 0.5) * spr * Math.PI) / 180, v = sp * (1 + (rnd(seed, i, 62) * 2 - 1) * spV), vx = Math.cos(an) * v + evx, vy = Math.sin(an) * v + evy;
+      S[o] = f + u; S[o + 1] = Math.max(1, life * fps * (1 + (rnd(seed, i, 63) * 2 - 1) * lifeVar)); S[o + 2] = S[o + 4] = x; S[o + 3] = S[o + 5] = y; S[o + 6] = vx; S[o + 7] = vy;
+      S[o + 8] = S[o + 9] = align || (!spin && !emVal(e, "tum")) ? 0 : rnd(seed, i, 64) * 360; S[o + 10] = spin * (1 - spinVar + spinVar * (rnd(seed, i, 65) * 2 - 1));
+      S[o + 11] = size * (1 + (rnd(seed, i, 66) * 2 - 1) * sizeVar * 0.8); S[o + 12] = i; S[o + 13] = -1; S[o + 14] = S[o + 16] = vx; S[o + 15] = S[o + 17] = vy; S[o + 19] = rnd(seed, i, 68); S[o + 18] = strip * (deep > 0 ? S[o + 19] : rnd(seed, i, 67));
+    }
+    sim.n = w;
+  }
+  // 3) move: forces (the physics modifiers with this emitter in their list), wind, wander, the ground
+  const mods = modsFor(s, n.id).filter((m) => PHYS.includes(m.type)).map((m) => ({ type: m.type, p: at(s, m, g) })), floor = mods.find((m) => m.type === "collide")?.p, forces = mods.filter((m) => m.type !== "collide" && m.type !== "spring");
+  const wm = modsFor(s, n.id).find((m) => m.type === "wind"), wp = wm ? at(s, wm, g) : null, wt = s.anim?.tracks["wind:"], W0: Wind = s.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
+  const W: Wind = wp ? { strength: num(wp.strength, 0.6), direction: num(wp.dir, 1) < 0 ? -1 : 1, gustSize: num(wp.gust, 600), gustSpeed: num(wp.gustSpeed, 140) } : wt ? { ...W0, ...Object.fromEntries(Object.entries(wt).map(([q, ks]) => [q, valueAt(ks, Math.max(0, g)) ?? (W0 as unknown as Record<string, number>)[q]])) } : W0;
+  const wind = R("wind", g) * 320, wan = R("wan", g), wanf = R("wanf", g), follow = R("follow", g), t1 = g / fps, F0 = follow > 0 ? matAt(s, sim, holder, f) : null, F1 = F0 ? matAt(s, sim, holder, g) : null;
+  const fa = floor ? (num(floor.angle) * Math.PI) / 180 : 0, fnx = Math.sin(fa), fny = -Math.cos(fa), fy = floor ? num(floor.floor, s.frame.h) : 0, fpx = floor ? num(floor.px, s.frame.w / 2) : 0, bnc = floor ? num(floor.bounce, 0.5) : 0, fric = floor ? num(floor.friction, 0.4) : 0, walls = !!floor && floor.walls !== false;
+  for (let i = 0; i < w; i++) {
+    const o = i * F_N; if (i < old) { S[o + 4] = S[o + 2]; S[o + 5] = S[o + 3]; S[o + 9] = S[o + 8]; S[o + 16] = S[o + 14]; S[o + 17] = S[o + 15]; }
+    if (S[o + 13] >= 0 && land !== "bounce") continue;      // it has landed and stays there
+    const dt = (i < old ? 1 : Math.max(0, g - S[o])) / fps / SUB; if (dt <= 0) continue;
+    const id = S[o + 12], size = S[o + 11], r = land === "bounce" ? size * 0.3 : 0, m = Math.max(0.2, Math.min(10, (size / 100) ** 2)), ph = rnd(seed, id, 70) * 900, near = 1 - num(emVal(e, "deep")) * 0.6 * (1 - S[o + 19]);
+    let dx = 0, dy = 0;
+    if (wind) dx += windAt(W, S[o + 2], t1) * wind;
+    if (wan) { dx += (noise1(t1 * wanf + ph) * 2 - 1) * wan; dy += (noise1(t1 * wanf * 0.9 + ph + 371.3) * 2 - 1) * wan * 0.7; }
+    let ax0 = 0, ay0 = 0, airX = 0, airY = 0, airK = 0, tq = 0;
+    for (const q of forces) {      // the parts that are the same over the whole frame
+      if (q.type === "gravity") { const a = (num(q.p.angle, 90) * Math.PI) / 180, G = num(q.p.strength, 1) * 980; ax0 += Math.cos(a) * G; ay0 += Math.sin(a) * G; }
+      else if (q.type === "air") { const a = (num(q.p.angle) * Math.PI) / 180, sd = ph / 900, tu = num(q.p.turb, 0.3), gu = 1 + num(q.p.gust, 0.5) * (noise1(t1 * num(q.p.gustFreq, 0.5) + S[o + 2] / 800) * 2 - 1), K = num(q.p.push, 1.5) / m;
+        airX += K * (Math.cos(a) * num(q.p.speed, 300) * gu + tu * 200 * (noise1(t1 * 1.7 + sd * 40) * 2 - 1)); airY += K * (Math.sin(a) * num(q.p.speed, 300) * gu + tu * 200 * (noise1(t1 * 1.3 + sd * 70) * 2 - 1)); airK += K; tq += tu * 30 * (noise1(t1 + sd * 9) * 2 - 1) / m; }
+    }
+    for (let q = 0; q < SUB; q++) {
+      let ax = ax0, ay = ay0; const x = S[o + 2], y = S[o + 3];
+      if (airK) { const q2 = Math.min(1 / dt, airK) / airK; ax += (airX - airK * S[o + 6]) * q2; ay += (airY - airK * S[o + 7]) * q2; }
+      for (const F of forces) switch (F.type) {
+        case "drag": { const L = Math.min(1 / dt, num(F.p.linear, 1.2)); ax -= L * S[o + 6]; ay -= L * S[o + 7]; S[o + 10] *= Math.max(0, 1 - num(F.p.angular, 2) * dt); break; }
+        case "attract": case "vortex": { const ex = num(F.p.cx) - x, ey = num(F.p.cy) - y, d = Math.hypot(ex, ey) || 1, fall = Math.max(0, 1 - d / Math.max(1, num(F.p.radius, 600))); if (!fall) break;
+          if (F.type === "attract") { const K = num(F.p.strength, 800) * fall * (F.p.mode === "repel" ? -1 : 1); ax += (ex / d) * K; ay += (ey / d) * K; }
+          else { const T = num(F.p.spin, 900) * fall, P = num(F.p.pull, 200) * fall; ax += (-ey / d) * T + (ex / d) * P; ay += (ex / d) * T + (ey / d) * P; } break; }
+        case "buoyancy": { const surf = num(F.p.surface, 700) + num(F.p.wave, 12) * Math.sin(t1 * num(F.p.waveSpeed, 0.6) * 6.283 + x / 180), bot = y + size * 0.3; if (bot > surf) { const sub = Math.min(1, (bot - surf) / (size * 0.6)), K = Math.min(1 / dt, num(F.p.resist, 3) * sub); ay -= num(F.p.density, 1.5) * 980 * sub; ax -= K * S[o + 6]; ay -= K * S[o + 7]; } break; }
+      }
+      S[o + 6] += ax * dt; S[o + 7] += ay * dt; S[o + 10] += tq * dt; S[o + 2] += (S[o + 6] + dx) * dt * near; S[o + 3] += (S[o + 7] + dy) * dt * near; S[o + 8] += S[o + 10] * dt;
+      if (floor) {
+        const dist = (S[o + 2] - fpx) * fnx + (S[o + 3] - fy - S[o + 18]) * fny;
+        if (dist < r) {
+          S[o + 2] += fnx * (r - dist); S[o + 3] += fny * (r - dist); if (S[o + 13] < 0) S[o + 13] = f + (1 - dt * fps * (SUB - 1 - q));
+          if (land !== "bounce") { S[o + 6] = S[o + 7] = S[o + 10] = 0; break; }
+          const vn = S[o + 6] * fnx + S[o + 7] * fny; if (vn < 0) { const E = Math.abs(vn) < 40 ? 0 : bnc; S[o + 6] -= (1 + E) * vn * fnx; S[o + 7] -= (1 + E) * vn * fny; }
+          const vt = S[o + 6] * -fny + S[o + 7] * fnx, K = vt * Math.min(1, fric * 0.3); S[o + 6] += fny * K; S[o + 7] -= fnx * K; S[o + 10] *= 0.7;
+        }
+        if (walls) { if (S[o + 2] < r) { S[o + 2] = r; if (S[o + 6] < 0) S[o + 6] *= -bnc; } else if (S[o + 2] > s.frame.w - r) { S[o + 2] = s.frame.w - r; if (S[o + 6] > 0) S[o + 6] *= -bnc; } }
+      }
+    }
+    if (F0 && F1 && i < old) { S[o + 2] += (F1[4] - F0[4]) * follow; S[o + 3] += (F1[5] - F0[5]) * follow; }
+    if (S[o + 13] < 0 || land === "bounce") { S[o + 14] = S[o + 6] + dx; S[o + 15] = S[o + 7] + dy; if (i >= old) { S[o + 16] = S[o + 14]; S[o + 17] = S[o + 15]; } }
+  }
+}
+// how many are born up to each frame (kept as a running list: the numbers of the particles never change)
+function fillCounts(s: Scene, sim: Sim, id: Id, e: Emitter, upto: number) {
+  const fps = s.anim?.fps ?? 24, R = reader(s, id, e), burst = emVal(e, "mode") === "burst", start = num(emVal(e, "start")), stop = num(emVal(e, "stop")), every = Math.round(num(emVal(e, "every"))), cursor = emVal(e, "zone") === "cursor";
+  const life = Math.max(0.05, maxOf(s, id, e, "life")), cap = MAX_ALIVE / (life + 0.4);
+  for (let k = sim.cum.length; sim.f0 + k <= upto; k++) {
+    const g = sim.f0 + k, on = !stop || g <= stop; let add = 0;
+    if (burst) { if (on && g >= start && (g === start || (every > 0 && (g - start) % every === 0))) add = Math.round(R("count", g)); }
+    else if (on && (!cursor || cursorAt(e.cur, g))) add = Math.min(cap, R("rate", g)) / fps;
+    sim.cum.push(sim.cum[k - 1] + Math.max(0, add));
+  }
+}
+// everything alive between frames f - 1 and f (null = nothing to draw)
+export function snapAt(s: Scene, id: Id, f: number): Snap | null {
+  const n = s.nodes[id], e = emitOf(n); if (!n || n.kind !== "shape" || !e) return null;
+  const key = simKey(s, n, e); let sim = SIMS.get(id); if (!sim || sim.key !== key) { SIMS.set(id, (sim = simStart(s, n, e, key))); if (SIMS.size > 64) { const k = SIMS.keys().next().value; if (k !== undefined && k !== id) SIMS.delete(k); } }
+  if (f <= sim.f0) return null;
+  const hit = sim.snaps.get(f); if (hit) return hit;
+  fillCounts(s, sim, id, e, f);
+  if (sim.at > f || sim.at < f - sim.win) { sim.at = Math.max(sim.f0, f - sim.win); sim.n = 0; }      // a jump: only the last lifetime matters
+  while (sim.at < f) { step(s, sim, n, e, sim.at); sim.at++; }
+  const out: Snap = { n: sim.n, s: sim.s.slice(0, sim.n * F_N), f };
+  if (sim.snaps.size >= 24) sim.snaps.delete(sim.snaps.keys().next().value!); sim.snaps.set(f, out); return out;
+}
+
+// ---- drawing: one instance per particle (12 numbers) ----
+export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity, r, g, b, haze
+const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
+const ease = (u: number) => u * u * (3 - 2 * u);
+export interface Drawn { n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
+let BUF = new Float32Array(INST * 1024);
+// the particles of one emitter at a time (seconds), in page units through the scene camera; valid until the next call
+export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera"], op = 1, hazeK = 0): Drawn | null {
+  const e = emitOf(n); if (!e) return null;
+  const fps = s.anim?.fps ?? 24, t = time * fps, fl = Math.floor(t + 1e-6), u = Math.max(0, t - fl) < 1e-6 ? 0 : t - fl, S0 = snapAt(s, n.id, u > 0 ? fl + 1 : fl); if (!S0 || !S0.n) return null;
+  const now = u > 0 ? t : fl, R = reader(s, n.id, e), V = (k: string) => R(k, now), tr = s.anim?.tracks[n.id], C = (k: string) => rgb(String((tr?.[EMK + k]?.length ? valueAt(tr[EMK + k], Math.max(0, now)) : undefined) ?? emVal(e, k)));
+  const A = ART[e.art] ?? ART.flake, own = e.pics?.length ? e.pics.length : 0, nv = own || A.variants, fr = own ? 1 : A.frames, seed = num(emVal(e, "seed")), land = String(emVal(e, "land")), splashAt = nv * fr;
+  const s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), list = emVal(e, "cmode") === "random" ? String(emVal(e, "cols")).split(",").filter(Boolean).map(rgb) : null, cVar = V("cVar");
+  const fin = V("fin"), fout = V("fout"), o0 = V("op") * op, tw = V("tw"), twf = V("twf"), tum = V("tum"), str = V("str"), align = !!emVal(e, "align"), deep = V("deep"), spl = V("spl"), base = V("size"), fw = s.frame.w, fh = s.frame.h, tsec = now / fps;
+  if (BUF.length < S0.n * INST) BUF = new Float32Array(S0.n * INST * 2);
+  const P = S0.s, D = BUF, prev = S0.f - 1; let k = 0;
+  for (let i = 0; i < S0.n; i++) {
+    const q = i * F_N, birth = P[q], life = P[q + 1]; if (birth > now) continue;
+    const landed = P[q + 13] >= 0 && P[q + 13] <= now, ends = land === "splash" || land === "gone"; let age = (now - birth) / life; if (!(landed && ends) && age >= 1) continue;
+    const from = Math.max(birth, prev), w = u > 0 ? Math.max(0, Math.min(1, (now - from) / Math.max(1e-6, S0.f - from))) : 1, id = P[q + 12], dn = P[q + 19];
+    const x = P[q + 4] + (P[q + 2] - P[q + 4]) * w, y = P[q + 5] + (P[q + 3] - P[q + 5]) * w, ex = P[q + 16] + (P[q + 14] - P[q + 16]) * w, ey = P[q + 17] + (P[q + 15] - P[q + 17]) * w;
+    const dep = Math.max(0, n.depth * (1 - deep * 0.6 * (1 - dn))), far = 1 - deep * 0.65 * (1 - dn), M = camAff(cam, fw, fh, dep);
+    let layer: number, sx: number, sy: number, ang: number, o = o0, dark = 1;
+    if (landed && ends) {      // its splash (or nothing)
+      const a = (now - P[q + 13]) / (SPLASH_S * fps); if (land === "gone" || a >= 1) continue; age = Math.min(1, age);
+      layer = splashAt + Math.min(SPLASH_FRAMES - 1, Math.floor(a * SPLASH_FRAMES)); sx = sy = spl * far * (0.55 + 0.45 * (P[q + 11] / Math.max(1, base))); ang = 0; if (rnd(seed, id, 71) < 0.5) sx = -sx;
+    } else {
+      const m = age < mid ? s0 + (s1 - s0) * ease(age / mid) : s1 + (s2 - s1) * ease((age - mid) / (1 - mid)), v = Math.floor(rnd(seed, id, 72) * nv) % nv; sx = sy = P[q + 11] * m * far; if (sx <= 0.01) continue;
+      layer = v * fr + (fr < 2 ? 0 : A.loop ? Math.floor((tsec * A.loop + rnd(seed, id, 73) * fr)) % fr : Math.min(fr - 1, Math.floor(age * fr)));
+      ang = ((P[q + 9] + (P[q + 8] - P[q + 9]) * w) * Math.PI) / 180;
+      if (align) ang = Math.atan2(ey, ex); else if (A.flip && rnd(seed, id, 74) < 0.5) sx = -sx;
+      if (str && !(landed && land === "stay")) sx *= 1 + (str * Math.hypot(ex, ey)) / 1000;
+      if (tum && !(landed && land === "stay")) { const c = Math.cos((tsec * tum * (0.6 + 0.8 * rnd(seed, id, 75)) + rnd(seed, id, 76)) * 6.283); sy *= Math.abs(c) < 0.12 ? 0.12 * Math.sign(c || 1) : c; if (c < 0) dark = 0.78; }
+      if (fin > 0 && age < fin) o *= age / fin; if (fout > 0 && age > 1 - fout) o *= (1 - age) / fout;
+      if (tw) { const z = 0.5 + 0.5 * Math.sin((tsec * twf * (0.7 + 0.6 * rnd(seed, id, 77)) + rnd(seed, id, 78)) * 6.283); o *= 1 - tw * (1 - z * z); }
+    }
+    if (o <= 0.003) continue;
+    let cr: number, cg: number, cb: number;
+    if (list?.length) { const c = list[Math.floor(rnd(seed, id, 79) * list.length) % list.length]; cr = c[0]; cg = c[1]; cb = c[2]; }
+    else { const a = age < mid ? c0 : c1, b = age < mid ? c1 : c2, z = age < mid ? age / mid : (age - mid) / (1 - mid); cr = a[0] + (b[0] - a[0]) * z; cg = a[1] + (b[1] - a[1]) * z; cb = a[2] + (b[2] - a[2]) * z; }
+    const j = dark * (1 + cVar * (rnd(seed, id, 80) - 0.5) * 0.9), c = Math.cos(ang), si = Math.sin(ang), z = k++ * INST;
+    D[z] = M[0] * x + M[4]; D[z + 1] = M[3] * y + M[5]; D[z + 2] = c * sx * M[0]; D[z + 3] = si * sx * M[0]; D[z + 4] = -si * sy * M[0]; D[z + 5] = c * sy * M[0];
+    D[z + 6] = layer; D[z + 7] = o; D[z + 8] = cr * j; D[z + 9] = cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
+  }
+  return k ? { n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
+}
+export const SPLASH_FRAMES = 6;
+export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;
