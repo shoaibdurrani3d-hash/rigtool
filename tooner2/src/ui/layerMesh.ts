@@ -62,3 +62,5 @@ export function autoActive(sc: Scene, target: Id, bones: FBone[]): FBone[] {
   let changed = false; const out = bones.map((b) => { const on = onArt(b); if (on === null || !on === !!b.ia) return b; changed = true; const n = { ...b }; if (on) delete n.ia; else n.ia = true; return n; });
   return changed ? out : bones;
 }
+// how many edge points a layer's mesh has with these Expand / Alignment values (used by tests/browser/r2mesh.cjs)
+export const edgePoints = (sc: Scene, layer: Id, expand: number, align: number) => layerEdge(sc, layer, expand, align).reduce((a, l) => a + l.length, 0);

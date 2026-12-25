@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt } from "../core/anim";
 import type { Id, Scene } from "../core/types";
+import { register } from "./shortcuts";
 import { baked, breakMClip, clipWeight, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, mfadeOut, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
 import { allMask, MASK_PRESETS, partBones, presetMask, presetOfMask, remakeLibClip } from "../core/libClips";
 import { editBand as _eb, loadLib, rebakeClip as _rb } from "./motion3dPanel";
@@ -37,6 +38,8 @@ export function breakClip(c: MClip | null = pickedClip(), f = S().frame) {
   if (f <= c.at || f >= mend(c)) { S().say(`Put the playhead inside "${c.name}" (frames ${c.at} - ${mend(c) - 1}) to break it there`); return; }
   commitClips(breakMClip(S().doc.scene, c.id, f), c.char, `Break "${c.name}" at ${f}`); S().say(`"${c.name}" is two clips now (frame ${f}): delete one half to trim, or drag an edge back out - nothing is lost`);
 }
+// Cartoon Animator: Ctrl+B = Break (also B while the clip strip has the focus)
+for (const m of ["character", "animate"]) register({ id: "mclip.break." + m, label: "Break the picked motion clip at the playhead", scope: m, defaults: ["Ctrl+B"], run: () => breakClip() });
 export function flattenClip(c: MClip | null = pickedClip()) { if (!c) return; S().setScene(applyPose(flattenMClip(S().doc.scene, c.id), S().frame), `Flatten "${c.name}"`, null, true); useMC.setState({ sel: null }); S().say(`"${c.name}" is plain keys on the bone rows now (one undo brings the clip back)`); }
 export function removeClip(c: MClip | null = pickedClip()) { if (!c) return; S().setScene(applyPose(dropMClip(S().doc.scene, c.id), S().frame), `Remove "${c.name}"`, null, true); useMC.setState({ sel: null }); }
 export function collectClips(char?: Id) {
