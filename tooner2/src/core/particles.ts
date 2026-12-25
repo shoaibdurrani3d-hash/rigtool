@@ -84,6 +84,7 @@ export const EM_PARAMS: EmParam[] = [
   { k: "rwarp", label: "Curl", g: "ribbon", def: 1, min: 0, max: 3, step: 0.01 },
   { k: "redge", label: "Ragged edge", g: "ribbon", def: 0.5, min: 0, max: 2, step: 0.01 },
   { k: "rhead", label: "Head length", g: "ribbon", def: 0.2, min: 0.01, max: 0.9, step: 0.01, tip: "How far back the point of the head reaches" },
+  { k: "rtail", label: "Tail swells into smoke", g: "ribbon", def: 0, min: 0, max: 1.5, step: 0.01, tip: "0 = the tail thins into wisps, more = it billows wide like smoke" },
   { k: "rslow", label: "Slows down", g: "ribbon", def: 1, min: 0, max: 6, step: 0.01 },
   { k: "rlift", label: "Rises", g: "ribbon", def: 0, min: -2000, max: 2000, step: 1 },
   { k: "twos", label: "On twos (hand-drawn timing)", g: "ribbon", def: false, bool: true, nokey: true },
@@ -323,7 +324,7 @@ export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
 export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; melt: boolean; fuse: number; c3: number[]; deep: number; lick: number; dark: number; strand: number; blend: number; ageFade: number; halo: number; clipY: number | null; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
-export interface Ribbon { pts: Float32Array; n: number; hw: number; len: number; c: number[][]; lick: number; dark: number; strand: number; blend: number; fade: number; halo: number; flow: number; warp: number; edge: number; head: number; cool: number; twos: boolean; op: number; seed: number }
+export interface Ribbon { pts: Float32Array; n: number; hw: number; len: number; c: number[][]; lick: number; dark: number; strand: number; blend: number; fade: number; halo: number; flow: number; warp: number; edge: number; head: number; cool: number; tail: number; twos: boolean; op: number; seed: number }
 const RSIM = new WeakMap<Scene, Map<Id, Sim>>();
 export interface Drawn { ribbon?: Ribbon; blob?: Blob; clipY: number | null; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024);
@@ -342,7 +343,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       const x = p0[0] + (p1[0] - p0[0]) * w + dx * d - dy * sw, y = p0[1] + (p1[1] - p0[1]) * w + dy * d + dx * sw - 0.5 * lift * a * a;
       pts[i * 2] = M[0] * x + M[4]; pts[i * 2 + 1] = M[3] * y + M[5]; if (i) len += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
     }
-    return { ribbon: { pts, n: N, hw: Math.max(1, V("size") * M[0]), len: Math.max(1, len), c: [C("c0"), C("c1"), C("c2"), C("c3"), C("rc4")], lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), fade: V("ageFade"), halo: V("halo"), flow: V("rflow"), warp: V("rwarp"), edge: V("redge"), head: V("rhead"), cool: V("rcool"), twos: !!emVal(e, "twos"), op: V("op") * op, seed },
+    return { ribbon: { pts, n: N, hw: Math.max(1, V("size") * M[0]), len: Math.max(1, len), c: [C("c0"), C("c1"), C("c2"), C("c3"), C("rc4")], lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), fade: V("ageFade"), halo: V("halo"), flow: V("rflow"), warp: V("rwarp"), edge: V("redge"), head: V("rhead"), cool: V("rcool"), tail: V("rtail"), twos: !!emVal(e, "twos"), op: V("op") * op, seed },
       clipY: null, n: 1, data: BUF, art: e.art, glow: 0, glowSize: 1, add: V("add"), shade: 0, lit: false };
   }
   const A = ART[e.art] ?? ART.flake, own = e.pics?.length ? e.pics.length : 0, nv = own || A.variants, fr = own ? 1 : A.frames, seed = num(emVal(e, "seed")), land = String(emVal(e, "land")), splashAt = nv * fr;

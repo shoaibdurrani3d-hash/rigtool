@@ -56,7 +56,7 @@ layout(location=0) in vec2 aP; layout(location=1) in vec2 aU; uniform vec3 uView
 void main() { vU = aU; vec2 s = (aP - uView.yz) * uView.x + uSize * .5; gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.); }`;
 const FSR = `#version 300 es
 precision highp float;
-in vec2 vU; uniform float uAsp, uTime, uLick, uDark, uStrand, uBlend, uFade, uHalo, uWarp, uEdge, uHead, uCool, uOp, uSeed, uAddK; uniform vec3 uC0, uC1, uC2, uC3, uC4; out vec4 o;
+in vec2 vU; uniform float uAsp, uTime, uLick, uDark, uStrand, uBlend, uFade, uHalo, uWarp, uEdge, uHead, uCool, uOp, uSeed, uAddK, uTail; uniform vec3 uC0, uC1, uC2, uC3, uC4; out vec4 o;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * n(p); p = p * 2.03 + vec2(17., 9.); a *= .5; } return s / .9375; }
@@ -66,14 +66,15 @@ void main() {
   float w1 = fbm(vec2(x * .2 - t * .55, y * .45) + sd) - .5, w2 = fbm(vec2(x * .5 - t * .9, y * .9) + sd + 31.) - .5;
   float yw = y + (w1 * 1.6 + w2 * .7) * uWarp * smoothstep(0., .07, uu) * (.22 + 1.2 * uu);      // the whole body curls, more toward the tail
   yw += (fbm(vec2(x * .8 - t * 2.6, 3.) + sd + 50.) - .5) * .75 * uWarp * smoothstep(0., .03, uu) * (1. - smoothstep(.15, .5, uu));      // the head flickers
-  float hm = 1. - smoothstep(.1, .45, uu), e = pow(smoothstep(0., .035, uu), .55) * mix(.17, 1., pow(smoothstep(0., max(uHead, .02), uu), 1.25)) * mix(1., .85, uu) * (1. + (fbm(vec2(x * 1.1 - t * 3., 7.) + sd) - .5) * 1.1 * hm), b = 1. - abs(yw) / max(e, .001);      // 1 in the middle, 0 on the edge
+  float hm = 1. - smoothstep(.1, .45, uu), e = pow(smoothstep(0., .035, uu), .55) * mix(.17, 1., pow(smoothstep(0., max(uHead, .02), uu), 1.25)) * mix(1., .62 + .25 * min(uTail, 1.), uu) * (1. + uTail * smoothstep(.4, .85, uu)) * (1. + (fbm(vec2(x * 1.1 - t * 3., 7.) + sd) - .5) * 1.1 * hm), b = 1. - abs(yw) / max(e, .001);      // 1 in the middle, 0 on the edge
   b += (fbm(vec2(x * .7 - t * 1.3, yw * 2.2) + sd + 5.) - .5) * uEdge * (.5 + 1.6 * uu);
-  float tl = smoothstep(.6, 1., uu); b -= pow(tl, 1.5) * 2.7 * (1. - fbm(vec2(x * .11 - t * .3, yw * 2.3) + sd + 11.));      // the tail splits into long strands that thin to points (shapes, not a blur)
+  b += (fbm(vec2(x * .25 - t * .3, yw * .9) + sd + 70.) - .5) * uTail * 1.7 * smoothstep(.4, .8, uu);      // billows
+  b -= smoothstep(.88, 1., uu) * 3.5; float tl = smoothstep(.52, 1., uu); b -= pow(tl, 1.25) * 3.3 * (1. - .6 * min(uTail, 1.)) * (1. - fbm(vec2(x * .11 - t * .3, yw * 2.3) + sd + 11.));      // the tail splits into long strands that thin to points (shapes, not a blur)
   if (u < 0.) b = -1.;
-  float a = smoothstep(0., mix(.03, .22, uu * uu * uFade) + fwidth(b), b) * (1. - smoothstep(.6, 1., uu) * uFade * .3);
+  float a = smoothstep(0., mix(.03, .22, uu * uu * uFade) + fwidth(b), b) * (1. - smoothstep(.7, 1., uu) * uFade * .5);
   float chip = step(.86, n(vec2(x * 1.6 - t * .9, y * 7.) + sd + 60.)) * uStrand * smoothstep(.4, .6, uu) * (1. - smoothstep(.85, 1., uu)) * step(b, -.12) * smoothstep(-1.2, -.5, b);      // small dark chips that break off beside the tail
   float lk = fbm(vec2(x * .22 - t * 1.6, yw * 3.2 + w1 * 3.) + sd + 3.), lk2 = fbm(vec2(x * .9 - t * 2.2, yw * 4.5) + sd + 8.);      // long flowing tongues
-  float H = 1. - pow(uu, .7) * uCool * 1.2 + (clamp(b, 0., 1.) - .55) * (.3 + .5 * hm) + ((lk - .5) * 1.5 + (lk2 - .5) * .5) * uLick * (.4 + uu * .8) * (1. - smoothstep(.6, .95, uu) * .8), bw = mix(fwidth(H) * 1.2, .12, uBlend);
+  float H = 1. - pow(uu, .7) * uCool * 1.2 + (clamp(b, 0., 1.) - .55) * (.3 + .5 * hm) + ((lk - .5) * 1.5 + (lk2 - .5) * .5) * uLick * (.4 + uu * .8) * (1. - smoothstep(.55, .85, uu) * .9), bw = mix(fwidth(H) * 1.2, .12, uBlend);
   vec3 c = mix(uC4, uC3, smoothstep(.2 - bw, .2 + bw, H)); c = mix(c, uC2, smoothstep(.42 - bw, .42 + bw, H)); c = mix(c, uC1, smoothstep(.62 - bw, .62 + bw, H)); c = mix(c, uC0, smoothstep(.8 - bw, .8 + bw, H));
   float nb = fbm(vec2(x * .38 - t * .45, yw * 1.2) + sd + 23.); c = mix(c, uC4 * .6, smoothstep(.6, .63, nb) * (1. - smoothstep(.3, .5, H)) * uDark);      // dark pools in the cool part
   float rd = abs(fbm(vec2(x * .5 - t * .8, yw * 1.5 + w2 * 2.) + sd + 41.) - .5); c = mix(c, uC4 * .3, (1. - smoothstep(.012, .03, rd)) * uStrand * smoothstep(.05, .2, uu) * (1. - smoothstep(.6, .9, uu)));      // thin dark strands
@@ -167,11 +168,11 @@ export class ParticleGL {
     return t;
   }
   private drawRibbon(d: Drawn, W: number, H: number, view: { x: number; y: number; k: number }): number {
-    const gl = this.gl, r = d.ribbon!, EXT = 2.7, P = r.pts, N = r.n, V = new Float32Array((N + 1) * 8), pad = (r.hw * 3) / r.len;
+    const gl = this.gl, r = d.ribbon!, EXT = 3.4, P = r.pts, N = r.n, V = new Float32Array((N + 1) * 8), pad = (r.hw * 3) / r.len;
     if (!this.progR) {
       const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "ribbon shader"); return x; };
       const p = (this.progR = gl.createProgram()!); gl.attachShader(p, sh(gl.VERTEX_SHADER, VSR)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FSR)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "ribbon link");
-      for (const u of ["uView", "uSize", "uAsp", "uTime", "uLick", "uDark", "uStrand", "uBlend", "uFade", "uHalo", "uWarp", "uEdge", "uHead", "uCool", "uOp", "uSeed", "uAddK", "uC0", "uC1", "uC2", "uC3", "uC4"]) this.locR[u] = gl.getUniformLocation(p, u);
+      for (const u of ["uView", "uSize", "uAsp", "uTime", "uLick", "uDark", "uStrand", "uBlend", "uFade", "uHalo", "uWarp", "uEdge", "uHead", "uCool", "uTail", "uOp", "uSeed", "uAddK", "uC0", "uC1", "uC2", "uC3", "uC4"]) this.locR[u] = gl.getUniformLocation(p, u);
       this.vaoR = gl.createVertexArray(); this.vboR = gl.createBuffer(); gl.bindVertexArray(this.vaoR); gl.bindBuffer(gl.ARRAY_BUFFER, this.vboR); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
     }
     let acc = 0;
@@ -183,7 +184,7 @@ export class ParticleGL {
     }
     gl.useProgram(this.progR); gl.bindVertexArray(this.vaoR); gl.bindBuffer(gl.ARRAY_BUFFER, this.vboR); gl.bufferData(gl.ARRAY_BUFFER, V, gl.STREAM_DRAW); const L = this.locR, t = this.time * r.flow;
     gl.uniform3f(L.uView, view.k, view.x, view.y); gl.uniform2f(L.uSize, W, H); gl.uniform1f(L.uAsp, r.len / r.hw); gl.uniform1f(L.uTime, r.twos ? Math.floor(t * 12) / 12 : t); gl.uniform1f(L.uLick, r.lick); gl.uniform1f(L.uDark, r.dark); gl.uniform1f(L.uStrand, r.strand); gl.uniform1f(L.uBlend, r.blend); gl.uniform1f(L.uFade, r.fade);
-    gl.uniform1f(L.uHalo, r.halo); gl.uniform1f(L.uWarp, r.warp); gl.uniform1f(L.uEdge, r.edge); gl.uniform1f(L.uHead, r.head); gl.uniform1f(L.uCool, r.cool); gl.uniform1f(L.uOp, r.op); gl.uniform1f(L.uSeed, r.seed); gl.uniform1f(L.uAddK, d.add);
+    gl.uniform1f(L.uHalo, r.halo); gl.uniform1f(L.uWarp, r.warp); gl.uniform1f(L.uEdge, r.edge); gl.uniform1f(L.uHead, r.head); gl.uniform1f(L.uCool, r.cool); gl.uniform1f(L.uTail, r.tail); gl.uniform1f(L.uOp, r.op); gl.uniform1f(L.uSeed, r.seed); gl.uniform1f(L.uAddK, d.add);
     for (let i = 0; i < 5; i++) gl.uniform3fv(L["uC" + i], r.c[i]);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, (N + 1) * 2); return 1;
   }
