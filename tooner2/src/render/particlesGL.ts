@@ -65,7 +65,10 @@ void main() {
   } else {      // each puff: a crescent of shade on its side away from the light
     float dn = texture(uF, uv - off).a, k = uShade * (1. - uSoft); c = mix(uC1, uC2, k * max(step(dn, h0 - .004), 1. - smoothstep(th - aa, th + aa, D(uv - off))));
   }
-  if (uSeam > 0.) { vec2 e = uSeam / uSize; float a1 = texture(uF, uv + vec2(e.x, 0.)).a, a2 = texture(uF, uv - vec2(e.x, 0.)).a, a3 = texture(uF, uv + vec2(0., e.y)).a, a4 = texture(uF, uv - vec2(0., e.y)).a; c = mix(c, uSeamC, step(.004, max(max(abs(a1 - h0), abs(a2 - h0)), max(abs(a3 - h0), abs(a4 - h0))))); }      // the drawn lines between puffs
+  if (uSeam > 0.) {      // the drawn arcs where one puff overlaps another: only well inside the cloud, and not on every puff (a hand leaves some out)
+    vec2 e = uSeam / uSize, r = vec2(uPx * uView.x * .17) / uSize; float a1 = texture(uF, uv + vec2(e.x, 0.)).a, a2 = texture(uF, uv - vec2(e.x, 0.)).a, a3 = texture(uF, uv + vec2(0., e.y)).a, a4 = texture(uF, uv - vec2(0., e.y)).a;
+    float ins = min(min(D(uv + vec2(r.x, 0.)), D(uv - vec2(r.x, 0.))), min(D(uv + vec2(0., r.y)), D(uv - vec2(0., r.y)))), top = max(max(a1, a2), max(a3, a4));
+    c = mix(c, uSeamC, step(.004, max(abs(a1 - a2), abs(a3 - a4))) * smoothstep(th, th + .25, ins) * step(fract(top * 53.), .7)); }
   if (uLine > 0.) { vec2 e = uLine / uSize; float m = min(min(D(uv + vec2(e.x, 0.)), D(uv - vec2(e.x, 0.))), min(D(uv + vec2(0., e.y)), D(uv - vec2(0., e.y)))); c = mix(c, uSeamC, 1. - smoothstep(th - aa, th + aa, m)); }
   c *= uGlob; a *= uOp; o = vec4(c * a, a * (1. - uAddK));
 }`;
@@ -123,7 +126,7 @@ export class ParticleGL {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.field.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.progF); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, d.data.subarray(0, d.n * INST), gl.STREAM_DRAW);
     const F = this.locF; gl.uniform3f(F.uView, view.k, view.x, view.y); gl.uniform2f(F.uSize, W, H); gl.uniform1f(F.uGrow, 0); gl.uniform1i(F.uMask, 0); gl.uniform1i(F.uNL, 0); gl.uniform1f(F.uGlob, b.soft);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); gl.blendEquation(gl.FUNC_ADD);      // alpha = the highest puff there: every puff keeps its own round form
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.MAX); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); gl.blendEquation(gl.FUNC_ADD);      // the highest value wins everywhere: puffs join as a true union (the notches between them stay), and alpha = the puff on top
     gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, W, H);
     gl.useProgram(this.progC); gl.bindVertexArray(this.vaoC); const C = this.locC;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.field.tex); gl.uniform1i(C.uF, 0);

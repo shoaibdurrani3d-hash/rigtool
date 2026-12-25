@@ -99,20 +99,34 @@ export const ARTS: ArtDef[] = [
     const sp = (R: number, r: number) => () => { for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU + v, d = i % 2 ? r : R * (0.62 + 0.38 * r1(v, i)); if (!i) c.moveTo(Math.cos(a) * d, Math.sin(a) * d); else c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.closePath(); };
     fill(c, S, sp(0.98 * k, 0.4 * k)); fill(c, B, sp(0.84 * k, 0.32 * k)); fill(c, L, sp(0.55 * k, 0.2 * k));
     if (hole > 0) { c.save(); c.globalCompositeOperation = "destination-out"; fill(c, "#000", () => circ(c, 0, 0, hole * 0.8 * k)); c.restore(); } } },
-  { id: "bolt", label: "Lightning bolt", variants: 2, frames: 9, res: 512, draw: (c, v, f) => {      // flies to the right (sky -> ground). 9 pictures: grows down (3), full with a second strand (2), thins and breaks up (4)
-    const k = Math.round(f * 8), N = 26, P = (sd: number, amp: number): number[] => { const p: number[] = []; for (let i = 0; i <= N; i++) { const t = i / N, env = Math.sin(t * Math.PI) * 0.75 + 0.25, lo = Math.sin(t * 5.1 + sd * 3.7) * 0.5 + Math.sin(t * 11.3 + sd * 1.9) * 0.3, hi = (r1(sd, i) - 0.5) * 0.55; p.push(-0.97 + 1.94 * t, (lo * 0.2 + hi * 0.05) * amp * env); } return p; };
-    const len = [0.3, 0.62, 1, 1, 1, 1, 1, 1, 1][k], w = [0.012, 0.016, 0.02, 0.03, 0.026, 0.017, 0.011, 0.007, 0.005][k], gap = [0, 0, 0, 0, 0, 0.12, 0.3, 0.52, 0.74][k];
-    const strand = (p: number[], w0: number, sd: number) => { c.lineCap = "round"; c.lineJoin = "round"; const n = Math.round(N * len);
-      for (const [col, wk, blur] of [[B, 3.4, 0.11], [B, 1.7, 0.03], [L, 0.75, 0]] as [string, number, number][]) { c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = blur * 256; c.globalAlpha = blur > 0.05 ? 0.8 : 1;
-        for (let i = 0; i < n; i++) { if (gap > 0 && r1(sd + 5, Math.floor(i / 2)) < gap) continue; const t = i / N; c.lineWidth = w0 * wk * (1.15 - 0.4 * t) * (k < 2 ? Math.max(0.12, Math.min(1, (n - i) / 5)) : 1); c.beginPath(); c.moveTo(p[i * 2], p[i * 2 + 1]); c.lineTo(p[i * 2 + 2], p[i * 2 + 3]); c.stroke(); } }
-      c.shadowBlur = 0; c.globalAlpha = 1; };
-    const main = P(v * 7 + 1, 1); if (k >= 2 && k <= 5) { const q = P(v * 7 + 4, 1.5); for (let i = 0; i <= N; i++) { const t = i / N, m = Math.min(1, Math.min(t, 1 - t) * 5); q[i * 2 + 1] = main[i * 2 + 1] + (q[i * 2 + 1] - main[i * 2 + 1]) * m; } strand(q, w * 0.45, v + 9); }
-    strand(main, w, v); } },
-  { id: "flare", label: "Ground flare", variants: 1, frames: 6, res: 256, draw: (c, _v, f) => {      // where a bolt lands: a hot ball, a wide streak along the ground and short spikes; shrinks away
-    const k = [0.55, 1, 0.9, 0.62, 0.36, 0.16][Math.round(f * 5)];
-    c.shadowColor = B; c.shadowBlur = 40; c.globalAlpha = 0.75; fill(c, B, () => c.ellipse(0, 0, 0.8 * k, 0.03 * k + 0.006, 0, 0, TAU)); c.shadowBlur = 60; fill(c, B, () => circ(c, 0, 0, 0.13 * k)); c.globalAlpha = 1;
-    c.shadowBlur = 8; for (let i = 0; i < 9; i++) { const a = -Math.PI * (0.03 + 0.117 * i) + r1(5, i) * 0.2, d = (0.25 + r1(3, i) * 0.5) * k; fill(c, B, () => poly(c, [Math.cos(a - 0.03) * 0.05, Math.sin(a - 0.03) * 0.05, Math.cos(a) * d, Math.sin(a) * d, Math.cos(a + 0.03) * 0.05, Math.sin(a + 0.03) * 0.05])); }
-    c.shadowBlur = 0; c.shadowColor = L; c.shadowBlur = 18; fill(c, L, () => { c.ellipse(0, 0, 0.4 * k, 0.012 * k + 0.003, 0, 0, TAU); circ(c, 0, 0, 0.06 * k); }); c.shadowBlur = 0; } },
+  { id: "bolt", label: "Lightning bolt", variants: 2, frames: 9, res: 512, draw: (c, v, f) => {      // flies to the right (sky -> ground). 9 pictures: a dagger grows down (3), full hit with braided strands (2), thins (1), breaks from the top (3)
+    const k = Math.round(f * 8), sd = v * 7.3 + 1;
+    const y = (t: number, s2: number, amp: number) => (0.062 * Math.sin(t * 4.4 + s2) + 0.05 * Math.sin(t * 9.3 + s2 * 2.1) + 0.03 * Math.sin(t * 21 + s2 * 3.3) + 0.011 * Math.sin(t * 47 + s2) + 0.004 * Math.sin(t * 95 + s2 * 1.7)) * amp * Math.pow(Math.sin(Math.min(1, Math.max(0, t)) * Math.PI), 0.55);
+    const X = (t: number) => -0.96 + 1.92 * t;
+    // one piece of the bolt from t0 to t1 as a filled brush shape: its width changes along it
+    const piece = (t0: number, t1: number, wid: (u: number, t: number) => number, off: (t: number) => number, mul: number, col: string, blur: number, alpha = 1) => {
+      const M = Math.max(8, Math.round((t1 - t0) * 90)), up: number[] = [], dn: number[] = [];
+      for (let i = 0; i <= M; i++) { const u = i / M, t = t0 + (t1 - t0) * u, e = 0.004, px = X(t), py = y(t, sd, 1) + off(t), dx = X(t + e) - X(t - e), dy = y(t + e, sd, 1) + off(t + e) - y(t - e, sd, 1) - off(t - e), l = Math.hypot(dx, dy) || 1, w = Math.max(0.0012, wid(u, t) * mul); up.push(px - (dy / l) * w, py + (dx / l) * w); dn.unshift(px + (dy / l) * w, py - (dx / l) * w); }
+      c.save(); c.globalAlpha = alpha; c.shadowColor = col; c.shadowBlur = blur; c.fillStyle = col; c.beginPath(); c.moveTo(up[0], up[1]); for (let i = 2; i < up.length; i += 2) c.lineTo(up[i], up[i + 1]); for (let i = 0; i < dn.length; i += 2) c.lineTo(dn[i], dn[i + 1]); c.closePath(); c.fill(); c.restore(); };
+    const W = [0.016, 0.024, 0.034, 0.03, 0.036, 0.017, 0.011, 0.01, 0.008][k], lump = (t: number) => 1 + 0.22 * Math.sin(t * 19 + sd) + 0.1 * Math.sin(t * 43 + sd * 2);
+    const dagger = (u: number, t: number) => W * lump(t) * (0.25 + 0.75 * Math.pow(u, 0.8)) * Math.min(1, (1 - u) * 3.2) * Math.min(1, u * 14 + 0.25), full = (u: number, t: number) => W * lump(t) * Math.min(1, u * 16 + 0.3) * (0.8 + 0.3 * t), thin = (u: number, t: number) => W * lump(t) * Math.min(1, u * 9) * Math.min(1, (1 - u) * 9 + 0.5);
+    const P: [number, number][] = [[[0, 0.17]], [[0, 0.44]], [[0, 0.76]], [[0, 1]], [[0, 1]], [[0, 1]], [[0.05, 0.13], [0.3, 0.37], [0.45, 1]], [[0.6, 0.66], [0.72, 1]], [[0.93, 1]]][k] as [number, number][];
+    const wf = k < 3 ? dagger : k < 5 ? full : thin, zero = () => 0;
+    const all = (mul: number, col: string, blur: number, alpha: number) => {
+      for (const [a, b2] of P) piece(a, b2, wf, zero, mul, col, blur, alpha);
+      if (k >= 2 && k <= 5) for (let q = 0; q < (k === 5 ? 2 : 4); q++) {      // strands that leave the bolt and join it again
+        const a = 0.08 + r1(v + 3, q) * 0.5 * (k === 2 ? 0.6 : 1), len = 0.16 + r1(v + 4, q) * 0.22, b2 = Math.min(k === 2 ? 0.72 : 0.97, a + len), sg = q % 2 ? 1 : -1, amp = (0.022 + r1(v + 5, q) * 0.035) * sg;
+        piece(a, b2, (u) => W * 0.3 * Math.min(1, u * 6 + 0.2) * Math.min(1, (1 - u) * 6 + 0.2), (t) => amp * Math.sin(((t - a) / (b2 - a)) * Math.PI) * (1 + 0.35 * Math.sin(t * 60 + q)), mul, col, blur, alpha); } };
+    all(1.5, B, 60, 0.75); all(1.7, B, 14, 1); all(1, L, 4, 1);
+    if (k < 6) { c.save(); c.globalAlpha = 0.6; c.shadowColor = B; c.shadowBlur = 22; c.fillStyle = B; c.beginPath(); c.ellipse(-0.965, 0, 0.008, 0.07 * Math.min(1, 0.4 + k * 0.2), 0, 0, TAU); c.fill(); c.restore(); } } },
+  { id: "flare", label: "Ground flare", variants: 1, frames: 6, res: 512, draw: (c, _v, f) => {      // where a bolt lands: a soft bloom, a long streak along the ground and fine hairs of light; fades down
+    const k = [0.7, 1, 0.8, 0.5, 0.3, 0.14][Math.round(f * 5)];
+    // soft light: a gradient that fades to nothing (no hard disc)
+    const glow = (col: string, r: number, al: number, ry = r) => { c.save(); c.scale(1, ry / r); const g = c.createRadialGradient(0, 0, 0, 0, 0, r), rgb = col === L ? "255,0,0" : "0,255,0"; g.addColorStop(0, `rgba(${rgb},${al})`); g.addColorStop(0.35, `rgba(${rgb},${al * 0.45})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.restore(); };
+    glow(B, 0.5 * k, 0.55); glow(B, 0.24 * k, 0.8); glow(B, 0.98 * k, 0.8, 0.03 * k + 0.004);
+    c.lineCap = "round"; for (let i = 0; i < 44; i++) { const up = r1(7, i) < 0.75, a = up ? -Math.PI * (0.04 + 0.92 * r1(8, i)) : (r1(8, i) < 0.5 ? 0 : Math.PI) + (r1(9, i) - 0.5) * 0.16, d0 = 0.03 + r1(10, i) * 0.06, d1 = d0 + (0.04 + Math.pow(r1(11, i), 3) * 0.34) * k * (up ? 1 : 1.6);
+      c.save(); c.globalAlpha = 0.5 + 0.5 * r1(12, i); c.strokeStyle = i % 3 ? B : L; c.shadowColor = B; c.shadowBlur = 6; c.lineWidth = 0.002 + 0.003 * r1(13, i); c.beginPath(); c.moveTo(Math.cos(a) * d0, Math.sin(a) * d0); c.lineTo(Math.cos(a) * d1, Math.sin(a) * d1); c.stroke(); c.restore(); }
+    glow(L, 0.6 * k, 1, 0.012 * k + 0.002); glow(L, 0.13 * k, 1); } },
   { id: "crack", label: "Crack", variants: 3, frames: 6, res: 256, grow: 0.12, flip: true, draw: (c, v, f) => {      // cracks running out from the hit; grows fast, then stays
     c.lineCap = "round"; c.lineJoin = "round"; const n = 5 + v, grow = 0.25 + 0.75 * f;
     for (let i = 0; i < n; i++) { let a = (i / n) * TAU + r1(v, i) * 0.8, x = 0, y = 0; const len = (0.5 + r1(v, i + 20) * 0.45) * grow, st = 5, P: number[] = [0, 0];

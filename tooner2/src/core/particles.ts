@@ -331,6 +331,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       if (tw) { const z = 0.5 + 0.5 * Math.sin((tsec * twf * (0.7 + 0.6 * rnd(seed, id, 77)) + rnd(seed, id, 78)) * 6.283); o *= 1 - tw * (1 - z * z); }
     }
     if (flat && !(landed && ends)) sy *= 1 - flat;
+    if (mg) { sy *= 0.74 + 0.36 * rnd(seed, id, 83); ang = rnd(seed, id, 84) * 3.1416; }      // puffs are uneven ovals, each turned its own way
     if (o <= 0.003) continue;
     let cr: number, cg: number, cb: number;
     if (list?.length) { const c = list[Math.floor(rnd(seed, id, 79) * list.length) % list.length]; cr = c[0]; cg = c[1]; cb = c[2]; }
