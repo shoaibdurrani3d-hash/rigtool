@@ -1,0 +1,6 @@
+<canvas id=c></canvas><script type=module>
+import {Fluid} from "./fluid.js?1"; import {SC,PAINT,GLOW} from "./sc.js?1";
+window.go=async(name,W,H,frames,cols)=>{ const c=document.getElementById("c"); c.width=W;c.height=H; const F=new Fluid(c,W,H,4),s=SC[name],n=3; const N=(s.pre||0)+s.frames; const out=document.createElement("canvas"),k=.5; out.width=cols*W*k; out.height=Math.ceil(frames.length/cols)*H*k; const x=out.getContext("2d"); let i=0; const t0=performance.now();
+ for(let f=0;f<N&&i<frames.length;f++){ for(let j=0;j<n;j++) F.step(1/24/n,s); if(f-(s.pre||0)===frames[i]){ F.smooth(s.blur||2.2); F.run(GLOW(s),F.g1,{d:F.sm}); F.gl.bindTexture(F.gl.TEXTURE_2D,F.g1.t); F.gl.generateMipmap(F.gl.TEXTURE_2D); F.run(PAINT(s),F.f,{d:F.sm}); F.run(`uniform sampler2D a,g; void main(){ vec3 G=vec3(0.); for(int i=2;i<8;i++) G+=textureLod(g,uv,float(i)).rgb*(i<4?.10:.16); vec3 c=texture(a,uv).rgb; c=1.-(1.-c)*(1.-clamp(G,0.,1.)); o=vec4(c,1.); }`,null,{a:F.f,g:F.g1}); x.drawImage(c,(i%cols)*W*k,Math.floor(i/cols)*H*k,W*k,H*k); i++; if(window.big===f-(s.pre||0)) window.bigU=c.toDataURL(); } if(f%4===3) { F.gl.finish(); await new Promise(r=>setTimeout(r)); } }
+ return [out.toDataURL(),Math.round(performance.now()-t0)]; }; window.ok=1;
+</script>

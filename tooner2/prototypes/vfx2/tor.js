@@ -1,0 +1,22 @@
+import {G} from "./gl.js?1";
+// fire / ice whirl: three spinning shells of streaked flow, dark torn shreds, a swirl on the floor, strong light
+const FS=`uniform vec3 k0,k1,k2,k3,dk; uniform float cx,gy;
+float R(float y){ return .055+.075*smoothstep(-.02,.75,y)+.12*exp(-y*16.)+.018*sin(y*13.+T*1.5); }
+float cxA(float y){ return cx+.030*sin(y*4.2-T*1.3)*smoothstep(0.,.5,y); }
+// streaks: stretched along the turn, pulled into threads by warping
+float flow(vec2 p,float s,out float th){ vec2 w=vec2(fb(p*vec2(1.2,2.6)+s),fb(p*vec2(1.2,2.6)+s+31.)); p+=(w-.5)*vec2(1.5,.62); float a=fb(p*vec2(1.6,7.)+s); float b=1.-abs(2.*vn(p*vec2(2.2,15.)+s*3.)-1.); float c=1.-abs(2.*vn(p*vec2(4.5,34.)+s*5.)-1.); th=pow(b,5.)*.8+pow(c,7.)*.55; return a; }
+void main(){ vec2 q=vec2(uv.x*asp,uv.y); vec4 S=vec4(0.); float y=q.y-gy; vec3 L=vec3(0.); float A=0.;
+ // floor swirl
+ vec2 f=vec2(q.x-cx,(q.y-gy)*3.6); float r=length(f); { float an=atan(f.y,f.x); float sp=an+log(max(r,.02))*2.3+T*3.; float th; float a=flow(vec2(sp*1.27+ (sin(sp)*.0),log(max(r,.02))*1.6+T*.35),4.,th); vec2 cs=vec2(cos(sp),sin(sp)); a=mix(a,fb(cs*2.2+vec2(log(r)*3.,0.)),.6); float m=smoothstep(.62,.10,r+(a-.5)*.35); vec3 c=mix(k3,k2,smoothstep(.25,.5,a)); c=mix(c,k1,smoothstep(.45,.68,a+.25*exp(-r*6.))); c+=k0*th*.75*m; c+=k1*exp(-r*r*22.)*.9; L=c*m; A=m*.92; float dr=smoothstep(.66,.70,vn(cs*3.+vec2(log(r)*7.,3.)))*smoothstep(.5,.2,r)*smoothstep(.08,.16,r); L=mix(L,dk,dr*.7); }
+ // the whirl, back to front
+ float cc=cxA(y); for(int i=0;i<4;i++){ float fi=float(i),rr=R(y)*(1.22-.17*fi)*(1.+.10*sin(y*31.+fi*2.+T*7.)); float x=(q.x-cc)/rr; float ed=1.-abs(x); if(y<-.012||ed<-.35) continue; float back=i==0?-1.:1.; float an=asin(clamp(x,-1.,1.))*back; float tl=x*.030*back; vec2 p=vec2(an*.95-T*(2.6+.6*fi)*1.,(y+tl-(.018*cos(an)))*4.6-T*.55+fi*7.); float th,a=flow(p,fi*11.+2.,th);
+  float cov=smoothstep(.0,.34,ed+(a-.5)*1.25)*smoothstep(-.012,.02,y); vec3 c=mix(k3,k2,smoothstep(.26,.46,a)); c=mix(c,k1,smoothstep(.46,.62,a+.10*ed)); c=mix(c,k0,smoothstep(.66,.84,a+.10*ed)); c+=k0*th*(.35+.5*ed); float al=cov*smoothstep(.18,.42,a+.18*ed)*(i==0?.6:.85); L=mix(L,c*(i==0?.6:1.12),al); A=max(A,al);
+  // torn dark shreds riding outside
+  float x2=(q.x-cc)/(R(y)*(1.55-.16*fi)); float an2=asin(clamp(x2,-1.,1.))*back; vec2 p2=vec2(an2*.62-T*(3.1+.5*fi),(y+x2*.05*back)*11.-T*.5+fi*3.); p2+=(vec2(fb(p2*vec2(1.,2.)+fi),fb(p2*vec2(1.,2.)+fi+9.))-.5)*vec2(.8,.6); float s=vn(p2*vec2(1.0,2.9)+fi*17.)*.86+.14*vn(p2*vec2(5.,16.)); float sh=smoothstep(.70,.715,s)*step(abs(x2),1.)*smoothstep(.02,.09,y); L=mix(L,dk*(1.+.5*k3),sh*.96); A=max(A,sh); if(sh>.0) L+=k2*smoothstep(.74,.70,s)*sh*.45; }
+ o=vec4(L*1.,A); }`;
+const P={fire:{k0:[1.5,1.25,.55],k1:[1.35,.66,.12],k2:[1.02,.28,.05],k3:[.55,.09,.04],dk:[.13,.03,.045]},ice:{k0:[.95,1.35,1.6],k1:[.22,.72,1.4],k2:[.07,.32,1.1],k3:[.03,.10,.58],dk:[.02,.035,.16]}};
+export class Scene{ constructor(c,W,H){ const g=this.g=new G(c,W,H); this.a=g.tex(W,H); this.b=g.tex(W,H); this.s=g.tex(W,H); }
+ render(t){ const g=this.g; g.full(FS,this.a,{T:t,cx:.42,gy:.27,...P.fire}); g.full(FS,this.b,{T:t+3.7,cx:1.36,gy:.27,...P.ice}); g.full(`uniform sampler2D a,b; void main(){ vec4 A=texture(a,uv),B=texture(b,uv); vec2 q=vec2(uv.x*asp,uv.y); vec3 bg=mix(hx(0x3b3d42),hx(0x23252b),smoothstep(.2,.9,uv.y)); float ck=step(.5,fract(q.x*3.4))==step(.5,fract(q.y*3.4))?1.:0.; bg*=uv.y>.33?1.+.10*ck:.85; vec3 c=bg; c=mix(c,B.rgb,B.a); c=mix(c,A.rgb,A.a); // sparks
+   for(int i=0;i<46;i++){ float f=float(i),p=fract(h1(f+3.)+T*(.25+.4*h1(f+5.))),sd=i%2==0?.42:1.36; vec2 s=vec2(sd+(h1(f+9.)-.5)*.75+.05*sin(p*9.+f),.27+p*.7*h1(f+2.)); float d=length(q-s); vec3 k=i%2==0?vec3(1.6,.8,.25):vec3(.7,1.1,1.6); c+=k*smoothstep(.0032*(1.-p),.0,d); } o=vec4(c,1.); }`,this.s,{a:this.a,b:this.b,T:t});
+  g.b??=g.tex(g.W>>1,g.H>>1,true); g.full(`uniform sampler2D s; void main(){ vec3 c=texture(s,uv).rgb; o=vec4(max(c-.75,0.)*1.2,1.); }`,g.b,{s:this.s}); g.mip(g.b);
+  g.full(`uniform sampler2D a,b; void main(){ vec2 q=vec2(uv.x*asp,uv.y); vec3 G=vec3(0.); for(int i=1;i<8;i++) G+=textureLod(b,uv,float(i)).rgb*(i<4?.10:.20); vec3 c=texture(a,uv).rgb; float w=exp(-pow((q.x-.42)*1.7,2.)),z=exp(-pow((q.x-1.36)*1.7,2.)); float v=exp(-abs(uv.y-.3)*2.2); c+=c*(vec3(1.5,.55,.2)*w+vec3(.2,.55,1.6)*z)*v*.7+(vec3(.20,.055,.012)*w+vec3(.012,.05,.22)*z)*v*.7; c+=G; c=1.-exp(-c*1.12); c=pow(c,vec3(1.12)); o=vec4(c,1.); }`,null,{a:this.s,b:g.b}); } }
