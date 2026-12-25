@@ -162,7 +162,8 @@ export function mountTurn(root, ctx) {
     svg.innerHTML = `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${tk.hx.map((v, i) => `${X(i)},${17 - (v / R()) * 15}`).join(" ")}"/><polyline fill="none" stroke="#ffd88a" stroke-width="1.5" points="${tk.hy.map((v, i) => `${X(i)},${17 - v * 15}`).join(" ")}"/>`;
   }
   function drawCards(force) {
-    const t = T(), k = src.key() + masked, show = () => el.querySelector(".tcard.on")?.scrollIntoView({ block: "nearest", inline: "center" }); if (!force && k === cardsKey) { el.querySelectorAll(".tcard").forEach((c) => c.classList.toggle("on", c.dataset.k === key)); show(); return; } const at = $("#fc-tcards").scrollLeft; cardsKey = k;
+    // the picked card goes to the middle of the strip (only the strip moves: scrollIntoView could also scroll the window around it)
+    const t = T(), k = src.key() + masked, show = () => { const c = el.querySelector(".tcard.on"), bx = $("#fc-tcards"); if (!c || !bx) return; const r = c.getBoundingClientRect(), q = bx.getBoundingClientRect(); bx.scrollLeft += r.left + r.width / 2 - (q.left + q.width / 2); }; if (!force && k === cardsKey) { el.querySelectorAll(".tcard").forEach((c) => c.classList.toggle("on", c.dataset.k === key)); show(); return; } const at = $("#fc-tcards").scrollLeft; cardsKey = k;
     const pts = padPoints(t.layout).slice().sort((a, b) => b[1] - a[1] || a[0] - b[0]), box = $("#fc-tcards"); clearTimeout(cardsTimer);
     box.innerHTML = pts.map(([x, y]) => { const kk = pkey(x, y); return `<button class="tcard${kk === key ? " on" : ""}" data-k="${kk}"><div class="ci" style="width:80px;height:88px"></div><span>${pointName(t, x, y)}</span>${t.ed?.[kk]?.length ? '<b class="ed">✎</b>' : ""}</button>`; }).join("");
     box.scrollLeft = at; box.querySelectorAll(".tcard").forEach((c) => (c.onclick = () => selectPoint(c.dataset.k))); show();
