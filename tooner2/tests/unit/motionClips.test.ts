@@ -7,7 +7,7 @@ import { applyMotion3D, M3_DEFAULT, type M3Opts } from "../../src/core/motion3d"
 import { toLib3D } from "../../src/core/lib3d";
 import type { MotionLib } from "../../src/core/motionLib";
 import { addLayeredCharacter, CHAR_EXAMPLES } from "../fixtures/charExamples";
-import { breakMClip, edgeMClip, FIX, fixFrames, mclipsOf, mend, putMClips, setMClip } from "../../src/core/motionClips";
+import { breakMClip, edgeMClip, FIX, fixFrames, mclipsOf, mend, ownAt, putMClips, setMClip } from "../../src/core/motionClips";
 import { alignClips, bakeMClip, collectMClips, flattenMClip, settleClips } from "../../src/core/motionClipOps";
 import { rigOf, setRigProp } from "../../src/core/rig";
 import { ends } from "../../src/core/motion3d";
@@ -78,5 +78,18 @@ describe("3D-4 motion clips", () => {
     const w = cl[1], mid = w.at + 10, n = applyPose(s, mid).nodes[id], plain = applyPose({ ...s, anim: { ...s.anim!, tracks: {} } }, mid).nodes[id];
     expect(Number(getProp(n, "rig.r.faL")) - Number(getProp(plain, "rig.r.faL"))).toBeCloseTo(95, 3);
     expect(Number(getProp(applyPose(s, mend(cl[2]) - 1).nodes[id], "rig.r.faL"))).toBeCloseTo(Number(getProp(applyPose({ ...s, anim: { ...s.anim!, tracks: {} } }, mend(cl[2]) - 1).nodes[id], "rig.r.faL")), 3);
+  });
+  it("Time Warp: the clip's own time runs on a curve - the first and last frame stay, the middle moves; Flatten keeps it; Break takes it off", () => {
+    const b = ben(), clip = clipOn(b.s, b.id, "walk"), c = mclipsOf(clip, b.id)[0], last = mend(c) - 1;
+    const warped = setMClip(clip, c.id, { tw: "accelerate", tws: 0.5 }), w = mclipsOf(warped, b.id)[0];
+    expect(ownAt(w, c.at)).toEqual(ownAt(c, c.at)); expect(ownAt(w, last)![0]).toBeCloseTo(ownAt(c, last)![0], 6); expect(ownAt(w, last)![1]).toBe(ownAt(c, last)![1]);
+    expect(near(vals(warped, b.id, 0), vals(clip, b.id, 0))).toBe(true); expect(near(vals(warped, b.id, last), vals(clip, b.id, last))).toBe(true);
+    const lin = (q: typeof c, f: number) => { const o = ownAt(q, f)!; return o[0] - q.off + o[1] * q.len; };      // own frames played so far
+    expect(lin(w, 12)).toBeLessThan(lin(c, 12) - 3);      // Accelerate: a slow start
+    for (let f = c.at + 1; f <= last; f++) expect(lin(w, f)).toBeGreaterThanOrEqual(lin(w, f - 1) - 1e-9);      // never backwards
+    expect(near(vals(warped, b.id, 12), vals(clip, b.id, 12))).toBe(false);
+    const flat = flattenMClip(warped, w.id); expect(mclipsOf(flat, b.id).length).toBe(0); expect(near(vals(flat, b.id, 12), vals(warped, b.id, 12), 0.05)).toBe(true);
+    const br = mclipsOf(breakMClip(warped, w.id, 20), b.id); expect(br.length).toBe(2); expect(br.every((q) => q.tw === undefined)).toBe(true);
+    expect(ownAt(setMClip(clip, c.id, { tw: "linear" }) && { ...c, tw: "linear" as const }, 12)).toEqual(ownAt(c, 12));      // Linear = off
   });
 });

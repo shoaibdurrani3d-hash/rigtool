@@ -1,4 +1,4 @@
-// Animate mode on a builder character (2026-12-26): P = the Motion Key Editor poses ITS bones (hand drag = IK, the hand stays under the
+// Animate mode on a builder character (2026-12-25): P = the Motion Key Editor poses ITS bones (hand drag = IK, the hand stays under the
 // pointer, keys at the playhead + frame 0 as it was), the 2D Motion Key Editor window opens, the Sprite Editor keys a hand drawing, a tap on
 // Space plays / pauses, and the Head Turn gizmo's key is what was dragged (not doubled in Setup).
 const {chromium}=require('playwright');(async()=>{const URL=process.env.URL||'http://localhost:5200/';const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:1824,height:1080}});let errs=0;p.on('pageerror',e=>{errs++;console.log('ERR',e.message.slice(0,300))});p.on('console',m=>{if(m.type()==='error'){errs++;console.log('CON',m.text().slice(0,200))}});

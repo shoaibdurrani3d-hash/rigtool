@@ -24,6 +24,7 @@ export interface MClip {
   pre?: Record<string, number>; t0?: { x: number; y: number; sx: number; sy: number };      // the character before the clip (pose, place)
   src: MSrc; o?: import("./motion3d").M3Opts;      // what it was made from + the Import 3D Motion settings (to open it again)
   blendIn?: number; curve?: MCurve; strength?: number;      // join with the clip before
+  tw?: MCurve; tws?: number;      // Time Warp (Cartoon Animator): the clip's own time runs on this curve from its first to its last frame (linear / unset = even); tws = strength
   align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
   cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
   pin?: 1;      // MP-1: a Motion Pilot take - its place (ax / ay) and size are its own (never re-aligned), it does not crossfade over an overlap
@@ -59,7 +60,9 @@ export const byTime = (l: MClip[]) => [...l].sort((a, b) => a.at - b.at);
 // own time at a timeline frame (null = outside the clip): [own frame, pass]
 export function ownAt(c: MClip, f: number): [number, number] | null {
   if (f < c.at || f >= mend(c)) return null;
-  const u = (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1), L = Math.max(1e-6, c.len), k = Math.floor(u / L + 1e-9);
+  let u = (c.u0 ?? 0) + (f - c.at) * (c.speed ?? 1); const L = Math.max(1e-6, c.len);
+  if (c.tw && c.tw !== "linear") { const n = mend(c) - 1 - c.at; if (n > 0) { const tot = n * (c.speed ?? 1); u = (c.u0 ?? 0) + Math.max(0, Math.min(1, curveAt((f - c.at) / n, c.tw, c.tws ?? 0.5))) * tot; } }      // Time Warp: the first and the last frame stay where they are
+  const k = Math.floor(u / L + 1e-9);
   const r: [number, number] = k > 0 && u - k * L < 1e-9 ? [c.off + L, k - 1] : [c.off + Math.min(L, Math.max(0, u - k * L)), k];      // the seam between passes: the pass that ends (as one long bake has it)
   if (c.rev) r[0] = c.off + L - (r[0] - c.off);      // 0.6 Reverse
   return r;
@@ -170,7 +173,7 @@ export function camTurn(list: MClip[], f: number, camKeys: Key[] | undefined): n
 export function breakMClip(s: Scene, id: string, f: number): Scene {
   const c = mclipsOf(s).find((q) => q.id === id); if (!c || f <= c.at || f >= mend(c)) return s;
   const sp = c.speed ?? 1, du = (f - c.at) * sp, L = Math.max(1e-6, c.len), all = c.loop ?? 1;
-  const A: MClip = { ...c, loop: du / L }, B: MClip = { ...c, id: newMClipId(), name: c.name.replace(/ \(\d+\)$/, "") + " (2)", at: f, u0: (c.u0 ?? 0) + du, loop: all - du / L, blendIn: undefined, align: "off", ax: c.ax, ay: c.ay, av: c.av, cam: undefined };
+  const A: MClip = { ...c, loop: du / L, tw: undefined, tws: undefined }, B: MClip = { ...c, tw: undefined, tws: undefined, id: newMClipId(), name: c.name.replace(/ \(\d+\)$/, "") + " (2)", at: f, u0: (c.u0 ?? 0) + du, loop: all - du / L, blendIn: undefined, align: "off", ax: c.ax, ay: c.ay, av: c.av, cam: undefined };
   return putMClips(s, mclipsOf(s).flatMap((q) => (q.id === id ? [A, B] : [q])));
 }
 // drag the right edge: loop (more / fewer passes, any frame) or speed (the same passes in fewer / more frames); left edge = trim the start
