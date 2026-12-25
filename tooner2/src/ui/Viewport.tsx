@@ -18,7 +18,8 @@ import { affApply, geomBox, strokePad, worldAff } from "../core/geom";
 import type { Scene, SceneNode, ShapeNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { activeMode } from "../modes/registry";
-import { hitTest, inBox } from "./hit";
+import { hitTest, inBox, fxMarks } from "./hit";
+import { drawFxMarks } from "./vfxTools";
 import { pickIds, setHover, usePick } from "./pick";
 import { pathOf } from "../core/geom";
 import { charOf } from "../core/rig";
@@ -179,7 +180,8 @@ export default function Viewport() {
       { const hn = th?.hint?.() ?? ""; live.toolHint = hn; void hintRef; }      // P1: the tool's hint line
       const fxOn = !toolRef.current && !s.playing && hasFx(sc);      // FX layer pins (Select tool)
       const hov = usePick.getState().hover.filter((q) => !s.selection.includes(q) && sc.nodes[q]);
-      const need = hov.length > 0 || meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
+      const fxM = fxMarks.on && !s.playing;
+      const need = fxM || hov.length > 0 || meshView.on || useStudio.getState().on || fxOn || s.selection.length > 0 || d0?.kind === "marquee" || busy || !!snapRef.hit || (s.timeline && !!sc.mods?.length);
       if (!need && !had) return;
       had = need;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
@@ -217,6 +219,7 @@ export default function Viewport() {
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
       if (meshView.on) drawMeshGrids(x, px, sc, (id) => inCreate(sc, id));      // Create / Views: only this character's grids (a clean slate)
       studioOverlay(x, px, sc); createOverlay(x, px, sc, v, h);
+      if (fxM) drawFxMarks(x, px, sc, s.selection);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);

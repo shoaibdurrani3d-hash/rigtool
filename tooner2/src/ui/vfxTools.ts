@@ -1,0 +1,95 @@
+// VFX mode's canvas tools (F1): ✦ Place effect (click = the chosen effect there, drag a mark = move that effect) and 🖱 Cursor paint
+// (press and drag while the timeline runs: the effect comes out of the cursor and the path is kept). Marks = where the effects stand.
+import { create } from "zustand";
+import { newAnim } from "../core/anim";
+import { updateNodes } from "../core/doc";
+import { affApply, affInv, camAff, worldAff } from "../core/geom";
+import { fxLayers, fxNodes, unpackFx, type FxPack } from "../core/fxScene";
+import { linkTargets, linkTo } from "../core/link";
+import { addEmitter, presetOf } from "../core/particlePresets";
+import { emitOf, setEmit } from "../core/particles";
+import { addSfx, setSfx, sfxPreset } from "../core/shaderFx";
+import type { Id, Scene } from "../core/types";
+import { hitTest } from "./hit";
+import { parentMap } from "./motionRecord";
+import { presetsOf } from "./presetStore";
+import { useApp } from "./store";
+import type { Ptr, ToolHandler } from "./tools";
+
+const S = () => useApp.getState();
+// pick = the card chosen in the library ("mine:<id>" = one of your own); stick = placed effects follow the object they were put on
+export const useVfx = create<{ pick: string; stick: boolean; layer: Id | null }>(() => ({ pick: "comet", stick: false, layer: null }));
+export const pickName = (id: string) => id.startsWith("mine:") ? presetsOf("vfx").find((p) => p.id === id.slice(5))?.name ?? "effect" : presetOf(id)?.label ?? sfxPreset(id)?.label ?? id;
+const rootOf = (s: Scene, id: Id) => { let q = id; while (s.nodes[q]?.parent) q = s.nodes[q].parent!; return q; };
+
+// put the effect in the scene (at = the click; none = where that effect usually goes), select it and let it play
+export function putEffect(pick: string, at?: [number, number], onto?: Id | null): Id | null {
+  const s = S(), sc: Scene = { ...s.doc.scene, anim: s.doc.scene.anim ?? newAnim() }, sx = sfxPreset(pick); let r: { scene: Scene; id: Id };
+  if (sx?.aura) {      // an aura goes ON something
+    const id = onto ?? s.selection[0]; if (!id || !sc.nodes[id]) { s.say(`${sx.label}: select an object or a character first (or drag the card onto it)`); return null; }
+    let top = id; for (let q = sc.nodes[id]; q?.parent; q = sc.nodes[q.parent]) if ((sc.nodes[q.parent]?.extra as { rig?: unknown } | undefined)?.rig) top = q.parent;      // a part of a character = the whole character
+    r = { scene: setSfx(sc, top, pick), id: top };
+  } else if (pick.startsWith("mine:")) { const p = presetsOf<FxPack>("vfx").find((q) => q.id === pick.slice(5)); if (!p) return null; r = unpackFx(sc, p.data, at, p.name); }
+  else if (sx) r = addSfx(sc, pick, at ?? [sc.frame.w / 2, sc.frame.h * 0.75]);
+  else r = addEmitter(sc, pick, at);
+  let out = r.scene; if (onto && !sx?.aura) { const T = linkTargets(out, r.id), root = rootOf(out, onto), t = T.find((q) => q.id === onto || rootOf(out, q.id) === root); if (t) out = linkTo(out, r.id, t.id, s.frame) ?? out; }
+  s.setScene(out, "Add effect: " + pickName(pick)); s.select([r.id]); useVfx.setState({ pick, layer: null });
+  useApp.setState({ timeline: true, playing: true }); s.say(`${pickName(pick)} added${onto && !sx?.aura ? " (it follows the object)" : ""}: K = play / stop`); return r.id;
+}
+const origin = (s: Scene, id: Id) => { const m = worldAff(s, s.nodes[id]); return [m[4], m[5]] as const; };
+export function drawFxMarks(x: CanvasRenderingContext2D, px: number, s: Scene, sel: Id[]) {
+  const on = new Set(sel.flatMap((id) => fxLayers(s, id)?.list ?? []));
+  x.save(); x.textAlign = "center"; x.textBaseline = "middle"; x.font = `${11 * px}px system-ui, sans-serif`;
+  for (const n of fxNodes(s)) { const [a, b] = origin(s, n.id), hot = on.has(n.id); x.beginPath(); x.arc(a, b, 9 * px, 0, Math.PI * 2); x.fillStyle = hot ? "#2f6fd0" : "rgba(24,28,38,0.82)"; x.fill(); x.lineWidth = 1.5 * px; x.strokeStyle = hot ? "#fff" : "#4da3ff"; x.stroke(); x.fillStyle = "#fff"; x.fillText("✦", a, b + 0.5 * px); }
+  x.restore();
+}
+const markAt = (s: Scene, p: Ptr): Id | null => { let best: Id | null = null, d = 13 / p.zoom; for (const n of fxNodes(s)) { const [a, b] = origin(s, n.id), q = Math.hypot(p.wx - a, p.wy - b); if (q < d) { d = q; best = n.id; } } return best; };
+const label = (x: CanvasRenderingContext2D, px: number, t: string, p: Ptr) => { x.save(); x.font = `${12 * px}px system-ui, sans-serif`; const w = x.measureText(t).width; x.fillStyle = "rgba(20,30,50,0.85)"; x.fillRect(p.wx + 12 * px, p.wy - 24 * px, w + 10 * px, 19 * px); x.fillStyle = "#fff"; x.fillText(t, p.wx + 17 * px, p.wy - 10 * px); x.restore(); };
+
+export function placeFxTool(): ToolHandler {
+  let hover: Ptr | null = null, drag: { id: Id; base: Scene; wx: number; wy: number; moved: boolean } | null = null;
+  return {
+    down(p) {
+      const s = S(), hit = markAt(s.doc.scene, p);
+      if (hit) { const L = fxLayers(s.doc.scene, hit)!; s.select([L.top]); useVfx.setState({ layer: hit }); drag = { id: L.top, base: s.doc.scene, wx: p.wx, wy: p.wy, moved: false }; return; }
+      const v = useVfx.getState(), under = v.stick || sfxPreset(v.pick)?.aura ? hitTest(s.doc.scene, p.wx, p.wy, 4 / p.zoom) : null; putEffect(v.pick, [p.wx, p.wy], under);
+    },
+    move(p) {
+      hover = p; if (!drag) return; const n = drag.base.nodes[drag.id], inv = affInv(parentMap(drag.base, n)), a = affApply(inv, drag.wx, drag.wy), b = affApply(inv, p.wx, p.wy); drag.moved = true;
+      S().preview(updateNodes(drag.base, [drag.id], (q) => ({ ...q, t: { ...q.t, x: q.t.x + b[0] - a[0], y: q.t.y + b[1] - a[1] } })));
+    },
+    up() { if (drag?.moved) S().commitFrom(drag.base, "Move effect"); drag = null; },
+    overlay(x, px) { if (hover && !drag) { const s = S(), m = s.playing ? null : markAt(s.doc.scene, hover); label(x, px, m ? `Drag: move ${s.doc.scene.nodes[m].name}` : `Click: ${pickName(useVfx.getState().pick)}`, hover); } },
+    busy: () => !!hover, cancel() { if (drag) S().preview(drag.base); drag = null; hover = null; },
+  };
+}
+
+// 🖱 Cursor paint: the selected particle effect (or the chosen one) comes out of the cursor while the timeline runs
+export function cursorFxTool(): ToolHandler {
+  let hover: Ptr | null = null, rec: { id: Id; orig: Scene; f0: number; t0: number; cur: number[]; raf: number; last: Ptr; depth: number } | null = null;
+  const fNow = () => rec!.f0 + ((performance.now() - rec!.t0) / 1000) * (S().doc.scene.anim?.fps ?? 24);
+  const add = (on: number) => {
+    const s = S(), sc = s.doc.scene, f = rec!.cur.length ? fNow() : rec!.f0, [x, y] = affApply(affInv(camAff(sc.camera, sc.frame.w, sc.frame.h, rec!.depth)), rec!.last.wx, rec!.last.wy); if (rec!.cur.length && f <= rec!.cur[rec!.cur.length - 4]) return;
+    rec!.cur = [...rec!.cur, f, Math.round(x * 10) / 10, Math.round(y * 10) / 10, on]; const fi = Math.floor(f);
+    s.preview({ ...sc, anim: { ...sc.anim!, frames: Math.max(sc.anim!.frames, fi) }, nodes: { ...sc.nodes, [rec!.id]: setEmit(sc.nodes[rec!.id], { cur: rec!.cur }, { zone: "cursor" }) } }); if (fi !== s.frame) S().setFrame(fi);
+  };
+  const step = () => { if (!rec) return; add(1); rec.raf = requestAnimationFrame(step); };
+  return {
+    down(p) {
+      const s = S(); let sc = s.doc.scene; const L = fxLayers(sc, s.selection[0]); let id = [useVfx.getState().layer, ...(L?.list ?? [])].find((q): q is Id => !!q && !!L?.list.includes(q) && !!emitOf(sc.nodes[q])) ?? null;
+      const orig = sc; if (!id) { const q = presetOf(useVfx.getState().pick), r = addEmitter({ ...sc, anim: sc.anim ?? newAnim() }, q && !q.also && !q.sfx && !q.p.ribbon ? q.id : "sparks", [p.wx, p.wy]); sc = r.scene; id = r.id; }
+      useApp.setState({ timeline: true, playing: false }); if (!sc.anim) sc = { ...sc, anim: newAnim() };
+      const e = emitOf(sc.nodes[id])!; s.preview({ ...sc, nodes: { ...sc.nodes, [id]: setEmit(sc.nodes[id], {}, { ...(e.p.mode === "burst" ? { mode: "flow", rate: Number(e.p.rate) || 80 } : {}), ...(e.p.ribbon ? { ribbon: false, rate: 80 } : {}), pre: 0 }) } });
+      rec = { id, orig, f0: s.frame, t0: performance.now(), cur: [], raf: 0, last: p, depth: sc.nodes[id].depth }; step();
+    },
+    move(p) { hover = p; if (rec) rec.last = p; },
+    up(p) {
+      if (!rec) return; cancelAnimationFrame(rec.raf); rec.last = p; add(0); const r = rec; rec = null;
+      if (r.cur.length < 12) { S().preview(r.orig); S().setFrame(r.f0); S().say("Cursor paint: hold the mouse button and move"); return; }
+      S().commitFrom(r.orig, "Cursor paint"); S().select([r.id]); useVfx.setState({ layer: r.id }); S().setFrame(r.f0); S().say(`Cursor path kept: frame ${r.f0} to ${Math.floor(r.cur[r.cur.length - 4])}. K = play it`);
+    },
+    key(e) { if (e.key === "Escape" && rec) { cancelAnimationFrame(rec.raf); const r = rec; rec = null; S().preview(r.orig); S().setFrame(r.f0); return true; } return false; },
+    overlay(x, px) { if (hover) label(x, px, rec ? `REC frame ${Math.floor(fNow())}` : "Press and drag: the effect comes out of the cursor", hover); },
+    busy: () => !!hover, cancel() { if (rec) { cancelAnimationFrame(rec.raf); S().preview(rec.orig); rec = null; } hover = null; },
+  };
+}

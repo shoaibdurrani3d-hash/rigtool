@@ -3,6 +3,8 @@
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
+import { EM_BY } from "../core/particles";
+import { SFX_BY } from "../core/shaderFx";
 import { GuideButton } from "./guideView";
 import { FEAT_LABEL } from "../core/faceSetup";
 import { wm } from "./editorWindows";
@@ -140,9 +142,11 @@ const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = fa
   const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
   if (n.kind === "group" && n.children.length > 1 && (isBoneChar(n) || s?.anim?.tracks[n.id]?.[ORDER]?.length)) base.push({ id: ORDER, label: "⧉ Layer order", kind: "order" });      // P6 (CTA Motion Key Editor › Layer)
   const fbc: PRow[] = !rig.length && s && mclipsOf(s, n.id).length ? [{ id: "mclip", label: "🎥 Motion", kind: "mclip", group: "Motion" }] : [];      // 3D-B: a free-bone character's 3D motion clips
+  { const tr = s?.anim?.tracks[n.id] ?? {}; for (const k of Object.keys(tr)) if ((k.startsWith("em.") || k.startsWith("sx.")) && tr[k].length) base.push({ id: k, label: fxLabel(k), kind: typeof tr[k][0].v === "string" ? "color" : "num", step: 0.01 }); }      // F1: an effect's animated settings
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : [...fbc, ...base];
 };
-export const propLabel = (p: string) => PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
+const fxLabel = (k: string) => "✦ " + (k.startsWith("em.") ? EM_BY.get(k.slice(3))?.label : SFX_BY.get(k.split(".")[2])?.label);
+export const propLabel = (p: string) => p.startsWith("em.") || p.startsWith("sx.") ? fxLabel(p) : PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
 
 export function Timeline() {
   const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection), ghosts = useApp((s) => s.ghosts);

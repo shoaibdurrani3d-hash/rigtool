@@ -3,6 +3,11 @@ import { affApply, geomBox, pathOf, strokePad, worldAff, type Box } from "../cor
 import { drawOrder, isLocked } from "../core/doc";
 import type { Id, Scene, ShapeNode } from "../core/types";
 import { inCreate } from "./createState";
+import { emitOf } from "../core/particles";
+import { sfxOf } from "../core/shaderFx";
+
+// VFX mode: an effect has no drawing to click on, so its ✦ mark picks it (on = the mode is open)
+export const fxMarks = { on: false };
 
 let ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null;
 const c2d = () => (ctx ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1).getContext("2d")! : document.createElement("canvas").getContext("2d")!);
@@ -22,6 +27,7 @@ export function hitTest(s: Scene, x: number, y: number, tol = 0): Id | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const n = list[i];
     if (isLocked(s, n.id) || !inCreate(s, n.id)) continue;
+    if (fxMarks.on && (emitOf(n) || sfxOf(n)?.hide)) { const q = worldAff(s, n); if (Math.hypot(x - q[4], y - q[5]) <= tol * 3) return n.id; }
     const b = worldBox(s, n);
     if (x < b.x0 - tol || x > b.x1 + tol || y < b.y0 - tol || y > b.y1 + tol) continue;
     const m = worldAff(s, n), p = pathFor(n);
