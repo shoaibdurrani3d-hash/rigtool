@@ -84,7 +84,7 @@ export function TurnWindow() { const id = useTurnWindow((q) => q.id), there = us
 function Win({ id }: { id: Id }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const host = box.current!, sh = host.shadowRoot ?? host.attachShadow({ mode: "open" }); sh.innerHTML = `<style>${FC_CSS}${TURN_CSS}.tw-look{color:var(--mut);font-size:12px}.tw-hl{display:flex;margin-right:10px}.tw-hl button{white-space:nowrap;min-width:64px}.fcx #fc-tstage{background:#262932}</style><div class="fcx">${HEAD}</div>`;
+    const host = box.current!, sh = host.shadowRoot ?? host.attachShadow({ mode: "open" }); sh.innerHTML = `<style>${FC_CSS}${TURN_CSS}.tw-look{color:var(--mut);font-size:12px}.tw-hl{display:flex;margin-right:10px}.fcx .tw-hl button{white-space:nowrap;min-width:72px;padding-left:4px;padding-right:4px}.fcx #fc-tstage{background:#262932}</style><div class="fcx">${HEAD}</div>`;
     const root = sh.querySelector(".fcx") as HTMLElement, q = <E extends HTMLElement>(s: string) => root.querySelector<E>(s)!; let n = 0, made = Math.random().toString(36).slice(2, 7);
     const src = rigSource(id, () => made + n), ui = mountTurn(root, { src, push: () => { n++; }, guide: () => openGuide("ch-turn360") });
     q("[data-tw-name]").textContent = S().doc.scene.nodes[id]?.name ?? "";

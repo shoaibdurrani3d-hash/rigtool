@@ -417,7 +417,8 @@ export function nameOrder(get: (id: Id) => SceneNode | undefined, h: Head360, li
 /** the box a name's layers fill at this turn, in the head's space (as drawn: without your changes) */
 export function setBox(get: (id: Id) => SceneNode | undefined, ids: Id[], frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): { x0: number; y0: number; x1: number; y1: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const id of ids) { const n = get(id); if (!n || !n.visible || /_line$/.test(n.name)) continue; const rest = n.kind === "group" ? n.children.map((c) => get(c)).find((c) => c?.name === "Neutral") : undefined;      // (a mouth: its shape at rest, so the box stays the same while it speaks)
+  const seen = (n: SceneNode | undefined, d = 0): boolean => !!n && n.visible && d < 12 && (n.kind !== "group" || n.children.some((c) => seen(get(c), d + 1))), two = ids.some((q) => { const n = get(q); return !!n && !/_(line|side)$/.test(n.name) && seen(n); });      // (a nose from the side waits behind the face while the front nose shows: not part of what you see)
+  for (const id of ids) { const n = get(id); if (!n || !n.visible || /_line$/.test(n.name) || (two && /_side$/.test(n.name))) continue; const rest = n.kind === "group" ? n.children.map((c) => get(c)).find((c) => c?.name === "Neutral") : undefined;      // (a mouth: its shape at rest, so the box stays the same while it speaks)
     const F0 = frameOf(n), F = F0 && rest ? affMul(F0, affOf(baseT(n))) : F0, b = F && boxInParent(get, rest ?? n, rest ? rest.t : baseT(n)); if (!F || !b) continue; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }

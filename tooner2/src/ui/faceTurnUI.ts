@@ -32,7 +32,7 @@ export const TURN_CSS = `
 .fcx .tnum input{background:#111318;border:1px solid var(--line);border-radius:4px;color:var(--tx);padding:3px 4px;font:inherit;width:100%}
 .fcx .tcards{display:flex;gap:6px;padding:6px 10px 8px;border-top:1px solid var(--line);background:var(--pan);overflow-x:auto;min-height:118px;align-items:center}
 .fcx .tcard{padding:2px;background:#d9d3c8;color:#222;border:2px solid transparent;border-radius:6px;position:relative;min-width:86px;display:flex;flex-direction:column;align-items:center;font-size:10.5px}
-.fcx .tcard.on{border-color:var(--acc)}.fcx .tcard .ed{position:absolute;right:4px;top:1px;color:#d63384;font-weight:700}.fcx .tcard svg{display:block}
+.fcx .tcard span{white-space:nowrap}.fcx .tcard.on span{color:#fff}.fcx .tcard.on{border-color:var(--acc)}.fcx .tcard .ed{position:absolute;right:4px;top:1px;color:#d63384;font-weight:700}.fcx .tcard svg{display:block}
 .fcx .ttrack{height:40px;margin:0 10px 6px;background:#111318;border:1px solid var(--line);border-radius:6px;position:relative;font-size:11px;color:var(--mut);padding:2px 6px}.fcx .ttrack svg{position:absolute;left:92px;right:6px;top:3px;width:calc(100% - 100px);height:34px}
 .fcx .thint{color:var(--mut);font-size:12px;margin-top:4px}
 .fcx .ttabs{display:flex;gap:2px;margin:4px 0}.fcx .ttabs button{padding:3px 9px;font-size:12px;border-radius:6px 6px 0 0}
@@ -49,7 +49,7 @@ const HTML = `
  <div class="card"><div class="ch"><span>📐 Layout</span></div><div class="seg" id="fc-tlay"><button data-l="quick" title="Quick: 5 points">Quick</button><button data-l="9" title="Normal: 9 points">Normal</button><button data-l="25" title="Advanced: 25 points">Adv. 25</button><button data-l="full" title="Full 360: profile at ±90°, back at 180°">360°</button></div>
   <div class="thint">Full 360: Profile at ±90°, Back at 180°.</div></div>
 </div>
-<div class="tc"><div id="fc-tstage"><div id="fc-tcanvas"><div id="fc-tface"></div><svg id="fc-thand"></svg></div><div id="fc-ttip" style="position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#000a;padding:4px 10px;border-radius:12px;font-size:12px"></div></div>
+<div class="tc"><div id="fc-tstage"><div id="fc-tcanvas"><div id="fc-tface"></div><svg id="fc-thand"></svg></div><div id="fc-ttip" style="opacity:0;position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#000a;padding:4px 10px;border-radius:12px;font-size:12px"></div></div>
  <div class="ttrack" id="fc-ttrack"><b style="color:var(--tx)">Head track</b><br><span id="fc-ttrackt">nothing recorded</span><svg viewBox="0 0 1000 34" preserveAspectRatio="none"></svg></div>
  <div class="tcards" id="fc-tcards"></div></div>
 <div class="tr">
@@ -162,7 +162,7 @@ export function mountTurn(root, ctx) {
     svg.innerHTML = `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${tk.hx.map((v, i) => `${X(i)},${17 - (v / R()) * 15}`).join(" ")}"/><polyline fill="none" stroke="#ffd88a" stroke-width="1.5" points="${tk.hy.map((v, i) => `${X(i)},${17 - v * 15}`).join(" ")}"/>`;
   }
   function drawCards(force) {
-    const t = T(), k = src.key() + masked, show = () => el.querySelector(".tcard.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); if (!force && k === cardsKey) { el.querySelectorAll(".tcard").forEach((c) => c.classList.toggle("on", c.dataset.k === key)); show(); return; } const at = $("#fc-tcards").scrollLeft; cardsKey = k;
+    const t = T(), k = src.key() + masked, show = () => el.querySelector(".tcard.on")?.scrollIntoView({ block: "nearest", inline: "center" }); if (!force && k === cardsKey) { el.querySelectorAll(".tcard").forEach((c) => c.classList.toggle("on", c.dataset.k === key)); show(); return; } const at = $("#fc-tcards").scrollLeft; cardsKey = k;
     const pts = padPoints(t.layout).slice().sort((a, b) => b[1] - a[1] || a[0] - b[0]), box = $("#fc-tcards"); clearTimeout(cardsTimer);
     box.innerHTML = pts.map(([x, y]) => { const kk = pkey(x, y); return `<button class="tcard${kk === key ? " on" : ""}" data-k="${kk}"><div class="ci" style="width:80px;height:88px"></div><span>${pointName(t, x, y)}</span>${t.ed?.[kk]?.length ? '<b class="ed">✎</b>' : ""}</button>`; }).join("");
     box.scrollLeft = at; box.querySelectorAll(".tcard").forEach((c) => (c.onclick = () => selectPoint(c.dataset.k))); show();
