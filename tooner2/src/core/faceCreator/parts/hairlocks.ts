@@ -145,7 +145,7 @@ export function defaultGuides(G: any, part = 0.25, fringe = 0.55, sideLen = 0.75
 export const LAYER0: HairLayer = { locks: [], shape: "wavy", wave: 0.35, waveSize: 1, curl: 0.3, frizz: 0.1, fly: 0.1, random: 0.35, seed: 7, width: 22, taper: 0.45, tip: "pointed", vol: 0.4, len: 1, shine: 0.5 };
 
 /** One lock alone (the Lock shape gallery). */
-export function lockSwatch(shape: Shape, H: Hair2, tip: Tip = "pointed", o: Partial<HairLayer> = {}): string {
+function lockSwatch(shape: Shape, H: Hair2, tip: Tip = "pointed", o: Partial<HairLayer> = {}): string {
   const L: HairLayer = { ...LAYER0, shape, tip, width: 26, frizz: shape === "frizzy" ? 0.8 : 0.1, fly: shape === "frizzy" ? 0.6 : 0, curl: shape === "curly" ? 0.6 : 0.3, wave: 0.6, random: 0, ...o, locks: [{ g: [[0, 0], [6, 45], [-2, 95]] }] };
   return layerSVG(L, H, "#2a1810", 1.2);
 }

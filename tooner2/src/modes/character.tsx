@@ -602,10 +602,10 @@ function LookCard() {
 // a card of the Character panel: a bold heading (+ ▶ demos on the right) and its settings
 // UI5: the cards fold - one open at a time (click its title); none picked = the first card of the step is open
 const useOpenCard = create<{ id: string | null }>(() => ({ id: (() => { try { return localStorage.getItem("t2.openCard"); } catch { return null; } })() }));
-function Card({ id, title, note, demo, children }: { id: string; title: React.ReactNode; note?: string; demo?: string[]; children?: React.ReactNode }) {
-  const open = useOpenCard((q) => q.id === id);
-  const flip = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest(".guide-btn, button, input, select, label")) return; const nx = open ? "-" : id; useOpenCard.setState({ id: nx }); try { localStorage.setItem("t2.openCard", nx); } catch { /* fine */ } };
-  return <section className={"char-card fold" + (open ? " open" : "")} data-card={id}><h4 onClick={flip} title="Click: open / fold this group"><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}<span className="cc-arrow">▸</span></h4><div className="cc-body">{children}</div></section>;
+function Card({ id, title, note, demo, fixed, children }: { id: string; title: React.ReactNode; note?: string; demo?: string[]; fixed?: boolean; children?: React.ReactNode }) {
+  const open1 = useOpenCard((q) => q.id === id), open = fixed || open1;      // fixed = always open (the picked character's own card)
+  const flip = (e: React.MouseEvent) => { if (fixed || (e.target as HTMLElement).closest(".guide-btn, button, input, select, label")) return; const nx = open ? "-" : id; useOpenCard.setState({ id: nx }); try { localStorage.setItem("t2.openCard", nx); } catch { /* fine */ } };
+  return <section className={"char-card fold" + (open ? " open" : "")} data-card={id}><h4 onClick={flip} title="Click: open / fold this group"><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}{fixed ? null : <span className="cc-arrow">▸</span>}</h4><div className="cc-body">{children}</div></section>;
 }
 function ExamplesMenu({ all }: { all: boolean }) {
   return <details className="char-examples-menu" open={all || undefined}><summary>▶ Examples <span className="k">{CHAR_EXAMPLES.length} ▾</span></summary>
@@ -615,8 +615,14 @@ function ExamplesMenu({ all }: { all: boolean }) {
 // ① Create: make or open a character (one card), the picked character itself (size, opacity, save), what it holds
 function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; all: boolean }) {
   const name = useApp((s) => (id ? s.doc.scene.nodes[id]?.name : null));
-  useEffect(() => { if (!["char", "this", "props"].includes(useOpenCard.getState().id ?? "")) useOpenCard.setState({ id: "char" }); }, []);
+  useEffect(() => { if (!["char", "props"].includes(useOpenCard.getState().id ?? "")) useOpenCard.setState({ id: "char" }); }, []);
   return <>
+    {id ? <Card id="this" fixed title={name ?? "This character"} note="the picked character">
+      {pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : <div className="char-own"><OpenEditor ch={id} /></div>}
+      <SizeRow id={id} /><OpacityRow id={id} />
+      <button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button>
+      <div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div>
+    </Card> : null}
     <Card id="char" title="Characters" note="make · open" demo={["rig"]}>
       <div className="char-start"><button className="char-new" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>＋ New character</button>
         <div className="char-styles"><span>Style</span><button className="mini on" data-style="dexter" title="Each style has its own builder with its own sliders">🎭 Dexter cartoon</button></div>
@@ -625,12 +631,6 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
       <CharLibrary />
       {id ? null : <p className="ced-p">Click a ready-made character, or make your own with ＋ New character.</p>}
     </Card>
-    {id ? <Card id="this" title={name ?? "This character"} note="change · size · save">
-      {pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : <div className="char-own"><OpenEditor ch={id} /></div>}
-      <SizeRow id={id} /><OpacityRow id={id} />
-      <button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button>
-      <div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div>
-    </Card> : null}
     {id && rig ? <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card> : null}
     <ExamplesMenu all={all} />
   </>;

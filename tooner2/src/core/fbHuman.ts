@@ -1,4 +1,4 @@
-// 3D-B (owner 2026-12-17: "Build 3D-B", mockup tests/browser/mockups-3db.html sheet 2; Cartoon Animator's free-bone actors: Composer ›
+// 3D-B (owner 2026-12-17: "Build 3D-B", mockup docs/mockups/mockups-3db.html sheet 2; Cartoon Animator's free-bone actors: Composer ›
 // Edit End Effector, Create Custom Rig GUI): a free-bone character (Animate › 🦴 Bone Editor › Make Bone Character) made ready for the
 // Motion Key Editor and for 3D motion.
 // 🧍 Human bones: bones placed by the LAYER NAMES and joined into one body - arm -> upper arm + forearm (elbow in the middle), leg -> thigh +

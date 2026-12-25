@@ -1,5 +1,5 @@
 // Max and Mia, the base characters (owner 2026-12-19: "make a character with body, hands, leg and face and make it workable with all the
-// features from 2d to 3d motion"). Their art is made by tests/browser/mockchars/gen.py from ONE 3D model per character, so every view
+// features from 2d to 3d motion"). Their art is made by docs/mockups/mockchars/gen.py from ONE 3D model per character, so every view
 // matches: src/data/chars/max.json / mia.json hold, per view (0, 45, 90, 135, 180), every part's colour shapes, the part order and the
 // joints. Built here into a biped rig the app already knows:
 //  - the skeleton's joints are the model's own joints in every view (no fitting, no guessing);

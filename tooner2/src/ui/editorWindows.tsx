@@ -5,7 +5,7 @@
 // clicking a window makes its tool the canvas tool; only ✕ closes it (the canvas goes back to the Select tool). Drag a window onto a side
 // bar (it lights up) to dock it there; drag a tab out to float it. The layout (open, docked / floating, place, size) is kept per mode.
 import { create } from "zustand";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useApp } from "./store";
 import { GuideButton } from "./guideView";
 
@@ -149,30 +149,10 @@ function DropZone() {
   const r = document.querySelector(d === "left" ? ".t2-left" : ".t2-right")?.getBoundingClientRect(); if (!r) return null;
   return <div className="ew-drop" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>drop here to dock</div>;
 }
-// P2: the tool rail's buttons for windows that are not tools (🗂 Layer Manager): click = open / show it, again = close it
-export function RailEditors() {
-  const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts); const L = layoutOf(mode), list = editorsOf(mode).filter((d) => d.rail);
-  if (!list.length) return null;
-  const topZ = Math.max(0, ...Object.values(L.wins).filter((q) => q.open && !q.dock).map((q) => q.z));
-  return <div className="tgroup rail-wins" data-group="Windows"><i className="rail-sep" />{list.map((d) => { const w = L.wins[d.id], shown = w.open && (!w.dock || (w.dock === "right" ? L.right === d.id : L.left === d.id)), covered = shown && !w.dock && w.z < topZ;      // P3: under another window = bring it to the front (not close it)
-    return <button key={d.id} className={"rail-btn rail-win" + (w.open ? " on" : "")} data-railwin={d.id} title={`${d.title} - click: ${covered ? "bring it to the front" : shown ? "close it" : "open it"}`} onClick={() => (covered ? wm.focus(d.id) : shown ? wm.close(d.id) : wm.open(d.id))}><span className="ic">{d.icon}</span></button>; })}</div>;
-}
 // the top bar's Windows ▾ menu body (UI1): every editor window of this mode, then dock all / float all / reset
 export function WindowsList() {
   const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts);
   const defs = editorsOf(mode); if (!defs.length) return <div className="mh">No editor windows in this mode</div>; const L = layoutOf(mode);
   return <>{defs.map((d) => <button key={d.id} data-win={d.id} data-railwin={d.id} className={L.wins[d.id].open ? "on" : ""} onClick={() => (L.wins[d.id].open ? wm.close(d.id) : wm.open(d.id))}><span className="ck">{L.wins[d.id].open ? "✓" : ""}</span>{d.icon} {d.title}</button>)}
     <hr /><button data-win="dock-all" onClick={wm.dockAll}><span className="ck" />Dock all to the left</button><button data-win="float-all" onClick={wm.floatAll}><span className="ck" />Float all</button><button data-win="reset" onClick={wm.reset}><span className="ck" />Reset layout</button></>;
-}
-// the top bar's Windows menu: open / close each editor, dock all, float all, reset the layout
-export function WindowsMenu() {
-  const mode = useApp((s) => s.mode); useApp((s) => s.modeReady); useWM((s) => s.layouts); const [open, setOpen] = useState(false);
-  useEffect(() => { if (!open) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".ew-menu, .ew-menubtn")) setOpen(false); }; window.addEventListener("pointerdown", c); return () => window.removeEventListener("pointerdown", c); }, [open]);
-  const defs = editorsOf(mode); if (!defs.length) return null; const L = layoutOf(mode);
-  const act = (f: () => void) => () => { f(); setOpen(false); };
-  return <span className="ew-menuwrap"><button className={"ew-menubtn" + (open ? " on" : "")} title="Windows: the editor windows - open / close, dock, float, reset the layout" onClick={() => setOpen(!open)}>⧉ ▾</button>
-    {open ? <div className="ew-menu" role="menu"><div className="ew-menuhead"><GuideButton id="editor-windows" />Windows</div>
-      {defs.map((d) => <button key={d.id} data-win={d.id} className={L.wins[d.id].open ? "on" : ""} onClick={act(() => (L.wins[d.id].open ? wm.close(d.id) : wm.open(d.id)))}><span className="ck">{L.wins[d.id].open ? "✓" : ""}</span>{d.icon} {d.title}<span className="dim">{L.wins[d.id].open ? (L.wins[d.id].dock ? " · docked " + L.wins[d.id].dock : " · floating") : ""}</span></button>)}
-      <hr /><button data-win="dock-all" onClick={act(wm.dockAll)}>Dock all to the left</button><button data-win="float-all" onClick={act(wm.floatAll)}>Float all</button><button data-win="reset" onClick={act(wm.reset)}>Reset layout</button>
-    </div> : null}</span>;
 }

@@ -1,4 +1,4 @@
-// 3D-9 ★ My 3D motions (owner 2026-12-16: "Build 3D-9", mockup tests/browser/mockups-3d9.html sheet 1; Cartoon Animator: Collect Clip ->
+// 3D-9 ★ My 3D motions (owner 2026-12-16: "Build 3D-9", mockup docs/mockups/mockups-3d9.html sheet 1; Cartoon Animator: Collect Clip ->
 // save as a Perform in the Custom library -> drop it on another character, retargeted to its limb lengths).
 // A saved motion = one motion clip's values (fixes, trims, loops and speed baked in, one pass) written WITHOUT the character's own ids:
 // a bone is "@<slot>" (the 3D-L bone mapping: hips, thL, haR...) or "#<bone name>" when it has no slot; a part (hand, sprite, layer) is

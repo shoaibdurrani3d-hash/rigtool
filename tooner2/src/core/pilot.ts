@@ -1,5 +1,5 @@
 // Motion Pilot (Cartoon Animator 5.2's Motion Pilot: puppet a character or any object with the mouse). MP-1 2026-12-17, MP-2 2026-12-18
-// (owner: "Build MP-2", mockup tests/browser/mockups-mp2.html = the panel control for control as in his three CTA videos).
+// (owner: "Build MP-2", mockup docs/mockups/mockups-mp2.html = the panel control for control as in his three CTA videos).
 // The core: the panel's settings (Transform, Wave, Motion, Flock Settings + the Puppet Settings popup), the per-frame simulator that turns
 // the cursor into the object's place / turn / size / facing / motion frame, and what a recorded take becomes: transform KEYS on the
 // object's own rows + ONE "Puppet Clip" for the blended motion (core/pilotRun.ts). No UI here (ui/motionPilot.tsx runs it live).

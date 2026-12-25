@@ -1,4 +1,4 @@
-// 3D-9 FBX import (owner 2026-12-16: "Build 3D-9", mockup tests/browser/mockups-3d9.html sheet 4; Cartoon Animator takes FBX from Mixamo /
+// 3D-9 FBX import (owner 2026-12-16: "Build 3D-9", mockup docs/mockups/mockups-3d9.html sheet 4; Cartoon Animator takes FBX from Mixamo /
 // ActorCore through 3DXchange - ours reads it directly). Binary (zlib arrays) and text FBX. The skeleton (every Model joint: LimbNode,
 // Null / Root above them) and its animation curves (Lcl Translation / Lcl Rotation, with PreRotation / PostRotation and the rotation
 // order) become the same joints + frames a BVH file gives, so the BVH pipeline (joint names matched for Mixamo, ActorCore / Character

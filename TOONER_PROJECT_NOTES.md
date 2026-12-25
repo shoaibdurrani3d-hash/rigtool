@@ -1400,7 +1400,7 @@ G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mock
   NEXT: G3b review pass - sheets of each category on the base character in 5 views (0/45/90/135/180), start with Standing; the owner
   marks wrong ones, fixes go in LIB3D_FIXES + checked.
 K plan (owner 2026-12-08: character creation from start to saved, tools everywhere, presets, settings, Blender keys): plan in
-  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 (R + X / Y =
+  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup docs/mockups/mockups-k-create.html -> m15; APPROVED 2026-12-08 (R + X / Y =
   turn up-down / sideways on characters + 3D objects; saved characters in the app data folder + Export JSON). G3b still open.
 K1 DONE 2026-12-08: core/myChars.ts packCharacter (the character's nodes as data + the textures / lib / fonts it uses + its box around
   the origin + charThumb = 100 x 100 front-view SVG; motion bands / pins dropped) / placeCharacter (every id renewed, keys and values -
@@ -1998,7 +1998,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     ffdback, ffdsets + units ffd / freeBones pass.
 
 ## P6 2026-12-11 (approved CTA plan P6: "Motion Key Editor (bone tree, IK constraints, lock selected bone, reset / reset all) + layer order
-## keys"; owner: "build P6 create mockups and continue"; mockup tests/browser/mockups-p6-motionkey.html -> scratchpad p6mock/p6_mock.png)
+## keys"; owner: "build P6 create mockups and continue"; mockup docs/mockups/mockups-p6-motionkey.html -> scratchpad p6mock/p6_mock.png)
   - The Pose bones tool (fpose, P) is the 🤸 Motion Key Editor now (modes/animate.tsx: title / label / hint; panel ui/motionKey.tsx
     MotionKeyPanel - BonePanel's old pose branch is no longer mounted). BE state: mkTab, dragKind, ikChain (4), ikStretch, ikKeep, locks.
   - Pose tab: FK / IK; Drag = Turn / Move / Stretch (bonePoseTool: Alt / Shift still switch for one drag); bone tree (.mk-bone: click =
@@ -2504,10 +2504,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
-### MP-1 MOTION PILOT 2026-12-17 (owner: "Build MP-1", mockup tests/browser/mockups-mp1.html; plan TOONER2_FEATURE_PLAN.md E1, E2, E4 part, E5 flock, E7 part)
+### MP-1 MOTION PILOT 2026-12-17 (owner: "Build MP-1", mockup docs/mockups/mockups-mp1.html; plan TOONER2_FEATURE_PLAN.md E1, E2, E4 part, E5 flock, E7 part)
 - Owner feedback in the same session (IMPORTANT for every next step): the character / face / motion work is not organised - too many
   loose icons and windows, doubles in both modes, against the 28 Nov instruction (Blender-like: main feature icon + its children, one panel,
-  hide on deselect). ORG-1 mockup made and pushed (tests/browser/mockups-org1.html: Character = build: Build / Bones / Angles / Face
+  hide on deselect). ORG-1 mockup made and pushed (docs/mockups/mockups-org1.html: Character = build: Build / Bones / Angles / Face
   setup / Springs; Animate = move: Pose / Motion / Face / Deform / Stage; one docked panel; the map of every feature). The owner: "it's a
   lot of mess ... can't fix it in 1 or 2 builds, I will come back to it later" -> do NOT start ORG-1 until asked. New features meanwhile:
   no extra loose windows; check each one by CLICKING in the app (real mouse / keys) before sending a build, with pictures.
@@ -2565,7 +2565,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   WHAT I DID WRONG: MP-1's Rotate ("follow direction"), Scale ("by speed"), Turn (body through the front), one-take-clip result and
   8 templates were my own; the first MP-2 mockup's "Mouse drives" rows, "Click actions" table, head look-at / hand reach and path
   scrub are NOT in CTA (CTA does all of that through the Blend Motion clip + 2 triggers, and paths through Convert to Path).
-  NEW MOCKUP tests/browser/mockups-mp2.html (replaces the first; own drawing only): sheet 1 = the panel control for control with
+  NEW MOCKUP docs/mockups/mockups-mp2.html (replaces the first; own drawing only): sheet 1 = the panel control for control with
   CHANGED / NEW badges, sheet 2 = record result, Convert to Path, Puppet Profiles, samples, what is taken out, sheet 3 = the table to
   tick + build order (1 Transform / Face / Wave, 2 keys + Puppet Clip + Flock rest, 3 Blend Motion kinds, 4 Convert to Path,
   5 Profiles + examples + guide, 6 click every control, ONE final build). Old MP-1 takes must keep playing.
@@ -2606,7 +2606,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   "Electron suite" = tooner-studio (the old app; Tooner 2 is Tauri) - not touched, not run. One run of clickC logged a React duplicate
   key warning from the Timeline; not seen again in 2 more runs - not found.
 
-### E6 SCENERY BY THE MOUSE 2026-12-19 (owner: "Start E6 mockup" -> mockup tests/browser/mockups-e6.html -> "Build E6")
+### E6 SCENERY BY THE MOUSE 2026-12-19 (owner: "Start E6 mockup" -> mockup docs/mockups/mockups-e6.html -> "Build E6")
 - Motion Pilot window: a 🎭 Object | 🌿 Scene switch at the top (no new window). 🌿 Scene = Wind / Shake / Light / Sky / Physics
   sections that add up, Rain · Ripples greyed (need F1 / F2), Scene Profile list + 💾 (preset kind "scenepilot") + 📚 tiles; same
   footer, Space starts / stops, Esc cancels, one undo step. Cartoon Animator has NO scenery mode: this is Tooner's own (owner's brief).
@@ -2658,7 +2658,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
 
 ### MAX AND MIA BUILT (owner 2026-12-19 "Build Max and Mia") - Ready-made tiles Max / Mia
-- Files: tests/browser/mockchars/gen.py (`python3 -I gen.py src/data/chars app` = the app's data, ~4 s) -> src/data/chars/max.json,
+- Files: docs/mockups/mockchars/gen.py (`python3 -I gen.py src/data/chars app` = the app's data, ~4 s) -> src/data/chars/max.json,
   mia.json (per view 0 / 45 / 90 / 135 / 180: every part's colour shapes, part order, joints; the head's shell + hair per angle; each
   face feature drawn once from the front + its box at every angle). src/modes/baseChars.ts = addBaseChar(scene, data, x, y) builds the
   rig; modes/character.tsx addBaseChar("max" | "mia") + the two tiles; guide ch-char; tests/unit/baseChars.test.ts (12 tests).
@@ -2742,7 +2742,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - MY FAULTS (say them first next time): built too fast, checked with my own scripts on my own demo scenes, matched CTA's control names
   not its quality, sent results I had not watched. RULE FROM NOW: no new features until the character pipeline is solid; every result
   is watched in the app (video) on real files before it is sent; Ben's bad poses were MY rigging, not his art - do not blame the art.
-- Mockup: tests/browser/mockchars/new-base-characters.png (gen.py = the generator, sheet.cjs = the sheet). Max and Mia: each ONE 3D
+- Mockup: docs/mockups/mockchars/new-base-characters.png (gen.py = the generator, sheet.cjs = the sheet). Max and Mia: each ONE 3D
   model (lofts of ellipsoids per part: head, body, arm / hand / leg / foot L+R, Mia + hair_back), drawn from 0 / 45 / 90 / 135 / 180
   by a z-buffer per part with a colour-region id per pixel (the face is painted on the head surface: eyes, brows, lashes, mouth, blush)
   and traced to smooth vector paths = the 5 view slots' art, all matching; the joints are projected from the same model = exact bones
@@ -2770,7 +2770,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   tripod and stops at 72; 96 frames) + bones/springs on the vest (Slow, bounce 70, speed 22, limit 20) and each arm (forearm + hand,
   Slow, bounce 60, speed 20, limit 70). Video = the same shot without / with springs side by side, normal + half speed.
 
-### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
+### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup docs/mockups/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes
   + uni (W 1 = x2 per frame height); faceOn + face flip / turn + fwd (0 up, 90 right...) + smooth. Wave = wm (wx / wy / wz from..to,
@@ -2837,7 +2837,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Tests: faceClips (+1), spriteEls (+1), new importArt.test.ts; head360 / head360b / angle360 / fbHuman pass (41 tests). The Angle Creator
   speed, the head pictures, the link, the dummies checked in the app (headless). Not tested: the fixes on the owner's PC.
 
-### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup tests/browser/mockups-3db.html)
+### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup docs/mockups/mockups-3db.html)
 - 3D-B = the plan's unbuilt CTA Stage A items 5 (End Effectors, map to the 3D skeleton, Custom Rig GUI, 3D motion on free-bone / G3
   characters) and 2 (3D Motion dummies).
 - core/fbHuman.ts: 16 slots (HSLOTS: hips chest neck head, ua/fa/ha L/R, th/sh/ft L/R). humanBones(s, charId): layer name -> kind +
@@ -2871,7 +2871,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Known limits: a free-bone character is one flat drawing (from the side / back only the bones move); no bone hands on free bones;
   a front walk mostly steps in place (true to the projection).
 
-### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup tests/browser/mockups-3d9.html, built in its order)
+### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup docs/mockups/mockups-3d9.html, built in its order)
 - ★ My 3D motions (core/myMotions.ts): a clip -> a preset of the new kind "m3" (User Created, a JSON file per motion; Export / Import as
   other presets). Saved = the clip collected alone (fixes, trims, loops, speed, joins baked in: myMotionOf in ui/motionClipUI.tsx runs
   collectMClips on a copy) and written WITHOUT the character's ids: a bone = "@<slot>" (3D-L boneMap) or "#<bone name>", a part =
@@ -2912,7 +2912,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   the kid, Multi-angle copies -> Ben -45° / Ben 45°, FBX file -> 40 finger props on Ben (example 32), 3D View drag moves Ground Z.
   Not tested: a real Mixamo / ActorCore / Unreal FBX file (built test files only), the desktop app's preset folder, the wheel in the 3D View.
 
-### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup tests/browser/mockups-3da-finish.html -> "Build 3D-A finish")
+### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup docs/mockups/mockups-3da-finish.html -> "Build 3D-A finish")
 - Pose check today (7 poses x 5 views): open problems left were Arms up 90 (arm over the face) and Sit 180 (white gaps at the thigh tops);
   #11 walk contact 135, #13 arms up 135 / 180 and the Sit 135 far elbow already looked right.
 - Rule (core/rig.ts raisedArms, after layer360, before the 360 head order and the 3D-8 layer keys): views 40..140 (mirrored the same),
@@ -2927,7 +2927,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   (the Weight-0.25 point switching in) - known, left as is.
 - Tests: angle360 (14, one new). Not tested: in the app by hand.
 
-### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup tests/browser/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
+### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup docs/mockups/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
 - Model: rig.bh[part] = { size?, col?: [skin, crease, cuff] } marks a bone hand; rig.fc["<part>.<k>"] = finger curls 0..100 for k in
   thumb / index / middle / ring / pinky / spread / tu (thumb raised: thumbs up; set by the gesture only). Props "rig.fc.<part>.<k>" are
   ordinary BLENDING keys (rigKeyProps lists them for bone hands). Hands Facing (rig.hf) gains 6 = Front, 7 = Front Flip (HF_NAMES; hfFace /
@@ -2965,7 +2965,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   custom finger art; no bone feet; the
   54 library hands keyed on a bone hand are not mapped to gestures (only drawings with a name like Fist / Point).
 
-### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup tests/browser/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
+### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup docs/mockups/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
 - Model: rig.lay = the layer keys' value, a hold key "rig.lay" (anim.ts getProp / setProp + holdProp): entries "ids+ids|op" joined by ";"
   (op top / bottom / above=<part> / below=<part>; the ids move together keeping their own order). rig.ts parseLay / fmtLay / applyLay;
   applied LAST in applyRigs (after the view order, depthOrder, layer360, the 360 head order). The order before the layer keys is kept on
@@ -2984,7 +2984,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Honest note kept from the mockup: at 45 deg the auto order already draws arms crossing the body right; layer keys are for what auto
   cannot know (front / behind in a 2D pose) and wrong cases in scenes. Not done: per-view layer keys.
 
-### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup tests/browser/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
+### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup docs/mockups/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
 - Model: a hand / foot's "elements" = its point-only drawings named by element (Ben's sheet shapes <part>_sheet_<tag>_<i>, or extra.el
   made in the editor; sprites.elOfShape / elTag) + the part's sprite list (library / SVG / own; new ref kind { sheet: name } = one of its
   element drawings). A sprite key = the existing hold key rig.p.<part> (0 = Auto = the 360 Angle Creator's table, n = list entry n).
@@ -3011,7 +3011,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Not done / known: Auto Hand Flip is a rule (no wrist twist in our motion data / BVH directions); library hands are another style;
   Edit drawing only in Character mode; picture sequences per element (CTA 5.3) not done; bone hands = 3D-5.
 
-### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup tests/browser/mockups-3d6-motionkey.html)
+### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup docs/mockups/mockups-3d6-motionkey.html)
 - CTA's 2D Motion Key Editor for Ben-type rigs (the older P6 "Motion Key Editor (P)" in ui/motionKey.tsx is for Bone Editor bones; unchanged).
 - Core (core/rig.ts): locks = pins made keyable. Pin {x, y, z?, r?} in character space (r = the end bone's angle); rig.pins = active
   locks, rig.pinv = their keyed points. Props: "rig.lock" (string, hold key: sorted lock ids), "rig.pin.<end>.x/y/z/r", "rig.mx./rig.my."
@@ -3037,7 +3037,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Not done / known: no browser test file; tiptoe is a drag (eeRot), not in example 29; locks are per character space (moving the whole
   character carries them).
 
-### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup tests/browser/mockups-3d4-clips.html)
+### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup docs/mockups/mockups-3d4-clips.html)
 - CTA's motion clip track for 3D motions. Apply to Timeline (Import 3D Motion) now puts down ONE clip (anim.mclips) instead of keys + a
   band; nothing is written to the bone tracks.
 - Core: core/motionClips.ts (model + live playback, imported by anim.ts) and core/motionClipOps.ts (edits that need posing).
@@ -3773,9 +3773,9 @@ CHARACTER SYSTEM (Cartoon Animator workflow) MOCKUP 2026-12-23 (owner: "Show me 
   base from a reference sheet; 360 Creator for parts; morph sliders; Composer; the other bases + Save / Open. Waiting for the OK.
 
 CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + first base from a reference sheet.
-  - The base format ALREADY EXISTED (Max / Mia, modes/baseChars.ts + tests/browser/mockchars/gen.py: one 3D model -> every view rendered
+  - The base format ALREADY EXISTED (Max / Mia, modes/baseChars.ts + docs/mockups/mockchars/gen.py: one 3D model -> every view rendered
     and traced with the same points per region -> src/data/chars/<id>.json -> a rigged biped with a 360 head). Step 1 uses it.
-  - New base "Tall man" (id tall): tests/browser/mockchars/gen_tall.py, measured from the owner's family sheet (the tall bearded man; the
+  - New base "Tall man" (id tall): docs/mockups/mockchars/gen_tall.py, measured from the owner's family sheet (the tall bearded man; the
     sheet is third-party: only numbers are used, it is NOT in the repo): 567 px soles..hair = model 0..177; per-row outline centres read by
     script (legs 14 px flaring to 17, cuffs 25 px at y 542-563, torso x 425-479, sleeves with rolled cuffs at y 305-320, hands wrist y 372 ..
     tips y 442). Front overlay on the reference matches the body. Max's head scaled (sx 1.12, sy 1.5) for the 360 head + face features;

@@ -267,4 +267,3 @@ export function mirrorExp(s: Scene, charId: Id, f: FFeat, which: string | "all")
 }
 // the strengths now (not keyed): show one expression alone (the setup shows the picked one), or none
 export const showExp = (s: Scene, charId: Id, f: FFeat | null, e: string | null, w = 1) => setRig(s, charId, (r) => ({ ...r, fv: f && e ? { [`${f}.${e}`]: w } : {} }));
-export const discardFx = (s: Scene, charId: Id) => setRig(s, charId, (r) => { const { fx: _f, fv: _v, ...rest } = r; void _f; void _v; return rest; });

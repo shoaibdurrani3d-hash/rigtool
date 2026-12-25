@@ -1,5 +1,5 @@
 // 3D-7 🖐 Sprite Editor (Alt+S) + ✋ Hand Pose Editor (Alt+H) + the Import 3D Motion window's Hand tab, for sprite hands / feet
-// (mockup tests/browser/mockups-3d7-sprites.html; Cartoon Animator's Sprite Editor (S), Hand Pose Editor and Hand tab). The drawings of a
+// (mockup docs/mockups/mockups-3d7-sprites.html; Cartoon Animator's Sprite Editor (S), Hand Pose Editor and Hand tab). The drawings of a
 // hand / foot ("elements": core/spriteEls.ts), sprite keys (rig.p.<part>: click an element = a key at the playhead, Auto = back to the
 // angle's drawing), the Auto-by-angle table, Hands Facing keys (rig.hf.<part>), gestures by style, Auto Hand Flip / Palm Facing / Hand Flip.
 import { useRef } from "react";

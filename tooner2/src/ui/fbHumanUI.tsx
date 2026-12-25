@@ -1,4 +1,4 @@
-// 3D-B UI (mockup tests/browser/mockups-3db.html): the 🦴 Bone Editor's 🧍 Human body section (Human bones from layer names, ✋ Edit
+// 3D-B UI (mockup docs/mockups/mockups-3db.html): the 🦴 Bone Editor's 🧍 Human body section (Human bones from layer names, ✋ Edit
 // End Effector + Auto, the 3D skeleton map, 📷 Create Custom Rig GUI, 🎥 3D Motion…), the 🎥 3D Motion window for free-bone characters
 // (a motion from our 3D library / your BVH and FBX files -> ONE clip on the character, LINKED: while the window is linked to it, every
 // setting changes that clip live) and the 🤸 Motion Key Editor's 📷 Rig GUI (the character's picture with a dot per joint).
@@ -26,7 +26,7 @@ import type { LibAnim } from "../core/motionLib";
 
 const S = () => useApp.getState();
 const BE = () => useBoneEd.getState();
-export const FB_DEFAULT: M3Opts = { ...M3_DEFAULT, proj: 0, loops: 1, blend: 0, turnWith: false, zOn: false, root: true, footContact: true };
+const FB_DEFAULT: M3Opts = { ...M3_DEFAULT, proj: 0, loops: 1, blend: 0, turnWith: false, zOn: false, root: true, footContact: true };
 type Pick = { ref: string; name: string; src: M3Source };
 export const useFb3 = create<{ pick: Pick | null; o: M3Opts; clip: string | null; q: string; tab: "lib" | "mine" }>(() => ({ pick: null, o: { ...FB_DEFAULT }, clip: null, q: "", tab: "lib" }));
 const F3 = () => useFb3.getState();

@@ -24,11 +24,6 @@ export const closeFaceCreator = () => useFaceCreator.setState({ open: false });
 const S = () => useApp.getState();
 
 /** The character the Face Creator works on: the selected rigged character (or the one a selected part belongs to). */
-export function pickedChar(): Id | null {
-  const s = S().doc.scene;
-  for (let id of S().selection) { while (id) { const n = s.nodes[id]; if (!n) break; if (rigOf(n)) return id; id = n.parent as Id; } }
-  return null;
-}
 function spot(): [number, number] { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length; return [s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85]; }
 
 let styled = false;

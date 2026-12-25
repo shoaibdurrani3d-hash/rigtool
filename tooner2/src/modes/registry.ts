@@ -7,7 +7,6 @@ export interface ToolDef { id: string; label: string; key?: string; hint: string
 // Panel = the left panel (the active tool's settings); ScenePanel = extra parts of the right "Scene" tab; tabs = extra right-side
 // property tabs shown for some selections (e.g. Generator)
 export interface PropTab { id: string; icon: string; title: string; show: (scene: import("../core/types").Scene, sel: string[]) => boolean; Body: FC }
-export const STRIP_GROUPS = new Set(["Draw", "Paint", "Deform"]);      // K4: the rail shows these tools one button each (as the Create step), a thin line between groups
 export interface ModeModule { id: ModeId; tools: ToolDef[]; Panel: FC; ScenePanel?: FC; tabs?: PropTab[]; activate?: () => void; deactivate?: () => void }
 export interface ModeInfo { id: ModeId; label: string; icon: string; stage: string; load: () => Promise<{ default: ModeModule }> }
 

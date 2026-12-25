@@ -204,7 +204,7 @@ export function sprAt(h: Head360, id: Id, hx: number, hy: number): number | null
 // every layer that has a Transform / Deform / sprite somewhere, and every container with an order somewhere
 export const xfLayers = (h: Head360): Id[] => [...new Set(Object.values(h.pts).flatMap((p) => Object.keys(p.xf ?? {})))];
 export const dvLayers = (h: Head360): Id[] => [...new Set(Object.values(h.pts).flatMap((p) => Object.keys(p.dv ?? {})))];
-export const sprLayers = (h: Head360): Id[] => [...new Set(Object.values(h.pts).flatMap((p) => Object.keys(p.spr ?? {})))];
+const sprLayers = (h: Head360): Id[] => [...new Set(Object.values(h.pts).flatMap((p) => Object.keys(p.spr ?? {})))];
 export const orderContainers = (h: Head360): Id[] => [...new Set(Object.values(h.pts).flatMap((p) => Object.keys(p.order ?? {})))];
 
 // ---- the pass applyRigs runs (after the bones placed the parts) ----

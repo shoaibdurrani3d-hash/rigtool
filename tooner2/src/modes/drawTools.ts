@@ -11,7 +11,6 @@ import { transformTool } from "../ui/transformTool";
 import { liquifyTool } from "../ui/liquifyTool";
 import { useApp } from "../ui/store";
 import type { ToolDef } from "./registry";
-export { STRIP_GROUPS } from "./registry";
 
 const fill = () => useApp.getState().fillColor;
 const box = (x0: number, y0: number, x1: number, y1: number, sq: boolean) => { let w = Math.abs(x1 - x0), h = Math.abs(y1 - y0); if (sq) w = h = Math.max(w, h); return { cx: x0 + (Math.sign(x1 - x0) || 1) * w / 2, cy: y0 + (Math.sign(y1 - y0) || 1) * h / 2, w, h }; };

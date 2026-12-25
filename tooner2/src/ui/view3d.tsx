@@ -1,4 +1,4 @@
-// 3D-9 🧊 3D View (owner 2026-12-16: "Build 3D-9", mockup tests/browser/mockups-3d9.html sheet 3; Cartoon Animator's camera toolbar 3D View:
+// 3D-9 🧊 3D View (owner 2026-12-16: "Build 3D-9", mockup docs/mockups/mockups-3d9.html sheet 3; Cartoon Animator's camera toolbar 3D View:
 // the scene seen from above, drag a character's blue arrow = its Z). The 3D stage (C2b) from above, turned so the camera looks up the
 // window: the camera and what it sees, the world's props (buildings, tents, benches, roads, lakes, cards), every character standing in the
 // world as a dot with its heading. Drag a dot = its ground X and Z; drag its blue arrow = only its depth (toward / away from the camera);

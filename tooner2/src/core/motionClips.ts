@@ -1,4 +1,4 @@
-// 3D-4 Motion clips (owner 2026-12-15: "build 3D-4 as shown", mockup tests/browser/mockups-3d4-clips.html; Cartoon Animator's motion clip
+// 3D-4 Motion clips (owner 2026-12-15: "build 3D-4 as shown", mockup docs/mockups/mockups-3d4-clips.html; Cartoon Animator's motion clip
 // track: Apply to Timeline puts down ONE clip; it can be moved, looped, sped up / slowed down, broken, blended into the next clip, aligned
 // with the clip before; keys made while a clip plays are "layered animation" on top of it; Flatten / Collect Clip).
 // A motion clip lives in the animation (anim.mclips): the 3D motion baked ONCE onto the character (its own keys, frames from 0, made by

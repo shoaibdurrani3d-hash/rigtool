@@ -45,8 +45,6 @@ export function drawLayerWire(x: CanvasRenderingContext2D, px: number, sc: Scene
     x.restore();
   }
 }
-// for a test / the guide: how many edge points a layer's mesh has with these settings
-export const edgePoints = (sc: Scene, layer: Id, expand: number, align: number) => layerEdge(sc, layer, expand, align).reduce((a, l) => a + l.length, 0);
 
 // ---------------- P3 Auto Active Bone (CTA Layer Manager ▾ menu, on by default) ----------------
 // a bone that is not on its layer's image map (no point along it lands on the picture / drawing) is made inactive (◉ off): it no longer

@@ -224,5 +224,3 @@ export function fieldOf(parts: FfdPart[]): FfdField | null {
 export function ffdPoint(F: FfdField, B: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): [number, number] {
   const w = B.x1 - B.x0 || 1, h = B.y1 - B.y0 || 1, d = F((x - B.x0) / w, (y - B.y0) / h); return [x + d[0] * w, y + d[1] * h];
 }
-// the frames a layer's keys span
-export const layerSpan = (L: FfdLayer): [number, number] | null => (L.keys.length ? [L.keys[0].f, L.keys[L.keys.length - 1].f] : null);

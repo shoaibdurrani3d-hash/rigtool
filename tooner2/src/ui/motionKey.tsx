@@ -1,4 +1,4 @@
-// P6 🤸 Motion Key Editor (approved CTA plan; mockup tests/browser/mockups-p6-motionkey.html; Cartoon Animator's 2D Motion Key Editor:
+// P6 🤸 Motion Key Editor (approved CTA plan; mockup docs/mockups/mockups-p6-motionkey.html; Cartoon Animator's 2D Motion Key Editor:
 // "a bone tree; select a bone and turn or move it; an IK Constraints option, Lock Selected Bone, Reset and Reset All" + Layer keys).
 // The Pose bones tool (P) with its own panel:
 //  Pose  - FK / IK; Drag = Turn / Move / Stretch; the bone tree (click = select, ◆ = keyed at the playhead, 🔒 = locked); the selected

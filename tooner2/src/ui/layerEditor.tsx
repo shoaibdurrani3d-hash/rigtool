@@ -1,4 +1,4 @@
-// 3D-8 ⧉ Layer Editor (Alt+L; mockup tests/browser/mockups-3d8-layers.html; Cartoon Animator's Layer Editor): the rigged character's
+// 3D-8 ⧉ Layer Editor (Alt+L; mockup docs/mockups/mockups-3d8-layers.html; Cartoon Animator's Layer Editor): the rigged character's
 // parts in the order they are drawn at the playhead (front at the top), "auto" or held by a layer key; Send to Front / Back, Move to Top /
 // Bottom, Release, Release All, drag a row = exactly there. Every change is a layer key ("rig.lay", core/layerKeys.ts); Move the whole limb
 // (on) moves an arm with its hand, a leg with its foot.

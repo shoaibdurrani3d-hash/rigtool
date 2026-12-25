@@ -7,7 +7,7 @@ import type { Paint, Scene, ShapeNode, Stroke, UserAsset, UserPart } from "../co
 import { affMul, affOf, geomBox, textBox, type Aff } from "../core/geom";
 import { hexToRgb, hslToHex, rgbToHsl } from "../core/looks";
 import { ASSETS, type AssetMeta, type BuildCtx, type Item, type Part } from "./assets";
-import { mapD, polyD, samplePath } from "./field";
+import { mapD, polyD } from "./field";
 import { noise2, range, type R } from "./rand";
 import { svgToParts } from "./svg";
 
@@ -121,7 +121,6 @@ export function register(a: UserAsset) {
   const meta: AssetMeta = { id: a.id, label: a.name, kind: "item", size: a.kind === "sky" ? 120 : 200, density: a.kind === "plant" ? 0.3 : 0.12, colors: [...a.slots], motion: MOTION[a.kind], flip: a.flip, flat: a.kind === "sky", build: (r, c) => buildUser(a, r, c) };
   (ASSETS as Record<string, AssetMeta>)[a.id] = meta;
 }
-export function unregister(id: string) { delete (ASSETS as Record<string, AssetMeta>)[id]; }
 export const ensureLib = (scene: Scene) => { for (const a of Object.values(scene.lib ?? {})) if (!(ASSETS as Record<string, AssetMeta>)[a.id] || (ASSETS as Record<string, AssetMeta>)[a.id].label !== a.name) register(a); };
 export const withAsset = (scene: Scene, id: string): Scene => { if (!id.startsWith("u:")) return scene; const a = REG.get(id) ?? scene.lib?.[id]; return a && scene.lib?.[id] !== a ? { ...scene, lib: { ...scene.lib, [id]: a } } : scene; };
 
@@ -140,5 +139,4 @@ export function importLib(text: string): number {
   return add.length;
 }
 // samples a user asset's outline (for thumbnails' bounds)
-export const assetBounds = (a: UserAsset) => { const pts = a.sources[0].parts.flatMap((p) => samplePath(p.d, 2).flatMap((s) => s.pts)); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return { x0, y0, x1, y1 }; };
 export { geomBox };

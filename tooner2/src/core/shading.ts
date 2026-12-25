@@ -7,7 +7,7 @@
 //   object's own colours 10-20 % darker in the shade and lighter on the lit side).
 import type { Light, Paint, Scene } from "./types";
 import { fxOf } from "./layerfx";
-import { mixHex, tintPaint } from "./gradients";
+import { tintPaint } from "./gradients";
 
 export interface ShadeSpec { on?: boolean; type: "soft" | "edge" | "duo" | "tone"; amount: number; opacity: number; color: string; hi: string; tone: number; light: "auto" | "angle"; angle: number; own?: boolean }
 export const defaultShade = (): ShadeSpec => ({ on: true, type: "soft", amount: 0.3, opacity: 0.55, color: "#0a1420", hi: "#fff3d0", tone: 0.15, light: "auto", angle: -135 });
@@ -101,4 +101,3 @@ export function shadeFrom(sp: ShadeSpec, L: Src | null): ShadeSpec {
   if (sp.own || sp.light === "angle" || !L) return sp;
   return { ...sp, amount: L.sh.shade, opacity: L.sh.shadeOp, color: L.sh.shadeColor };
 }
-export const toneOf = (c: string, t: number, lighter = false) => mixHex(c, lighter ? "#ffffff" : "#000000", t);

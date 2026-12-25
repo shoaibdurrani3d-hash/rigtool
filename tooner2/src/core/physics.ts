@@ -216,7 +216,6 @@ export function physicsAt(s: Scene, frame: number): Map<Id, { dx: number; dy: nu
   return out;
 }
 export const resetPhysics = () => { cache = null; };
-export const physicsDone = () => cache?.done ?? -1;
 // Bake: the simulation written as keyframes (position + rotation, every `every` frames) and the physics modifiers switched off
 export function bakePhysics(s: Scene, every = 1): Scene {
   const mods = physMods(s); if (!mods.length) return s;

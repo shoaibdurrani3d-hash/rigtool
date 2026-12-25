@@ -6,7 +6,6 @@
 import type { Aff } from "./geom";
 
 export type ShatterStyle = "shards" | "voronoi" | "bricks" | "splinters" | "chunks" | "dust";
-export const SHATTER_STYLES: [ShatterStyle, string][] = [["shards", "Glass shards"], ["voronoi", "Voronoi pieces"], ["chunks", "Big chunks"], ["bricks", "Bricks"], ["splinters", "Splinters"], ["dust", "Dust"]];
 type P = [number, number];
 export type Box = { x0: number; y0: number; x1: number; y1: number };
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v : typeof v === "string" && v !== "" && isFinite(+v) ? +v : d);

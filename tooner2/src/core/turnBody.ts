@@ -18,7 +18,6 @@ export const BODY_XS = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2], BODY_YS = [0];      
 export const bodyPoints = (): [number, number][] => BODY_YS.flatMap((y) => BODY_XS.map((x) => [x, y] as [number, number]));
 /** a pad place -> the body's turn (degrees 0 .. 360) */
 export const padTurn = (x: number) => normView(x * 90);
-export const turnPad = (view: number) => { const v = normView(view); return v > 180 ? (v - 360) / 90 : v / 90; };
 export const bodyKey = (x: number, _y = 0) => vkey(padTurn(x), 0);
 export function bodyPointName(x: number, y: number): string {
   const a = Math.round(Math.abs(x) * 90), side = x < 0 ? " left" : " right", row = y > 0.5 ? " ↑" : y < -0.5 ? " ↓" : "";

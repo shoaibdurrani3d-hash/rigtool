@@ -91,7 +91,6 @@ export function open3DMotion(ids: Id[], src?: LibAnim | M3Source) {
   if (S().mode === "character") wm.open("m3d");
   void loadLib().then(() => { if (src) pickSource("kind" in src ? src : { kind: "lib", anim: src }); });
 }
-export function close3DMotion() { stopPlay(); stopRecord(); if (useM3.getState().sess) cancelSession(); useM3.setState({ open: false }); if (S().mode === "character") wm.close("m3d"); }
 function startSession(band: string | null) {
   const st = useM3.getState(); if (st.sess) return;
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)

@@ -59,7 +59,6 @@ export function warpPoint(x: number, y: number, box: Box, L: Lattice): [number, 
 }
 const f2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Bend an absolute M/L/C/Z path: lines become curves and every curve is split in two, so the bend stays smooth. */
-export function warpPath(d: string, box: Box, L: Lattice): string { return warpPathFn(d, (x, y) => warpPoint(x, y, box, L)); }
 /** The same for any point function (the 360 Turn's lattice / move). */
 export function warpPathFn(d: string, fn: (x: number, y: number) => [number, number]): string {
   const t = d.match(/[MLCZ]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || [], out: string[] = [];

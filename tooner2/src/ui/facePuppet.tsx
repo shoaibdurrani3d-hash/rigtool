@@ -29,7 +29,6 @@ if (typeof window !== "undefined") window.addEventListener("pointermove", (e) =>
 const inp = (t: number) => { const idle = (performance.now() - mouse.at) / 1000; return { x: mouse.x, y: mouse.y, speed: idle > 0.12 ? mouse.speed * Math.max(0, 1 - (idle - 0.12) * 4) : mouse.speed, t }; };      // a still mouse stops talking
 
 let raf = 0, stopFn: (() => void) | null = null;
-export const puppetBusy = () => U().state !== "";
 export function stopPuppet() { const f = stopFn; stopFn = null; if (raf) cancelAnimationFrame(raf); raf = 0; if (f) f(); U().set({ state: "" }); }
 // ▶ Preview: the face follows the mouse; nothing is keyed (the scene comes back when it stops)
 export function startPreview(charId: Id) {

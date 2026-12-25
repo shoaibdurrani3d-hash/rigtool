@@ -16,7 +16,6 @@ export interface SpriteItem { d: string; fill: Paint | null; stroke: Stroke | nu
 export interface Sprite { name: string; items: SpriteItem[]; box: { x0: number; y0: number; x1: number; y1: number }; local?: boolean }
 export type SpriteRef = { lib: "hands"; i: number } | { own: Sprite } | { sheet: string };      // 3D-7 sheet = one of the part's own element drawings (by name)
 export interface SpriteSet { list: SpriteRef[]; morph?: boolean; rot?: number; flip?: boolean; size?: number; dx?: number; dy?: number }      // 3D-7 dx / dy = Move (the Sprite Editor's Fit)      // rot (deg), flip, size (1 = as its own drawing)
-export const SPRITE_LIBS: Record<string, { name: string; roles: string[] }> = { hands: { name: "Hands (54)", roles: ["hand"] } };
 
 const boxOfD = (d: string) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const s of parseD(d)) for (const n of s.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); } return { x0, y0, x1, y1 }; };
 // an SVG sheet -> sprites: each top-level group is one, read row by row (top to bottom, left to right); a sheet without groups = one sprite
@@ -34,13 +33,11 @@ let HANDS: Sprite[] | null = null;
 export const handLibrary = (): Sprite[] => (HANDS ??= spritesFromSvg(HANDS_SVG, "Hand"));
 export const spriteOf = (ref: SpriteRef | undefined): Sprite | null => (!ref || "sheet" in ref ? null : "own" in ref ? ref.own : ref.lib === "hands" ? handLibrary()[ref.i] ?? null : null);
 export const spriteSetOf = (n: SceneNode | undefined): SpriteSet | null => (n?.extra as { spr?: SpriteSet } | undefined)?.spr ?? null;
-export const spriteName = (ref: SpriteRef | undefined) => (ref && "sheet" in ref ? ref.sheet : spriteOf(ref)?.name ?? "");
 // 3D-7 the hand / foot drawings (elements): a part's point-only drawings named by element - Ben's sheet drawings (ids <part>_sheet_<tag>_<i>)
 // or extra.el (made in the Sprite Editor)
 export const elTag = (name: string) => name.replace(/\W+/g, "").toLowerCase();
 export function elOfShape(n: SceneNode | undefined): string | null { if (!n || n.kind !== "shape") return null; const e = (n.extra as { el?: string } | undefined)?.el; if (e) return elTag(e); const m = /_sheet_([a-z0-9]+)_\d+$/.exec(n.id); if (m) return m[1];
   const k = /^Sheet (.+?)(?: \d+)?$/.exec(n.name ?? ""); return k ? elTag(k[1]) : null; }      // a placed copy of Ben (ready-made, My characters) has new ids: his sheet drawings are known by their names ("Sheet Fist 2")
-export const isSheetShape = (n: SceneNode | undefined) => !!n && n.kind === "shape" && (/_sheet_/.test(n.id) || /^Sheet /.test(n.name ?? ""));
 // the size of a list's library / sheet sprites (their median diagonal): every sprite of the list gets the same scale
 const MED = new WeakMap<object, number>();
 function medianDiag(list: SpriteRef[]): number {

@@ -63,14 +63,6 @@ export function partBones(r: Rig, node: Id): string[] {
   const owned = new Set(r.parts.map((p) => p.bone)), out = [pt.bone], walk = (id: string) => { for (const b of r.bones) if (b.parent === id && !owned.has(b.id)) { out.push(b.id); walk(b.id); } };
   walk(pt.bone); return out;
 }
-// one part (a rig part node) in / out of a mask: its bone, the bones under it that no other part has, and the part itself
-export function toggleMaskPart(r: Rig, mask: Record<string, number> | undefined, node: Id, on: boolean): Record<string, number> | undefined {
-  const m: Record<string, number> = { ...(mask ?? allMask(r)) };
-  const part = r.parts.find((p) => p.node === node); if (!part) return mask;
-  for (const b of partBones(r, node)) { if (on) m[b] = 1; else delete m[b]; }
-  if (on) m["@" + node] = 1; else delete m["@" + node];
-  return m;
-}
 
 // ---- made once on the character as it is at frame `at` (its own keys, from frame 0) ----
 function scratchAt(s: Scene, charId: Id, at: number): Scene {

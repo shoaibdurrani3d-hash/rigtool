@@ -1,4 +1,4 @@
-// 3D-6 🤸 2D Motion Key Editor for rigged characters (mockup tests/browser/mockups-3d6-motionkey.html; Cartoon Animator's 2D Motion Key
+// 3D-6 🤸 2D Motion Key Editor for rigged characters (mockup docs/mockups/mockups-3d6-motionkey.html; Cartoon Animator's 2D Motion Key
 // Editor): Image View (the character's own front picture, a dot per joint: click = pick; 🔒 beside the hands / feet = lock) or Hierarchy
 // View (the bone tree; ▾ List / Hierarchy / Expand / Collapse), Constraints + End Effector Rotation (1) / Keep End Effector Angle (2) /
 // Stretch Bone (3) / Keep Bend Direction (4), Reverse Joint Angle (5), Flip Hip, Set Key Options (Full Body / Selected Part) + Set Key /

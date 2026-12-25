@@ -15,7 +15,7 @@ export interface Story { nodes: StoryNode[]; links: StoryLink[]; owned?: string[
 export const KIND_LABEL: Record<StoryKind, string> = { shot: "Shot", action: "Action", say: "Say", camera: "Camera", transition: "Transition" };
 export const CAM_VERBS = ["move", "zoom", "pan", "shake"] as const;
 export const TRANSITIONS = ["fade", "flash", "dip", "cut"] as const;
-export const DEFAULTS: Record<StoryKind, Record<string, Val>> = {
+const DEFAULTS: Record<StoryKind, Record<string, Val>> = {
   shot: { name: "Shot", dur: 0, camSet: false, camX: 0, camY: 0, camZoom: 1, show: "" },      // dur 0 = as long as its actions (at least 1 s)
   action: { target: "", verb: "moveTo", x: 0, y: 0, amount: 100, dur: 1, at: 0, ease: "ease" },
   say: { who: "", text: "Hello!", dur: 2, at: 0, style: "caption", size: 0 },

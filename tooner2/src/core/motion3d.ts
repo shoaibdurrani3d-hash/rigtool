@@ -362,7 +362,6 @@ export function dummy3D(r: Rig): { bones: { id: string; side: string; a: number[
   for (const b of r.bones) { const f = F.get(b.id), sd = Sd.get(b.id); if (!f || !sd) continue; const ft = boneTip(f, restAt(b, 0).len), st = boneTip(sd, restAt(b, 90).len); out.push({ id: b.id, side: b.side, a: [f[4], (f[5] + sd[5]) / 2, sd[4]], b: [ft[0], (ft[1] + st[1]) / 2, st[0]] }); }
   return { bones: out };
 }
-export const motionFrames = (src: M3Source, o: M3Opts) => Math.round((src.kind === "lib" ? src.anim.len : src.clip.n - 1) * Math.max(1, Math.round(o.loops)) / Math.max(0.1, o.speed));
 
 // 3D-1: a motion's own length in frames (mark in / out work in these)
 export const sourceLen = (src: M3Source) => (src.kind === "lib" ? src.anim.len : src.clip.n - 1);

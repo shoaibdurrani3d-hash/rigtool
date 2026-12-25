@@ -1,4 +1,4 @@
-// 3D-4 Motion clips (mockup tests/browser/mockups-3d4-clips.html; Cartoon Animator's motion clip track): the 🎥 Motion row on a
+// 3D-4 Motion clips (mockup docs/mockups/mockups-3d4-clips.html; Cartoon Animator's motion clip track): the 🎥 Motion row on a
 // character's timeline (one bar per clip: drag = move, right edge = loop or speed - the ↻ Loop / ⏩ Speed switch, Ctrl = the other one -,
 // left edge = trim the start, gold dot = Blend in, double-click = Import 3D Motion, right-click = the clip menu), the ✎ Fixes row (keys
 // made while a clip plays ride on top of it), the timeline's clip bar (Break, Loop / Speed, Flatten, Align, Mark in / out, Collect) and

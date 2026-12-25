@@ -31,8 +31,6 @@ export function setXf(s: Scene, charId: Id, key: string, layer: Id, patch: HXf):
     const f = full(cur); if (Math.abs(f.x) < 1e-6 && Math.abs(f.y) < 1e-6 && Math.abs(f.r) < 1e-6 && Math.abs(f.sx - 1) < 1e-6 && Math.abs(f.sy - 1) < 1e-6 && f.h < 1e-6) xf[layer] = { x: 0 }; else xf[layer] = cur;      // a point set back to the front: kept (it is set = the front)
     return putPoint(h, key, { ...p, xf }); });
 }
-// ↺ Reset = this layer's Transform at this point comes from its neighbours again; ✕ Clear = the whole point (every layer + its order)
-export const resetXf = (s: Scene, charId: Id, key: string, layers: Id[]) => put360(s, charId, (h) => { const p = h.pts[key]; if (!p) return h; const xf = { ...(p.xf ?? {}) }; for (const l of layers) delete xf[l]; return putPoint(h, key, { ...p, xf }); });
 export const clearPoint = (s: Scene, charId: Id, key: string) => put360(s, charId, (h) => putPoint(h, key, null));
 export function discard360(s: Scene, charId: Id): Scene {      // every layer back to its own drawing / place / order / elements first
   const nodes = { ...s.nodes }; restoreHead((q) => nodes[q], (n) => { nodes[n.id] = n; }, charId);
@@ -102,8 +100,6 @@ export const setSpr = (s: Scene, charId: Id, key: string, layer: Id, k: number |
 export const clearSprite = (s: Scene, charId: Id, layer: Id) => put360(s, charId, (h) => { let o = h; for (const [k, p] of Object.entries(h.pts)) if (p.spr?.[layer] !== undefined) { const spr = { ...p.spr }; delete spr[layer]; o = putPoint(o, k, { ...p, spr }); } return o; });
 // ---- Weight: how far a point's zone reaches for the order / sprite switch (1 = half way to the next point) ----
 export const setWeight = (s: Scene, charId: Id, key: string, w: number) => put360(s, charId, (h) => { const p = h.pts[key] ?? {}; const q: HPoint = { ...p }; if (Math.abs(w - 1) < 1e-6) delete q.w; else q.w = Math.max(0.2, Math.min(4, w)); return { ...h, pts: { ...h.pts, [key]: q } }; });
-// the points that hold something (for the pad's dots)
-export const setPoints = (h: Head360): Set<string> => new Set(Object.entries(h.pts).filter(([, p]) => hasAny(p)).map(([k]) => k));
 export { padPoints };
 
 // ---- ⚡ Quick Head Turn Setup ----

@@ -1,4 +1,4 @@
-// E6 Scenery by the mouse (owner 2026-12-19: "Build E6", mockup tests/browser/mockups-e6.html): Motion Pilot › 🌿 Scene. The mouse drives
+// E6 Scenery by the mouse (owner 2026-12-19: "Build E6", mockup docs/mockups/mockups-e6.html): Motion Pilot › 🌿 Scene. The mouse drives
 // the scenery - Tooner's own (Cartoon Animator has no scenery mode). The performance (cursor + button, one sample per frame) becomes:
 //   🌬 Wind   swipe = a GUST (event) that travels along the swipe at the swipe's speed: plants near it bend, then swing back (renderer adds
 //             gustAt() to each plant's wind); or mouse speed = keys on the scene wind ("wind:" strength / direction / gust speed)

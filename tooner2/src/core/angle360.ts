@@ -26,8 +26,6 @@ export type AMethod = "smooth" | "sprite";
 export interface APoint { xf?: HXf; dv?: number[]; m?: AMethod; w?: number; lay?: { rel: "above" | "below"; part: Id }; gen?: 1 }      // gen = its drawings were made by ⚡ Generate (not edited yet)
 export interface APad { layout: ALayout; method: AMethod; grid?: HGrid; pts: Record<string, APoint>; mask?: { by: Id; out?: boolean }; rowBy?: string }      // rowBy = the bone whose direction picks the row (a foot by its shin: on its toes behind a kneeling shin is not a standing foot); default its own
 export interface A3Ed { part: Id; key: string }      // the point being edited in the creator (the part shows exactly that point; edits go there)
-export const A3_LAYOUTS: ALayout[] = ["quick", "std", "fine", "full"];
-export const A3_LAYOUT_NAME: Record<ALayout, string> = { quick: "Quick 5", std: "5 × 3 (+ toward / away)", fine: "9 × 3", full: "Full 360" };
 export const colsOf = (l: ALayout): number[] => (l === "fine" || l === "full" ? [0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180] : [0, 45, 90, 135, 180]);
 export const rowsOf = (l: ALayout): number[] => (l === "quick" ? [0] : l === "full" ? [1, 0.5, 0, -0.5, -1] : [1, 0, -1]);      // top row first: ▲ toward
 export const akey = (c: number, r: number) => `${+c.toFixed(1)}:${+r.toFixed(2)}`;
@@ -74,13 +72,11 @@ export function xfAt(pad: APad, col: number, row: number): Full {
   for (const q of corners(pad, col, row)) { const f = full(sw(pad.pts[q.k]) ? undefined : pad.pts[q.k]?.xf); o = { x: o.x + f.x * q.w, y: o.y + f.y * q.w, r: o.r + f.r * q.w, sx: o.sx + f.sx * q.w, sy: o.sy + f.sy * q.w, h: o.h + f.h * q.w }; tw += q.w; }
   return tw > 0 ? { x: o.x / tw, y: o.y / tw, r: o.r / tw, sx: o.sx / tw, sy: o.sy / tw, h: o.h / tw } : ZERO;
 }
-export const xfPoint = (pad: APad, k: string): Full => full(pad.pts[k]?.xf);
 export function dvAt(pad: APad, col: number, row: number): number[] {
   const n = dvLen(gridOfPad(pad)), out = new Array(n).fill(0);
   for (const q of corners(pad, col, row)) { const v = pad.pts[q.k]?.dv; if (!v || v.length !== n) continue; for (let i = 0; i < n; i++) out[i] += v[i] * q.w; }
   return out;
 }
-export const dvPoint = (pad: APad, k: string): number[] => { const n = dvLen(gridOfPad(pad)), v = pad.pts[k]?.dv; return v && v.length === n ? v : new Array(n).fill(0); };
 export { lerpF };
 
 // ---- path morph: two outlines with the same sub-paths and point counts morph point by point; else they swap half way ----

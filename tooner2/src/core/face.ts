@@ -324,7 +324,6 @@ export interface FaceSet { id: string; part: PartKey; label: string; source?: st
 const SETS = new Map<string, FaceSet>(), NORM = new Map<string, { d: string; fill: string }[]>();
 export { itemPaths };
 export const faceSets = (part?: PartKey) => [...SETS.values()].filter((q) => !part || q.part === part);
-export const faceSet = (id: string) => SETS.get(id);
 let SETS_VER = 0, onLoaded: (() => void) | null = null;
 export function registerFaceSets(list: FaceSet[]) { for (const q of list) SETS.set(q.id, q); NORM.clear(); THUMB.clear(); SETS_VER++; }
 export const setFaceSetsListener = (f: () => void) => { onLoaded = f; };
@@ -333,10 +332,6 @@ let loading: Promise<void> | null = null;
 export function loadFaceSets(): Promise<void> { return (loading ??= import("../data/faceSets.json").then((m) => { registerFaceSets(((m as { default?: { sets: FaceSet[] } }).default ?? (m as unknown as { sets: FaceSet[] })).sets); onLoaded?.(); })); }
 // a picture of a set's drawing (for the picker)
 const THUMB = new Map<string, string>();
-export function setThumb(set: FaceSet, i: number, px = 44): string {
-  const k = set.id + ":" + i; let t = THUMB.get(k); if (t) return t;
-  t = "data:image/svg+xml;utf8," + encodeURIComponent(stateSVG(itemPaths(set, i).map((q) => ({ d: q.d, fill: q.fill, stroke: null, w: 0 })), px)); THUMB.set(k, t); return t;
-}
 // an item's paths, ready to place: face-unit sets as they are; sheet-unit sets (lip-sync) centred on their box, 1 unit wide
 function itemPaths(set: FaceSet, i: number): { d: string; fill: string }[] {
   const key = set.id + ":" + i, hit = NORM.get(key); if (hit) return hit;
@@ -426,12 +421,6 @@ export function applyFaces(s: Scene): Scene {
   }
   return nodes ? { ...s, nodes } : s;
 }
-// reset the hand edits of a face (all, or one part's pieces)
-export function resetEdits(s: Scene, faceId: Id, part?: PartKey | "head"): Scene {
-  const P = faceOf(s.nodes[faceId]); if (!P?.edits) return s;
-  const edits = part ? Object.fromEntries(Object.entries(P.edits).filter(([k]) => partOfPiece(k.replace(/_\d+$/, "").replace(/_/g, " ")) !== part)) : {};
-  return setFace(s, faceId, { edits });
-}
 const scalePath = (d: string, k: number) => d.replace(/-?\d*\.?\d+(e-?\d+)?/g, (m) => String(Math.round(parseFloat(m) * k * 100) / 100));
 // keyable face values: "face.<name>" on the face group
 export function getFaceProp(n: SceneNode, p: string): number | undefined { const P = faceOf(n); if (!P) return undefined; const v = ({ ...DEFAULT_FACE, ...P } as unknown as Record<string, unknown>)[p.slice(5)]; return typeof v === "number" ? v : undefined; }
@@ -475,16 +464,6 @@ export const AGES: { id: string; label: string; p: Partial<FaceParams> }[] = [
   { id: "teen", label: "Teen", p: { age: 0.45, wrinkles: 0, bags: 0, beard: 0, moustache: 0, glassesOn: 0, blush: 0, freckles: 0.2 } },
   { id: "young", label: "Young man", p: { age: 0.6, wrinkles: 0, bags: 0, beard: 0.15, moustache: 0, glassesOn: 0, blush: 0, freckles: 0 } },
   { id: "elder", label: "Elder", p: { age: 1, wrinkles: 0.8, bags: 0.6, beard: 0.5, moustache: 0.7, glassesOn: 1, blush: 0, freckles: 0 } },
-];
-// expression presets (keyable as a group of keys)
-export const EXPRESSIONS: { id: string; label: string; p: Partial<FaceParams> }[] = [
-  { id: "neutral", label: "😐 Neutral", p: { smile: 0, open: 0, angry: 0, sad: 0, surprise: 0, blink: 0 } },
-  { id: "happy", label: "😊 Happy", p: { smile: 1, open: 0.2, angry: 0, sad: 0, surprise: 0, blink: 0 } },
-  { id: "laugh", label: "😆 Laugh", p: { smile: 1, open: 0.8, angry: 0, sad: 0, surprise: 0, blink: 0.9 } },
-  { id: "sad", label: "😢 Sad", p: { smile: 0, open: 0, angry: 0, sad: 1, surprise: 0, blink: 0.2 } },
-  { id: "angry", label: "😠 Angry", p: { smile: -0.3, open: 0.15, angry: 1, sad: 0, surprise: 0, blink: 0.15 } },
-  { id: "surprised", label: "😮 Surprised", p: { smile: 0, open: 0.6, angry: 0, sad: 0, surprise: 1, blink: 0 } },
-  { id: "worried", label: "😟 Worried", p: { smile: -0.4, open: 0.05, angry: 0, sad: 0.6, surprise: 0.3, blink: 0 } },
 ];
 // automatic blinks: a short blink every ~3 s (varied) between two frames - keys on face.blink
 export function autoBlink(s: Scene, faceId: Id, f0: number, f1: number, keyFn: (s: Scene, id: Id, p: string, f: number, v: number, hold?: boolean) => Scene): Scene {

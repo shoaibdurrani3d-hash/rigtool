@@ -1,4 +1,4 @@
-// 3D-B: 3D motion on a free-bone character (mockup tests/browser/mockups-3db.html sheet 3). The 3D motion is made ONCE on a hidden
+// 3D-B: 3D motion on a free-bone character (mockup docs/mockups/mockups-3db.html sheet 3). The 3D motion is made ONCE on a hidden
 // stick person (the same engine as Import 3D Motion: projection, foot contact, root motion, body offsets...); each frame, every bone of
 // the 3D skeleton (fbHuman map) is read as its 2D angle on screen at that projection, and the free-bone character gets the CHANGE from the
 // stick person's rest pose: each bone's absolute turn (unmapped bones turn with their parent), written as the bone's own turn r_<id>

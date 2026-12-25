@@ -29,7 +29,6 @@ export interface Engine {
   FFD_BOX: Record<string, Box>; FFD_FIX: Record<string, Box>; WANT_BOX: boolean;
 }
 
-export const FFD_PARTS = ["eyes", "iris", "brows", "nose", "mouth", "ears", "hair", "fhair", "moust", "marks", "glasses", "hat", "horns"];
 let X: Engine | null = null;
 export function engine(): Engine {
   if (X) return X;

@@ -55,8 +55,6 @@ export const WTHEMES: Record<World3["theme"], Theme> = {
   night: { sky: ["#060b28", "#142454", "#2a4a8a"], haze: "#2a3e70", ground: ["#1f3a3a", "#0e2020"], lit: "#c0d0ff", shadow: "#020414", glass: "#2a3a60", litGlass: "#ffd27a", road: "#1c1e2a", curb: "#6a7090", walk: "#3a3e52", water: ["#2a5a7a", "#1e4468", "#123058", "#0a1e40"], mtn: ["#22345e", "#182850"], night: true, bg: "#1c3166" },
 };
 export const defaultWorld = (): World3 => ({ on: true, cam: { x: 0, z: -1600, h: 260, yaw: 0, pitch: 8, fov: 50 }, objs: [], theme: "day", backdrop: [{ asset: "mountains" }] });
-const MESH = new Set(["building", "tent", "bench", "road", "lake", "fence"]);
-export const isMesh = (k: string) => MESH.has(k);
 
 // ---- build: world -> shapes --------------------------------------------------------------------------------------------
 interface Job { z: number; nodes: SceneNode[] }

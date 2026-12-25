@@ -1,4 +1,4 @@
-// 3D-7 Sprite Editor + Hand Pose Editor (Cartoon Animator's Sprite Editor (S) and Hand Pose Editor; mockup tests/browser/mockups-3d7-sprites.html):
+// 3D-7 Sprite Editor + Hand Pose Editor (Cartoon Animator's Sprite Editor (S) and Hand Pose Editor; mockup docs/mockups/mockups-3d7-sprites.html):
 // a hand / foot's drawings ("elements"). Two kinds:
 //  - element drawings inside the part (Relaxed, 3/4, Side, Back, Palm, Fist...; extra.el = the name). Point-only shapes: the part's angle
 //    table picks one per angle ("Auto"), a key forces one;
@@ -135,8 +135,6 @@ export function setAngleEl(s: Scene, part: Id, col: number, tag: string): Scene 
     nodes[n.id] = { ...n, extra: { ...ex, a3d: { ...(ex.a3d ?? {}), [k]: t === tag ? toD(geomToPaths(n.geom)) : "" }, a3e: { ...(ex.a3e ?? {}), [k]: 1 } } } as never; }
   return { ...s, nodes };
 }
-// ---- Hand tab ----
-export const handOpts = (s: Scene, char: Id): HandOpts => rigOf(s.nodes[char])?.hand ?? {};
 export const setHand = (s: Scene, char: Id, f: (h: HandOpts) => HandOpts): Scene => setRig(s, char, (r) => ({ ...r, hand: f(r.hand ?? {}) }));
 export const setHandPart = (s: Scene, char: Id, part: Id, k: "back" | "flip", on: boolean): Scene => setHand(s, char, (h) => { const q = { ...(h.p?.[part] ?? {}) }; if (on) q[k] = 1; else delete q[k]; return { ...h, p: { ...(h.p ?? {}), [part]: q } }; });
 export const libSprite = (i: number): Sprite | null => handLibrary()[i - 1] ?? null;

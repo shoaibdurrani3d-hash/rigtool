@@ -12,7 +12,7 @@ import { mke } from "./mkeState";
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { drawnRig, ikOn, isIkEnd, addBone, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, BH_LAST, type Bone, type Rig, type Slot } from "../core/rig";
+import { drawnRig, ikOn, isIkEnd, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, BH_LAST, type Bone, type Rig, type Slot } from "../core/rig";
 import { curlsNow, keyFingers, keyJoint } from "../core/spriteEls";
 import { FINGER_LEN, SEG_LEN, type Curls, type Finger } from "../core/boneHand";
 import { rigAuto, setKey } from "../core/anim";
@@ -245,35 +245,3 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
   };
 }
 
-// ADD BONES (K): your own skeleton for anything you draw. Drag from a joint (a bone's end) = a new bone hanging from it; drag from empty
-// space = a new bone from the selected bone (or the root). The new bone is selected, so drags chain along (tail, neck, tentacles...).
-// Then "Bind parts to nearest bones" ties the drawing to them; pose / key them like any rig.
-export function addBoneTool(): ToolHandler {
-  let drag: { char: Id; parent: string | null; x0: number; y0: number; x1: number; y1: number; w0: [number, number]; w1: [number, number] } | null = null;
-  const jointAt = (sc: Scene, p: Ptr) => { let best: { char: Id; bone: string; at: [number, number] } | null = null, bd = 12 / p.zoom; for (const c of chars(sc)) for (const L of boneLines(sc, c)) { const d = Math.hypot(L.t[0] - p.wx, L.t[1] - p.wy); if (d < bd) { bd = d; best = { char: c, bone: L.id, at: L.t }; } } return best; };
-  return {
-    down(p) {
-      const sc = S().doc.scene, j = jointAt(sc, p), B = useBones.getState();
-      const char = j?.char ?? (B.sel?.char && sc.nodes[B.sel.char] ? B.sel.char : chars(sc)[0]); if (!char) { S().say("Rig your drawing first: select it, then ＋ New character… > Use art from the canvas (Skeleton: Draw my own)"); return; }
-      const r = rigOf(sc.nodes[char])!; if (viewSide(r.view).mirror) { S().say("Add bones in a view from 0 to 180 (the left-side views are the mirror)"); return; }
-      const parent = j?.bone ?? (B.sel?.char === char ? B.sel.bone : r.bones.find((b) => !b.parent)?.id ?? null);
-      const w0: [number, number] = j ? j.at : [p.wx, p.wy], [x0, y0] = local(sc, char, { ...p, wx: w0[0], wy: w0[1] });
-      drag = { char, parent, x0, y0, x1: x0, y1: y0, w0, w1: w0 };
-    },
-    move(p) { if (!drag || !p.buttons) return; const [x, y] = local(S().doc.scene, drag.char, p); drag.x1 = x; drag.y1 = y; drag.w1 = [p.wx, p.wy]; },
-    up() {
-      if (!drag) return; const d = drag; drag = null;
-      if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 3) { S().say("Drag to draw a bone (from a joint, or from empty space)"); return; }
-      const sc = S().doc.scene, r = rigOf(sc.nodes[d.char])!, nr = addBone(r, d.parent, d.x0, d.y0, d.x1, d.y1, viewSide(r.view).a), nb = nr.bones[nr.bones.length - 1];
-      S().setScene(setRig(sc, d.char, () => nr), "Add bone"); useBones.getState().set({ sel: { char: d.char, bone: nb.id }, multi: [nb.id] }); S().select([d.char]);
-      S().say(`${nb.name} added (from ${r.bones.find((q) => q.id === d.parent)?.name ?? "nothing"}) - keep dragging to chain bones; then "Bind parts to nearest bones"`);
-    },
-    overlay(x, px) {
-      const sc = S().doc.scene, sel = useBones.getState().sel;
-      for (const c of chars(sc)) for (const L of boneLines(sc, c)) { const on = sel?.char === c && sel.bone === L.id; x.beginPath(); x.moveTo(L.h[0], L.h[1]); x.lineTo(L.t[0], L.t[1]); x.strokeStyle = on ? "#ffffff" : COL[L.side] ?? COL.C; x.lineWidth = (on ? 4 : 3) * px; x.stroke(); x.beginPath(); x.arc(L.t[0], L.t[1], 5 * px, 0, Math.PI * 2); x.fillStyle = "#ffd23f"; x.fill(); }
-      if (drag) { x.beginPath(); x.moveTo(drag.w0[0], drag.w0[1]); x.lineTo(drag.w1[0], drag.w1[1]); x.strokeStyle = "#5fd36f"; x.lineWidth = 4 * px; x.stroke(); }
-    },
-    busy: () => true,
-    cancel() { drag = null; },
-  };
-}
