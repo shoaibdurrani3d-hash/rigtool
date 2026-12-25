@@ -5,7 +5,7 @@
 // (low / middle / high value); a motion example plays as a loop (+ a strip of frames, for the printed PDF). ▶ Try it puts the settings on
 // the current brush / the selected object.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Ex, ExBones, ExBrush, ExChar, ExFfd, ExMask, ExMove, ExPaint, ExScene } from "./guides";
+import type { Ex, ExBones, ExBrush, ExChar, ExFfd, ExFx, ExMask, ExMove, ExPaint, ExScene } from "./guides";
 import { backgroundOf, colourSelect } from "../core/charMask";
 import { fbDef, poseFb, skinPoint, springAt, SPRING_PRESETS } from "../core/freeBones";
 import { easeKeys, setKey, valueAt } from "../core/anim";
@@ -140,6 +140,13 @@ function FfdFilm({ ex }: { ex: ExFfd }) {
   return <div className="gx-film">{fs.map((f) => <figure key={f}><FfdPic ex={{ ...ex, frame: f }} w={78} h={64} film /><figcaption>f{f}</figcaption></figure>)}</div>;
 }
 
+// ---------------- VFX: cards of the effects library ----------------
+function FxPic({ ex }: { ex: ExFx }) {
+  const [pics, set] = useState<string[]>([]);
+  useEffect(() => { let on = true; void import("./fxThumbs").then((m) => Promise.all(ex.ids.map((id) => m.fxPic(id)))).then((l) => { if (on) set(l); }); return () => { on = false; }; }, [ex]);
+  return <div className="gx-strip">{ex.ids.map((id, i) => <figure key={id}>{pics[i] ? <img className="gx-pic" src={pics[i]} width={132} height={99} alt="" /> : <div className="gx-pic" style={{ width: 132, height: 99 }} />}{ex.l ? <figcaption>{ex.l[i]}</figcaption> : null}</figure>)}</div>;
+}
+
 // ---------------- one example / a strip of values ----------------
 function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "brush") return <BrushPic ex={ex} />;
@@ -149,6 +156,7 @@ function Pic({ ex }: { ex: Ex }) {
   if (ex.k === "bones") return <BonesPic ex={ex} />;
   if (ex.k === "move") return <MovePic ex={ex} />;
   if (ex.k === "mask") return <MaskPic ex={ex} />;
+  if (ex.k === "fx") return <FxPic ex={ex} />;
   return <FfdPic ex={ex} />;
 }
 export function ExView({ ex, big }: { ex: Ex; big?: boolean }) {
@@ -164,6 +172,7 @@ export function tryEx(ex: Ex): string {
   if (ex.k === "char") return tryChar(ex);
   if (ex.k === "scene") { void tryScene(ex); return "Done on the scene (Ctrl+Z undoes it)"; }
   if (ex.k === "bones" || ex.k === "move") return tryAnim(ex);
+  if (ex.k === "fx") { const id = ex.ids[0]; if (id.startsWith("kind:")) return "Pick a layer, then Shader drawing"; void import("./vfxTools").then((m) => m.putEffect(id)); return "Effect added"; }
   if (ex.k === "mask") { useApp.getState().setTool("cmask"); return "Character Mask: click a picture, paint a part, Apply"; }
   const t = S.selection[0]; if (!t || !S.doc.scene.nodes[t]) return "Select an object first, then ▶ Try it";
   let sc = S.doc.scene, id: string | null = null; const f = S.frame;

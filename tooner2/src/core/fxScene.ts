@@ -98,11 +98,11 @@ export async function fxDemo(): Promise<Scene> {
   const [{ quickScene }, { addBaseChar, loadBaseChar }] = await Promise.all([import("../gen/quick"), import("../modes/baseChars")]); let s: Scene = quickScene("mountains", "night", emptyScene()); const w = s.frame.w, h = s.frame.h;
   s = { ...s, anim: { fps: 24, frames: 168, tracks: {} } };
   const put = (id: string, at?: [number, number], o: { p?: Record<string, EmitVal>; start?: number; every?: number; onto?: Id; size?: number } = {}) => { const r = addEmitter(s, id, at, undefined, o.onto); s = r.scene; const L = fxLayers(s, r.id)!; if (o.size || o.start !== undefined || o.every !== undefined) s = setMaster(s, L, { ...(o.size ? { size: o.size } : {}), ...(o.start !== undefined ? { start: o.start } : {}), ...(o.every !== undefined ? { every: o.every } : {}) }); if (o.p) for (const q of L.list) s = { ...s, nodes: { ...s.nodes, [q]: setEmit(s.nodes[q], {}, o.p) } }; return L; };
-  put("fog-low", [w / 2, h * 0.86]); const c = addBaseChar(s, await loadBaseChar("max"), w * 0.24, h * 0.72); s = c.scene; put("bo-power", undefined, { onto: c.id });
-  put("fire-camp", [w * 0.5, h * 0.93], { size: 0.8 }); put("mag-circle", [w * 0.24, h * 0.93], { size: 0.75 });
+  put("fog-low", [w / 2, h * 0.86], { p: { op: 0.34, c0: "#c8d8ff", c1: "#8fa8e0", c2: "#5c74b8" } }); put("mag-circle", [w * 0.24, h * 0.9], { size: 0.75 }); const c = addBaseChar(s, await loadBaseChar("max"), w * 0.24, h * 0.9); s = c.scene; put("bo-power", undefined, { onto: c.id });
+  put("fire-camp", [w * 0.5, h * 0.93], { size: 0.8 });
   const T = put("comet", [w * 0.3, h * 0.55], { p: { speed: 260, life: 0.7, size: 58, wave: 14 } }).top, K = (list: [number, number][]): Key[] => list.map(([f, v]) => ({ f, v, i: "linear", o: "linear" }));      // a trail that lies along its own flight
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.6], [168, h * 0.6]]) } } } };
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { ...s.anim!.tracks[T], ["em.op"]: K([[0, 0], [38, 0], [40, 1], [58, 1], [59, 0]]) } } } };
-  put("boom-classic", [w * 0.8, h * 0.6], { start: 58, every: 0 }); put("crack-lava", [w * 0.8, h * 0.9], { start: 60, every: 0, size: 0.8 }); put("zap-strike", [w * 0.62, h * 0.88], { start: 104, every: 0 }); put("shock-dust", [w * 0.62, h * 0.88], { start: 107, every: 0, size: 0.6 });
+  put("boom-classic", [w * 0.8, h * 0.6], { start: 58, every: 0 }); put("crack-lava", [w * 0.8, h * 0.9], { start: 60, every: 0, size: 0.8 }); put("zap-strike", [w * 0.62, h * 0.88], { start: 104, every: 0, size: 1.12 }); put("shock-dust", [w * 0.62, h * 0.88], { start: 107, every: 0, size: 0.6 });
   return s;
 }

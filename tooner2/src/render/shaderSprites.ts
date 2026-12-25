@@ -104,7 +104,7 @@ void fx(vec2 q, float a, float s, float t) {
 float arm(vec2 q, float N, float s, float g, out float re) { float l = length(q), f = atan(q.y, q.x) / TAU * N + s, i = mod(floor(f), N), u = abs(fract(f) * 2. - 1.); float len = mix(1., .42 + .58 * h1(i + s * 7.), K2) * .98, inn = .2 + .3 * K3; re = mix(inn, len, pow(1. - u, mix(1.9, .95, K3))) * g; return (re - l) * .62; }
 void fx(vec2 q, float a, float s, float t) {
   float g = eo(a * 3.4) * (1. + a * .06), l = length(q), N = floor(mix(6., 26., K1)), re, r2; q += (vec2(vn(q * 4. + s), vn(q * 4. + s + 9.)) - .5) * K5 * .3;
-  D = arm(q, N, floor(s), g, re); float hole = ss(.28, 1., a) * K4 * 1.15; float cut = l - re * hole; D = min(D, cut);
+  D = arm(q, N, floor(s), g, re); float hole = ss(.28, 1., a) * K4 * 1.15; hole *= step(.34, hole); float cut = l - re * hole; D = min(D, cut);
   float v = 1. - l / max(re, .01); C = pal(clamp(v * 1.35 + .12 - a * .25, 0., 1.)); if (K6 > 0.) { float d2 = arm(rot(.4) * q / mix(.4, .72, K6), max(5., N - 3.), floor(s) + 5., g, r2); d2 = min(d2, cut); C = mix(C, uC0, edge(d2)); }
   G = exp(-l * 2.4) * (1. - a);
 }`,
@@ -132,11 +132,11 @@ void fx(vec2 q, float a, float s, float t) {
   bolt: `
 float jx(float y, float sd) { float amp = mix(.12, .75, K1); return ((n1(y * 3.1 + sd) - .5) + (n1(y * 7.3 + sd * 1.7) - .5) * .5 + (n1(y * 16. + sd * 2.3) - .5) * .26 + (n1(y * 34. + sd) - .5) * .1) * amp; }
 void fx(vec2 q, float a, float s, float t) {
-  float y = (1. - q.y) * .5, fr = floor(t * mix(0., 16., K4)), sd = s * 13. + fr * 3.71, gr = uHold > .5 ? 1.2 : mix(1.2, a * 5., step(.01, K5)), ap = uHold > .5 ? 1. : 1. - ss(.45, 1., a), env = 1. - ss(.86, 1., y), w = mix(.018, .085, K3) * (.35 + .65 * ap) * (1.15 - y * .45);
-  if (y < -.01 || y > 1.01) { D = -.3; } float cut = min(y + .01, min(1.005, gr) - y) * 2.; float x0 = jx(y, sd) * env, d = min(w - abs(q.x - x0) * .8, cut), ef = ss(1.03, .93, y) * (K5 < .01 ? ss(-.03, .07, y) : 1.), gl = exp(-abs(q.x - x0) * 9.) * step(0., cut + .02) * ef; d = min(d, w * (ef * 1.6 - .25) - abs(q.x - x0) * .8); D = d;
+  float y = (1. - q.y) * .5, fr = floor(t * mix(0., 16., K4)), sd = s * 13. + fr * 3.71, gr = uHold > .5 ? 1.2 : mix(1.2, a * 5., step(.01, K5)), ap = uHold > .5 ? 1. : 1. - ss(.45, 1., a), env = 1. - ss(.86, 1., y), w = mix(.018, .085, K3) * (.35 + .65 * ap) * (1.15 - y * .45) * (.12 + .88 * ss(0., .26, y)) * (gr < 1.02 ? .02 + .98 * ss(0., .22, gr - y) : 1.);
+  if (y < -.01 || y > 1.01) { D = -.3; } float cut = min(y + .01, min(1.005, gr) - y) * 2.; float x0 = jx(y, sd) * env, d = min(w - abs(q.x - x0) * .8, cut), ef = ss(1.03, .93, y) * ss(-.03, .09, y) * (gr < 1.02 ? ss(-.01, .16, gr - y) : 1.), gl = exp(-abs(q.x - x0) * 9.) * step(0., cut + .02) * ef; d = min(d, w * (ef * 1.6 - .25) - abs(q.x - x0) * .8); D = d;
   if (K6 > 0.) { float x1 = x0 + (jx(y * 1.4, sd + 40.)) * .3 * ss(0., .2, y) * env; D = max(D, min(w * .45 * K6 - abs(q.x - x1), cut)); }
   for (int i = 0; i < 6; i++) { float f = float(i); if (f >= floor(K2 * 6. + .5)) break; float yb = .08 + .72 * h1(f * 3.1 + sd * .13 + s), len = .16 + .3 * h1(f * 5.3 + s), sl = (h1(f * 7.7 + s) < .5 ? -1. : 1.) * (.7 + 1.1 * h1(f * 2.3 + s)), u = (y - yb) / len; if (u < 0. || u > 1. || y > gr) continue;
-    float xb = jx(yb, sd) * (1. - ss(.86, 1., yb)) + sl * (y - yb) + (jx(y * 1.7, sd + f * 9.) - jx(yb * 1.7, sd + f * 9.)) * .55, bd = (w * .62 * (1. - u) + .002) - abs(q.x - xb) * .7; D = max(D, bd); gl = max(gl, exp(-abs(q.x - xb) * 14.) * (1. - u) * .6); }
+    float xb = jx(yb, sd) * (1. - ss(.86, 1., yb)) + sl * (y - yb) + (jx(y * 1.7, sd + f * 9.) - jx(yb * 1.7, sd + f * 9.)) * .55, bd = (w * .62 * (1. - u) + .002) - abs(q.x - xb) * .7; D = max(D, bd); gl = max(gl, exp(-abs(q.x - xb) * 14.) * (1. - u) * .6 * (gr < 1.02 ? ss(0., .16, gr - y) : 1.)); }
   C = pal(clamp(D / w * 1.5 + .35, 0., 1.)); G = gl * ap * (.75 + .25 * h1(fr + s)); M = mix(1., ap, .5); if (ap < .02) M = 0.;
 }`,
   zap: `

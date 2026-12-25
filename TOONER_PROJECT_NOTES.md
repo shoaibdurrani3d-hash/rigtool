@@ -3901,3 +3901,13 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Dexter-style cartoon** (his first theme): `core/faceCreator/dexter.ts` (faces; `look: "dexter"`, same named layers as the engine) and `core/bodyCreator/dexBody.ts` (bodies). Rule: a basic SHAPE per part + FFD-like modifiers; 26 head silhouettes drawn in 3/4 with the same points (mixable), hair = top + fringe + sides + back, one or two features far out of proportion, 3D look = soft shades over the flat shapes (`soft3d`). He rejected a first version whose heads were one shape with small changes ("all identical"): keep silhouettes really different. The reference sheets are guidance only, never traced or committed.
 - STATUS: mockup sent for approval. The generator draws front to 3/4; still to do after his OK: side, 3/4 back and back views, the panels in both windows, the rig, the style's 360 extras, guide entries.
 
+
+## 2026-12-25 Tooner 2 F1: VFX mode (branch `claude/tooner2-vfx`)
+- Two systems, one emitter: **particles** (`core/particles.ts`, seeded and deterministic: any frame can be drawn on its own) and **shader drawings** (`core/shaderKinds.ts` 30 kinds + sliders, `render/shaderSprites.ts` their GLSL, one program per kind, compiled when first used). A layer is drawn as Particles / Shader / One shape (melt) / Ribbon (trail).
+- **Library**: `core/fxLibrary.ts`, 23 groups, ~300 effects, written as a few layers each: B = burst, F = flow, H = always there, R = ribbon (header of the file explains it). Add an effect = one `fx(...)` line. `core/particlePresets.ts` turns them into presets and puts them in the scene as a group; effects "on a character" (`on: true`) make two groups, behind and in front.
+- `core/fxScene.ts`: whole effect (size, speed, colours, start, repeat), forces, save / load of own effects, ▶ Demo. `ui/vfxPanel.tsx` = the panel, `ui/vfxTools.ts` = place / cursor tools and ✦ marks, `ui/fxThumbs.ts` = card pictures drawn by the app's own renderer, `modes/vfx.tsx` = the mode.
+- Keys: `em.<setting>` for particles, `sx.<pass>.<setting>` for the outline shader effects (`core/shaderFx.ts`).
+- Owner's taste (many rounds): cartoon colour steps with a shadow side, few BIG shapes instead of many small ones, shapes that end by shrinking / breaking up (not only fading), glow round the hot part, tails that taper. References were a quality test: never copy or commit that art. Never show Ben: Max or Mia.
+- Checking: look at contact sheets of every effect over time, not at one frame; a test that passes says nothing about the look.
+- Guides: `vfx-*` in `ui/guides.ts`; new example type `{ k: "fx", ids }` shows library cards in any guide.
+- Tests: `particles.test.ts`, `fxLibrary.test.ts`.
