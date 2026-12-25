@@ -2,13 +2,13 @@
 import { describe, expect, test } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { applyRigs, poseBones, rigOf, setRig, SLOTS } from "../../src/core/rig";
-import { addBaseChar, type BaseCharData } from "../fixtures/baseChars";
+import { addBaseChar, type BaseCharData } from "../../src/modes/baseChars";
 import { packCharacter, placeCharacter } from "../../src/core/myChars";
 import { fromJSON, toJSON } from "../../src/core/serialize";
 import { newDoc } from "../../src/core/doc";
 import type { Id, Scene, SceneNode } from "../../src/core/types";
-import MAX from "../fixtures/chars/max.json";
-import MIA from "../fixtures/chars/mia.json";
+import MAX from "../../src/data/chars/max.json";
+import MIA from "../../src/data/chars/mia.json";
 
 const DATA: Record<string, BaseCharData> = { Max: MAX as unknown as BaseCharData, Mia: MIA as unknown as BaseCharData };
 const kid = (s: Scene, parent: Id, name: string) => (s.nodes[parent] as SceneNode & { children: Id[] }).children.map((c) => s.nodes[c]).find((n) => n.name === name)!;

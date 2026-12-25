@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { newDoc } from "../../src/core/doc";
-import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
+import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { applyPose, getProp } from "../../src/core/anim";
 import { poseBones, rigOf, setRig, viewSide } from "../../src/core/rig";
 import { mclipsOf, maskKey, mend, putMClips, type MClip } from "../../src/core/motionClips";

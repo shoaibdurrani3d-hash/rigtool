@@ -13,8 +13,10 @@
 - Demos, tests and pictures use real art, never circle / rectangle placeholders. **NEVER use Ben** (= the layered base character / "Base character" /
   hoodie guy) for tests, demos or pictures (owner, told many times, again 2026-12-24). He is out of the app since 2026-12-25 (only `tests/fixtures`).
   Use the builder's ready people (Max, Mia, Dex, Zara...).
-- **One system** (owner 2026-12-25, furious: "remove all the previous unused system we are not using and left only new one"): one way to make a
-  character (the builder) and one 360 maker (🔄 360 Turn). When something new replaces something old, delete the old one from the app in the same build.
+- **Two character modes, one 360 maker** (owner 2026-12-25): 🎭 the builder (style by style) and 🧩 **Cartoon Animator mode** (drawn parts; the owner's
+  plan: built out NEXT as its own separate mode - it is NOT an old system, never remove it). One 360 maker (🔄 360 Turn). Dead systems (slider bodies,
+  classic slider window, old 360 windows, old face rig, Ben) stay out. MY MISS 2026-12-25: I removed Cartoon Animator mode with them, on my own reading
+  of "remove all the previous unused system"; before deleting anything, list it to the owner and wait for the answer.
 - **Faces come from the Face Creator** (owner 2026-12-24), never from another character's head.
 
 Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
@@ -3950,3 +3952,10 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **The turn itself** (builder `turn2.js`, `views.js`; `toRig.ts`): the head has its own drawings for both sides (`viewsL`, `noMirror`, `rig.h360.two`); in a body turned left (drawn mirrored) the head part is put on the right way round and body colour runs are turned (`extra.lm`), so face, parting and light never flip. Late order changes, spans and fades hide every switch. Jump meter (how much one step changes against its neighbours): was up to x27 at the front, now heads max x1.8, bodies max x1.8 on all 13 people.
 - **Loading**: start picture in `index.html` (says the reason if the app cannot start), dark Tauri window, "Loading…" in a mode's panel; the builder window no longer makes a full export when it opens or closes (`__tn.state()`), small pictures are drawn after the page works; toRig reads each path once and applies the rig once; hair lines have 4 points per curve for Tooner (`brushLine`, `curSt.tn`): a character is ~2.7 MB instead of ~5.6 MB. Production build, normal / 6x slowed CPU: first picture 0.1 / 1.4 s (was 1.1 / 2+ s white), builder ready 0.3 / 1.3 s (was 0.9 / 6.9 s).
 - Checked with real clicks (scratch scripts, headless Chromium): 29 checks of the 360 window, the whole flow (new - 360 fix - change hair - fix kept), Face Creator face on the stick person. NOT checked: on Windows, with a real graphics card, a body 360 editor per part (body turn is drawn; per-angle part moves only in the Body step).
+
+## 2026-12-25 (later) Cartoon Animator mode back; a builder character never opens the Character Editor
+- Owner: "why have you removed the Cartoon animator version that we plan to build next after this one separate model?" + a screenshot of the Character Editor's "360 views" step open on Max (a builder character), a mess of green outlines.
+- Back from git (06e5fc8), as it was: `ui/composerWindow.tsx` (title "🧩 Cartoon Animator mode", the Slider-mode switch in its header is gone), `ui/myPartStore.ts`, `core/composer.ts` (whole), `modes/baseChars.ts` + `data/chars/*.json` (the two drawn base bodies its parts come from), guide `ch-composer`, its styles, `tests/unit/composer.test.ts`. Its mouths are now read from `data/lipMouths.json` (baked from the old file; same characters, checked shape by shape), so the layered character stays in `tests/fixtures` only.
+- Create card: 🧩 Cartoon Animator mode button under the builder's. Its characters have Face Creator faces, so 🔄 360 Turn works on them.
+- Builder characters: `setEditorGuard` (ui/charEditor.tsx) - a double-click or any "Character Editor" button opens the builder instead; the Character Editor button, "Its views…" and "Bone setup" are not shown for them. The Character Editor (with its "360 views" step) is unchanged for your own art: ASK the owner before touching it.
+- Builder ✕: asks only after a real change (`__tn.changed()`, the builder's own undo history).

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { emptyScene, newDoc } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
 import { applyRigs, rigOf, setRig } from "../../src/core/rig";
-import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
+import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { addQuickFaceChar } from "../fixtures/quickFace";
 import { addFace, addFaceTo, faceOfChar, setFace } from "../../src/core/face";

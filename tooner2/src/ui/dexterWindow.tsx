@@ -14,21 +14,21 @@ const useDex = create<{ open: boolean; id: Id | null; spot: () => [number, numbe
 export const openDexter = (spot: () => [number, number], id: Id | null = null) => useDex.setState({ open: true, id, spot });
 const close = () => useDex.setState({ open: false, id: null });
 const S = () => useApp.getState();
-interface BuilderWin extends Window { __tn?: { get(): DexData; state(): unknown; set(d: unknown): void } }
+interface BuilderWin extends Window { __tn?: { get(): DexData; changed(): boolean; set(d: unknown): void } }
 
 export function DexterWindow() { const open = useDex((q) => q.open); return open ? <Win /> : null; }
 function Win() {
-  const id = useDex((q) => q.id), [html, setHtml] = useState(""), [msg, setMsg] = useState("Opening the builder…"), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), fr = useRef<HTMLIFrameElement>(null), first = useRef("");
+  const id = useDex((q) => q.id), [html, setHtml] = useState(""), [msg, setMsg] = useState("Opening the builder…"), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), fr = useRef<HTMLIFrameElement>(null);
   useEffect(() => { let on = true; import("../../docs/prototypes/dexter/character-builder.html?raw").then((m) => { if (on) setHtml(m.default); }, (e) => { if (on) setMsg("⚠ " + String(e)); }); return () => { on = false; }; }, []);
   const tn = () => (fr.current?.contentWindow as BuilderWin | null)?.__tn;
   const loaded = () => { const b = tn(); if (!b) { setMsg("⚠ The builder did not start"); return; }
-    try { const st = id ? dexOf(S().doc.scene, id) : null; if (st) b.set(st); first.current = JSON.stringify(b.state()); setReady(true); setMsg(id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Make the face and the body, then press ✔ Put into Tooner"); } catch (e) { setReady(true); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
+    try { const st = id ? dexOf(S().doc.scene, id) : null; if (st) b.set(st); setReady(true); setMsg(id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Make the face and the body, then press ✔ Put into Tooner"); } catch (e) { setReady(true); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
   const put = (fresh: boolean) => { const b = tn(); if (!b || busy) return; setBusy(true); setMsg("Making the character…");
     setTimeout(() => { try { const D = b.get(), sc = S().doc.scene, same = !fresh && id && rigOf(sc.nodes[id]);
       if (same) { S().setScene(applyDexChar(sc, id, D), "Change the Dexter character"); S().select([id]); S().say("The character is changed: its place, poses and keys stayed"); }
       else { const [x, y] = useDex.getState().spot(), r = addDexChar(sc, D, x, y); S().setScene(r.scene, "Add a Dexter character"); S().select([r.id]); S().say("The character is on the canvas: turn it in the Turn card, or with the head pad"); }
       close(); } catch (e) { console.error(e); setBusy(false); setMsg("⚠ " + ((e as Error)?.message || String(e))); } }, 30); };
-  const [sure, setSure] = useState(false), quit = () => { let ch = false; try { ch = !!first.current && JSON.stringify(tn()?.state()) !== first.current; } catch { /* close anyway */ } if (ch && !sure) { setSure(true); setMsg("This character is not on the canvas yet: press ✕ again to close without it"); return; } close(); };
+  const [sure, setSure] = useState(false), quit = () => { let ch = false; try { ch = !!tn()?.changed(); } catch { /* close anyway */ } if (ch && !sure) { setSure(true); setMsg("This character is not on the canvas yet: press ✕ again to close without it"); return; } close(); };
   return <div className="cmp-win dex-win" data-dexter="1">
     <header><GuideButton id="ch-dexter" /><b>🎭 Dexter cartoon</b><span className="cmp-msg" data-dex-msg>{msg}</span>
       {id ? <><button className="pri" data-dex="apply" disabled={!ready || busy} onClick={() => put(false)} title="Changes the same character: its place, poses, keys and motions stay">✔ Change this character</button><button data-dex="new" disabled={!ready || busy} onClick={() => put(true)} title="A second character; the first stays as it is">➕ Add as new</button></>

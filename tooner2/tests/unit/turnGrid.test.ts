@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
-import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
+import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { newDoc, subtree } from "../../src/core/doc";
 import { affApply, affMul, worldAff, type Aff } from "../../src/core/geom";

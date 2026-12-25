@@ -432,6 +432,22 @@ const G: Record<string, Guide> = {
     ],
     tips: ["💾 Save in the builder keeps the character as a file too; 📂 Open reads it back.", "Colours, hair, clothes and shapes are changed in the builder; poses, turns and expressions in Tooner."],
   },
+  "ch-composer": {
+    title: "🧩 Cartoon Animator mode",
+    intro: "Make a character in three steps: ① a face from the Face Creator, ② clothes, shoes and hands from drawn characters, ③ colours. Everything sits on the skeleton, so poses, motions, keys and the 360 turn work at once. Faces always come from the Face Creator, never from another character.",
+    options: [
+      ["🧩 Open", "Character › Create › 🧩 Cartoon Animator mode. With a character selected you change that one. With nothing selected you start a new one."],
+      ["Preview", "The character standing still, drawn as on the canvas. Click Front, 3/4, Side, 3/4 back or Back to see that view large."],
+      ["🙂 Face", "The blue button opens the Face Creator with this face; ✔ Use this face brings it back. Or click a start face, or 🎲 Random face. The body takes the face's skin colour by itself. From behind you see the back of the head, made from the same hair."],
+      ["🧍 Outfit", "Top, trousers and shoes of one character in one click."],
+      ["👕 Top · 👖 Trousers · 👟 Shoes · ✋ Hands", "Click one to wear it. They come from the two drawn base bodies, the other characters on your canvas and My characters. A top brings its sleeves."],
+      ["Colour", "The 12 swatches change the main colour, and its outline follows. Each colour: click a small square to change only that one. Examples: ① a red top; ② white shoes with a blue sole; ③ dark trousers with a brown belt."],
+      ["Size", "Face, shoes and hands, 50 to 200. Double-click = 100. Examples: ① face 130 = younger; ② hands 120 = more cartoony; ③ shoes 85 = lighter."],
+      ["★ Save · Import… · ⬇ · 🗑", "★ keeps what you have in this tab for any character in any project. ⬇ saves it as a file (.t2part.json), Import… reads one back, 🗑 deletes it (asks once)."],
+      ["✔ Apply · ➕ Add as new · ↶ ↷ · ✕", "Apply = change the character you opened (one Undo step on the canvas). Add as new = a second one, the first stays as it was. ↶ ↷ = steps inside the window. ✕ or Esc = close without changing the canvas (it asks once if you changed something)."],
+    ],
+    tips: ["Your own art: ＋ New character… brings in an SVG character with named groups (Head, Body, arm_L…). Its clothes then show in this window.", "A stick person takes a face only: it has no body to dress.", "In the side view the face is the Face Creator's turned face, not a flat profile: it has no profile drawing yet.", "Poses, library motions and finger keys stay when you change parts. Keys on the layers inside a replaced part go with the old part."],
+  },
   "ch-turn360": {
     title: "🔄 360 Turn",
     intro: "The one maker for a head's turn - the same window for a face of the Face Creator, a character of the builder and your own art. The turn is already there when you open it. Go to any angle and fix what you do not like: move, turn, size, bend, hide a part or change what is in front. Between your points everything blends. Every change is on the character at once.",
@@ -1026,10 +1042,11 @@ const G: Record<string, Guide> = {
   },
   "ch-char": {
     title: "Characters",
-    intro: "Make a character, click a ready-made one, or bring your own drawing. Every character from the builder has bones, a full 360 turn, expressions, lip-sync mouths and 14 hands.",
+    intro: "Two ways to make a character - the builder (sliders, pen, FFD) and Cartoon Animator mode (drawn parts) - or click a ready-made one, or bring your own drawing. Every character from the builder has bones, a full 360 turn, expressions, lip-sync mouths and 14 hands.",
     options: [
       ["＋ New character", "Opens the builder: face, hair, body and clothes with sliders, points, pen and FFD. ✔ Put into Tooner puts it on the canvas. Examples: ① a hero from scratch; ② a woman with a bun and a dress; ③ only a face - it gets a body by itself."],
       ["Style", "The style of the builder. Each style has its own builder, because each has its own sliders. Now: 🎭 Dexter cartoon."],
+      ["🧩 Cartoon Animator mode", "The other way to make a character: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved as your own parts (📖 in its window). Examples: ① a new person from drawn parts; ② pick a character and swap only its shoes."],
       ["✎ Change this character", "Opens the builder with the picked character. ✔ changes the same one: its place, poses, keys and your 360 changes stay. Examples: ① new hair in the middle of a finished scene; ② a jacket for scene 2 (➕ Add as new keeps the old one too)."],
       ["Ready-made", "13 people of the builder, a stick person and grey dummies. One click = on the canvas, ready. Examples: ① Max and Mia face each other for a talk; ② Zara as a start, then ✎ Change; ③ the stick person to block a scene fast."],
       ["🧍 3D Motion dummies", "Plain grey stick people at one of the 5 angles, or all 5 in a row. Pick a character with a 3D motion clip first and All 5 gives every dummy that clip at its own angle. Examples: ① check a walk from 5 sides; ② fix a kneel seen from the side."],

@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
-import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
+import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { addNodes, deleteNodes, drawOrder, makeShape, newDoc, reorder, subtree } from "../../src/core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../../src/core/geom";

@@ -9,19 +9,18 @@
 //    (left turns = the right ones mirrored), the face features (eyes, irises, brows, blush, mouth) are layers drawn once from the front,
 //    moved / squeezed / hidden per angle exactly where the model has them; expressions (core/faceSetup.ts) made on them (blink, look,
 //    brows, mouth shapes - the lip-sync mouths are Ben's set, fitted to the mouth).
-import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../../src/core/types";
-import { addNodes, emptyScene, subtree, uid } from "../../src/core/doc";
-import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../../src/core/geom";
-import { geomToPaths, parseD, toD } from "../../src/core/paths";
-import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../../src/core/rig";
-import type { HPoint, HXf, Head360 } from "../../src/core/head360";
-import { bendPreset } from "../../src/core/bend";
-import { ensureFx } from "../../src/core/faceSetup";
-import { setMasked } from "../../src/core/headLayers";
-import { setBoneHand, setBoneHandOpts } from "../../src/core/spriteEls";
-import { addToeBones } from "../../src/core/toes";
-import { importCharacter } from "../../src/modes/character";
-import { LAYERED_CHARACTER_SVG } from "./layeredCharacter";
+import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../core/types";
+import { addNodes, uid } from "../core/doc";
+import { affApply, affInv, affMul, geomBox, type Aff } from "../core/geom";
+import { parseD, toD } from "../core/paths";
+import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../core/rig";
+import type { HPoint, HXf, Head360 } from "../core/head360";
+import { bendPreset } from "../core/bend";
+import { ensureFx } from "../core/faceSetup";
+import { setMasked } from "../core/headLayers";
+import { setBoneHand, setBoneHandOpts } from "../core/spriteEls";
+import { addToeBones } from "../core/toes";
+import LIP_MOUTHS from "../data/lipMouths.json";
 
 interface Sh { n: string; d: string; f: string; s: string | null; r: number }
 // a colour region in every view: the same number of points in each (it morphs as the character turns); null = not seen from there
@@ -40,7 +39,7 @@ export const BASE_CHARS: { id: BaseCharId; name: string; tip: string }[] = [
 const cache = new Map<BaseCharId, BaseCharData>();
 export async function loadBaseChar(which: BaseCharId): Promise<BaseCharData> {
   let d = cache.get(which);
-  if (!d) { const m = which === "max" ? await import("./chars/max.json") : await import("./chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
+  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
   return d;
 }
 
@@ -82,22 +81,9 @@ function bonesOf(D: BaseCharData): Bone[] {
   });
 }
 
-// Ben's mouth drawings (Smile + the 12 lip-sync mouths), each as shapes about its own middle, 1 unit = the Smile's width
+// the mouth drawings (Smile + the 12 lip-sync mouths), each as shapes about its own middle, 1 unit = the Smile's width (data/lipMouths.json)
 interface MouthEl { name: string; shapes: { d: string; fill: ShapeNode["fill"]; stroke: ShapeNode["stroke"] }[] }
-let MOUTHS: MouthEl[] | null = null;
-function benMouths(): MouthEl[] {
-  if (MOUTHS) return MOUTHS;
-  const r = importCharacter(emptyScene(), LAYERED_CHARACTER_SVG, "biped"), s = r.scene, out: MouthEl[] = [];
-  const mouth = r.id ? subtree(s, r.id).map((q) => s.nodes[q]).find((n) => n?.kind === "group" && n.name === "mouth") : undefined;
-  if (mouth && mouth.kind === "group") {
-    const world = (el: Id) => subtree(s, el).map((q) => s.nodes[q]).filter((n): n is ShapeNode => n?.kind === "shape").map((n) => ({ n, d: xfD(toD(geomToPaths(n.geom)), worldAff(s, n)) }));
-    const first = world(mouth.children[0]); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const q of first) { const b = geomBox({ type: "path", d: q.d }); x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); y0 = Math.min(y0, b.y0); y1 = Math.max(y1, b.y1); }
-    const k = 1 / Math.max(1e-6, x1 - x0), M: Aff = [k, 0, 0, k, (-(x0 + x1) / 2) * k, (-(y0 + y1) / 2) * k];
-    for (const c of mouth.children) out.push({ name: s.nodes[c].name, shapes: world(c).map((q) => ({ d: xfD(q.d, M), fill: q.n.fill, stroke: q.n.stroke ? { ...q.n.stroke, width: q.n.stroke.width * k } : null })) });
-  }
-  return (MOUTHS = out);
-}
+const benMouths = (): MouthEl[] => LIP_MOUTHS as unknown as MouthEl[];
 
 export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { scene: Scene; id: Id } {
   const bones = bonesOf(D), cid = uid("ch");

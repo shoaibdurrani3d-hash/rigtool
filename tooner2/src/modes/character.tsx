@@ -10,7 +10,7 @@ import { Section } from "../ui/Section";
 import { GuideButton } from "../ui/guideView";
 import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
-import { autoFitPerson, CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
+import { autoFitPerson, CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, setEditorGuard, useCharEditor } from "../ui/charEditor";
 import { setCharMode, useCharMode, wireCharMode, type CharMode } from "../ui/charMode";
 import { partsOf } from "../core/charViews";
 import { autoBend, detachAll, svgPartGroups } from "../core/charImport";
@@ -62,6 +62,7 @@ import { USER_CAT, type Preset } from "../core/presets";
 import { applyPose } from "../core/anim";
 import { toLib3D } from "../core/lib3d";
 import { addStickPerson } from "../core/stickPerson";
+import { ComposerWindow, openComposer } from "../ui/composerWindow";
 import DEX_READY from "../data/dexReady.json";
 import { addDexChar, dexOf } from "../core/dexter/toRig";
 import { packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
@@ -239,7 +240,7 @@ function BoneCard({ id, rig }: { id: Id; rig: Rig }) {
     <label className="prop slider" data-k="boneZ" title="How far it swings toward the character's front (1) or back (-1): decides in front of / behind the body for the camera, and foreshortens it"><span>Toward front</span><input type="range" className="char-bone-z" min={-1} max={1} step={0.05} value={rig.z?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, z: { ...(r.z ?? {}), [b.id]: +e.target.value } })), "Swing", "rig-z:" + id + b.id)} /><code>{(rig.z?.[b.id] ?? 0).toFixed(2)}</code><KeyBtn id={id} p={"rig.z." + b.id} label={b.name + " toward front"} /></label>
     <label className="prop slider" data-k="boneVo" title="Its own turn on top of the character's view: the head looks over the shoulder"><span>Own view turn</span><input type="range" className="char-bone-vo" min={-180} max={180} step={1} value={rig.vo?.[b.id] ?? 0} onChange={(e) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: +e.target.value } })), "Look", "rig-vo:" + id + b.id)} /><NumIn v={rig.vo?.[b.id] ?? 0} on={(x) => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [b.id]: x } })), "Look")} /><KeyBtn id={id} p={"rig.v." + b.id} label={b.name + " own view turn"} /></label>
     {end ? <div className="ced-btns"><button className={"char-pin" + (pinned ? " on" : "")} onClick={togglePin}>{pinned ? "📌 Unpin" : "📌 Pin here"}</button></div> : null}
-    <p className="ced-p">Bone setup (name, role, side, limits, lock, IK): <button className="char-bone-setup" onClick={() => { openCharEditor(id, "", "bones"); useCharEditor.setState({ bone: b.id, bones: [b.id] }); }}>🦴 Character Editor › IK / FK</button></p>
+    {dexOf(S().doc.scene, id) ? null : <p className="ced-p">Bone setup (name, role, side, limits, lock, IK): <button className="char-bone-setup" onClick={() => { openCharEditor(id, "", "bones"); useCharEditor.setState({ bone: b.id, bones: [b.id] }); }}>🦴 Character Editor › IK / FK</button></p>}
   </Card>;
 }
 
@@ -288,7 +289,7 @@ function partDraw(sc: Scene, id: Id, rig: Rig, partId: Id, shId: Id | undefined,
 // ✎ Edit mode: the selected part - its bone and its shapes (fist / point...); its drawing per view is in the Character Editor's step 6
 function PartBox({ id, rig }: { id: Id; rig: Rig }) {
   const sc = useApp((s) => s.doc.scene), selId = useApp((s) => s.selection[0]), part = partOf(sc, selId), [, setB] = useState(0);
-  if (!part) return <p className="dim char-part-hint">The whole character is selected. Click a part (here above or on the canvas) for its bone and its shapes; its drawing per view is in ＋ Character Editor › ⑥ 360 views.</p>;
+  if (!part) return <p className="dim char-part-hint">The whole character is selected. Click a part (here above or on the canvas) for its bone and its shapes.</p>;
   const { pr, sh, dr, sv, si, whole, writeDraw } = partDraw(sc, id, rig, part.id, selId, () => setB((x) => x + 1));
   const setShape = (x: number, label = "Shape") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, shape: { ...(r.shape ?? {}), [part.id]: x } })), label, "rig-s:" + id + part.id);
   const addSet = () => {      // a new shape set: a copy of the current drawings (same points: the slider morphs between them)
@@ -309,7 +310,7 @@ function PartBox({ id, rig }: { id: Id; rig: Rig }) {
       <div className="prop"><span>Shapes</span><div className="row wrap char-sets">{["Base", ...(dr?.setNames ?? [])].map((nm, i) => <button key={i} data-set={i} className={"mini char-set" + (whole && si === i ? " on" : "")} onClick={() => setShape(i)}>{nm}</button>)}<button className="mini char-add-set" onClick={addSet} title="A new shape for this part (hand fist, point, mouth open...), starting as a copy">＋ Shape</button></div></div>
       {dr?.sets?.length ? <label className="prop slider" data-k="partShape"><span>Shape</span><input type="range" className="char-shape" min={0} max={dr.sets.length} step={0.01} value={sv} onChange={(e) => setShape(+e.target.value)} /><code>{sv.toFixed(2)}</code><KeyBtn id={id} p={"rig.s." + part.id} label={part.name + " shape"} /></label> : null}
     </> : null}
-    <div className="ced-btns"><button className="char-views-open" title="Its drawing and position in each turn view (front, 3/4, side, back; up / down)" onClick={() => { openCharEditor(id, "", "views"); useCharEditor.setState({ sel: part.id, sels: [part.id] }); }}>🧭 Its views… (Character Editor ⑥)</button></div>
+    {dexOf(sc, id) ? null : <div className="ced-btns"><button className="char-views-open" title="Its drawing and position in each turn view (front, 3/4, side, back; up / down)" onClick={() => { openCharEditor(id, "", "views"); useCharEditor.setState({ sel: part.id, sels: [part.id] }); }}>🧭 Its views… (Character Editor)</button></div>}
   </>;
 }
 // Character Editor ⑥ 360 views: the part's drawing per view (draw / hide / clear in this view, own left drawings, morph or swap)
@@ -533,11 +534,14 @@ function HeadLayersCard({ id }: { id: Id | null }) {
       <button className="mini fp-open" title="🎎 Face Puppet (Animate): the mouse drives the face live; record it as keys" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fpup")); }}>🎎 Face Puppet</button>
       <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
 }
+const sc0 = () => S().doc.scene;
+// a character from the builder is changed in its builder (its drawings at every angle come from there): the Character Editor is for your own art
+setEditorGuard((id) => { if (!dexOf(sc0(), id)) return false; openDexter(charSpot, id); S().say("This character comes from the builder: it is changed there (its 360 in step 4, 🔄 360 Turn)"); return true; });
 wireCharMode();      // V2: Object / Edit / Pose (ui/charMode.ts)
 // 🦴 Character Editor… - always at the top of Build & rig: the selected character, the only one, or pick one (also: double-click a
 // character with the Select tool)
 function OpenEditor({ ch }: { ch: Id | null }) {
-  const sc = useApp((s) => s.doc.scene), chars = Object.values(sc.nodes).filter((n) => rigOf(n) && n.kind === "group");
+  const sc = useApp((s) => s.doc.scene), chars = Object.values(sc.nodes).filter((n) => rigOf(n) && n.kind === "group" && !dexOf(sc, n.id));
   if (!chars.length) return null;
   const one = ch ?? (chars.length === 1 ? chars[0].id : null);
   if (one) return <button className="char-open-editor" title="Attach parts to bones (drag and drop), test pose, bones, 360 views - or double-click the character (Select tool)" onClick={() => openCharEditor(one)}>🦴 Character Editor…</button>;
@@ -616,7 +620,8 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
       <div className="char-start"><button className="char-new" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>＋ New character</button>
         <div className="char-styles"><span>Style</span><button className="mini on" data-style="dexter" title="Each style has its own builder with its own sliders">🎭 Dexter cartoon</button></div>
         {id && pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : null}
-        <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button><OpenEditor ch={id} /></div></div>
+        <button className="char-cta" data-cmp-open="1" title="Cartoon Animator mode: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved. With a character picked you change that one." onClick={openComposer}>🧩 Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button>
+        <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button>{id && dexOf(sc0(), id) ? null : <OpenEditor ch={id} />}</div></div>
       <CharLibrary />
       {id ? <><button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
         : <p className="ced-p">Pick a character on the canvas, click a ready-made one, or make your own with ＋ New character.</p>}
@@ -739,7 +744,7 @@ function Panel() {
   const mode0 = useCharMode((q) => q.mode), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = mode0;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><DexterWindow /><TurnWindow /><FaceCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><TurnWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}

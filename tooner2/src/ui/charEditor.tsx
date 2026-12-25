@@ -41,7 +41,10 @@ const firstTool = (st: Step): Tool => (st === "skeleton" ? "fit" : st === "bones
 export const useCharEditor = create<{ open: boolean; id: Id | null; step: Step; before: Scene | null; file: string; sel: Id | null; sels: Id[]; fit: boolean; tool: Tool; bone: string | null; bones: string[]; joint: string | null }>(() => ({ open: false, id: null, step: "attach", before: null, file: "", sel: null, sels: [], fit: false, tool: "attach", bone: null, bones: [], joint: null }));      // joint = ⑤: the joint being set (its lower bone)
 const fresh = { sel: null, sels: [], fit: false, bone: null, bones: [], joint: null };
 let toolBefore = "";      // the canvas tool when the editor opened (Cancel puts it back: making the stick person picks the Pose tool)
-export const openCharEditor = (id: Id, file = "", step: Step = "attach") => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id, step, before: S().doc.scene, file, tool: firstTool(step) }); };
+let guard: ((id: Id) => boolean) | null = null;
+/** characters that have an editor of their own (a builder): the guard opens that one and says true */
+export const setEditorGuard = (f: (id: Id) => boolean) => { guard = f; };
+export const openCharEditor = (id: Id, file = "", step: Step = "attach") => { if (guard?.(id)) return; toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id, step, before: S().doc.scene, file, tool: firstTool(step) }); };
 export const openNewCharacter = () => { toolBefore = S().tool; useCharEditor.setState({ ...fresh, open: true, id: null, step: "import", before: S().doc.scene, file: "", tool: "attach" }); };
 const toolBack = () => { if (toolBefore && S().tool !== toolBefore) S().setTool(toolBefore); };
 if (typeof window !== "undefined") (window as unknown as { __t2openCharEditor?: (id: Id) => void }).__t2openCharEditor = (id: Id) => openCharEditor(id);      // the viewport's double-click (Select tool, Character mode)
