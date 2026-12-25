@@ -6,7 +6,7 @@ import { ART, drawArtCell, drawSplash } from "../core/particleArt";
 import type { Scene, ShapeNode } from "../core/types";
 
 // what part of the page the picture shows (centre x / y as a share of the frame) and at which frame
-const SHOT: Record<string, [number, number, number]> = { fire: [0.5, 0.66, 40], blacksmoke: [0.5, 0.5, 60], fog: [0.5, 0.8, 60], thunder: [0.5, 0.36, 8], debris: [0.5, 0.62, 12], crack: [0.5, 0.84, 40], ripple: [0.5, 0.78, 40], shockwave: [0.5, 0.6, 6], hit: [0.5, 0.55, 2], rain: [0.5, 0.82, 60], storm: [0.5, 0.82, 60], snow: [0.5, 0.45, 40], blizzard: [0.5, 0.45, 40], sparks: [0.5, 0.66, 40], embers: [0.5, 0.62, 60], smoke: [0.5, 0.45, 60], fireflies: [0.5, 0.7, 47], dust: [0.5, 0.78, 9], motes: [0.5, 0.55, 60], splash: [0.5, 0.64, 9], confetti: [0.5, 0.35, 16] };
+const SHOT: Record<string, [number, number, number]> = { fire: [0.5, 0.66, 40], blacksmoke: [0.5, 0.5, 60], fog: [0.5, 0.8, 60], thunder: [0.5, 0.42, 10], puff: [0.5, 0.6, 8], debris: [0.5, 0.62, 12], crack: [0.5, 0.84, 40], ripple: [0.5, 0.78, 40], shockwave: [0.5, 0.6, 6], hit: [0.5, 0.55, 2], rain: [0.5, 0.82, 60], storm: [0.5, 0.82, 60], snow: [0.5, 0.45, 40], blizzard: [0.5, 0.45, 40], sparks: [0.5, 0.66, 40], embers: [0.5, 0.62, 60], smoke: [0.5, 0.45, 60], fireflies: [0.5, 0.7, 47], dust: [0.5, 0.78, 9], motes: [0.5, 0.55, 60], splash: [0.5, 0.64, 9], confetti: [0.5, 0.35, 16] };
 const cache = new Map<string, string>(), RES = 96;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 function draw(id: string, data: Parameters<typeof addEmitter>[3], W: number, H: number): string {

@@ -62,6 +62,8 @@ export const EM_PARAMS: EmParam[] = [
   { k: "soft", label: "Soft edge", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "0 = hard cartoon edge, 1 = fog" },
   { k: "wob", label: "Edge wobble", g: "blob", def: 6, min: 0, max: 60, step: 0.5 },
   { k: "line", label: "Outline", g: "blob", def: 0, min: 0, max: 12, step: 0.1 },
+  { k: "seam", label: "Lines between puffs", g: "blob", def: 0, min: 0, max: 8, step: 0.1, tip: "The drawn inner lines of a cartoon cloud" },
+  { k: "lc", label: "Line colour", g: "blob", def: "#3a3a44", color: true },
   { k: "speed", label: "Speed", g: "motion", def: 100, min: 0, max: 3000, step: 1 },
   { k: "speedVar", label: "Speed variation", g: "motion", def: 0.3, min: 0, max: 1, step: 0.01 },
   { k: "dir", label: "Direction°", g: "motion", def: 90, min: -180, max: 180, step: 1, tip: "0 = right, 90 = down, -90 = up" },
@@ -295,7 +297,7 @@ export function snapAt(s: Scene, id: Id, f: number): Snap | null {
 export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity, r, g, b, haze
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
-export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; soft: number; wob: number; line: number; px: number; op: number }
+export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
 export interface Drawn { blob?: Blob; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024);
 // the particles of one emitter at a time (seconds), in page units through the scene camera; valid until the next call
@@ -338,7 +340,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
     D[z] = M[0] * x + M[4]; D[z + 1] = M[3] * y + M[5]; D[z + 2] = c * sx * M[0]; D[z + 3] = si * sx * M[0]; D[z + 4] = -si * sy * M[0]; D[z + 5] = c * sy * M[0];
     D[z + 6] = layer; D[z + 7] = mg ? o / Math.max(0.01, o0) : o; D[z + 8] = mg ? cr : cr * j; D[z + 9] = mg ? cg : cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
   }
-  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), soft: V("soft"), wob: V("wob"), line: V("line"), px: base, op: o0 } } : {}), n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
+  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
 }
 export const SPLASH_FRAMES = 6;
 export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;
