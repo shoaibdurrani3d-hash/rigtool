@@ -1,7 +1,7 @@
 // The drawings of the VFX particles (F1): flat cartoon shapes in the scenery's style, drawn as vectors into three "slots" - light, body and
 // shade - so one drawing takes any colour over its life and keeps its cartoon shading. An art = variants (picked per particle) x frames
 // (played over its life, or looped). Own space: -1..1 both ways, right = the way it flies. The renderer rasterises them once.
-export interface ArtDef { id: string; label: string; variants: number; frames: number; res: number; loop?: number; grow?: number; flip?: boolean; draw: (c: Ctx2, v: number, f: number) => void }      // f = 0..1 through the frames; loop = frames / s
+export interface ArtDef { id: string; label: string; variants: number; frames: number; res: number; loop?: number; grow?: number; flip?: boolean; dark?: boolean; draw: (c: Ctx2, v: number, f: number) => void }      // f = 0..1 through the frames; loop = frames / s
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export const L = "#ff0000", B = "#00ff00", S = "#0000ff";
 const TAU = Math.PI * 2;
@@ -119,6 +119,9 @@ export const ARTS: ArtDef[] = [
         piece(a, b2, (u) => W * 0.3 * Math.min(1, u * 6 + 0.2) * Math.min(1, (1 - u) * 6 + 0.2), (t) => amp * Math.sin(((t - a) / (b2 - a)) * Math.PI) * (1 + 0.35 * Math.sin(t * 60 + q)), mul, col, blur, alpha); } };
     all(1.5, B, 60, 0.75); all(1.7, B, 14, 1); all(1, L, 4, 1);
     if (k < 6) { c.save(); c.globalAlpha = 0.6; c.shadowColor = B; c.shadowBlur = 22; c.fillStyle = B; c.beginPath(); c.ellipse(-0.965, 0, 0.008, 0.07 * Math.min(1, 0.4 + k * 0.2), 0, 0, TAU); c.fill(); c.restore(); } } },
+  { id: "glowpuff", label: "Glowing puff", variants: 2, frames: 5, res: 256, grow: 0.4, dark: true, draw: (c, v, f) => {      // (the last variant is plain: the dark ones)
+    if (v) { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.98); g.addColorStop(0, "rgba(0,255,0,1)"); g.addColorStop(0.8, "rgba(0,255,0,1)"); g.addColorStop(1, "rgba(0,255,0,0)"); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 0.98, 0, TAU); c.fill(); return; }      // a soft round puff, hot in the middle while it is young, with a lighter rim: many of them stack into glowing fire or soft smoke
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.98), h = Math.round(215 * (1 - f) ** 1.5); g.addColorStop(0, `rgba(${h},${255 - h},0,1)`); g.addColorStop(0.3, `rgba(${Math.round(h * 0.8)},${255 - Math.round(h * 0.8)},0,1)`); g.addColorStop(0.62, "rgba(0,255,0,1)"); g.addColorStop(0.8, "rgba(34,221,0,1)"); g.addColorStop(0.88, "rgba(34,221,0,0.85)"); g.addColorStop(1, "rgba(34,221,0,0)"); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 0.98, 0, TAU); c.fill(); } },
   { id: "flare", label: "Ground flare", variants: 1, frames: 6, res: 512, draw: (c, _v, f) => {      // where a bolt lands: a soft bloom, a long streak along the ground and fine hairs of light; fades down
     const k = [0.7, 1, 0.8, 0.5, 0.3, 0.14][Math.round(f * 5)];
     // soft light: a gradient that fades to nothing (no hard disc)
