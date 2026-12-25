@@ -20,18 +20,19 @@ import { hitTest } from "./hit";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
-export const useTurnWindow = create<{ id: Id | null }>(() => ({ id: null }));
+export const useTurnWindow = create<{ id: Id | null; note: string }>(() => ({ id: null, note: "" }));
 export const closeTurn = () => useTurnWindow.setState({ id: null });
 /** the character a 360 Turn can be made for: the picked one, else the only one on the canvas */
 export function turnChar(): Id | null {
   const sc = S().doc.scene; for (const q of S().selection) { const c = charOf(sc, q); if (c && rigOf(c)) return c.id; }
   const all = Object.values(sc.nodes).filter((n) => rigOf(n)); return all.length === 1 ? all[0].id : null;
 }
+const refuse = (t: string): false => { S().say(t); useTurnWindow.setState({ note: t }); window.setTimeout(() => { if (useTurnWindow.getState().note === t) useTurnWindow.setState({ note: "" }); }, 7000); return false; };
 export function openTurn(id: Id | null = turnChar()): boolean {
-  if (!id) { S().say("Pick a character first: its head turns in the 360 Turn window"); return false; }
-  let s = S().doc.scene; if (!rigOf(s.nodes[id])?.h360) { s = ensure360(s, id).scene; const h = rigOf(s.nodes[id])?.h360; if (h && !Object.keys(h.pts).length) s = quickSetup(s, id, { ...QUICK_DEFAULT }); }      // a head without a turn gets one from its front drawing
-  if (!rigOf(s.nodes[id])?.h360) { S().say("This character has no head part to turn"); return false; }
-  s = readyTurn(s, id); if (s !== S().doc.scene) S().setScene(s, "360 Turn: ready"); useTurnWindow.setState({ id }); return true;
+  if (!id) return refuse("Pick a character first (click it on the canvas): its head turns in the 360 Turn window");
+  let s = S().doc.scene; if (!rigOf(s.nodes[id])?.h360) { const e = ensure360(s, id); if (!e.ok) return refuse("The head of \"" + s.nodes[id]?.name + "\" has no layers to turn. " + (e.why ?? "") + ", or put a Face Creator face on it (step 2)"); s = e.scene; const h = rigOf(s.nodes[id])?.h360; if (h && !Object.keys(h.pts).length) s = quickSetup(s, id, { ...QUICK_DEFAULT }); }      // a head without a turn gets one from its front drawing
+  s = readyTurn(s, id); if (!Object.keys(rigOf(s.nodes[id])!.h360!.sets ?? {}).length) return refuse("This head is one plain drawing. Put a Face Creator face on it first (step 2 Face), then turn it here");
+  if (s !== S().doc.scene) S().setScene(s, "360 Turn: ready"); useTurnWindow.setState({ id, note: "" }); return true;
 }
 
 /** the character's head as the window's source (see fcSource in ui/faceTurnUI.ts) */
@@ -79,7 +80,7 @@ function rigSource(id: Id, step: () => string) {
 }
 
 const HEAD = `<div id="fc-top"><h1>🔄 360 Turn <small data-tw-name></small></h1><button data-tw="undo" title="Undo (Ctrl+Z)">↶</button><button data-tw="redo" title="Redo (Ctrl+Y)">↷</button><button data-tw="reset" title="Takes all your changes off: the turn as it was drawn or generated">↺ Generated turn</button><span style="flex:1"></span><span class="tw-look">On the canvas the head looks</span><div class="seg tw-hl" data-tw-hl></div><button class="on" data-tw="close" title="Everything is already on the character">✔ Done</button></div><div id="fc-main" style="display:none"></div>`;
-export function TurnWindow() { const id = useTurnWindow((q) => q.id), there = useApp((s) => !!id && !!rigOf(s.doc.scene.nodes[id])?.h360); return id && there ? <Win key={id} id={id} /> : null; }
+export function TurnWindow() { const id = useTurnWindow((q) => q.id), there = useApp((s) => !!id && !!rigOf(s.doc.scene.nodes[id])?.h360); const note = useTurnWindow((q) => q.note); return id && there ? <Win key={id} id={id} /> : note ? <div className="t2-note" onClick={() => useTurnWindow.setState({ note: "" })}>🔄 {note}</div> : null; }
 function Win({ id }: { id: Id }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {

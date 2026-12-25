@@ -756,11 +756,11 @@ function Panel() {
 // the character as named head layers that turn in 360
 function FaceCreatorCard({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), pick = sel[0] ?? id, tg = targetOf(sc, pick), made = !!faceParamsFor(sc, pick);
-  const dex = id && dexOf(sc, id) ? id : null; if (dex) return <div className="fc-card"><p className="ced-hint">The face, hair and mouth of this character are made in its own builder.</p>
+  const dex = id && dexOf(sc, id) ? id : null; if (dex) return <div className="fc-card"><p className="ced-p">The face, hair and mouth of this character are made in its own builder.</p>
     <div className="fc-card-btns"><button className="char-btn" data-dex-edit="face" onClick={() => openDexter(charSpot, dex)}>✎ Change the face</button></div></div>;
   const what = tg.kind === "none" ? "Nothing picked: the face becomes an object of its own (or ➕ New character in the window)." : tg.kind === "replace" ? `${tg.name}: ✔ Put on replaces its stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...).` : tg.kind === "rig" ? `${tg.name}: the face goes on its head bone (Whole head hides the old head drawing; Face only puts the features on it).` : `${tg.name}: the face goes on this object and moves with it (Face only = eyes, brows, nose, mouth; Whole head = a full head).`;
   return <div className="fc-card">
-    <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
+    <p className="ced-p">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
     </div>
