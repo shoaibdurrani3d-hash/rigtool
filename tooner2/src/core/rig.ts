@@ -83,7 +83,7 @@ export type Views = Partial<Record<Slot, Geom | null>>;
 // (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
 // angle; "snap" = the nearest angle's drawing, no blend; none = straight from drawing to drawing)
 // must not be mirrored: a badge, a parting, a sword on one hip), noMirror = use them
-export interface ShapeDraw { seen?: Slot[];      /* drawn at every angle (so it turns without a jump) but shown only near these angles: the same piece in front here, behind there */ tw?: "curve" | "snap"; views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
+export interface ShapeDraw { span?: [number, number]; spanL?: [number, number]; fade?: [number, number]; fadeL?: [number, number];      /* span = shown only from .. to these angles (spanL: turned left), fade = full at the first of these angles, gone at the second (fadeL: turned left) */ seenL?: Slot[]; seen?: Slot[];      /* drawn at every angle (so it turns without a jump) but shown only near these angles: the same piece in front here, behind there */ tw?: "curve" | "snap" | "mono"; views?: Views; sets?: Views[]; setNames?: string[]; viewsL?: Views; noMirror?: boolean }
 export const drawOf = (n: SceneNode | undefined): ShapeDraw | null => (n && n.kind === "shape" && (n.extra as { views?: Views } | undefined)?.views ? (n.extra as ShapeDraw) : null);
 
 export const rigOf = (n: SceneNode | undefined): Rig | null => (n && n.kind === "group" ? ((n.extra as { rig?: Rig } | undefined)?.rig ?? null) : null);
@@ -668,6 +668,19 @@ export function curveAt(v: Views, a: number, auto = false): Geom | null | undefi
   const sp = P[0].map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
   const g = geomOfPaths(sp, g0.type === "path" && g0.evenodd); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); return g;
 }
+/** the drawing on a smooth curve through the 5 angles that never swings past a drawing (every number of the outline runs monotone between two
+ *  angles; for heads: a feature that goes round the edge stops there). Drawings with other points: as geomAt. */
+const MGEO = new WeakMap<object, { p: Float64Array[] | null; sp: SubPath[]; eo: boolean; c: Map<number, Geom> }>();
+const flatP = (q: SubPath[]): Float64Array => { let n = 0; for (const s of q) n += s.nodes.length * 6; const o = new Float64Array(n); let i = 0; for (const s of q) for (const v of s.nodes) { o[i++] = v.x; o[i++] = v.y; o[i++] = v.ix; o[i++] = v.iy; o[i++] = v.ox; o[i++] = v.oy; } return o; };
+export function monoAt(v: Views, a: number, auto = false): Geom | null | undefined {
+  if (SLOTS.includes(a as Slot)) return geomAt(v, a, auto);
+  let e = MGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k]), P = G.every((g) => !!g) ? G.map((g) => pathsOf(g!)) : null, ok = !!P && P.every((q) => same(P[0], q)); MGEO.set(v, (e = { p: ok ? P!.map(flatP) : null, sp: ok ? P![0] : [], eo: v[0]?.type === "path" && !!v[0].evenodd, c: new Map() })); }
+  if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
+  const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), t = x / 45 - i, t2 = t * t, t3 = t2 * t, A = e.p[i], B = e.p[i + 1], P = i > 0 ? e.p[i - 1] : null, Q = i < 3 ? e.p[i + 2] : null, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2, slope = (p: number, q: number) => (p * q <= 0 ? 0 : (2 * p * q) / (p + q));
+  const N = new Float64Array(A.length); for (let n = 0; n < N.length; n++) { const d = B[n] - A[n]; if (d === 0) { N[n] = A[n]; continue; } N[n] = h0 * A[n] + h1 * (P ? slope(A[n] - P[n], d) : d) + h2 * B[n] + h3 * (Q ? slope(d, Q[n] - B[n]) : d); }
+  let n = 0; const sp = e.sp.map((s) => ({ closed: s.closed, nodes: s.nodes.map(() => { const q = { x: N[n], y: N[n + 1], ix: N[n + 2], iy: N[n + 3], ox: N[n + 4], oy: N[n + 5] }; n += 6; return q; }) }));
+  const g = geomOfPaths(sp, e.eo); if (e.c.size > 400) e.c.clear(); e.c.set(k, g); return g;
+}
 export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
 
 /** a place between two drawings of a sprite list whose Morph is on: item by item, colours blend too; an item only one of them has grows / goes */
@@ -714,12 +727,17 @@ function mirrorGeom(g: Geom, jx: number): Geom {
 }
 const MIRV = new WeakSet<object>();      // 3D-2: a shoe bent at its toe -> the drawing it was bent from
 const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (anything else on a shape = the user edited it)
+// its right drawings with its own left ones in their place (one object per shape: its curves stay in the cache)
+const LEFTV = new WeakMap<object, { r: Views | undefined; t: Views }>();
+const leftViews = (d: ShapeDraw): Views => { const c = LEFTV.get(d.viewsL!); if (c && c.r === d.views) return c.t; const t: Views = { ...d.views, ...d.viewsL }; LEFTV.set(d.viewsL!, { r: d.views, t }); return t; };
+/** has drawings of its own for the left side (nothing of it is mirrored) */
+export const ownLeft = (d: ShapeDraw | null | undefined): boolean => !!d?.noMirror && !!d.viewsL && Object.keys(d.viewsL).length > 0;
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
 export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
-  const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return { ...d.views, ...d.viewsL }; return d.views; } return d.sets?.[i - 1] ?? d.views; };
+  const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return leftViews(d); return d.views; } return d.sets?.[i - 1] ?? d.views; };
   const n = (d.sets?.length ?? 0), v = Math.max(0, Math.min(n, sv)), i0 = Math.floor(v), i1 = Math.min(n, i0 + 1), u = v - i0;
   const t0 = tab(i0); if (!t0) return undefined;
-  const one = (t: Views) => (d.tw === "curve" ? curveAt(t, a, auto) : geomAt(t, d.tw === "snap" ? nearestSlot(a) : a, auto));
+  const one = (t: Views) => (d.tw === "mono" ? monoAt(t, a, auto) : d.tw === "curve" ? curveAt(t, a, auto) : geomAt(t, d.tw === "snap" ? nearestSlot(a) : a, auto));
   const g0 = one(t0); if (u < 1e-6 || i1 === i0) return g0;
   const g1 = one(tab(i1) ?? t0);
   if (g0 === undefined) return g1; if (!g0 || !g1) return u < 0.5 ? g0 : g1;
@@ -968,17 +986,20 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
       const own = baseGeom(n);      // (an expression's bend is not an edit: the drawing it was bent from counts)
       if (cur && n.visible && !DERIVED.has(own) && !isAuto(own) && !isSkinned(own) && !allGeoms(d).includes(own) && !sameAsADrawing(d, own, headJ)) {      // edited on its slot: keep it there
-        const mine: Geom = mirJ !== null ? { ...mirrorGeom(own, mirJ) } : own;      // (a head turned left shows its drawing mirrored: the edit goes back the right way round)
+        const mine: Geom = mirJ !== null && !(left && ownLeft(d)) ? { ...mirrorGeom(own, mirJ) } : own;      // (a head turned left shows its drawing mirrored: the edit goes back the right way round)
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: mine } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: mine } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
       const swo: { A?: Aff; W?: H360Warp } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo, ballOf(nid)) : undefined;      // Phase 0.7: switch, not melt (0.8: turned on the ball)
-      const off = !!d.seen && !d.seen.includes(SLOTS[Math.max(0, Math.min(4, Math.ceil(Math.abs(pa.a) / 45 - 0.5 - 1e-12)))]);
+      const seen = left && ownLeft(d) ? d.seenL ?? (d.seen && SLOTS) : d.seen, aa = Math.abs(pa.a), sp9 = left && ownLeft(d) ? d.spanL ?? d.span : d.span, off = (!!sp9 && (aa < sp9[0] || aa >= sp9[1])) || !!seen && !seen.includes(SLOTS[Math.max(0, Math.min(4, Math.ceil(Math.abs(pa.a) / 45 - 0.5 - 1e-12)))]);
       const g = off ? null : auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); setBallW(nid, undefined); return; }
       if (isSkinned(n.geom) && (n.extra as { skin0?: Geom } | undefined)?.skin0 === g && n.visible) return;      // already bent from this drawing
       if (g !== n.geom || !n.visible) { if (typeof g === "object") DERIVED.add(g); put({ ...n, geom: g, visible: true }); }
+      const fd9 = left && ownLeft(d) ? d.fadeL : d.fade; if (d.fade || d.fadeL) { const n9 = get(nid)!, e9 = n9.extra as { op0?: number }, u9 = fd9 ? Math.max(0, Math.min(1, (aa - fd9[0]) / (fd9[1] - fd9[0]))) : 0, k9 = 1 - u9 * u9 * (3 - 2 * u9), op = e9.op0 ?? n9.opacity;      // (what lies under it is the same at the other end: nothing changes in one step)
+        if (k9 < 1) { if (Math.abs(n9.opacity - op * k9) > 1e-4) put({ ...n9, opacity: Math.round(op * k9 * 1e4) / 1e4, extra: { ...(n9.extra as object), op0: op } as never }); }
+        else if (e9.op0 !== undefined) { const { op0: _o, ...rest } = e9; void _o; put({ ...n9, opacity: op, extra: rest as never }); } }
       setSwT(nid, sw ? swo.A : undefined);      // Phase 0.7: the switch's move / size on the shape (its own move kept)
       setBallW(nid, sw ? swo.W : undefined);      // Phase 0.8: the ball turn as a mesh warp
       const hn = get(nid);
@@ -1086,8 +1107,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (h3f && rig0.headViews) {      // (Max / Mia) head shapes drawn in every view: the drawing of the HEAD's own turn (body view + head turn), morphing between views; turned left = the right one mirrored about the head's middle
           const ang = ((((hxE * 90) % 360) + 540) % 360) - 180, pt = rig.parts.find((q) => q.node === c), jx = pt ? affInv(partBind(rig, pt))[4] : 0;
           ballH = rig0.h360 && rig0.h360.auto !== false && swMode ? rig0.h360 : null; ballR = ang < -0.01 && ang > -179.99 ? [-1, 0, 0, 1, 2 * jx, 0] : null; headJ = jx; mirJ = ballR ? jx : null;
-          eat(c, { a: Math.abs(ang), mirror }, rig.shape?.[c] ?? 0); ballH = null; ballR = null; headJ = null; mirJ = null;
-          if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) setSwT(id, affMul(R, affMul(A, R)));
+          eat(c, { a: Math.abs(ang), mirror: ballR ? !mirror : mirror }, rig.shape?.[c] ?? 0); ballH = null; ballR = null; headJ = null; mirJ = null;
+          if (ang < -0.01 && ang > -179.99) { const mir = (id: Id) => { const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach(mir); return; } if (n.kind !== "shape" || !drawOf(n) || !n.visible || ownLeft(drawOf(n))) return; const g = mirrorGeom(n.geom, jx); if (g !== n.geom) put({ ...n, geom: g }); const R: Aff = [-1, 0, 0, 1, 2 * jx, 0]; const A = (n.extra as { swt?: Aff } | undefined)?.swt; if (A) setSwT(id, affMul(R, affMul(A, R)));
             }; mir(c); }      // (0.8: its ball turn was put on mirrored: setBallW / ballR)
           continue;
         }

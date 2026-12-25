@@ -1,0 +1,47 @@
+// ------------------------------------------------------------------ the other side. The head is drawn in 3/4 to one side; turned the other way it is still the SAME face: the parting, a raised brow, a crooked smile stay on their own side and nothing flips over at the front.
+// A point goes to its place at the front, over to the other half, and back into the 3/4 drawing of the pair's other part (far eye <-> near eye). What has no side of its own (skull, nose tip, a tail, the hair at the back) is the mirror image.
+const PAIR={eyeF:"eyeN",eyeN:"eyeF",irF:"irN",irN:"irF",browF:"browN",browN:"browF",ear:"earF",earF:"ear",earl:"earlF",earlF:"earl"};
+const twinOf=(p,st)=>p.m==="face"&&!(p.id==="neck"&&st.mode==="body")&&p.only===undefined&&VW(p,st).flip;
+const roleOf=(id,st,tw)=>!tw?id:PAIR[id]||(st.pick.hb==="Twin tails"&&(id==="hb"||id==="hb1")?id==="hb"?"hb1":"hb":id);
+/** parts without a side of their own */
+const evenPart=(id,p,st)=>["neck","skull","cap","noseP","nose","ear","earF","earl","earlF","irF","irN"].includes(id)||p.lay==="hb"&&[...TAILS,...NAPES,"Top bun","Twin tails"].includes(st.pick.hb)&&!!(p.base||p.of)||p.lay==="hs"&&["Beanie","Cap"].includes(st.pick.hs)&&!!(p.base||p.of||p.id==="hs1");
+/** the left and the right edge of a part at a height, in the 3/4 drawing */
+let eC=new Map();function edgesOf(p,st){const m=rawMap(p,st),K=p.pts.map(a=>m(a.x,a.y,a)),k=p.id+JSON.stringify(K.map(q=>[f(q[0]),f(q[1])]));let u=eC.get(k);if(u)return u;const h=handles(K,p.pts.map(a=>a.s),true),Q=[];K.forEach((a,i)=>{const j=(i+1)%K.length,s=[a,[a[0]+h.O[i][0],a[1]+h.O[i][1]],[K[j][0]+h.I[j][0],K[j][1]+h.I[j][1]],K[j]];for(let z=0;z<8;z++)Q.push(bz(s,z/8))});const b=bb(Q),n=60,L=[],R=[];for(let i=0;i<=n;i++){const y=lerp(b[1]+.5,b[1]+b[3]-.5,i/n);let l=1e9,r=-1e9;Q.forEach((a,j)=>{const c=Q[(j+1)%Q.length];if((a[1]<=y)!==(c[1]<=y)){const x=a[0]+(y-a[1])*(c[0]-a[0])/(c[1]-a[1]);l=Math.min(l,x);r=Math.max(r,x)}});if(l>1e8){l=i?L[i-1]:b[0];r=i?R[i-1]:b[0]+b[2]}L.push(l);R.push(r)}const at=T=>y=>{const t=cl((y-b[1])/(b[3]||1))*n,i=Math.min(n-1,Math.floor(t));return lerp(T[i],T[i+1],t-i)};u={L:at(L),R:at(R)};if(eC.size>60)eC.clear();eC.set(k,u);return u}
+/** the middle line of a part (its base part, for the lines in it) */
+const midOf=(p,st)=>{const b=p.of&&part(p.of,st)||p,E=edgesOf(b,st);return y=>(E.L(y)+E.R(y))/2};
+/** nape hair from the front and the back: the same on both sides. The flicks have their own drawing there: two tips on each side */
+const FLICKS=[[-.6,110],[.4,122],[.66,190],[.72,270],[.8,330],[1.02,372],[.86,386],[.7,378],[.58,410],[.42,444],[.22,430],[0,402],[-.22,430],[-.42,444],[-.58,410],[-.7,378],[-.86,386],[-1.02,372]];
+function napeFront(p,st,k,H,w){const top=k===180?H.sy(236):-1e9,b=p.of&&part(p.of,st)||p;if(st.pick.hb!=="Nape flicks"||b.pts.length!==FLICKS.length){const Z=midOf(p,st),s=2*H.A(H.sy(260))*.94/w;return(x,y)=>[X0+(x-Z(y))*s,Math.max(y,top)]}
+ const m=rawMap(b,st),A=H.A(H.sy(260)),R=b.pts.map((q,i)=>{const r=m(q.x,q.y,q),y=m(q.x,FLICKS[i][1],q)[1];return{r,k:[X0+FLICKS[i][0]*A,Math.max(y,top)]}});return(x,y)=>{let a=0,c=0,o=0;for(const z of R){const g=(z.r[0]-x)**2+(z.r[1]-y)**2;if(g<.05)return z.k;const d=1/(g**1.4+.001);a+=(z.k[0]-z.r[0])*d;c+=(z.k[1]-z.r[1])*d;o+=d}return[x+a/o,y+c/o]}}
+/** key angle k turned the other way (drawn turned to the same side; the picture is mirrored afterwards) */
+function twinKey(p,st,k){const H=headG(st),id=p.of&&p.t!=="iris"&&part(p.of,st)?p.of:p.id,N=(q,a)=>headKey0(q,st,a),q=part(roleOf(id,st,true),st)||p,over=F=>(x,y)=>{const a=F(x,y);return[2*CX-a[0],a[1]]};
+ if(id==="skull"&&!capOff(st)){const F=N(p,k),m=H.sx(300);return(x,y)=>F(x>m?m+(x-m)*.8:x,y+(y<H.sy(200)?(H.sy(200)-y)*.35:0))}      // (the hair covers the back of the head there)
+ if(evenPart(id,p,st)){if((id==="nose"||id==="irF"||id==="irN")&&(k===0||k===180))return over(N(p,k));
+  if(p.t==="iris"){const mid=z=>{const m=rawMap(z,st);return m(0,0)},a=mid(p),b=mid(q),F=N(q,k);return(x,y)=>F(b[0]-x+a[0],b[1]+y-a[1])}
+  if(/^hb/.test(id)&&q!==p){if(k===0||k===180)return over(N(p,k));const m=z=>{const e=edgesOf(z,st),b=bb(z.pts.map(v=>rawMap(z,st)(v.x,v.y,v)));void e;return b[0]+b[2]/2},a=m(part(id,st)),b=m(q),F=N(q,k);return(x,y)=>F(b-(x-a),y)}
+  return id===p.id||q===p?N(q===p?p:{...p,id:q.id},k):N({...p,of:q.id},k)}
+ if(k===0||k===180)return over(N(p,k));const F0=N(p,0),Fk=N(q===p?p:q,k);
+ if(q!==p){const G=N(q,0),a=G(0,0),s=G(1,0)[0]-a[0];return(x,y)=>{const g=F0(x,y);return Fk((2*X0-g[0]-a[0])/s,g[1]-a[1])}}      // eyes and brows: the pair's place
+ if(p.lay==="Mouth"){const c=H.sx(281+st.P.mouthX);return(x,y)=>Fk(2*c-x,y)}
+ if(p.lay==="hb"||st.pick.hs==="Headband"&&p.lay==="hs"&&p.base){const b=p.of&&part(p.of,st)||p,m=rawMap(b,st),B=bb(b.pts.map(z=>m(z.x,z.y,z)));return(x,y)=>Fk(2*B[0]+B[2]-x,y)}      // hair as wide as the head: the other way round in its own box
+ if(st.pick.hs==="Bow"&&p.lay==="hs"){const b=p.of&&part(p.of,st)||p,m=rawMap(b,st),B=bb(b.pts.map(z=>m(z.x,z.y,z))),c=B[0]+B[2]/2,h=H.hy(B[1]+B[3]/2);return k===45?(x,y)=>[H.L(h)+12-(x-c)*.6,y]:k===90?(x,y)=>[H.F(h)+8-(x-c)*.12,y]:(x,y)=>[H.sx(470)-(x-c)*.3,y]}      // (a bow on one side goes round the edge)
+ const hat=p.lay==="hs"&&["Beanie","Cap"].includes(st.pick.hs)&&p.base,Rh=H.sx(465);
+ if(id==="face")return(x,y0)=>{const g=F0(x,y0),y=H.lev(x,y0),m=H.M(y),a=H.Af(y),u=2*X0-g[0],n=u<X0?m-(X0-u)/a*Math.max(.4,m-H.L(y)):m+(u-X0)/a*Math.max(.4,H.R(y)-m);return Fk(n,H.un(n,y))};
+ // everything on the head's surface: the place at the front, mirrored, back into the 3/4 drawing
+ return(x,y)=>{const g=F0(x,y),h=H.hy(y),l=H.L(h),m=H.sx(272),a=H.A(h),u=2*X0-g[0],K=hairK(H,y,m,Rh,a,hat?16:12,hat),r=u-X0;return Fk(u<X0-a?l-(X0-a-u):u<X0?m-(X0-u)/a*(m-l):r<K[1]?m+r/K[1]*(K[0]-m):K[0]+Math.min(r-K[1],K[2]-K[1])*lerp((Rh-K[0])/(K[2]-K[1]),1,K[3])+Math.max(0,r-K[2]),g[1])}}
+/** where the hair's near half goes at the front: straight on the top of the head; lower down, what lies before the ear stays on the face's half and only the rest goes round it */
+const hairK=(H,y,m,Rh,a,o,hat)=>{const t=hat?0:ease((y-H.sy(165))/(H.sy(235)-H.sy(165))),x=H.sx(404);return[lerp((m+Rh)/2,x,t),lerp((a+o)/2,a*.96,t),lerp(a+o,a*.96+Math.max(o+a*.04,(Rh-x)*.5),t),t]};
+const headKey=(p,st,k)=>twinOf(p,st)?twinKey(p,st,k):headKey0(p,st,k);
+// a whole part you moved, and what you changed by hand at an angle, belong to the side the head is drawn on: on the other side the move is mirrored and the changes of one angle stay away
+const sided=(p,st)=>{if(!twinOf(p,st))return false;const id=p.of&&p.t!=="iris"&&part(p.of,st)?p.of:p.id;return!evenPart(id,p,st)};
+const twinMat=(M,p,st)=>M&&sided(p,st)?[M[0],-M[1],-M[2],M[3],2*X0*(1-M[0])-M[4],M[5]+2*X0*M[1]]:M;
+/** the face's outline for every angle but its own: many points along the drawn curve, so both halves of the face show the same outline, corner for corner */
+function denseFace(p,K0,h0,mv,offs,st){const n=K0.length,S=K0.map((a,i)=>{const j=(i+1)%n;return[a,[a[0]+h0.O[i][0],a[1]+h0.O[i][1]],[K0[j][0]+h0.I[j][0],K0[j][1]+h0.I[j][1]],K0[j]]}),cy=p.pts.map((q,i)=>q.s<.5?K0[i][1]:null).filter(y=>y!==null),N=[];
+ S.forEach((s,i)=>{const T=new Map();for(let z=0;z<7;z++)T.set(z/7,z===0&&p.pts[i].s<.5);for(const y of cy)for(let z=0;z<24;z++){const a=bz(s,z/24)[1]-y,b=bz(s,(z+1)/24)[1]-y;if(a*b<0){const t=(z+a/(a-b))/24;if(t>.02&&t<.98){for(const q of[...T.keys()])if(q>0&&Math.abs(q-t)<.035)T.delete(q);T.set(t,true)}}}for(const[t,c]of[...T].sort((a,b)=>a[0]-b[0])){const o=offs?[lerp(offs[i][0],offs[(i+1)%n][0],t),lerp(offs[i][1],offs[(i+1)%n][1],t)]:[0,0],q=bz(s,t),m=mv(q[0],q[1]);N.push({i,c,q,l:p.pts[i].l,p:[m[0]+o[0],m[1]+o[1]]})}});
+ if(twinOf(p,st)){const F=twinKey(p,st,45),L=N.map(a=>a.l);const M=N.map((a,k)=>{const b=N[(k+1)%N.length];return[(a.q[0]+b.q[0])/2,(a.q[1]+b.q[1])/2]});N.forEach((a,k)=>{const z=F(...M[k]);let b=0,d=1e9;M.forEach((q,j)=>{const e=hav(q,z);if(e<d){d=e;b=j}});a.l2=L[b]});N.forEach(a=>a.l=a.l2)}
+ const m=N.length,dir=(a,b)=>{const l=hav(a,b)||1;return[(b[0]-a[0])/l,(b[1]-a[1])/l]},tan=k=>{const a=N[(k+m-1)%m].p,b=N[k].p,c=N[(k+1)%m].p,u=dir(a,b),v=dir(b,c),la=hav(a,b),lb=hav(b,c);if(N[k].c||u[0]*v[0]+u[1]*v[1]<.55)return[u,v];const w=[(u[0]*lb+v[0]*la)/(la+lb||1),(u[1]*lb+v[1]*la)/(la+lb||1)],z=Math.hypot(...w)||1;return[[w[0]/z,w[1]/z],[w[0]/z,w[1]/z]]},T=N.map((_,k)=>tan(k));
+ return N.map((a,k)=>{const b=N[(k+1)%m],l=hav(a.p,b.p)/3;return{l:a.l,i:a.i,s:[a.p,[a.p[0]+T[k][1][0]*l,a.p[1]+T[k][1][1]*l],[b.p[0]-T[(k+1)%m][0][0]*l,b.p[1]-T[(k+1)%m][0][1]*l],b.p]}})}
+/** the lower edge of the chin: from a to b, its middle m, how much it slopes (it is level when seen from the front) */
+function chinOf(Q,k){let i=0;Q.forEach((q,j)=>{if(q[1]>Q[i][1])i=j});const n=Q.length,P=Q[i],go=d=>{let e=P,best=0;for(let j=1;j<n/2;j++){const q=Q[(i+d*j+n)%n],dx=(q[0]-P[0])*(d*dirX);if(P[1]-q[1]>60*k)break;const z=dx-2*(P[1]-q[1]);if(z>best){best=z;e=q}}return e},dirX=Math.sign(Q[(i+3)%n][0]-Q[(i-3+n)%n][0])||1,u=go(1),v=go(-1),[a,b]=u[0]<v[0]?[u,v]:[v,u],w=b[0]-a[0];return{a:a[0],b:b[0],m:(a[0]+b[0])/2,y:P[1],s:w>30*k?(b[1]-a[1])/w:0}}
+/** the hair at the back, seen from the front on the other side: a narrow strip along the head's edge, it grows as the head turns */
+const capKey0=(H,T,st)=>(i,q)=>{const a=T[i%T.length],y=H.sy(a[1])<H.sy(170)?H.sy(170)-(H.sy(170)-H.sy(a[1]))*st.P.hairH:H.sy(a[1]),u=(a[0]-318)/168;const t=cl((y-H.sy(78))/(H.sy(374)-H.sy(78)));return[2*CX-(X0-H.A(H.hy(y))*lerp(.985,1,u)),lerp(y,H.sy(235),t)]};

@@ -33,9 +33,9 @@ void main() { vec2 p = gl_FragCoord.xy + uO; vec4 c = vec4(0.0); float w = 0.0; 
   o = c / w; }`;
 // colour x mask: uA = where (scratch pixels), scale; each side clamped to its own piece
 const COMP = `#version 300 es
-precision highp float; uniform sampler2D uX, uM; uniform vec2 uO; uniform vec4 uA, uMB, uCB; uniform vec2 uK; uniform int uMode; out vec4 o;
+precision highp float; uniform sampler2D uX, uM; uniform vec2 uO; uniform vec4 uA, uMB, uCB, uA2, uMB2; uniform vec2 uK; uniform int uMode; out vec4 o;
 vec4 at(sampler2D t, vec2 org, float k, vec4 b) { return texture(t, clamp(org + (gl_FragCoord.xy - uO) * k, b.xy + 0.5, b.zw - 0.5) / ${SCR}.0); }
-void main() { vec4 c = at(uX, uA.xy, uK.x, uCB); if (uMode > 0) { float m = at(uM, uA.zw, uK.y, uMB).a; c *= uMode == 1 ? m : 1.0 - m; } o = c; }`;
+void main() { vec4 c = at(uX, uA.xy, uK.x, uCB); if (uMode > 0) { float m = at(uM, uA.zw, uK.y, uMB).a; c *= uMode == 1 ? m : 1.0 - m; } if (uA2.w > 0.0) c *= at(uM, uA2.xy, uA2.z, uMB2).a; o = c; }`;      // (uA2: a second mask, both cut)
 
 const stopsOf = (p: Extract<Paint, { type: "linear" | "radial" }>) => [...p.stops].sort((a, b) => a.at - b.at);
 const paintOk = (p: Paint | null): boolean => !p || (p.type === "solid" ? !!parseColor(p.color) : (p.type === "linear" || p.type === "radial") && p.stops.length > 0 && p.stops.length <= STOPS && p.stops.every((q) => !!parseColor(q.color)));
@@ -46,6 +46,7 @@ export function gpuSoftCan(j: RasterJob): boolean {
   if (j.stroke && (j.stroke.dash || j.stroke.brush || !parseColor(j.stroke.color))) return false;
   const M = j.mask; if (!M) return true;
   if (M.mode !== "alpha" || !M.items.length || M.items.length > 60) return false; const bl = M.items[0].blur ?? 0;
+  if (M.also && !M.also.every((m) => geomOk(m.geom) && m.fill?.type !== "texture")) return false;
   return M.items.every((m) => geomOk(m.geom) && m.fill?.type !== "texture" && !m.shrink && Math.abs((m.blur ?? 0) - bl) < 1e-6);
 }
 
@@ -53,7 +54,7 @@ interface Draw { first: number; count: number; rule: "nonzero" | "evenodd" | "st
 interface Shelf { x: number; y: number; h: number }
 const place = (s: Shelf, w: number, h: number): [number, number] | null => { let { x, y, h: rh } = s; if (x + w > SCR) { x = 0; y += rh + 2; rh = 0; } if (y + h > SCR || w > SCR) return null; s.x = x + w + 2; s.y = y; s.h = Math.max(rh, h); return [x, y]; };
 interface Piece { x: number; y: number; w: number; h: number; s: number; sig: number; mg: number }      // mg = room round it (what lies just outside counts in a blur) - on its sheet; s = how much smaller it is drawn; sig = its blur there (px)
-interface Item { q: GpuJob; col: Piece; msk: Piece | null; out: [number, number] }
+interface Item { q: GpuJob; col: Piece; msk: Piece | null; msk2: Piece | null; out: [number, number] }
 /** a blurred piece is drawn smaller, so the blur needs few steps */
 const small = (sig: number) => Math.max(1, sig / 2.5);
 /** a sharp piece is drawn twice as big and averaged down (16 samples per pixel): with 4 samples a line thinner than a pixel looked dotted */
@@ -82,9 +83,9 @@ export class GpuSoft {
     for (const q of list) {
       const j = q.job, sc = (j.blur ?? 0) * q.k, sm = (j.mask?.items[0]?.blur ?? 0) * q.k, big = twice(j, q.k, q.pw, q.ph) ? 0.5 : 1, kc = sc > 0.05 ? small(sc) : big, km = sm > 0.05 ? small(sm) : big, mg = sm > 0.05 ? Math.ceil((sm / km) * 2.8) : 0, size = (k: number, e = 0): [number, number] => [Math.ceil(q.pw / k) + 1 + 2 * e, Math.ceil(q.ph / k) + 1 + 2 * e];
       for (let t = 0; t < 2; t++) {
-        const c = place(C, ...size(kc)), m = j.mask ? place(M, ...size(km, mg)) : [0, 0], o = place(O, q.pw, q.ph); if (!c || !m || !o) { if (t) break; flush(); continue; }
+        const c = place(C, ...size(kc)), m = j.mask ? place(M, ...size(km, mg)) : [0, 0], m2 = j.mask?.also ? place(M, ...size(big)) : [0, 0], o = place(O, q.pw, q.ph); if (!c || !m || !m2 || !o) { if (t) break; flush(); continue; }
         const pc = (xy: number[], k: number, sig: number, e = 0): Piece => { const [w, h] = size(k, e); return { x: xy[0], y: xy[1], w, h, s: k, sig: sig / k, mg: e }; };
-        batch.push({ q, col: pc(c, kc, sc), msk: j.mask ? pc(m, km, sm, mg) : null, out: o as [number, number] }); break;
+        batch.push({ q, col: pc(c, kc, sc), msk: j.mask ? pc(m, km, sm, mg) : null, msk2: j.mask?.also ? pc(m2, big, 0) : null, out: o as [number, number] }); break;
       }
     }
     flush();
@@ -95,7 +96,7 @@ export class GpuSoft {
   private flush(batch: Item[], atlas: WebGLTexture, unit: number) {
     const gl = this.gl, [col, msk, tmp, out] = this.T; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     this.sheet(batch.map((b) => ({ p: b.col, f: (v: number[]) => this.colours(b, v) })), col.fb, false);
-    const M = batch.filter((b) => b.msk); if (M.length) this.sheet(M.map((b) => ({ p: b.msk!, f: (v: number[]) => this.masks(b, v) })), msk.fb, true);
+    const M = batch.filter((b) => b.msk); if (M.length) this.sheet(M.flatMap((b) => [{ p: b.msk!, f: (v: number[]) => this.masks(b.q, b.msk!, b.q.job.mask!.items, v) }, ...(b.msk2 ? [{ p: b.msk2, f: (v: number[]) => this.masks(b.q, b.msk2!, b.q.job.mask!.also!, v) }] : [])]), msk.fb, true);
     // soft pieces: along, then down
     gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.viewport(0, 0, SCR, SCR); gl.activeTexture(gl.TEXTURE7);
     const soft = (ps: Piece[], S: { tex: WebGLTexture; fb: WebGLFramebuffer }) => { if (!ps.length) return; gl.useProgram(this.blur); gl.uniform1f(this.u(this.blur, "uS"), 2 / SCR); gl.uniform1i(this.u(this.blur, "uX"), 7); gl.uniform2f(this.u(this.blur, "uO"), 0, 0); this.quad();
@@ -104,7 +105,7 @@ export class GpuSoft {
     // colour x mask
     gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb); gl.useProgram(this.comp); gl.uniform1f(this.u(this.comp, "uS"), 2 / SCR); gl.bindTexture(gl.TEXTURE_2D, col.tex); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, msk.tex); gl.uniform1i(this.u(this.comp, "uX"), 7); gl.uniform1i(this.u(this.comp, "uM"), 6); this.quad();
     for (const b of batch) { const c = b.col, m = b.msk; gl.scissor(b.out[0], b.out[1], b.q.pw, b.q.ph); gl.uniform2f(this.u(this.comp, "uO"), b.out[0], b.out[1]); gl.uniform4f(this.u(this.comp, "uA"), c.x, c.y, m ? m.x + m.mg : 0, m ? m.y + m.mg : 0); gl.uniform2f(this.u(this.comp, "uK"), 1 / c.s, m ? 1 / m.s : 1);
-      gl.uniform4f(this.u(this.comp, "uCB"), c.x, c.y, c.x + c.w, c.y + c.h); gl.uniform4f(this.u(this.comp, "uMB"), m?.x ?? 0, m?.y ?? 0, m ? m.x + m.w : 1, m ? m.y + m.h : 1); gl.uniform1i(this.u(this.comp, "uMode"), !m ? 0 : b.q.job.mask!.invert ? 2 : 1); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+      gl.uniform4f(this.u(this.comp, "uCB"), c.x, c.y, c.x + c.w, c.y + c.h); gl.uniform4f(this.u(this.comp, "uMB"), m?.x ?? 0, m?.y ?? 0, m ? m.x + m.w : 1, m ? m.y + m.h : 1); gl.uniform1i(this.u(this.comp, "uMode"), !m ? 0 : b.q.job.mask!.invert ? 2 : 1); const z = b.msk2; gl.uniform4f(this.u(this.comp, "uA2"), z?.x ?? 0, z?.y ?? 0, z ? 1 / z.s : 1, z ? 1 : 0); gl.uniform4f(this.u(this.comp, "uMB2"), z?.x ?? 0, z?.y ?? 0, z ? z.x + z.w : 1, z ? z.y + z.h : 1); gl.drawArrays(gl.TRIANGLES, 0, 6); }
     gl.disable(gl.SCISSOR_TEST); gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas);
     for (const b of batch) gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, b.q.x, b.q.y, b.q.page, b.out[0], b.out[1], b.q.pw, b.q.ph);
   }
@@ -138,9 +139,9 @@ export class GpuSoft {
       if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * k) / 2, t); this.push(t, verts, "stroke", cover, this.one4(sc), out); } } }
     return out;
   }
-  private masks(b: Item, verts: number[]): Draw[] {
-    const p = b.msk!, k = b.q.k / p.s, out: Draw[] = [], cover = this.cover(p, verts), P = (x: number, y: number): [number, number] => [p.x + p.mg + (x - b.q.x0) * k, p.y + p.mg + (y - b.q.y0) * k];
-    for (const m of b.q.job.mask!.items as MaskItem[]) {
+  private masks(job: GpuJob, p: Piece, items: MaskItem[], verts: number[]): Draw[] {
+    const b = { q: job }, k = b.q.k / p.s, out: Draw[] = [], cover = this.cover(p, verts), P = (x: number, y: number): [number, number] => [p.x + p.mg + (x - b.q.x0) * k, p.y + p.mg + (y - b.q.y0) * k];
+    for (const m of items) {
       const X = (x: number, y: number): [number, number] => { const q = affApply(m.rel, x, y); return P(q[0], q[1]); }, al = m.clip ? 1 : Math.max(0, Math.min(1, m.alpha ?? 1)); let u = this.one4([1, 1, 1, al]);
       if (m.clip) { const c = P(m.clip.x, m.clip.y), r = Math.max(1e-3, m.clip.r + (m.grow ?? 0)) * k, soft = Math.max(0, Math.min(1, m.clip.soft ?? 1)); u = (gl) => { gl.uniform1i(this.u(this.paint, "uT"), 3); gl.uniform4f(this.u(this.paint, "uC"), 1, 1, 1, 1); gl.uniform4f(this.u(this.paint, "uG"), c[0], c[1], r, soft >= 1 ? r : r * soft); }; }
       for (const g of m.geom.type === "multi" ? m.geom.parts : [m.geom]) { const cs = flatten(pathsOfGeom(g), X); if (g.type !== "bezier" || g.closed) { const t: number[] = []; fanTris(cs, t); this.push(t, verts, g.type === "path" && g.evenodd ? "evenodd" : "nonzero", cover, u, out); }

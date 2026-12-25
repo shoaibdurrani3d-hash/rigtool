@@ -29,16 +29,20 @@ type Out = [string, string][];      // [part id, its drawing as SVG], back to fr
 /** what the builder hands over (its export.js, tnExport) */
 export interface DexData {
   v: number; cx: number; ground: number; top: number; sex: "m" | "f"; ink: string; line: number; d3: number; col: { skin: string; hair: string };
-  parts: Record<string, PartInfo>; views: Record<string, Out>; joints: Record<string, Record<string, XY>>;
+  parts: Record<string, PartInfo>; views: Record<string, Out>; viewsL?: Record<string, Out>;      // (viewsL = the head turned to the left, as seen)
+  joints: Record<string, Record<string, XY>>;
   kinds?: Record<string, Record<string, string>>; w?: Record<string, number>; lc?: Record<string, string>; groups?: string[][]; grad?: Record<string, Record<string, string>>;      // (groups = parts that show one outline; grad = the colour on the side away from the light) body shapes: the line of every piece of the outline (0 / 3 = line, 1 / 4 = a line that fades out / in, 2 = none), its width and colour
-  hands: Record<"L" | "R", { n: string; h: Out }[]>; handNow: Record<"L" | "R", number>; mouths: Record<string, Record<string, Out>>;
+  hands: Record<"L" | "R", { n: string; h: Out }[]>; handNow: Record<"L" | "R", number>; mouths: Record<string, Record<string, Out> & { L?: Record<string, Out> }>;
   state?: unknown; name?: string;
 }
+/** where the head goes behind the neck (and its back in front of it): a point of its own on the pad, late enough that jaw and neck no longer lie on each other */
+const SWX = 1.43, SWA = ((SWX + 1.5) / 2) * 90, FROM: Record<Slot, number> = { 0: -1, 45: 22.5, 90: 67.5, 135: SWA, 180: 157.5 }, TILL: Record<Slot, number> = { 0: 22.5, 45: 67.5, 90: SWA, 135: 157.5, 180: 181 };
+const spanOf = (s: Slot[]): [number, number] => (s.length ? [FROM[Math.min(...s) as Slot], TILL[Math.max(...s) as Slot]] : [999, 999]);
 export const DEX_H = 300;      // a Dexter character's height in Tooner units
 
 // ---- the builder's SVG -> plain shapes ----
 type El = ReturnType<typeof parseXML>;
-interface Prim { d: string; fill: Paint | null; stroke: Stroke | null; op: number; blur: number; clip: string[]; tag: string; main?: boolean; img?: { href: string; x: number; y: number; w: number; h: number; M: Aff }; mul?: boolean }
+interface Prim { d: string; fill: Paint | null; stroke: Stroke | null; op: number; blur: number; clip: string[]; tag: string; main?: boolean; img?: { href: string; x: number; y: number; w: number; h: number; M: Aff }; mul?: boolean; k?: number }      // k = its number in the part's drawing
 const I: Aff = [1, 0, 0, 1, 0, 0], num = (v: string | undefined, d = 0) => { const q = parseFloat(v ?? ""); return Number.isFinite(q) ? q : d; };
 const r2 = (v: number) => Math.round(v * 100) / 100, same = (m: Aff) => m.every((v, i) => Math.abs(v - I[i]) < 1e-9);
 /** a path through a matrix (points and handles: exact) */
@@ -55,7 +59,10 @@ function readView(out: Out): { id: string; root: El }[] & { ctx: Ctx } {
 }
 const clipD = (ctx: Ctx, id: string): string => ctx.el.get(id)?.kids.find((k) => k.attrs.d)?.attrs.d ?? "";
 const refId = (v: string | undefined) => /url\(\s*#([^)]+)\)/.exec(v ?? "")?.[1];
-function prims(root: El, ctx: Ctx, self: string): Prim[] {
+const paintIn = (p: Paint | null, m: Aff): Paint | null => { const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); if (!p || p.type === "solid") return p; const q = (x: number, y: number) => affApply(m, x, y);
+  if (p.type === "linear") { const a = q(p.x0, p.y0), b = q(p.x1, p.y1); return { ...p, x0: a[0], y0: a[1], x1: b[0], y1: b[1] }; } if (p.type === "radial") { const c = q(p.cx, p.cy); return { ...p, cx: c[0], cy: c[1], r: p.r * s }; }
+  if (p.type === "freeform") return { ...p, points: p.points.map((z) => { const c = q(z.x, z.y); return { ...z, x: c[0], y: c[1] }; }) }; return p; };
+function prims(root: El, ctx: Ctx, self: string, M0: Aff = I): Prim[] {
   const out: Prim[] = [], own = clipD(ctx, "c_" + self);
   const paint = (v: string | undefined): Paint | null => {
     if (!v || v === "none") return null; const id = refId(v); if (!id) { const c = parseColor(v); return c ? { type: "solid", color: c } : null; }
@@ -74,7 +81,7 @@ function prims(root: El, ctx: Ctx, self: string): Prim[] {
     const main = !!fill && cl.every((q) => q === FAR) && !!own && d === own; if (/[AHVQSTa-z]/.test(d.replace(/e/g, ""))) d = normalizePath(d, m as never); else if (!same(m)) d = xfPath(d, m);      // (arcs of round line ends)
     out.push({ d, fill, stroke, op: o, blur: b, clip: cl, tag: t, ...(main ? { main } : {}), ...(mu ? { mul: true } : {}) });
   };
-  walk(root, I, 1, [], 0, "", false); return out;
+  walk(root, M0, 1, [], 0, "", false); out.forEach((p, i) => { p.k = i; if (!same(M0)) p.fill = paintIn(p.fill, M0); }); return out;
 }
 const inside = (P: XY[], x: number, y: number) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > y !== P[j][1] > y && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 
@@ -91,11 +98,11 @@ function descOf(p: Prim, B: { x0: number; y0: number; x1: number; y1: number } |
 }
 const FARAPART = 0.34;
 function likeness(a: Desc | null, b: Desc | null): number { if (!a || !b) return 1; const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > FARAPART) return 0; if (a.a !== null && b.a !== null) { let t = Math.abs(a.a - b.a) % Math.PI; t = Math.min(t, Math.PI - t); if (t > 0.9) return 0; } return 1 + 0.6 * (1 - d / FARAPART); }
-export function lineUp(lists: Partial<Record<Slot, Prim[]>>, first: Slot[]): Merged[] {
+export function lineUp(lists: Partial<Record<Slot, Prim[]>>, first: Slot[], same9 = false): Merged[] {      // same9: the same drawing at every angle, pressed flat at some of them (an eye): piece by piece, wherever it lies
   const slots = SLOTS.filter((s) => lists[s]?.length); let M: (Merged & { ds: Desc | null })[] = [];
   for (const s of slots) {
     const L = lists[s]!, S = L.map(sigOf), mb = L.filter((p) => p.d && (p.main || !L.some((q) => q.main))).map((p) => bb4(p.d)), B = mb.length ? { x0: Math.min(...mb.map((q) => q.x0)), y0: Math.min(...mb.map((q) => q.y0)), x1: Math.max(...mb.map((q) => q.x1)), y1: Math.max(...mb.map((q) => q.y1)) } : null, D = L.map((p) => (p.main ? null : descOf(p, B)));
-    const n = M.length, k = L.length, T = Array.from({ length: n + 1 }, () => new Float64Array(k + 1)), W = (i: number, j: number) => (M[i].sig === S[j] ? likeness(M[i].ds, D[j]) : 0);
+    const n = M.length, k = L.length, T = Array.from({ length: n + 1 }, () => new Float64Array(k + 1)), W = (i: number, j: number) => (M[i].sig === S[j] ? (same9 ? (M[i].ref.k === L[j].k ? 1.6 : 1) : likeness(M[i].ds, D[j])) : 0);
     for (let i = n - 1; i >= 0; i--) for (let j = k - 1; j >= 0; j--) { const w = W(i, j); T[i][j] = Math.max(w ? T[i + 1][j + 1] + w : 0, T[i + 1][j], T[i][j + 1]); }
     const out: typeof M = []; let i = 0, j = 0;
     while (i < n || j < k) { const w = i < n && j < k ? W(i, j) : 0; if (w && Math.abs(T[i][j] - (T[i + 1][j + 1] + w)) < 1e-9) { out.push({ ...M[i], at: { ...M[i].at, [s]: L[j] }, ds: D[j] }); i++; j++; } else if (j >= k || (i < n && T[i + 1][j] >= T[i][j + 1])) out.push(M[i++]); else { out.push({ sig: S[j], at: { [s]: L[j] }, ref: L[j], ds: D[j] }); j++; } }
@@ -169,7 +176,7 @@ function bonesFrom(J: Record<string, Record<string, XY>>, H: number): Bone[] {
 // ---- which Tooner part / layer a builder part goes into ----
 const LIMB: Record<string, string> = { arm: "arm", hand: "hand", leg: "leg", foot: "foot" };
 const LIMB_BONE: Record<string, string> = { arm: "ua", hand: "ha", leg: "th", foot: "ft" };
-const LAYER: Record<string, string> = { skull: "skull", ear: "ear_l", earl: "ear_l", earF: "ear_r", face: "face", eyeN: "eye_l", eyeF: "eye_r", nose: "nose", noseP: "nose_side", browN: "brow_l", browF: "brow_r", cap: "hair_cap" };
+const LAYER: Record<string, string> = { skull: "skull", ear: "ear_l", earl: "ear_l", earF: "ear_r", earlF: "ear_r", face: "face", eyeN: "eye_l", eyeF: "eye_r", nose: "nose", noseP: "nose_side", browN: "brow_l", browF: "brow_r", cap: "hair_cap" };
 const LAY: Record<string, string> = { Mouth: "mouth", hf: "hair_front", hs: "hair_style", hb: "hair_back" };
 /** how deep each head layer sits on the head's ball (1 = on the face) */
 const DEPTH: Record<string, number> = { nose: 1.12, ear_l: 0.9, ear_r: 0.9 };
@@ -179,8 +186,13 @@ const T0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
 export type DexTurn = "ball" | "smooth";
 
 const GROUPS = [["skull", "face", "noseP"], ["hb", "cap", "hf"]];
-interface Built { nodes: SceneNode[]; rig: Rig; skins: [Id, string[]][]; masked: Id[]; face: Id; textures: Record<string, Texture> }
-function build(D: DexData, cid: Id): Built {
+/** which drawing of the builder a shape was made from: the front and the back are the same drawing for both sides */
+interface Src { g: string; k0?: number; k180?: number; sig: string }
+interface Built { src: Map<Id, Src>; jx: number; nodes: SceneNode[]; rig: Rig; skins: [Id, string[]][]; masked: Id[]; face: Id; textures: Record<string, Texture> }
+function build(D: DexData, cid: Id): Built { const R = side(D, cid, "R"); return D.viewsL ? joinSides(R, side(D, cid, "L")) : R; }
+/** the character turned to the right; L = only the head, turned to the left (worked out as its mirror image, joinSides puts it the right way round) */
+function side(D: DexData, cid: Id, sd: "R" | "L"): Built {
+  const L9 = sd === "L", FLP: Aff = L9 ? [-1, 0, 0, 1, 2 * D.cx, 0] : I, NEAR = L9 || !D.viewsL ? "ear_l" : "ear_r", FARE = NEAR === "ear_l" ? "ear_r" : "ear_l", src = new Map<Id, Src>();
   const k = DEX_H / (D.ground - D.top), P: Aff = [k, 0, 0, k, -D.cx * k, -D.ground * k], J: Record<string, Record<string, XY>> = {};
   for (const v of SLOTS) { J[v] = Object.fromEntries(Object.entries(D.joints[v]).map(([n, q]) => [n, affApply(P, q[0], q[1]) as XY])); J[v].top = affApply(P, D.cx, D.top) as XY; }
   const bones = bonesFrom(J, DEX_H), rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "biped", morph: "auto", autoTurn: false, endsFollow: true, headViews: true, footOver: true };
@@ -192,7 +204,7 @@ function build(D: DexData, cid: Id): Built {
   const group = (key: string, name: string, parent: Id, visible = true): Id => { const id = idOf(key); if (!nodes.has(id)) { put({ id, kind: "group", name, parent, visible, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: [] } as SceneNode); const p = nodes.get(parent) as (SceneNode & { children: Id[] }) | undefined; p?.children.push(id); } return id; };
   const info = (id: string): PartInfo => D.parts[id] ?? { n: id, lay: "", m: "face", t: "fill" };
   // ---- every angle read once
-  const V = new Map(SLOTS.map((v) => [v, readView(D.views[v] ?? [])]));
+  const V = new Map(SLOTS.map((v) => [v, readView(L9 ? (v % 180 ? D.viewsL![v] ?? [] : D.views[v] ?? []).filter(([id]) => id.endsWith("~") || D.parts[id]?.m !== "body") : D.views[v] ?? [])]));
   // where a part goes at angle v
   interface Place { cont: "body" | "head" | "back"; key: string; name: string; bone: string; layer?: string }
   const placeOf = (id: string, v: Slot, list: string[]): Place | null => {
@@ -212,16 +224,12 @@ function build(D: DexData, cid: Id): Built {
   for (const v of SLOTS) {
     const W = V.get(v)!, ids = W.map((q) => q.id), seq: string[] = [];
     for (const { id, root } of W) {
-      const pl = placeOf(id, v, ids); if (!pl) continue; const bk = `${pl.cont}:${pl.key}:${id}`; let b = bags.get(bk); if (!b) bags.set(bk, (b = { place: pl, id, lists: {} })); b.lists[v] = prims(root, W.ctx, id);
+      const pl = placeOf(id, v, ids); if (!pl) continue; const bk = `${pl.cont}:${pl.key}:${id}`; let b = bags.get(bk); if (!b) bags.set(bk, (b = { place: pl, id, lists: {} })); b.lists[v] = prims(root, W.ctx, id, FLP);
       if (pl.cont === "body") { const i = seq.indexOf(pl.key); if (i >= 0) seq.splice(i, 1); seq.push(pl.key); }
       else { const m = layerSeq[pl.cont], l = m.get(v) ?? []; if (!l.includes(pl.key)) l.push(pl.key); m.set(v, l); }
     }
     seqs.set(v, seq);
   }
-  // ---- paints in a part's own space
-  const paintIn = (p: Paint | null, m: Aff): Paint | null => { const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); if (!p || p.type === "solid") return p; const q = (x: number, y: number) => affApply(m, x, y);
-    if (p.type === "linear") { const a = q(p.x0, p.y0), b = q(p.x1, p.y1); return { ...p, x0: a[0], y0: a[1], x1: b[0], y1: b[1] }; } if (p.type === "radial") { const c = q(p.cx, p.cy); return { ...p, cx: c[0], cy: c[1], r: p.r * s }; }
-    if (p.type === "freeform") return { ...p, points: p.points.map((z) => { const c = q(z.x, z.y); return { ...z, x: c[0], y: c[1] }; }) }; return p; };
   const mainOf = new Map<string, Id>(), lineIds = new Map<string, Id[]>();      // a builder part's main shape (the clip of what lies in it), a Tooner part's outlines
   const shapeNode = (key: string, name: string, parent: Id, views: Views, r: Prim, m: Aff, extra: Record<string, unknown>): Id => {
     const g0 = views[0] ?? SLOTS.map((v) => views[v]).find((g) => !!g)!, id = idOf(key), s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
@@ -230,31 +238,34 @@ function build(D: DexData, cid: Id): Built {
   };
   const shadeOf = (id: string, geom: Geom, s: number): ShadeSpec | null => { const q = info(id).sh; if (id === "hips" || !q || D.d3 < 0.02 || q[1] < 0.02) return null; const b = geomBox(geom), size = Math.max(1e-3, Math.min(b.x1 - b.x0, b.y1 - b.y0)), amount = Math.max(0.12, Math.min(0.85, ((q[0] * 1.5 + q[2] * 0.75) * s) / (0.55 * size)));
     const np = id === "noseP" ? 0.35 : 1; return { on: true, type: "soft", amount: amount * np, opacity: np * Math.min(0.75, q[1] * 1.15 * D.d3), color: q[3], hi: "#ffffff", tone: 0.15, light: "angle", angle: LIMB[info(id).sp ?? ""] ? -165 : id === "neck" ? -179 : -145, own: true }; };
-  const frontOf = new Map<string, Id>(), rounds: { id: Id; part: string; cont: "head" | "back" }[] = []; let ballR = 0;
+  const frontOf = new Map<string, Id>(), rounds: { id: Id; part: string; cont: "head" | "back" }[] = [];
   const BIG = "M -900 -900 H 1900 V 3600 H -900 Z", farMask = new Map<Id, Id>();
   /** how far the outline goes left / right between two heights */
   const reach = (d: string, ya: number, yb: number): [number, number] => { let a = Infinity, b = -Infinity; for (const sp of parseD(d)) for (let i = 0; i < sp.nodes.length; i++) { const A = sp.nodes[i], B = sp.nodes[(i + 1) % sp.nodes.length]; for (let t = 0; t <= 8; t++) { const u = t / 8, z = 1 - u, y = z * z * z * A.y + 3 * z * z * u * (A.y + A.oy) + 3 * z * u * u * (B.y + B.iy) + u * u * u * B.y; if (y < ya || y > yb) continue; const x = z * z * z * A.x + 3 * z * z * u * (A.x + A.ox) + 3 * z * u * u * (B.x + B.ix) + u * u * u * B.x; a = Math.min(a, x); b = Math.max(b, x); } } return b > a ? [a, b] : [bb4(d).x0, bb4(d).x1]; };
-  const runBox = (id: string, m0: Aff, v: Slot): [number, number] | null => { const G = (D.groups ?? GROUPS).find((g) => g.includes(id)), ids = G ? (G.includes("face") ? ["face"] : G) : [id]; let x0 = Infinity, x1 = -Infinity; for (const b of bags.values()) if (ids.includes(b.id)) { const p = b.lists[v]?.find((q) => q.main); if (!p) continue; const q = bb4(xfPath(p.d, m0)); x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); } return x1 > x0 ? [x0, x1] : null; };
+  const runBox = (id: string, m0: Aff, v: Slot): [number, number] | null => { const G = (D.groups ?? GROUPS).find((g) => g.includes(id)), ids = G ? (G.includes("face") ? ["face"] : G) : [id]; if (G?.includes("face")) { v = 45; m0 = frame("head", 45); } let x0 = Infinity, x1 = -Infinity; for (const b of bags.values()) if (ids.includes(b.id)) { const p = b.lists[v]?.find((q) => q.main); if (!p) continue; const q = bb4(xfPath(p.d, m0)); x0 = Math.min(x0, q.x0); x1 = Math.max(x1, q.x1); } return x1 > x0 ? [x0, x1] : null; };
   /** the hips end as wide as the legs under them (else the legs stick out beside them, a step) */
   const legsAt = (v: Slot, y: number): [number, number] | null => { let a = Infinity, b = -Infinity; for (const g of bags.values()) if (g.place.cont === "body" && /^leg_/.test(g.place.key)) { const p = g.lists[v]?.find((q) => q.main); if (!p) continue; const q = bb4(p.d); if (q.y1 < y) continue; const [x0, x1] = reach(p.d, Math.max(y, q.y0) - 1, Math.max(y, q.y0) + 14); a = Math.min(a, x0); b = Math.max(b, x1); } return b > a ? [a, b] : null; };
   const flare = (p: Prim, v: Slot): Prim => { const B = bb4(p.d), L = legsAt(v, B.y1 - 4); if (!L) return p; const cx = (B.x0 + B.x1) / 2, [hx0, hx1] = reach(p.d, B.y1 - 22, B.y1 + 1), dl = Math.min(0, L[0] - hx0), dr = Math.max(0, L[1] - hx1), t = (y: number) => { const u = Math.max(0, Math.min(1, (y - B.y0) / (B.y1 - B.y0 || 1))); return u * u * (3 - 2 * u); };
     return { ...p, d: toD(parseD(p.d).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => { const k = n.x < cx ? dl : dr, side = Math.min(1, Math.abs(n.x - cx) / ((B.x1 - B.x0) / 2 || 1)); return { ...n, x: n.x + k * t(n.y) * side }; }) }))) }; };
   /** the shapes of one builder part into `parent`; pick = only these tags (an eye is split into its white, lids and iris) */
-  const pour = (b: Bag, parent: Id, first: Slot[], o: { key: string; bone: string; smooth?: boolean; pick?: (p: Prim) => boolean; noMask?: boolean; head?: boolean; seen?: Slot[]; fillIn?: Partial<Record<Slot, string>>; round?: boolean; whole?: boolean; follow?: Views }) => {
+  const pour = (b: Bag, parent: Id, first: Slot[], o: { key: string; bone: string; smooth?: boolean; pick?: (p: Prim) => boolean; noMask?: boolean; head?: boolean; seen?: Slot[]; fillIn?: Partial<Record<Slot, string>>; round?: boolean; whole?: boolean; follow?: Views; feature?: boolean; fade?: [number, number]; from?: number }) => {
     const lists: Partial<Record<Slot, Prim[]>> = {};
-    for (const v of SLOTS) { const l = b.lists[v]; if (!l) continue; const ctx = V.get(v)!.ctx, far = clipD(ctx, FAR), FP = far ? (far.match(/-?[\d.]+/g) ?? []).map(Number).reduce<XY[]>((q, n, i, a) => (i % 2 ? [...q, [a[i - 1], n]] : q), []) : null;
+    for (const v of SLOTS) { const l = b.lists[v]; if (!l) continue; const ctx = V.get(v)!.ctx, far = clipD(ctx, FAR), FP = far ? (far.match(/-?[\d.]+/g) ?? []).map(Number).reduce<XY[]>((q, n, i, a) => (i % 2 ? [...q, affApply(FLP, a[i - 1], n) as XY] : q), []) : null;
       const own = (o.round || (b.place.cont === "body" && !!D.kinds?.[v]?.[b.id])) && l.some((p) => p.main);      // (its outline is made from the shape's own points below)
       lists[v] = (o.whole ? l.map((p) => (p.clip.includes(FAR) ? { ...p, clip: p.clip.filter((c) => c !== FAR) } : p)) : l).filter((p) => !(own && !p.main && p.clip.every((q) => q === FAR) && !p.img && !p.blur)).map((p) => (b.id === "hips" && p.main ? flare(p, v) : p)).filter((p) => !o.pick || o.pick(p)).filter((p) => { if (p.img) return true; if (p.clip.includes(FAR) && p.clip.length > 1 && FP) return parseD(p.d).every((sp) => sp.nodes.every((n) => inside(FP, n.x, n.y))); return true; }); }
     const outl: (() => void)[] = [];
     let mainV: Views | null = null, mainAt: Partial<Record<Slot, Prim>> = {};
-    lineUp(lists, first).forEach((m, i) => {
+    lineUp(lists, first, o.feature).forEach((m, i) => {
       const r = m.ref, views: Views = {}; let any: Slot | null = null; for (const v of SLOTS) { const p = m.at[v]; if (p && !p.img) { views[v] = { type: "path", d: xfPath(p.d, frame(o.bone, v)) }; any ??= v; } else views[v] = null; }
       const kd = r.main && b.place.cont === "body" ? SLOTS.map((v) => (views[v] ? D.kinds?.[v]?.[b.id] ?? null : null)) : undefined, raw = SLOTS.map((v) => (views[v] as { d: string } | null)?.d ?? (r.main ? o.fillIn?.[v] ?? null : null)), ag = o.head ? { d: sameWay(raw), k: null } : /^hand_/.test(b.place.key) /* a hand keeps every point: read again corner to corner, its fingertips turned into spikes */ ? { d: sameWay(raw), k: kd?.find((q, z) => !!q && !!raw[z]) ?? null } : agree(raw, kd); SLOTS.forEach((v, q) => { if (ag.d[q]) views[v] = { type: "path", d: ag.d[q]! }; });
       let near: Slot[] | null = null;
       if (o.smooth && r.main) { mainV = views; mainAt = m.at; }
       else if (o.smooth && (mainV ?? o.follow) && !r.img) { const MV2: Views = (mainV ?? o.follow)!, at = m.at; if (mainV && SLOTS.every((v) => !at[v] || (!!mainAt[v] && at[v]!.d === mainAt[v]!.d))) for (const v of SLOTS) views[v] = MV2[v] ?? null;
         else { const has = SLOTS.filter((v) => at[v]); for (const v of SLOTS) { if (views[v] || !MV2[v]) continue; const w = [...has].sort((x, y) => Math.abs(x - v) - Math.abs(y - v)).find((q) => MV2[q]); if (w === undefined) continue; const A = geomBox(MV2[w]!), B = geomBox(MV2[v]!), sx = (B.x1 - B.x0) / (A.x1 - A.x0 || 1), sy = (B.y1 - B.y0) / (A.y1 - A.y0 || 1); views[v] = { type: "path", d: xfPath((views[w] as { d: string }).d, [sx, 0, 0, sy, B.x0 - A.x0 * sx, B.y0 - A.y0 * sy]) }; if (!o.fillIn?.[v] || mainAt[v]) near = has; } } }
-      const key = `${o.key}_${i}`, m0 = frame(o.bone, first.find((v) => m.at[v]) ?? any ?? 0), nm = r.main ? info(b.id).n : `${info(b.id).n} ${i + 1}`, big = o.head && !o.smooth && !r.main && b.place.key === "face" && ballR > 0 && SLOTS.some((v) => { const g = views[v]; if (!g) return false; const q = geomBox(g); return q.x1 - q.x0 > ballR * 0.9; }), turn: Record<string, unknown> = { ...(o.smooth ? { turn: "smooth", ...(o.head ? {} : { tw: "curve" }) } : big ? { turn: "smooth" } : {}), ...(near || o.seen ? { seen: near ? near.filter((v) => !o.seen || o.seen.includes(v)) : o.seen } : {}) };
+      if (o.feature) { const has = SLOTS.filter((v) => views[v]); for (const v of SLOTS) if (!views[v] && has.length) { views[v] = views[[...has].sort((x, y) => Math.abs(x - v) - Math.abs(y - v))[0]]!; near = has; }
+        if (has.includes(135)) near = SLOTS.filter((v) => v < 135 && (has.includes(v) || !near));      // (off the face by then)
+        const f1 = faceD[135], f2 = faceD[180]; if (f1 && f2 && has.includes(135) && !has.includes(180)) { const d = (views[135] as { d: string }).d, q = bb4(d), dx = reach(f2, q.y0 - 1, q.y1 + 1)[1] - reach(f1, q.y0 - 1, q.y1 + 1)[1]; views[180] = { type: "path", d: xfPath(d, [1, 0, 0, 1, dx, 0]) }; } }      // (gone round the edge of the face: it stays behind the edge)
+      const key = `${o.key}_${i}`, m0 = frame(o.bone, first.find((v) => m.at[v]) ?? any ?? 0), nm = r.main ? info(b.id).n : `${info(b.id).n} ${i + 1}`, turn: Record<string, unknown> = { turn: "smooth", tw: o.head ? "mono" : "curve", ...(o.fade ? { fade: o.fade } : {}) }, sn = near ? near.filter((v) => !o.seen || o.seen.includes(v)) : o.seen; if (sn) { if (o.head) turn.span = o.from !== undefined ? [Math.min(o.from, spanOf(sn)[0]) === o.from || sn[0] === 45 ? o.from : spanOf(sn)[0], spanOf(sn)[1]] : spanOf(sn); else turn.seen = sn; }
       if (r.img) { const q = r.img, W = affMul(m0, q.M), c = affApply(W, q.x + q.w / 2, q.y + q.h / 2), sx = Math.hypot(W[0], W[1]), w = q.w * sx, h = q.h * Math.hypot(W[2], W[3]), tex = idOf(key + "_tex"), id = idOf(key); textures[tex] = { id: tex, name: nm, kind: "image", data: q.href, w: 100, h: 100 };
         put({ id, kind: "shape", name: nm, parent, visible: true, locked: false, opacity: r.op, depth: 1, t: { x: c[0], y: c[1], rot: (Math.atan2(W[1], W[0]) * 180) / Math.PI, sx: 1, sy: 1 }, geom: { type: "rect", w, h }, fill: { type: "texture", tex, scale: w, angle: 0, ox: -w / 2, oy: -h / 2, bg: null, tint: "#ffffff", tintAmount: 0 }, stroke: null, ...(mainOf.has(b.id) && r.clip.length ? { extra: { mask: { id: mainOf.get(b.id)!, mode: "alpha", invert: false } } } : {}) } as ShapeNode); (nodes.get(parent) as SceneNode & { children: Id[] }).children.push(id); return; }
       if (any === null) return;
@@ -263,13 +274,13 @@ function build(D: DexData, cid: Id): Built {
       const inner = r.clip.filter((c) => c !== FAR), by = inner.length && !o.noMask ? [...inner].reverse().map((c) => mainOf.get(o.key.startsWith("mouth") ? `${o.key.split("|")[0]}|${c.slice(2)}` : c.slice(2))).find((q) => !!q) : undefined;
       if (by) extra.mask = { id: by, mode: "alpha", invert: false };
       else if (SLOTS.some((v) => m.at[v]?.clip.includes(FAR))) {      // the front hair from the side: the part beyond the face is cut off there
-        let fm = farMask.get(parent); if (!fm) { const c90 = xfPath(clipD(V.get(90)!.ctx, FAR) || BIG, frame(o.bone, 90)), hb = SLOTS.flatMap((v) => { const d = b.lists[v]?.find((q) => q.main)?.d; return d ? [bb4(xfPath(d, frame(o.bone, v)))] : []; }), hx0 = Math.min(...hb.map((q) => q.x0)) - 6, hx1 = Math.max(...hb.map((q) => q.x1)) + 6, hy0 = Math.min(...hb.map((q) => q.y0)) - 6, hy1 = Math.max(...hb.map((q) => q.y1)) + 6;
+        let fm = farMask.get(parent); if (!fm) { const c90 = xfPath(clipD(V.get(90)!.ctx, FAR) || BIG, affMul(frame(o.bone, 90), FLP)), hb = SLOTS.flatMap((v) => { const d = b.lists[v]?.find((q) => q.main)?.d; return d ? [bb4(xfPath(d, frame(o.bone, v)))] : []; }), hx0 = Math.min(...hb.map((q) => q.x0)) - 6, hx1 = Math.max(...hb.map((q) => q.x1)) + 6, hy0 = Math.min(...hb.map((q) => q.y0)) - 6, hy1 = Math.max(...hb.map((q) => q.y1)) + 6;
           // (kept to the hair's own size; its front edge comes in from the side while the head turns)
-          const cut = (wide: boolean) => toD(parseD(c90).map((sp) => ({ closed: true, nodes: sp.nodes.map((n, z) => ({ x: r2(z === 0 || z >= sp.nodes.length - 1 || n.x < hx0 ? (n.x > hx1 ? hx1 : Math.max(hx0, n.x)) : wide ? hx1 : Math.min(hx1, n.x)), y: r2(Math.max(hy0, Math.min(hy1, n.y))), ix: 0, iy: 0, ox: 0, oy: 0 })) }))), open = cut(true), shut = cut(false), mv = Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: v < 90 ? open : shut } as Geom])) as Views; fm = shapeNode(`${o.key}_cut`, "Far side cut", b.place.cont === "body" ? parent : b.place.cont === "head" ? head : back, mv, { d: "", fill: { type: "solid", color: "#ffffff" }, stroke: null, op: 1, blur: 0, clip: [], tag: "" }, m0, { isMask: true, turn: "smooth" }); farMask.set(parent, fm); }
+          const cut = (wide: boolean) => toD(parseD(c90).map((sp) => ({ closed: true, nodes: sp.nodes.map((n, z) => ({ x: r2(z === 0 || z >= sp.nodes.length - 1 || n.x < hx0 ? (n.x > hx1 ? hx1 : Math.max(hx0, n.x)) : wide ? hx1 : Math.min(hx1, n.x)), y: r2(Math.max(hy0, Math.min(hy1, n.y))), ix: 0, iy: 0, ox: 0, oy: 0 })) }))), open = cut(true), shut = cut(false), mv = Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: v < 90 ? open : shut } as Geom])) as Views; fm = shapeNode(`${o.key}_cut`, "Far side cut", b.place.cont === "body" ? parent : b.place.cont === "head" ? head : back, mv, { d: "", fill: { type: "solid", color: "#ffffff" }, stroke: null, op: 1, blur: 0, clip: [], tag: "" }, m0, { isMask: true, turn: "smooth", tw: "mono" }); farMask.set(parent, fm); }
         extra.mask = { id: fm, mode: "alpha", invert: false };
       }
       const sv = first.find((v) => m.at[v]) ?? any ?? 0, gr = D.grad?.[sv]?.[b.id], bv: Slot = b.lists[45] ? 45 : sv, rb = r.main && gr && r.fill?.type === "solid" && !LIMB[info(b.id).sp ?? ""] && !/^ear/.test(b.place.layer ?? "") ? runBox(b.id, frame(o.bone, bv), bv) : null;
-      const id = shapeNode(key, nm, parent, views, r, m0, extra); if (rb && r.fill?.type === "solid") { const n = nodes.get(id) as ShapeNode, g = views[sv] ? geomBox(views[sv]!) : { y0: 0, y1: 1 }, y = (g.y0 + g.y1) / 2; nodes.set(id, { ...n, fill: { type: "linear", x0: r2(rb[0]), y0: r2(y), x1: r2(rb[1]), y1: r2(y), stops: [{ at: 0, color: r.fill.color }, { at: 0.45, color: r.fill.color }, { at: 1, color: gr! }] } }); }
+      const id = shapeNode(key, nm, parent, views, r, m0, extra); src.set(id, { g: o.key, k0: m.at[0]?.k, k180: m.at[180]?.k, sig: `${r.main ? "main" : ""}|${r.tag}|${colKey(r.fill)}|${r.stroke ? 1 : 0}|${r.blur ? 1 : 0}|${Math.round(r.op * 20)}` }); if (rb && r.fill?.type === "solid") { const n = nodes.get(id) as ShapeNode, g = views[sv] ? geomBox(views[sv]!) : { y0: 0, y1: 1 }, y = (g.y0 + g.y1) / 2; nodes.set(id, { ...n, fill: { type: "linear", x0: r2(rb[0]), y0: r2(y), x1: r2(rb[1]), y1: r2(y), stops: [{ at: 0, color: r.fill.color }, { at: 0.45, color: r.fill.color }, { at: 1, color: gr! }] } }); }
       if (r.main) mainOf.set(o.key.startsWith("mouth") ? `${o.key.split("|")[0]}|${b.id}` : b.id, id);
       if (r.main) frontOf.set(b.id, o.whole ? id : frontOf.get(b.id) ?? id);
       if (r.main && o.round) {      // one line round everything the group shows: this shape's own outline, drawn behind the whole group
@@ -302,45 +313,47 @@ function build(D: DexData, cid: Id): Built {
   // every angle, also where the builder does not show it (there it lies hidden behind the face or the hair); the features turn on the ball.
   const HM = frame("head", 0), hAt = (id: string, v: Slot): string | null => { for (const b of bags.values()) if (b.id === id && b.place.cont !== "body") { const p = b.lists[v]?.find((q) => q.main); if (p) return xfPath(p.d, frame("head", v)); } return null; }; void HM;
   const fitBox = (d: string, x0: number, x1: number, y0?: number, y1?: number) => { const q = bb4(d), sx = (x1 - x0) / (q.x1 - q.x0 || 1), sy = y0 === undefined ? 1 : (y1! - y0) / (q.y1 - q.y0 || 1); return xfPath(d, [sx, 0, 0, sy, x0 - q.x0 * sx, y0 === undefined ? 0 : y0 - q.y0 * sy]); };
-  const high = (d: string, xa: number, xb: number): [number, number] => { const t = reach(xfPath(d, [0, 1, 1, 0, 0, 0]), xa, xb); return t; };      // (the same for up / down between two places)
+  /** the topmost stretch of a shape at the place x: from its upper edge down to where it ends first */
+  const solid = (d: string) => { const P: XY[] = []; for (const sp of parseD(d)) for (let i = 0; i < sp.nodes.length; i++) { const A = sp.nodes[i], B = sp.nodes[(i + 1) % sp.nodes.length]; for (let t = 0; t < 8; t++) { const u = t / 8, z = 1 - u; P.push([z * z * z * A.x + 3 * z * z * u * (A.x + A.ox) + 3 * z * u * u * (B.x + B.ix) + u * u * u * B.x, z * z * z * A.y + 3 * z * z * u * (A.y + A.oy) + 3 * z * u * u * (B.y + B.iy) + u * u * u * B.y]); } }
+    return (x: number): [number, number] | null => { const Y: number[] = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length]; if (a[0] <= x !== b[0] <= x) Y.push(a[1] + ((x - a[0]) * (b[1] - a[1])) / (b[0] - a[0])); }); Y.sort((a, b) => a - b); return Y.length > 1 ? [Y[0], Y[1]] : null; }; };
   const faceD = Object.fromEntries(SLOTS.map((v) => [v, hAt("face", v)])) as Record<Slot, string | null>;
   const hidden = (id: string, L: string): Partial<Record<Slot, string>> => { const o: Partial<Record<Slot, string>> = {};
     if (id === "skull") for (const v of [0, 135, 180] as Slot[]) { const f = faceD[v]; if (f) { const q = bb4(f), k = v === 0 ? 0.9 : 0.97, w = ((q.x1 - q.x0) * (1 - k)) / 2, h = ((q.y1 - q.y0) * (1 - k)) / 2; o[v] = fitBox(f, q.x0 + w, q.x1 - w, q.y0 + h, q.y1 - h); } }
     else if (L === "nose_side") { const d = hAt(id, 90); if (d) { const q = bb4(d); for (const v of [0, 45, 135, 180] as Slot[]) { const f = faceD[v]; if (!f) continue; const [, x1] = reach(f, q.y0, q.y1), w = (q.x1 - q.x0) * (v === 45 || v === 135 ? 0.5 : 0.3), at = v === 0 || v === 180 ? (bb4(f).x0 + bb4(f).x1) / 2 + w / 2 : x1 - 1.2; o[v] = fitBox(d, at - w, at); } } }
-    else if (L === "ear_r") { for (const v of [45, 90, 135] as Slot[]) { const src = hAt(id, v === 45 ? 0 : 180) ?? hAt(id, 0) ?? hAt(id, 180), back = v === 135 ? hAt("cap", 135) ?? hAt("hb", 135) ?? faceD[135] : faceD[v]; if (!src || !back) continue; const q = bb4(src), [a, b] = reach(back, q.y0, q.y1), w = (q.x1 - q.x0) * 0.45; o[v] = v === 135 ? fitBox(src, a + 1.5, a + 1.5 + w) : fitBox(src, b - 1.5 - w, b - 1.5); } }
-    else if (L === "hair_cap") { const d = hAt(id, 90) ?? hAt(id, 135); if (d) for (const v of [0, 45] as Slot[]) { const h = hAt("hf", v) ?? hAt("hb", v), f = faceD[v], sk = hAt("skull", v); if (!h || !f) continue; const H = bb4(h), F = bb4(f), x0 = Math.max(H.x0, sk ? bb4(sk).x0 : H.x0) + 1.5, x1 = Math.max(x0 + 6, F.x0 + (F.x1 - F.x0) * 0.3), Y = high(h, x0 + 3, x1); o[v] = fitBox(d, x0, x1, Y[0] + 2, Math.min(Y[1] - 2, sk ? bb4(sk).y0 + (bb4(sk).y1 - bb4(sk).y0) * 0.5 : Infinity)); } }      // (under the front hair, at the back of the head)
+    else if (L === FARE) { for (const v of [45, 90, 135] as Slot[]) { const src = hAt(id, v === 45 ? 0 : 180) ?? hAt(id, 0) ?? hAt(id, 180), back = v === 135 ? hAt("cap", 135) ?? hAt("hb", 135) ?? faceD[135] : faceD[v]; if (!src || !back) continue; const q = bb4(src), [a, b] = reach(back, q.y0, q.y1), w = (q.x1 - q.x0) * 0.45; o[v] = v === 135 ? fitBox(src, a + 1.5, a + 1.5 + w) : fitBox(src, b - 1.5 - w, b - 1.5); } }
+    else if (L === "hair_cap") { const d = hAt(id, 90) ?? hAt(id, 135); if (d) for (const v of [0, 45] as Slot[]) { const h = hAt("hf", v) ?? hAt("hb", v); if (!h) continue; const H = bb4(h), W = H.x1 - H.x0, at9 = solid(h); let best: [number, number, number, number, number] | null = null;
+      for (const w of [0.3, 0.2, 0.12]) for (let i = 0; i <= 8; i++) { const a = H.x0 + W * (0.06 + 0.055 * i), b = a + W * w; let t = -Infinity, u = Infinity; for (let z = 0; z <= 8; z++) { const q = at9(a + ((b - a) * z) / 8); if (!q) { u = -Infinity; break; } t = Math.max(t, q[0]); u = Math.min(u, q[1]); } const s = Math.min(b - a, u - t - 4) - i * 0.4; if (!best || s > best[4]) best = [a + 1.5, b - 1.5, t + 2, u - 2, s]; }
+      if (best && best[3] > best[2] + 1) o[v] = fitBox(d, best[0], best[1], best[2], best[3]); } }      // (under the front hair, at the back of the head)
     return o; };
-  // the ball the features turn on = the head itself (face and skull, without nose, ears and hair)
-  { const bx = (v: Slot, ids: string[]) => { let q: { x0: number; y0: number; x1: number; y1: number } | null = null; for (const id of ids) { const d = hAt(id, v); if (!d) continue; const b = bb4(d); q = q ? { x0: Math.min(q.x0, b.x0), y0: Math.min(q.y0, b.y0), x1: Math.max(q.x1, b.x1), y1: Math.max(q.y1, b.y1) } : b; } return q; };
-    const f0 = bx(0, ["face"]), f45 = bx(45, ["face", "skull"]), s90 = bx(90, ["skull", "face"]), f90 = bx(90, ["face"]); if (f0 && f45 && s90 && f90) { const jx = (f0.x0 + f0.x1) / 2, mir = (q: typeof f0) => ({ ...q, x0: 2 * jx - q.x1, x1: 2 * jx - q.x0 }), B: Record<Slot, typeof f0> = { 0: f0, 45: f45, 90: { ...s90, x1: f90.x1 }, 135: mir(f45), 180: mir(f0) }; ballR = (f0.x1 - f0.x0) / 2;
-      shapeNode("h_ball", "Head ball", head, Object.fromEntries(SLOTS.map((v) => [v, { type: "path", d: ellipse((B[v].x0 + B[v].x1) / 2, (B[v].y0 + B[v].y1) / 2, (B[v].x1 - B[v].x0) / 2, (B[v].y1 - B[v].y0) / 2) } as Geom])) as Views, { d: "", fill: { type: "solid", color: "#ffffff" }, stroke: null, op: 1, blur: 0, clip: [], tag: "" }, [1, 0, 0, 1, 0, 0], { isMask: true }); } }
   const longHair = (id: string): boolean => { const d = hAt(id, 45), f = faceD[45]; if (!d || !f || !hAt(id, 0) || !hAt(id, 90)) return false; const q = bb4(d), F = bb4(f); return q.y1 > F.y1 && reach(d, (F.y0 + F.y1) / 2, F.y1)[1] > (F.x0 + F.x1) / 2; };
-  const inGroup = (id: string) => (D.groups ?? GROUPS).some((g) => g.includes(id));
+  const irisIn: Id[] = [], inGroup = (id: string) => (D.groups ?? GROUPS).some((g) => g.includes(id));
   for (const c of ["head", "back"] as const) for (const L of seqAll[c]) {
     const list = [...bags.values()].filter((b) => b.place.cont === c && b.place.key === L);
-    if (/^eye_/.test(L)) { const sd = L.slice(-1), eye = layerIn(c, L), white = group(`h_white_${sd}`, `white_${sd}`, eye), lid = group(`h_lid_${sd}`, `lid_${sd}`, eye); for (const b of list) { pour(b, white, HF, { key: `h_white_${sd}_${b.id}`, bone: "head", head: true, pick: (p) => p.tag === "" }); pour(b, lid, HF, { key: `h_lid_${sd}_${b.id}`, bone: "head", head: true, pick: (p) => p.tag === "lid" }); }
-      const ir = layerIn(c, "iris_" + sd); for (const b of list) pour(b, ir, HF, { key: `h_iris_${sd}_${b.id}`, bone: "head", head: true, pick: (p) => p.tag === "iris" && !(p.clip.length > 1 && p.blur > 4), noMask: true }); continue; }
-    if (L === "mouth") { const g = layerIn(c, L), n0 = group("h_mouth_Neutral", "Neutral", g); for (const b of list) pour(b, n0, HF, { key: `mouth_N|${b.id}`, bone: "head", head: true });
-      for (const vm of VISEMES) { const M = D.mouths[vm]; if (!M) continue; const e = group("h_mouth_" + vm, vm, g, false), ids = [...new Set(SLOTS.flatMap((v) => (M[v] ?? []).map((q) => q[0])))];
-        for (const id of ids) { const lists: Bag["lists"] = {}; for (const v of [0, 45, 90] as Slot[]) { const o = M[v]; if (!o) continue; const W = readView(o), q = W.find((z) => z.id === id); if (q) lists[v] = prims(q.root, W.ctx, id); } pour({ place: { cont: "head", key: "mouth", name: "mouth", bone: "head" }, id, lists }, e, HF, { key: `mouth_${vm}|${id}`, bone: "head", head: true }); } }
+    if (/^eye_/.test(L)) { const sd = L.slice(-1), eye = layerIn(c, L), white = group(`h_white_${sd}`, `white_${sd}`, eye), lid = group(`h_lid_${sd}`, `lid_${sd}`, eye); for (const b of list) { pour(b, white, HF, { key: `h_white_${sd}_${b.id}`, bone: "head", head: true, smooth: true, feature: true, pick: (p) => p.tag === "" }); pour(b, lid, HF, { key: `h_lid_${sd}_${b.id}`, bone: "head", head: true, smooth: true, feature: true, pick: (p) => p.tag === "lid" }); }
+      const ir = group(`h_iris_in_${sd}`, `iris_in_${sd}`, layerIn(c, "iris_" + sd)); irisIn.push(ir); for (const b of list) pour(b, ir, HF, { key: `h_iris_${sd}_${b.id}`, bone: "head", head: true, smooth: true, feature: true, pick: (p) => p.tag === "iris" && !(p.clip.length > 1 && p.blur > 4), noMask: true }); continue; }
+    if (L === "mouth") { const g = layerIn(c, L), n0 = group("h_mouth_Neutral", "Neutral", g); for (const b of list) pour(b, n0, HF, { key: `mouth_N|${b.id}`, bone: "head", head: true, smooth: true, feature: true });
+      for (const vm of VISEMES) { const M = D.mouths[vm]; if (!M) continue; const e = group("h_mouth_" + vm, vm, g, false), at = (v: Slot) => (L9 && v % 180 ? M.L?.[v] : M[v]), WV = new Map(([0, 45, 90, 135] as Slot[]).flatMap((v) => { const o = at(v); return o ? [[v, readView(o)] as const] : []; })), ids = [...new Set([...WV.values()].flatMap((W) => W.map((q) => q.id)))];
+        for (const id of ids) { const lists: Bag["lists"] = {}; for (const [v, W] of WV) { const q = W.find((z) => z.id === id); if (q) lists[v] = prims(q.root, W.ctx, id, FLP); } pour({ place: { cont: "head", key: "mouth", name: "mouth", bone: "head" }, id, lists }, e, HF, { key: `mouth_${vm}|${id}`, bone: "head", head: true, smooth: true, feature: true }); } }
       continue; }
     const g = layerIn(c, L);
     for (const b of list) {
-      const t = info(b.id).t, solid = t === "fill" || t === "lock" || L === "ear_l", twin = bags.get(`${c === "head" ? "back" : "head"}:${L}:${b.id}`);      // (the same piece in front of the body at one angle and behind it at the next: both copies know every angle, one shows)
-      if (!solid) { pour(b, g, HF, { key: `${c[0]}_${L}_${b.id}`, bone: "head", head: true }); continue; }
-      const far = c === "head" && !!b.lists[90]?.some((p) => p.clip.includes(FAR)), all: Bag = { ...b, lists: { ...(twin?.lists ?? {}), ...b.lists } }, fillIn = hidden(b.id, L); let own = SLOTS.filter((v) => b.lists[v] && !(far && v > 90)), extra = SLOTS.filter((v) => !all.lists[v] && fillIn[v] && !(L === "ear_r" && v === 90));
+      const t = info(b.id).t, solid = t === "fill" || t === "lock" || /^ear_/.test(L), twin = bags.get(`${c === "head" ? "back" : "head"}:${L}:${b.id}`);      // (the same piece in front of the body at one angle and behind it at the next: both copies know every angle, one shows)
+      if (!solid) { pour(b, g, HF, { key: `${c[0]}_${L}_${b.id}`, bone: "head", head: true, smooth: true, feature: true }); continue; }
+      const far = c === "head" && !!b.lists[90]?.some((p) => p.clip.includes(FAR)), all: Bag = { ...b, lists: { ...(twin?.lists ?? {}), ...b.lists } }, fillIn = hidden(b.id, L); let own = SLOTS.filter((v) => b.lists[v] && !(far && v > 90)), extra = SLOTS.filter((v) => !all.lists[v] && fillIn[v] && !(L === FARE && v === 90));
       if (L === "hair_back" && longHair(b.id)) {      // long hair: behind the neck at the front, over the shoulder from the side - a curtain that grows from the back edge while the hair behind stays
         if (c === "back" && own.includes(45)) own = [...own, 90];
-        else if (c === "head" && own.includes(90)) { const h90 = hAt(b.id, 90)!; for (const v of [0, 45] as Slot[]) { const q = bb4(hAt(b.id, v)!); const hv = hAt(b.id, v)!, h9 = bb4(h90), edge = (y: number) => reach(hv, y - 4, y + 4)[0] + 2.4, K = 0.03; void q;
-          fillIn[v] = toD(parseD(fitBox(h90, h9.x0, h9.x1, q.y0 + 3, q.y1 - 2)).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => { const e = edge(n.y); return { x: r2(e + (n.x - h9.x0) * K), y: n.y, ix: r2(n.ix * K + edge(n.y + n.iy) - e), iy: n.iy, ox: r2(n.ox * K + edge(n.y + n.oy) - e), oy: n.oy }; }) }))); delete all.lists[v]; } extra = [45]; } }
+        else if (c === "head" && own.includes(90)) { const h90 = hAt(b.id, 90)!; for (const v of [0, 45] as Slot[]) { const q = bb4(hAt(b.id, v)!); const hv = hAt(b.id, v)!, h9 = bb4(h90), at0 = (y: number) => reach(hv, y - 4, y + 4)[0]; let yEnd = q.y0 + 8; while (yEnd < q.y1 - 2 && at0(yEnd) < q.x0 + (q.x1 - q.x0) * 0.3) yEnd += 2;      // (loose ends: the curtain stops where the back edge does)
+            const edge = (y: number) => reach(hv, y - 4, y + 4)[0] + 0.5, K = 0.006;
+          fillIn[v] = toD(parseD(fitBox(h90, h9.x0, h9.x1, q.y0 + 3, yEnd - 1)).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => { const e = edge(n.y); return { x: r2(e + (n.x - h9.x0) * K), y: n.y, ix: r2(n.ix * K + edge(n.y + n.iy) - e), iy: n.iy, ox: r2(n.ox * K + edge(n.y + n.oy) - e), oy: n.oy }; }) }))); delete all.lists[v]; } extra = [45]; } }
       // (one copy for every colour the builder gives it: the back of the head is darker in 3/4 than from the side)
       const col = (v: Slot) => { const p = b.lists[v]?.find((q) => q.main); return p?.fill?.type === "solid" ? p.fill.color : ""; }, sets: { c: string; v: Slot[] }[] = [];
       for (const v of own) { const q = b.lists[v] ? col(v) : sets[0]?.c ?? "", e = sets.find((z) => z.c === q); if (e) e.v.push(v); else sets.push({ c: q, v: [v] }); }
       if (c === "head") for (const v of extra) { const e = [...sets].sort((x, y) => Math.min(...x.v.map((q) => Math.abs(q - v))) - Math.min(...y.v.map((q) => Math.abs(q - v))))[0]; e?.v.push(v); }
-      sets.forEach((q, k) => pour(all, g, [...HF.filter((v) => q.v.includes(v)), ...HF.filter((v) => !q.v.includes(v))], { key: `${c[0]}_${L}_${b.id}${k ? "_" + (k + 1) : ""}`, bone: "head", head: true, smooth: true, fillIn, round: inGroup(b.id) && t === "fill", ...(L === "ear_l" && b.id !== "ear" ? { follow: Object.fromEntries(SLOTS.map((v) => { const d = hAt("ear", v); return [v, d ? { type: "path", d } : null]; })) as Views } : {}), ...(q.v.length < 5 ? { seen: [...q.v].sort((x, y) => x - y) } : {}) }));
+      sets.forEach((q, k) => pour(all, g, [...HF.filter((v) => q.v.includes(v)), ...HF.filter((v) => !q.v.includes(v))], { key: `${c[0]}_${L}_${b.id}${k ? "_" + (k + 1) : ""}`, bone: "head", head: true, smooth: true, fillIn, round: inGroup(b.id) && t === "fill", ...(far ? { fade: [108, 128] as [number, number] } : {}), ...(L === "hair_back" && c === "head" && extra.includes(45) ? { from: 45, fade: [62, 45] as [number, number] } : {}), ...(k && Math.min(...q.v) > Math.max(...sets[k - 1].v) ? { from: FROM[Math.min(...q.v) as Slot] - 16, fade: [FROM[Math.min(...q.v) as Slot], FROM[Math.min(...q.v) as Slot] - 16] as [number, number] } : {}), ...(/^ear_/.test(L) && /^earl/.test(b.id) ? { follow: Object.fromEntries(SLOTS.map((v) => { const d = hAt(b.id === "earl" ? "ear" : "earF", v); return [v, d ? { type: "path", d } : null]; })) as Views } : {}), ...(q.v.length < 5 ? { seen: [...q.v].sort((x, y) => x - y) } : {}) }));
       if (far) pour(all, layerIn("head", "hair_far"), HF, { key: `h_far_${b.id}`, bone: "head", head: true, smooth: true, whole: true, seen: [45, 90, 135, 180] });
     }
   }
+  { const fm = frontOf.get("face"); if (fm) for (const id of irisIn) { const n = nodes.get(id)!; nodes.set(id, { ...n, extra: { ...(n.extra ?? {}), mask: { id: fm, mode: "alpha", invert: false } } } as SceneNode); } }      // (an iris is cut by its eye and by the edge of the face)
   bind("back", back, "head"); bind("head", head, "head");
   // the inside of a mouth, the nose and the lines are no "outlines of a body part"
   lineIds.delete("mouth");
@@ -353,11 +366,11 @@ function build(D: DexData, cid: Id): Built {
   // ---- the 360 head: which order its layers have at every angle, and looking up / down (every feature slides on the head's ball)
   const pts: Record<string, HPoint> = {}, HX: [Slot, number[]][] = [[0, [0]], [45, [0.5, -0.5]], [90, [1, -1]], [135, [1.5, -1.5]], [180, [2, -2]]], el: Record<Id, FaceEl> = {};
   for (const c of ["head", "back"] as const) for (const [L, id] of layerId[c]) { const role = /^eye/.test(L) ? "eye" : /^iris/.test(L) ? "iris" : /^brow/.test(L) ? "brow" : /^ear/.test(L) ? "ear" : L === "nose" ? "nose" : L === "mouth" ? "mouth" : L === "face" || L === "skull" ? "face" : L === "hair_front" || L === "hair_style" ? "hairF" : /^hair/.test(L) ? "hairB" : "extra"; void role; el[id] = { d: DEPTH[L] ?? 1, t: "ball" }; }
-  const boxOf = (id: Id, v: Slot) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const w = (q: Id) => { const n = nodes.get(q); if (!n || n.name === "Far side cut" || n.name === "Head ball") return; if (n.kind === "group") { if (!VISEMES.includes(n.name)) n.children.forEach(w); return; } const g = (n.extra as { views?: Views }).views?.[v]; if (!g) return; const b = geomBox(g); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }; w(id); return x1 > x0 ? { x0, y0, x1, y1 } : null; };
+  const boxOf = (id: Id, v: Slot) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const w = (q: Id) => { const n = nodes.get(q); if (!n || n.name === "Far side cut" ) return; if (n.kind === "group") { if (!VISEMES.includes(n.name)) n.children.forEach(w); return; } const g = (n.extra as { views?: Views }).views?.[v]; if (!g) return; const b = geomBox(g); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }; w(id); return x1 > x0 ? { x0, y0, x1, y1 } : null; };
   const faceId = layerId.head.get("face")!;
   for (const [v, xs] of HX) {
     const l = (layerSeq.head.get(v) ?? []).flatMap((L) => (/^eye_/.test(L) ? [L, "iris_" + L.slice(-1)] : [L])).map((L) => layerId.head.get(L)!).filter(Boolean), all = (nodes.get(head) as SceneNode & { children: Id[] }).children, hOrd = [...all.filter((q) => !l.includes(q)), ...l];
-    const capL = layerId.head.get("hair_cap"), skL = layerId.head.get("skull"); if (capL && skL && v < 67 && !l.includes(capL)) { hOrd.splice(hOrd.indexOf(capL), 1); hOrd.splice(hOrd.indexOf(skL) + 1, 0, capL); }      // (the hair at the back grows out from under the front hair, over the skull)
+    const capL = layerId.head.get("hair_cap"), skL = layerId.head.get("skull"); void skL; const hfL = layerId.head.get("hair_front"); if (capL && hfL && v < 67 && !l.includes(capL)) { hOrd.splice(hOrd.indexOf(capL), 1); hOrd.splice(hOrd.indexOf(hfL), 0, capL); }      // (the hair at the back grows out from under the front hair)
     const farL = layerId.head.get("hair_far"); if (farL) { hOrd.splice(hOrd.indexOf(farL), 1); hOrd.splice(hOrd.indexOf(faceId), 0, farL); }
     const bl = (layerSeq.back.get(v) ?? []).map((L) => layerId.back.get(L)!).filter(Boolean), bAll = (nodes.get(back) as SceneNode & { children: Id[] }).children, bOrd = [...bAll.filter((q) => !bl.includes(q)), ...bl], fb = boxOf(faceId, v);
     for (const [c, O] of [["head", hOrd], ["back", bOrd]] as const) for (const G of D.groups ?? GROUPS) { const R = rounds.filter((r) => r.cont === c && G.includes(r.part)); if (!R.length) continue; const lay = R.map((r) => layerId[c].get([...bags.values()].find((b) => b.id === r.part && b.place.cont === c)!.place.key)!), ids = new Set(R.map((r) => r.id)), rest = O.filter((q) => !ids.has(q)), here = (c === "head" ? l : bl) as Id[], at = Math.min(...lay.map((q) => (here.includes(q) ? rest.indexOf(q) : Infinity)).filter((q) => q >= 0)), gone = R.filter((_, q) => !here.includes(lay[q])).map((r) => r.id); O.splice(0, O.length, ...rest); O.splice(Number.isFinite(at) ? at : 0, 0, ...R.filter((r) => !gone.includes(r.id)).map((r) => r.id)); O.unshift(...gone); }
@@ -373,7 +386,11 @@ function build(D: DexData, cid: Id): Built {
         pts[`${hx}:${hy}`] = { xf }; }
     }
   }
-  const h360: Head360 = { layout: "full", frame: head, pts, el, auto: true, smooth: 14 };
+  for (const s of [1, -1]) if (pts[`${s}:0`]?.order) pts[`${s * SWX}:0`] = { order: pts[`${s}:0`].order };
+  const h360: Head360 = { layout: "full", frame: head, pts, el, auto: false, smooth: 14 };
+
+  const list0 = () => order.map((id) => nodes.get(id)!).filter((n) => n.kind === "shape" || (n as SceneNode & { children: Id[] }).children.length || n.id === head || n.id === back), jx = M0.get("head")![4];
+  if (L9) return { src, jx, nodes: [{ ...root, extra: { rig: { ...rig, h360 } } } as SceneNode, ...list0()], rig, skins, masked: [], face: faceId, textures };
 
   // ---- parts that meet show one outline (core/outlineMerge.ts): shoulders, hips, neck
   const rest = new Map(bones.map((b) => [b.id, b.rest[0]!])), wOf = (id: Id | undefined) => { const b = id && boxOf(id, 0); return b ? Math.min(b.x1 - b.x0, b.y1 - b.y0) : 20; };
@@ -389,8 +406,38 @@ function build(D: DexData, cid: Id): Built {
       return { own: { name: q.n, items, local: true, box: { x0, y0, x1, y1 } } }; });
     const n = nodes.get(gid)!; nodes.set(gid, { ...n, extra: { ...(n.extra ?? {}), spr: { list, morph: true } } }); }
 
-  const list = order.map((id) => nodes.get(id)!).filter((n) => n.kind === "shape" || (n as SceneNode & { children: Id[] }).children.length || n.id === head || n.id === back);
-  return { nodes: [{ ...root, extra: { rig: { ...rig, order: ord, h360, hl: -45 } } } as SceneNode, ...list], rig, skins, masked: ["mouth", "eye_l", "eye_r", "brow_l", "brow_r"].map((L) => layerId.head.get(L)).filter((q): q is Id => !!q), face: faceId, textures };
+  const list = list0();
+  return { src, jx, nodes: [{ ...root, extra: { rig: { ...rig, order: ord, h360, hl: -45 } } } as SceneNode, ...list], rig, skins, masked: ["mouth", "eye_l", "eye_r", "brow_l", "brow_r"].map((L) => layerId.head.get(L)).filter((q): q is Id => !!q), face: frontOf.get("face") ?? faceId, textures };      // (cut by the outline of the face itself: its shades reach past it)
+}
+/** Both sides in one set of shapes: a shape keeps its drawings turned to the right (views) and gets those turned to the left (viewsL, as seen:
+ *  nothing is mirrored any more). Two shapes are one when they are the same piece of the front (or back) drawing, which both sides share. */
+function joinSides(R: Built, L: Built): Built {
+  const F: Aff = [-1, 0, 0, 1, 2 * R.jx, 0], N = new Map(R.nodes.map((n) => [n.id, n])), NL = new Map(L.nodes.map((n) => [n.id, n])), cid = R.nodes[0].id, to = new Map<Id, Id>(), used = new Set<Id>(), byG = new Map<string, Id[]>();
+  for (const [id, q] of R.src) { const l = byG.get(q.g) ?? []; l.push(id); byG.set(q.g, l); }
+  const pair = (test: (a: Src, b: Src) => boolean) => { for (const [id, q] of L.src) { if (to.has(id)) continue; const m = (byG.get(q.g) ?? []).find((z) => !used.has(z) && test(q, R.src.get(z)!)); if (m) { to.set(id, m); used.add(m); } } };
+  pair((a, b) => a.k0 !== undefined && a.k0 === b.k0); pair((a, b) => a.k0 === undefined && b.k0 === undefined && a.k180 !== undefined && a.k180 === b.k180); pair((a, b) => a.sig === b.sig && (a.k0 === undefined || b.k0 === undefined));
+  for (const n of L.nodes) { if (n.id === cid || L.src.has(n.id)) continue; const base = /^(.*?)(_round2?)$/.exec(n.id), id = base ? (to.get(base[1]) ?? base[1]) + base[2] : n.id; if (n.kind === "group" || N.has(id)) { to.set(n.id, id); if (n.kind === "shape") used.add(id); } }
+  const mirV = (v: Views | undefined): Views => { const seen = new Map<Geom, Geom>(), o: Views = {}; for (const s of SLOTS) { const g = v?.[s]; if (!g || g.type !== "path") { o[s] = null; continue; } let q = seen.get(g); if (!q) seen.set(g, (q = { ...g, d: xfPath(g.d, F) })); o[s] = q; } return o; };
+  const none = (): Views => Object.fromEntries(SLOTS.map((s) => [s, null])) as Views, out = new Map(N); type E = { views?: Views; span?: [number, number]; fade?: [number, number]; mask?: { id: Id }; viewsL?: Views };
+  const inHead = (id: Id | null): boolean => { for (let q = id, i = 0; q && i < 12; i++) { const n: SceneNode | undefined = N.get(q); if (!n) return false; if (n.name === "head" && n.parent === cid || n.name === "hair_back" && n.parent === cid) return true; q = n.parent; } return false; };
+  for (const n of R.nodes) if (n.kind === "shape" && inHead(n.parent)) out.set(n.id, { ...n, extra: { ...(n.extra as object), noMirror: true, viewsL: none() } } as SceneNode);
+  let prev: Id | null = null;
+  for (const n of L.nodes) {
+    if (n.id === cid) continue; const id = to.get(n.id), ex = (n.extra ?? {}) as E;
+    if (id && out.has(id)) { if (n.kind === "shape") { const r = out.get(id)! as ShapeNode, re = r.extra as E, fl = r.fill, lf = n.fill;      // (light and dark stay where they are, whichever way the head looks: the run of the colour is as wide as the head, in its middle)
+          const fill = fl?.type === "linear" && lf?.type === "linear" && R.src.get(id)?.sig.startsWith("main") && fl.y0 === fl.y1 ? { ...fl, x0: r2((fl.x0 + 2 * R.jx - lf.x1) / 2), x1: r2((fl.x1 + 2 * R.jx - lf.x0) / 2) } : fl;
+          out.set(id, { ...r, fill, extra: { ...re, viewsL: mirV(ex.views), spanL: ex.span ?? [-1, 181], ...(ex.fade ? { fadeL: ex.fade } : {}) } } as SceneNode); } prev = id; continue; }
+    // only there when turned to the left
+    const nid = out.has(n.id) ? n.id + "~L" : n.id, par = to.get(n.parent!) ?? n.parent!, p = out.get(par) as (SceneNode & { children: Id[] }) | undefined; if (!p) continue; to.set(n.id, nid);
+    const mk = ex.mask ? { mask: { ...ex.mask, id: to.get(ex.mask.id) ?? ex.mask.id } } : {};
+    out.set(nid, n.kind === "group" ? ({ ...n, id: nid, parent: par, children: [] } as SceneNode) : ({ ...n, id: nid, parent: par, visible: false, geom: n.geom.type === "path" ? { ...n.geom, d: xfPath(n.geom.d, F) } : n.geom, fill: paintIn(n.fill, F), extra: { ...ex, ...mk, noMirror: true, views: none(), viewsL: mirV(ex.views), spanL: ex.span ?? [-1, 181], ...(ex.fade ? { fadeL: ex.fade } : {}) } } as SceneNode));
+    const at = prev ? p.children.indexOf(prev) : -1; out.set(par, { ...p, children: at >= 0 ? [...p.children.slice(0, at + 1), nid, ...p.children.slice(at + 1)] : [...p.children, nid] } as SceneNode); prev = nid;
+  }
+  // the points of the turn: right half from one, left half from the other
+  const root = out.get(cid)!, rg = rigOf(root)!, lh = rigOf(NL.get(cid))!.h360!, mp = (q: Id) => to.get(q) ?? q, pts = { ...rg.h360!.pts };
+  for (const [k, p] of Object.entries(lh.pts)) if (+k.split(":")[0] < 0) pts[k] = { ...(p.xf ? { xf: Object.fromEntries(Object.entries(p.xf).map(([i, x]) => [mp(i), x])) } : {}), ...(p.order ? { order: Object.fromEntries(Object.entries(p.order).map(([c, o]) => [mp(c), o.map(mp)])) } : {}) };
+  out.set(cid, { ...root, extra: { ...(root.extra as object), rig: { ...rg, h360: { ...rg.h360!, pts } } } } as SceneNode);
+  return { ...R, nodes: [out.get(cid)!, ...[...out.values()].filter((n) => n.id !== cid)] };
 }
 /** arms / legs bend at the elbow / knee, toes, expressions, the features end at the face's edge */
 function finish(s: Scene, cid: Id, B: Built): Scene {

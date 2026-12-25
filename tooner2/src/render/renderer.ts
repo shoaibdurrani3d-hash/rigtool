@@ -755,7 +755,11 @@ export class Renderer {
           const tex = bs.src === "texture" && bs.tex && this.texOk(scene, bs.tex) ? { type: "texture" as const, tex: bs.tex, scale: Math.max(4, bs.scale), angle: 0, ox: 0, oy: 0, bg: null, tint: "#ffffff", tintAmount: 0 } : undefined;
           if (bs.src !== "texture" || tex) bump = { src: bs.src === "shapes" ? "shapes" : bs.src === "texture" ? "texture" : "noise", scale: bs.scale || 30, strength: bs.strength ?? 0.6, angle: bs.sun ? sunAngle : bs.angle ?? -45, ...(tex ? { tex } : {}), ...(bs.src === "shapes" && bs.node ? { items: itemsUnder(local, bs.node) } : {}) };
         }
-        if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask ? { ...mask, items: mask.items.map((q) => ({ ...q, geom: objKey(q.geom) })) } : 0, bump]));
+        if (mask && !shadowing) {      // its own mask (or the cut of its shade) inside a masked group: the group's mask cuts it as well
+          const own = (nd.extra as { mask?: MaskSpec } | undefined)?.mask; let up: MaskSpec | undefined = dm ? own : undefined; if (dm || own) for (let q = maskStack.length - 1; q >= 0 && !up; q--) { const z = maskStack[q]; if (!("direct" in z)) up = z; }
+          if (up && up.id !== ms?.id && up.mode !== "luma" && !up.invert) { const also = itemsUnder(local, up.id); if (also.length) mask = { ...mask, also }; }
+        }
+        if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask ? { ...mask, items: mask.items.map((q) => ({ ...q, geom: objKey(q.geom) })), ...(mask.also ? { also: mask.also.map((q) => ({ ...q, geom: objKey(q.geom) })) } : {}) } : 0, bump]));
         // a huge shape (much bigger than the view: sky, ground, a long river at high zoom): rasterise only the part around the view (snapped to
         // half-view steps, so panning reuses it) - one shape never fills an atlas page with pixels nobody sees
         let crop: RasterJob["crop"]; const cBase = c;
