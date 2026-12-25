@@ -6,7 +6,7 @@
 import type { Geom, Id, Scene, SceneNode, ShapeNode, Wind } from "./types";
 import { PHYS, effectOf, modIndex, type Modifier } from "./mods";
 import { MODK, applyPose, poseNode, valueAt } from "./anim";
-import { affMul, affOf, camAff, cubicAt, geomBox, type Aff } from "./geom";
+import { affApply, affMul, affOf, camAff, cubicAt, geomBox, worldAff, type Aff } from "./geom";
 import { geomToPaths } from "./paths";
 import { noise1, windAt } from "./motion";
 import { ART } from "./particleArt";
@@ -57,7 +57,14 @@ export const EM_PARAMS: EmParam[] = [
 
   { k: "flat", label: "Lies flat", g: "look", def: 0, min: 0, max: 0.95, step: 0.01, tip: "Squashed like a ring on the ground" },
   { k: "merge", label: "Merge into one cartoon shape", g: "blob", def: false, bool: true, nokey: true },
-  { k: "core", label: "Hot core", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "The young part takes the birth colour" },
+  { k: "melt", label: "Melt together (smooth)", g: "blob", def: false, bool: true, nokey: true, tip: "Off = round puffs that keep their bumps; on = one flowing shape (fire, trails, liquid)" },
+  { k: "core", label: "Hot to cool colours", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "Colour runs from the birth colour (young, hot) to the oldest colour" },
+  { k: "c3", label: "Oldest colour", g: "blob", def: "#4a1840", color: true },
+  { k: "deep", label: "Hotter inside", g: "blob", def: 0.4, min: 0, max: 1.5, step: 0.01, tip: "The middle of the shape is hotter than its edge" },
+  { k: "blend", label: "Soft colour steps", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "0 = hard cartoon bands, 1 = a smooth gradient" },
+  { k: "ageFade", label: "Old parts fade", g: "blob", def: 0, min: 0, max: 1, step: 0.01 },
+  { k: "halo", label: "Glow round it", g: "blob", def: 0, min: 0, max: 2, step: 0.01 },
+  { k: "clip", label: "Flat base (cut at the emitter)", g: "blob", def: false, bool: true, nokey: true },
   { k: "cut", label: "Holes (dark puffs)", g: "blob", def: 0, min: 0, max: 0.6, step: 0.01, tip: "Some puffs cut holes instead: curling fire and smoke" },
   { k: "soft", label: "Soft edge", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "0 = hard cartoon edge, 1 = fog" },
   { k: "wob", label: "Edge wobble", g: "blob", def: 6, min: 0, max: 60, step: 0.5 },
@@ -69,6 +76,8 @@ export const EM_PARAMS: EmParam[] = [
   { k: "dir", label: "Direction°", g: "motion", def: 90, min: -180, max: 180, step: 1, tip: "0 = right, 90 = down, -90 = up" },
   { k: "out", label: "Straight out of the edge", g: "motion", def: false, bool: true, nokey: true, tip: "Shape emitters: fly away from the outline" },
   { k: "spread", label: "Spread°", g: "motion", def: 20, min: 0, max: 360, step: 1 },
+  { k: "wave", label: "Snaking", g: "motion", def: 0, min: 0, max: 600, step: 1, tip: "The whole stream swings from side to side as one (trails, hoses, ribbons)" },
+  { k: "wavef", label: "Snaking speed", g: "motion", def: 1.5, min: 0.1, max: 8, step: 0.05 },
   { k: "wind", label: "Scene wind", g: "motion", def: 0.5, min: 0, max: 4, step: 0.01, tip: "How much the scene's wind carries it" },
   { k: "wan", label: "Wander", g: "motion", def: 0, min: 0, max: 400, step: 1, tip: "Each one drifts its own way" },
   { k: "wanf", label: "Wander speed", g: "motion", def: 0.5, min: 0.05, max: 4, step: 0.01 },
@@ -210,13 +219,13 @@ function step(s: Scene, sim: Sim, n: ShapeNode, e: Emitter, f: number) {
     const Z = srcN ? zoneNode(s, srcN) : zoneOf(n.geom), edge = emVal(e, "edge") !== "fill", ca = zone === "cursor" ? cursorAt(e.cur, f) ?? cursorAt(e.cur, g) : null, cb = zone === "cursor" ? cursorAt(e.cur, g) ?? ca : null;
     const A = ca ? ([1, 0, 0, 1, ca[0], ca[1]] as Aff) : matAt(s, sim, holder, f), B = cb ? ([1, 0, 0, 1, cb[0], cb[1]] as Aff) : matAt(s, sim, holder, g);
     const need = (w + c1 - c0) * F_N; if (S.length < need) { const q = new Float32Array(Math.max(need, S.length * 2)); q.set(S); sim.s = S = q; }
-    const V = (q: string) => R(q, g), life = V("life"), lifeVar = V("lifeVar"), size = V("size"), sizeVar = V("sizeVar"), sp = V("speed"), spV = V("speedVar"), dir = V("dir"), spr = V("spread"), spin = V("spin"), spinVar = V("spinVar"), strip = V("strip"), carry = V("carry"), align = !!emVal(e, "align"), out = !!emVal(e, "out"), deep = num(emVal(e, "deep"));      // far ones land further back
+    const V = (q: string) => R(q, g), life = V("life"), lifeVar = V("lifeVar"), size = V("size"), sizeVar = V("sizeVar"), sp = V("speed"), spV = V("speedVar"), dir = V("dir"), spr = V("spread"), spin = V("spin"), spinVar = V("spinVar"), strip = V("strip"), carry = V("carry"), wave = V("wave"), wavef = V("wavef"), align = !!emVal(e, "align"), out = !!emVal(e, "out"), deep = num(emVal(e, "deep"));      // far ones land further back
     const evx = (B[4] - A[4]) * fps * carry, evy = (B[5] - A[5]) * fps * carry;
     for (let i = c0 + 1; i <= c1; i++) {
       const o = w++ * F_N, u = burst ? 1 : (i - sim.cum[k - 1]) / Math.max(1e-9, sim.cum[k] - sim.cum[k - 1]), [lx, ly, nx, ny] = birthPoint(Z, zone, edge, seed, i);
       const m = A.map((q, j) => q + (B[j] - q) * u) as Aff, x = m[0] * lx + m[2] * ly + m[4], y = m[1] * lx + m[3] * ly + m[5];
       let base = (dir * Math.PI) / 180 + Math.atan2(m[1], m[0]); if (out && (nx || ny)) base = Math.atan2(m[1] * nx + m[3] * ny, m[0] * nx + m[2] * ny);
-      const an = base + ((rnd(seed, i, 61) - 0.5) * spr * Math.PI) / 180, v = sp * (1 + (rnd(seed, i, 62) * 2 - 1) * spV), vx = Math.cos(an) * v + evx, vy = Math.sin(an) * v + evy;
+      const an = base + ((rnd(seed, i, 61) - 0.5) * spr * Math.PI) / 180, v = sp * (1 + (rnd(seed, i, 62) * 2 - 1) * spV), wq = wave ? wave * Math.sin(((f + u) / fps) * wavef * 6.2832) : 0, vx = Math.cos(an) * v + evx - Math.sin(base) * wq, vy = Math.sin(an) * v + evy + Math.cos(base) * wq;
       S[o] = f + u; S[o + 1] = Math.max(1, life * fps * (1 + (rnd(seed, i, 63) * 2 - 1) * lifeVar)); S[o + 2] = S[o + 4] = x; S[o + 3] = S[o + 5] = y; S[o + 6] = vx; S[o + 7] = vy;
       S[o + 8] = S[o + 9] = align || (!spin && !emVal(e, "tum")) ? 0 : rnd(seed, i, 64) * 360; S[o + 10] = spin * (1 - spinVar + spinVar * (rnd(seed, i, 65) * 2 - 1));
       S[o + 11] = size * (1 + (rnd(seed, i, 66) * 2 - 1) * sizeVar * 0.8); S[o + 12] = i; S[o + 13] = -1; S[o + 14] = S[o + 16] = vx; S[o + 15] = S[o + 17] = vy; S[o + 19] = rnd(seed, i, 68); S[o + 18] = strip * (deep > 0 ? S[o + 19] : rnd(seed, i, 67));
@@ -297,7 +306,7 @@ export function snapAt(s: Scene, id: Id, f: number): Snap | null {
 export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity, r, g, b, haze
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
-export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
+export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; melt: boolean; c3: number[]; deep: number; blend: number; ageFade: number; halo: number; clipY: number | null; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
 export interface Drawn { blob?: Blob; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024);
 // the particles of one emitter at a time (seconds), in page units through the scene camera; valid until the next call
@@ -331,7 +340,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       if (tw) { const z = 0.5 + 0.5 * Math.sin((tsec * twf * (0.7 + 0.6 * rnd(seed, id, 77)) + rnd(seed, id, 78)) * 6.283); o *= 1 - tw * (1 - z * z); }
     }
     if (flat && !(landed && ends)) sy *= 1 - flat;
-    if (mg) { sy *= 0.74 + 0.36 * rnd(seed, id, 83); ang = rnd(seed, id, 84) * 3.1416; }      // puffs are uneven ovals, each turned its own way
+    if (mg && !align) { sy *= 0.74 + 0.36 * rnd(seed, id, 83); ang = rnd(seed, id, 84) * 3.1416; }      // puffs are uneven ovals, each turned its own way
     if (o <= 0.003) continue;
     let cr: number, cg: number, cb: number;
     if (list?.length) { const c = list[Math.floor(rnd(seed, id, 79) * list.length) % list.length]; cr = c[0]; cg = c[1]; cb = c[2]; }
@@ -341,7 +350,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
     D[z] = M[0] * x + M[4]; D[z + 1] = M[3] * y + M[5]; D[z + 2] = c * sx * M[0]; D[z + 3] = si * sx * M[0]; D[z + 4] = -si * sy * M[0]; D[z + 5] = c * sy * M[0];
     D[z + 6] = layer; D[z + 7] = mg ? o / Math.max(0.01, o0) : o; D[z + 8] = mg ? cr : cr * j; D[z + 9] = mg ? cg : cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
   }
-  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
+  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), melt: !!emVal(e, "melt"), c3: C("c3"), deep: V("deep"), blend: V("blend"), ageFade: V("ageFade"), halo: V("halo"), clipY: emVal(e, "clip") ? affApply(affMul(camAff(cam, fw, fh, n.depth), worldAff(s, n, false)), 0, 0)[1] : null, soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
 }
 export const SPLASH_FRAMES = 6;
 export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;

@@ -43,25 +43,30 @@ void main() {
 // (uGlob = soft here) a round puff with a firm edge, so merged puffs keep their bumps; fog: a soft cloud
 const FSF = `#version 300 es
 precision highp float;
-in vec2 vQ; flat in vec2 vL; flat in vec4 vC; uniform float uGlob; out vec4 o;
-void main() { float r = length(vQ - .5) * 2.; if (r >= 1.) discard; float g = 1. - r * r, f = mix(smoothstep(1., .7, r), g * g, uGlob) * vL.y; o = vL.x > .5 ? vec4(0., f, 0., 0.) : vec4(f, 0., f * vC.r, (.15 + .85 * vC.g) * step(r, .86) * step(.05, vL.y)); }`;
+in vec2 vQ; flat in vec2 vL; flat in vec4 vC; uniform float uGlob; uniform float uK; out vec4 o;
+void main() { float r = length(vQ - .5) * 2.; if (r >= 1.) discard; float g = 1. - r * r, f = mix(smoothstep(1., .7, r), g * sqrt(g), uGlob) * vL.y; f *= uK; o = vL.x > .5 ? vec4(0., f, 0., 0.) : vec4(f, 0., f * vC.r, (.15 + .85 * vC.g) * step(r, .86) * step(.05, vL.y)); }`;
 const VSC = `#version 300 es
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 const FSC = `#version 300 es
 precision highp float;
-uniform sampler2D uF; uniform vec2 uSize; uniform vec3 uView; uniform float uTime, uSoft, uWob, uLine, uShade, uCore, uOp, uGlob, uAddK, uPx, uSeam; uniform vec3 uC0, uC1, uC2, uSeamC; out vec4 o;
+uniform sampler2D uF; uniform vec2 uSize; uniform vec3 uView; uniform float uTime, uSoft, uWob, uLine, uShade, uCore, uOp, uGlob, uAddK, uPx, uSeam, uDeep, uBlend, uAgeFade, uHalo, uClipY, uClip; uniform vec3 uC0, uC1, uC2, uC3, uSeamC; out vec4 o;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
-float D(vec2 uv) { vec4 f = texture(uF, uv); return f.r - f.g * 1.7; }
+uniform float uInv;
+float D(vec2 uv) { vec4 f = texture(uF, uv); return (f.r - f.g * 1.7) * uInv; }
 void main() {
   vec2 px = gl_FragCoord.xy, w = vec2(px.x - uSize.x * .5, uSize.y * .5 - px.y) / uView.x + uView.yz, q = w / max(uPx, 1.) * 3.;
   vec2 wv = (vec2(n(q + uTime * .7) + .5 * n(q * 2.3 - uTime), n(q + 7.3 - uTime * .6) + .5 * n(q * 2.3 + 3.1 + uTime)) - .75) * uWob * uView.x;
-  vec2 uv = (px + wv) / uSize; vec4 f = texture(uF, uv); float d = f.r - f.g * 1.7, th = mix(.5, .4, uSoft), aa = max(fwidth(d) * .9, uSoft * .39);
-  float a = smoothstep(th - aa, th + aa, d); if (a < .004) discard; vec3 c;
+  vec2 uv = (px + wv) / uSize; vec4 f = texture(uF, uv); f.rgb *= uInv; float d = f.r - f.g * 1.7, th = mix(.5, .4, uSoft), aa = max(fwidth(d) * .9, uSoft * .39 + uBlend * .03);
+  if (uClip > .5 && w.y > uClipY) discard;
+  float a = smoothstep(th - aa, th + aa, d), halo = uHalo * pow(clamp(d / th, 0., 1.), 2.2) * (1. - a); if (a < .004 && halo < .004) discard; vec3 c;
   vec2 off = vec2(-.55, .83) * uPx * uView.x * .075 / uSize;      // toward the light (upper left)
   float h0 = f.a;      // which puff is on top here (every puff has its own level): puffs overlap like drawn circles
-  if (uCore > 0.) {      // hot: bands by how young it is - core, body, cool edge
-    float heat = f.b / max(f.r, .02), t1 = 1. - uCore * .9; c = mix(uC2, uC1, smoothstep(t1 * .5 - .02, t1 * .5 + .02, heat)); c = mix(c, uC0, smoothstep(t1 - .02, t1 + .02, heat));
+  float heat = clamp(f.b / max(f.r, .02), 0., 1.);
+  if (uCore > 0.) {      // hot to cool: the colour runs by how young the stuff is here, hotter in the middle of the shape; hard bands or a soft gradient
+    float hh = heat * heat * heat, v = hh * (.5 + .5 * uCore) + max(0., d - th) * uDeep * .3 + (1. - uCore) * .3, bw = mix(.012, .16, uBlend); halo *= .25 + .75 * hh;      // only the youngest part is hot
+    c = mix(uC3, uC2, smoothstep(.1 - bw, .1 + bw, v)); c = mix(c, uC1, smoothstep(.34 - bw, .34 + bw, v)); c = mix(c, uC0, smoothstep(.7 - bw, .7 + bw, v));
+    a *= mix(1., smoothstep(.02, .55, heat), uAgeFade); halo *= mix(1., smoothstep(.0, .6, heat), uAgeFade);
   } else {      // each puff: a crescent of shade on its side away from the light
     float dn = texture(uF, uv - off).a, k = uShade * (1. - uSoft); c = mix(uC1, uC2, k * max(step(dn, h0 - .004), 1. - smoothstep(th - aa, th + aa, D(uv - off))));
   }
@@ -70,7 +75,7 @@ void main() {
     float ins = min(min(D(uv + vec2(r.x, 0.)), D(uv - vec2(r.x, 0.))), min(D(uv + vec2(0., r.y)), D(uv - vec2(0., r.y)))), top = max(max(a1, a2), max(a3, a4));
     c = mix(c, uSeamC, step(.004, max(abs(a1 - a2), abs(a3 - a4))) * smoothstep(th, th + .25, ins) * step(fract(top * 53.), .7)); }
   if (uLine > 0.) { vec2 e = uLine / uSize; float m = min(min(D(uv + vec2(e.x, 0.)), D(uv - vec2(e.x, 0.))), min(D(uv + vec2(0., e.y)), D(uv - vec2(0., e.y)))); c = mix(c, uSeamC, 1. - smoothstep(th - aa, th + aa, m)); }
-  c *= uGlob; a *= uOp; o = vec4(c * a, a * (1. - uAddK));
+  c *= uGlob; a *= uOp; halo *= uOp; o = vec4(c * a + c * halo, a * (1. - uAddK));
 }`;
 export interface PartLights { n: number; P: Float32Array; C: Float32Array; S: Float32Array; X: Float32Array; Y: Float32Array; B: Float32Array }
 interface Tex { tex: WebGLTexture; used: number; own: boolean }
@@ -79,15 +84,17 @@ export class ParticleGL {
   private progF!: WebGLProgram; private progC!: WebGLProgram; private locF: Record<string, WebGLUniformLocation | null> = {}; private locC: Record<string, WebGLUniformLocation | null> = {}; private vaoC!: WebGLVertexArrayObject;
   private field: { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number } | null = null;
   time = 0;
+  private float = false;      // a float buffer: many overlapping particles add up without clipping (else each is drawn at 1/8 strength)
   private texs = new Map<string, Tex>(); private tick = 0;
   constructor(readonly gl: WebGL2RenderingContext) {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "particle shader"); return x; };
     const p = (this.prog = gl.createProgram()!); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "particle link");
     for (const u of ["uView", "uSize", "uGrow", "uGlob", "uMask", "uNL", "uLP", "uLC", "uLS", "uLX", "uLY", "uLB", "uTex", "uShade", "uAddK", "uGlow", "uHaze", "uOwn"]) this.loc[u] = gl.getUniformLocation(p, u);
+    this.float = !!gl.getExtension("EXT_color_buffer_float");
     const mk = (vs: string, fs: string) => { const q = gl.createProgram()!; gl.attachShader(q, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(q, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(q); if (!gl.getProgramParameter(q, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(q) || "blob link"); return q; };
     this.progF = mk(VS, FSF); this.progC = mk(VSC, FSC); this.vaoC = gl.createVertexArray()!;
-    for (const u of ["uView", "uSize", "uGrow", "uMask", "uNL", "uGlob"]) this.locF[u] = gl.getUniformLocation(this.progF, u);
-    for (const u of ["uF", "uSize", "uView", "uTime", "uSoft", "uWob", "uLine", "uShade", "uCore", "uOp", "uGlob", "uAddK", "uPx", "uC0", "uC1", "uC2", "uSeam", "uSeamC"]) this.locC[u] = gl.getUniformLocation(this.progC, u);
+    for (const u of ["uView", "uSize", "uGrow", "uMask", "uNL", "uGlob", "uK"]) this.locF[u] = gl.getUniformLocation(this.progF, u);
+    for (const u of ["uF", "uSize", "uView", "uTime", "uSoft", "uWob", "uLine", "uShade", "uCore", "uOp", "uGlob", "uAddK", "uPx", "uC0", "uC1", "uC2", "uSeam", "uSeamC", "uC3", "uDeep", "uBlend", "uAgeFade", "uHalo", "uClipY", "uClip", "uInv"]) this.locC[u] = gl.getUniformLocation(this.progC, u);
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     [[2, 0], [4, 2], [2, 6], [4, 8]].forEach(([n, o], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, INST * 4, o * 4); gl.vertexAttribDivisor(i, 1); });
   }
@@ -119,19 +126,19 @@ export class ParticleGL {
     const gl = this.gl, b = d.blob!, target = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     if (!this.field || this.field.w !== W || this.field.h !== H) {
       if (this.field) { gl.deleteTexture(this.field.tex); gl.deleteFramebuffer(this.field.fb); }
-      const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+      const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, this.float ? gl.RGBA16F : gl.RGBA8, W, H);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); this.field = { tex, fb, w: W, h: H };
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.field.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.progF); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, d.data.subarray(0, d.n * INST), gl.STREAM_DRAW);
-    const F = this.locF; gl.uniform3f(F.uView, view.k, view.x, view.y); gl.uniform2f(F.uSize, W, H); gl.uniform1f(F.uGrow, 0); gl.uniform1i(F.uMask, 0); gl.uniform1i(F.uNL, 0); gl.uniform1f(F.uGlob, b.soft);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.MAX); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); gl.blendEquation(gl.FUNC_ADD);      // the highest value wins everywhere: puffs join as a true union (the notches between them stay), and alpha = the puff on top
+    const F = this.locF; gl.uniform3f(F.uView, view.k, view.x, view.y); gl.uniform2f(F.uSize, W, H); gl.uniform1f(F.uGrow, 0); gl.uniform1i(F.uMask, 0); gl.uniform1i(F.uNL, 0); gl.uniform1f(F.uGlob, b.melt ? 1 : b.soft); const K = this.float || !b.melt ? 1 : 0.125; gl.uniform1f(F.uK, K);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (b.melt) gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX); else gl.blendEquation(gl.MAX); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, d.n); gl.blendEquation(gl.FUNC_ADD);      // the highest value wins everywhere: puffs join as a true union (the notches between them stay), and alpha = the puff on top
     gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, W, H);
     gl.useProgram(this.progC); gl.bindVertexArray(this.vaoC); const C = this.locC;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.field.tex); gl.uniform1i(C.uF, 0);
     gl.uniform2f(C.uSize, W, H); gl.uniform3f(C.uView, view.k, view.x, view.y); gl.uniform1f(C.uTime, this.time); gl.uniform1f(C.uSoft, b.soft); gl.uniform1f(C.uWob, b.wob); gl.uniform1f(C.uLine, b.line * view.k); gl.uniform1f(C.uShade, d.shade); gl.uniform1f(C.uCore, b.core);
-    gl.uniform1f(C.uOp, b.op); gl.uniform1f(C.uGlob, d.lit ? glob : 1); gl.uniform1f(C.uAddK, d.add); gl.uniform1f(C.uPx, b.px); gl.uniform3fv(C.uC0, b.c0); gl.uniform3fv(C.uC1, b.c1); gl.uniform3fv(C.uC2, b.c2); gl.uniform1f(C.uSeam, b.seam * view.k * 0.5); gl.uniform3fv(C.uSeamC, b.lc);
+    gl.uniform1f(C.uOp, b.op); gl.uniform1f(C.uGlob, d.lit ? glob : 1); gl.uniform1f(C.uAddK, d.add); gl.uniform1f(C.uPx, b.px); gl.uniform3fv(C.uC0, b.c0); gl.uniform3fv(C.uC1, b.c1); gl.uniform3fv(C.uC2, b.c2); gl.uniform3fv(C.uC3, b.c3); gl.uniform1f(C.uDeep, b.deep); gl.uniform1f(C.uBlend, b.blend); gl.uniform1f(C.uAgeFade, b.ageFade); gl.uniform1f(C.uHalo, b.halo); gl.uniform1f(C.uInv, 1 / K); gl.uniform1f(C.uClip, b.clipY === null ? 0 : 1); gl.uniform1f(C.uClipY, b.clipY ?? 0); gl.uniform1f(C.uSeam, b.seam * view.k * 0.5); gl.uniform3fv(C.uSeamC, b.lc);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 3);
     return 2;
   }
