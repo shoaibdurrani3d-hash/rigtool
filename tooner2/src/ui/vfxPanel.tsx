@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MODK } from "../core/anim";
 import { newDoc } from "../core/doc";
-import { FORCES, addForce, fxDemo, fxLayers, packFx, zoneGeom, type FxPack } from "../core/fxScene";
+import { FX_CATS } from "../core/fxLibrary";
+import { FORCES, addForce, fxDemo, fxLayers, masterOf, packFx, setMaster, startOf, zoneGeom, type FxPack } from "../core/fxScene";
+import { SH_BY, SH_KINDS } from "../core/shaderKinds";
 import { PHYS, modMeta, type Modifier } from "../core/mods";
 import { ARTS } from "../core/particleArt";
 import { VFX_PRESETS, applyVfx, presetOf } from "../core/particlePresets";
 import { EMK, EM_BY, emVal, emitOf, setEmit, type EmitVal, type Emitter } from "../core/particles";
-import { SFX_PARAMS, SFX_PRESETS, SXK, setSfx, sfxOf, sfxPreset, sfxVal, type Sfx, type SfxVal } from "../core/shaderFx";
+import { SFX_PARAMS, SXK, setSfx, sfxOf, sfxPreset, sfxVal, type Sfx, type SfxVal } from "../core/shaderFx";
 import type { Id, Scene, ShapeNode } from "../core/types";
 import { artThumb, fxPic } from "./fxThumbs";
 import { KeyBtn, LinkEditor } from "./Panels";
@@ -19,7 +21,6 @@ import { useApp } from "./store";
 import { clientToWorld } from "./Viewport";
 import { hitTest } from "./hit";
 import { putEffect, useVfx } from "./vfxTools";
-import { sfxPreset as isShader } from "../core/shaderFx";
 
 const S = () => useApp.getState();
 const editNode = (id: Id, f: (n: ShapeNode) => unknown, label: string, key?: string) => { const sc = S().doc.scene, n = sc.nodes[id]; if (n) S().setScene({ ...sc, nodes: { ...sc.nodes, [id]: f(n as ShapeNode) as ShapeNode } }, label, key); };
@@ -48,7 +49,7 @@ function useCardDrag(pick: string) {
     const done = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", done); ghost.current?.remove(); ghost.current = null; };
     const up = (ev: PointerEvent) => { const was = moved.current; done(); if (!was) return; setTimeout(() => { moved.current = false; }, 0);
       const r = document.querySelector(".t2-viewport")?.getBoundingClientRect(); if (!r || ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return;
-      const [wx, wy] = clientToWorld(ev.clientX, ev.clientY); putEffect(pick, [wx, wy], useVfx.getState().stick || isShader(pick)?.aura ? hitTest(S().doc.scene, wx, wy, 4 / S().view.zoom) : null); };
+      const [wx, wy] = clientToWorld(ev.clientX, ev.clientY); putEffect(pick, [wx, wy], useVfx.getState().stick || sfxPreset(pick)?.aura || presetOf(pick)?.on ? hitTest(S().doc.scene, wx, wy, 4 / S().view.zoom) : null); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", done);
   };
   return { onPointerDown: down, onClick: () => { if (!moved.current) putEffect(pick); }, onDragStart: (e: React.DragEvent) => e.preventDefault() };
@@ -58,44 +59,63 @@ function Card({ id, label, note, data }: { id: string; label: string; note: stri
   useEffect(() => { let live = true; void fxPic(id, data).then((u) => { if (live) setSrc(u); }); return () => { live = false; }; }, [id, data]);
   return <button className={"fx-card" + (pick === id ? " on" : "")} data-vfx={id} title={`${label}: ${note}`} {...d}>{src ? <img src={src} alt="" draggable={false} /> : <i className="fx-wait" />}<span>{label}</span></button>;
 }
-const GROUPS: [string, string[]][] = [
-  ["Weather and air", ["rain", "storm", "snow", "blizzard", "fog", "motes", "fireflies", "thunder"]],
-  ["Fire, smoke and magic", ["fire", "glowfire", "comet", "comet2", "sx-spirit", "embers", "sparks", "smoke", "sx-smoke", "puff", "blacksmoke", "sx-flame"]],
-  ["Hits, water and ground", ["hit", "shockwave", "debris", "crack", "dust", "splash", "ripple", "confetti"]],
-  ["On an object or character", SFX_PRESETS.filter((q) => q.aura).map((q) => q.id)],
-];
+const CARDS: Record<string, string[]> = Object.fromEntries(FX_CATS.map(([c]) => [c, VFX_PRESETS.filter((q) => !q.part && !q.old && q.cat === c).map((q) => q.id)]));
+const TOTAL = Object.values(CARDS).reduce((n, l) => n + l.length, 0), info = (id: string) => presetOf(id) ?? sfxPreset(id);
+const showDemo = () => { void fxDemo().then((scene) => { S().newTab({ ...newDoc("Demo: VFX"), scene }); useApp.setState({ timeline: true, selection: [] }); S().setFrame(0); useApp.setState({ playing: true }); requestAnimationFrame(() => { const el = document.querySelector(".t2-viewport") as HTMLElement | null; if (el) S().setView({ cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: Math.min((el.clientWidth - 40) / scene.frame.w, (el.clientHeight - 40) / scene.frame.h) }); }); S().say("Demo in its own tab: fog, an aura on Max, a camp fire, a fire ball that flies and explodes, a crack and lightning. Click a ✦ mark to see its settings"); }); };
 function Library({ top }: { top: Id | null }) {
-  const mine = usePresetList<FxPack>("vfx"), stick = useVfx((q) => q.stick), [name, setName] = useState(""), left = VFX_PRESETS.filter((q) => !q.part && !GROUPS.some((g) => g[1].includes(q.id))).map((q) => q.id);
-  const demo = () => { void fxDemo().then((scene) => { S().newTab({ ...newDoc("Demo: VFX"), scene }); useApp.setState({ timeline: true, selection: [] }); S().setFrame(0); useApp.setState({ playing: true }); requestAnimationFrame(() => { const el = document.querySelector(".t2-viewport") as HTMLElement | null; if (el) S().setView({ cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: Math.min((el.clientWidth - 40) / scene.frame.w, (el.clientHeight - 40) / scene.frame.h) }); }); S().say("Demo in its own tab: snow, two fires and a trail that flies on two keyed values. Click a ✦ mark to see its settings"); }); };
-  const save = () => { const sc = S().doc.scene; if (!top || !sc.nodes[top]) { S().say("Select an effect first (click its ✦ mark), then save it"); return; } const nm = name.trim() || sc.nodes[top].name; void savePreset("vfx", nm, packFx(sc, top)).then(() => { S().say(`"${nm}" saved: it is under User Created`); setName(""); }).catch((e) => S().say(String(e))); };
-  return <Section id="vfx-lib" title="Effects library" defaultOpen>
-    {[...GROUPS, ...(left.length ? [["More", left] as [string, string[]]] : [])].map(([g, ids]) => <div key={g}><h6>{g}</h6><div className="fx-grid">{ids.map((id) => { const q = presetOf(id) ?? sfxPreset(id); return q ? <Card key={id} id={id} label={q.label} note={q.note} /> : null; })}</div></div>)}
-    <UserCreatedHead kind="vfx" count={mine.length} />
-    {mine.length ? <div className="fx-grid">{mine.map((p) => <div key={p.id + p.created} className="fx-mine"><Card id={"mine:" + p.id} label={p.name} note="Your own effect" data={p.data} /><PresetActions p={p} /></div>)}</div> : null}
-    <div className="row2"><input className="fx-name" placeholder="Name for your effect" value={name} onChange={(e) => setName(e.target.value)} /><button className="fx-save" disabled={!top} title="Keep the selected effect with all its layers, settings, forces and keys" onClick={save}>💾 Save as mine</button></div>
-    <div className="row2"><button className="fx-demo" onClick={demo}>▶ Demo</button></div>
+  const mine = usePresetList<FxPack>("vfx"), { stick, once, cat } = useVfx(), [name, setName] = useState(""), [find, setFind] = useState(""), w = find.trim().toLowerCase();
+  const ids = w ? [...new Set(Object.values(CARDS).flat())].filter((id) => { const q = info(id); return q && (q.label + " " + q.note + " " + (FX_CATS.find((c) => c[0] === (q as { cat?: string }).cat)?.[1] ?? "")).toLowerCase().includes(w); }).slice(0, 36) : CARDS[cat] ?? [];
+  const save = () => { const sc = S().doc.scene; if (!top || !sc.nodes[top]) { S().say("Select an effect first (click its ✦ mark), then save it"); return; } const nm = name.trim() || sc.nodes[top].name; void savePreset("vfx", nm, packFx(sc, top)).then(() => { S().say(`"${nm}" saved: it is in ★ Mine`); setName(""); useVfx.setState({ cat: "mine" }); setFind(""); }).catch((e) => S().say(String(e))); };
+  return <Section id="vfx-lib" title="Effects library" defaultOpen note={`${TOTAL} effects`}>
+    <input className="fx-find" type="search" placeholder="Search: smoke, blue, hit, water…" value={find} onChange={(e) => setFind(e.target.value)} />
+    {w ? null : <div className="fx-cats">{[...FX_CATS, ["mine", "★ Mine"]].map(([c, l]) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => useVfx.setState({ cat: c })}>{l}<em>{c === "mine" ? mine.length : CARDS[c].length}</em></button>)}</div>}
+    {!w && cat === "mine" ? <><UserCreatedHead kind="vfx" count={mine.length} />{mine.length ? <div className="fx-grid">{mine.map((p) => <div key={p.id + p.created} className="fx-mine"><Card id={"mine:" + p.id} label={p.name} note="Your own effect" data={p.data} /><PresetActions p={p} /></div>)}</div> : <p className="dim always">Change an effect the way you like it, then save it below: it comes here.</p>}</>
+      : <div className="fx-grid">{ids.map((id) => { const q = info(id); return q ? <Card key={id} id={id} label={q.label} note={q.note} /> : null; })}</div>}
+    {w && !ids.length ? <p className="dim always">Nothing found for "{find}".</p> : null}
+    {cat === "body" && !w ? <p className="dim always">Select a character or object first, or drag the card onto it.</p> : null}
     <label className="prop chk" title="An effect you place on an object moves along with it"><input type="checkbox" className="fx-stick" checked={stick} onChange={(e) => useVfx.setState({ stick: e.target.checked })} /><span>Placed on an object: follow it</span></label>
+    <label className="prop chk" title="Hits, blasts and splashes: one time only (off = they come again and again, to look at them)"><input type="checkbox" className="fx-once" checked={once} onChange={(e) => useVfx.setState({ once: e.target.checked })} /><span>Play once, from the playhead</span></label>
+    <div className="row2"><input className="fx-name" placeholder="Name for your effect" value={name} onChange={(e) => setName(e.target.value)} /><button className="fx-save" disabled={!top} title="Keep the selected effect with all its layers, settings, forces and keys" onClick={save}>💾 Save as mine</button><button className="fx-demo" onClick={showDemo}>▶ Demo</button></div>
     <p className="dim always">Click an effect to add it, or drag it onto the canvas.</p>
+  </Section>;
+}
+// ---- the whole effect: every layer together ----
+function Whole({ L, scene, cur }: { L: { top: Id; list: Id[] }; scene: Scene; cur: Id | null }) {
+  const ems = L.list.filter((id) => emitOf(scene.nodes[id])); if (!ems.length) return null; const m = masterOf(scene, L.top), top = scene.nodes[L.top], M = { top: L.top, list: L.list }, bursts = ems.filter((id) => emitOf(scene.nodes[id])!.p.mode === "burst"), every = bursts.length ? Number(emitOf(scene.nodes[bursts[0]])!.p.every ?? 0) : 0;
+  const go = (to: Parameters<typeof setMaster>[2], label: string) => S().setScene(setMaster(S().doc.scene, M, to), `${top.name}: ${label}`, "fxm:" + L.top + label);
+  const move = (id: Id, d: number) => { const sc = S().doc.scene, p = sc.nodes[id].parent, g = p ? sc.nodes[p] : undefined; if (g?.kind !== "group") return; const l = [...g.children], a = l.indexOf(id), b = a + d; if (b < 0 || b >= l.length) return; [l[a], l[b]] = [l[b], l[a]]; S().setScene({ ...sc, nodes: { ...sc.nodes, [g.id]: { ...g, children: l } } }, "Layer order"); };
+  return <Section id="vfx-whole" title={"Whole effect: " + top.name} defaultOpen>
+    <Row q={{ k: "m-size", label: "Size", min: 0.1, max: 4, step: 0.05, nokey: true }} v={m.size} on={(v) => go({ size: Math.max(0.05, Number(v)) }, "size")} />
+    <Row q={{ k: "m-time", label: "Speed", min: 0.2, max: 4, step: 0.05, nokey: true, tip: "Everything plays faster or slower" }} v={m.time} on={(v) => go({ time: Math.max(0.1, Number(v)) }, "speed")} />
+    <Row q={{ k: "m-hue", label: "Turn all colours°", min: -180, max: 180, step: 1, nokey: true }} v={m.hue} on={(v) => go({ hue: Number(v) }, "colours")} />
+    <Row q={{ k: "m-start", label: "Starts at frame", min: 0, max: Math.max(120, scene.anim?.frames ?? 120), step: 1, nokey: true }} v={startOf(scene, ems)} on={(v) => go({ start: Math.round(Number(v)) }, "start")} />
+    {bursts.length ? <Row q={{ k: "m-every", label: "Comes again after", min: 0, max: 240, step: 1, nokey: true, tip: "Frames; 0 = it plays once" }} v={every} on={(v) => go({ every: Math.round(Number(v)) }, "repeat")} /> : null}
+    <h6>Layers (the last one is in front)</h6>
+    <div className="fx-layers">{L.list.map((id) => { const n = scene.nodes[id]; return <div key={id} className={"fx-layer" + (id === cur ? " on" : "")} data-layer={id} onClick={() => useVfx.setState({ layer: id })}><button title={n.visible ? "Hide this layer" : "Show it"} onClick={(e) => { e.stopPropagation(); editNode(id, (q) => ({ ...q, visible: !q.visible }), "Show / hide layer"); }}>{n.visible ? "◉" : "○"}</button><span>{n.name}</span>{L.list.length > 1 ? <><button title="Further back" onClick={(e) => { e.stopPropagation(); move(id, -1); }}>▲</button><button title="Further in front" onClick={(e) => { e.stopPropagation(); move(id, 1); }}>▼</button></> : null}</div>; })}</div>
   </Section>;
 }
 
 // ---- the selected emitter ----
-type Kind = "drawn" | "melt" | "ribbon";
-const kindOf = (e: Emitter): Kind => (emVal(e, "ribbon") ? "ribbon" : emVal(e, "merge") ? "melt" : "drawn");
+type Kind = "drawn" | "shader" | "melt" | "ribbon";
+const kindOf = (e: Emitter): Kind => (emVal(e, "ribbon") ? "ribbon" : emVal(e, "sh") ? "shader" : emVal(e, "merge") ? "melt" : "drawn");
+// a small picture of a shader drawing
+function KindPic({ id }: { id: string }) { const [src, setSrc] = useState(""); useEffect(() => { let live = true; void fxPic("kind:" + id).then((u) => { if (live) setSrc(u); }); return () => { live = false; }; }, [id]); return src ? <img src={src} alt="" /> : <i className="fx-wait" />; }
+const BANDS = { c0: "Lightest colour", c1: "Light colour", c2: "Dark colour", c3: "Darkest colour", rc4: "Outline / smoke" } as Record<string, string>;
 const HOT = { c0: "Hottest colour", c1: "Hot colour", c2: "Cooler colour", c3: "Oldest colour" } as Record<string, string>;
 function EmitterUI({ id, top, scene }: { id: Id; top: Id; scene: Scene }) {
   const n = scene.nodes[id] as ShapeNode, e = emitOf(n)!, K = kindOf(e);
   const set = (p: Record<string, EmitVal>, label: string, key?: string) => editNode(id, (q) => setEmit(q, {}, p), `${n.name}: ${label}`, key);
   const R = (k: string, label?: string): ReactNode => { const q = EM_BY.get(k)!; return <Row key={k} q={q} label={label} v={emVal(e, k)} kp={{ id, p: EMK + k }} on={(v) => (k === "zone" ? zone(String(v)) : set({ [k]: v }, q.label, "em:" + id + k))} />; };
   const zone = (z: string) => editNode(id, (q) => ({ ...setEmit(q, {}, { zone: z }), geom: zoneGeom(z, q.geom) }), "Comes from");
-  const kind = (k: Kind) => set(k === "ribbon" ? { ribbon: true } : { ribbon: false, merge: k === "melt", ...(Number(emVal(e, "rate")) < 1 && emVal(e, "mode") === "flow" ? { rate: 60 } : {}) }, "Drawn as");
-  const z = String(emVal(e, "zone")), burst = emVal(e, "mode") === "burst", g = n.geom, others = scene.root.map((r) => scene.nodes[r]).filter((q) => q && q.id !== top && q.id !== id);
+  const kind = (k: Kind) => set(k === "ribbon" ? { ribbon: true } : k === "shader" ? { ribbon: false, ...shape("puff"), ...(Number(emVal(e, "rate")) < 1 && emVal(e, "mode") === "flow" ? { rate: 10 } : {}) } : { ribbon: false, sh: "", merge: k === "melt", ...(Number(emVal(e, "rate")) < 1 && emVal(e, "mode") === "flow" ? { rate: 60 } : {}) }, "Drawn as");
+  const shape = (id2: string): Record<string, EmitVal> => ({ sh: id2, ...Object.fromEntries(SH_BY.get(id2)!.k.map((q, i) => ["k" + (i + 1), q[1]])) }), SK = SH_BY.get(String(emVal(e, "sh")));
+  const hold = emVal(e, "mode") === "hold", z = String(emVal(e, "zone")), burst = emVal(e, "mode") === "burst", g = n.geom, others = scene.root.map((r) => scene.nodes[r]).filter((q) => q && q.id !== top && q.id !== id);
   const core = K === "ribbon" || (K === "melt" && Number(emVal(e, "core")) > 0), cols = String(emVal(e, "cols")).split(",").filter(Boolean), Cc = (k: string) => R(k, core ? HOT[k] : undefined);
   const geomNum = (label: string, v: number, f: (v: number) => ShapeNode["geom"]) => <Row q={{ k: "geo-" + label, label, min: 1, max: 4000, step: 1, nokey: true }} v={Math.round(v)} on={(w) => editNode(id, (q) => ({ ...q, geom: f(Number(w)) }), label, "geo:" + id + label)} />;
   const lineW = g.type === "path" ? (() => { const m = /^M (-?[\d.]+) (-?[\d.]+) L (-?[\d.]+) \2$/.exec(g.d); return m ? +m[3] - +m[1] : null; })() : null, lineY = g.type === "path" ? +(/^M -?[\d.]+ (-?[\d.]+)/.exec(g.d)?.[1] ?? 0) : 0;
   return <>
-    <Section id="vfx-emit" title={"Emitter: " + n.name} defaultOpen>
-      <h6>Drawn as</h6><div className="seg fx-kind">{([["drawn", "Particles"], ["melt", "One shape"], ["ribbon", "Flame ribbon"]] as [Kind, string][]).map(([k, l]) => <button key={k} data-kind={k} className={K === k ? "on" : ""} title={k === "drawn" ? "Every particle is its own drawing" : k === "melt" ? "The particles join into one shape drawn by a shader (fire, clouds, fog)" : "One flowing shape drawn by a shader (trails, projectiles)"} onClick={() => kind(k)}>{l}</button>)}</div>
+    <Section id="vfx-emit" title={"Layer: " + n.name} defaultOpen>
+      <h6>Drawn as</h6><div className="seg fx-kind">{([["drawn", "Particles"], ["shader", "Shader"], ["melt", "One shape"], ["ribbon", "Ribbon"]] as [Kind, string][]).map(([k, l]) => <button key={k} data-kind={k} className={K === k ? "on" : ""} title={k === "drawn" ? "Every particle is a drawing" : k === "shader" ? "Every particle is drawn live by a shader: puffs, flames, blasts, splashes, lightning, magic…" : k === "melt" ? "The particles join into one shape drawn by a shader (fire, clouds, fog)" : "One flowing shape drawn by a shader (trails, projectiles)"} onClick={() => kind(k)}>{l}</button>)}</div>
       {K !== "ribbon" ? <>
         {R("zone")}
         {z === "area" && g.type === "rect" ? <>{geomNum("Area width", g.w, (w) => ({ ...g, w }))}{geomNum("Area height", g.h, (h) => ({ ...g, h }))}</> : null}
@@ -103,46 +123,48 @@ function EmitterUI({ id, top, scene }: { id: Id; top: Id; scene: Scene }) {
         {z === "shape" ? <><label className="prop"><span>Which shape</span><select data-fx="src" value={e.src ?? ""} onChange={(ev) => editNode(id, (q) => setEmit(q, { src: ev.target.value || undefined }), "Comes from a shape")}><option value="">its own outline</option>{others.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>{R("edge")}</> : null}
         {z === "cursor" ? <button className="fx-rec" onClick={() => useApp.setState({ tool: "vcursor" })}>🖱 {e.cur?.length ? "Record the cursor again" : "Record with the cursor"}</button> : null}
         {R("mode")}
-        {burst ? <>{R("count")}{R("every")}</> : R("rate")}
+        {hold ? R("count", "How many") : burst ? <>{R("count")}{R("every")}</> : R("rate")}
       </> : null}
-      {R("life", K === "ribbon" ? "Length (s)" : undefined)}{K !== "ribbon" ? <>{R("lifeVar")}{R("pre")}{R("start")}{R("stop")}</> : null}{R("seed")}
-      <label className="prop"><span>Start again from</span><select data-fx="again" value="" onChange={(ev) => { if (ev.target.value) S().setScene(applyVfx(S().doc.scene, id, ev.target.value), "Effect: " + (presetOf(ev.target.value)?.label ?? "")); }}><option value="">{presetOf(e.preset)?.label ?? "a preset"}…</option>{VFX_PRESETS.filter((q) => !q.also && !q.sfx).map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
+      {R("life", K === "ribbon" ? "Length (s)" : hold ? "Appears over (s)" : undefined)}{K !== "ribbon" ? <>{hold ? null : R("lifeVar")}{burst ? null : R("pre")}{R("start")}{R("stop")}</> : null}{R("seed")}
+      <label className="prop"><span>Start again from</span><select data-fx="again" value="" onChange={(ev) => { if (ev.target.value) S().setScene(applyVfx(S().doc.scene, id, ev.target.value), "Effect: " + (presetOf(ev.target.value)?.label ?? "")); }}><option value="">{presetOf(e.preset)?.label ?? "a preset"}…</option>{VFX_PRESETS.filter((q) => !q.also && !q.sfx && !q.layers).map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
     </Section>
     <Section id="vfx-look" title="Look" defaultOpen>
       {K === "drawn" ? <><h6>Drawing</h6><div className="fx-arts">{ARTS.map((a) => <button key={a.id} data-art={a.id} className={"fx-art" + (a.id === e.art && !e.pics?.length ? " on" : "")} title={a.label} onClick={() => editNode(id, (q) => setEmit(q, { art: a.id, pics: undefined }), "Drawing: " + a.label)}><img src={artThumb(a.id)} alt="" /></button>)}</div>
         <label className="prop"><span>Your own drawing</span><select data-fx="pics" value="" onChange={(ev) => { const v = ev.target.value; if (v) editNode(id, (q) => setEmit(q, { pics: [...(e.pics ?? []), v] }), "Own drawing"); }}><option value="">🖼 pick one from the scene…</option>{others.filter((q) => !e.pics?.includes(q.id)).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>
         {e.pics?.length ? <div className="mod-aff">{e.pics.map((p) => <span key={p} className="chip">{scene.nodes[p]?.name ?? "(gone)"}<button title="Take it out" onClick={() => editNode(id, (q) => { const l = e.pics!.filter((w) => w !== p); return setEmit(q, { pics: l.length ? l : undefined }); }, "Own drawing out")}>×</button></span>)}</div> : null}</> : null}
-      <h6>Size</h6>{R("size", K === "ribbon" ? "Thickness" : undefined)}{K !== "ribbon" ? ["sizeVar", "s0", "s1", "s2", "mid"].map((k) => R(k)) : ["rhead", "rtail"].map((k) => R(k))}
-      <h6>{K === "drawn" ? "Colour" : "Colours, hot to cool"}</h6>
+      {K === "shader" && SK ? <><h6>Shader drawing</h6><div className="fx-kinds">{SH_KINDS.map((k) => <button key={k.id} data-sh={k.id} className={"fx-art" + (k.id === SK.id ? " on" : "")} title={k.label} onClick={() => set(shape(k.id), "Drawing: " + k.label)}><KindPic id={k.id} /></button>)}</div>
+        <h6>{SK.label}: its shape</h6>{SK.k.map((q, i) => (q[0] ? R("k" + (i + 1), q[0]) : null))}{SK.join ? R("join") : null}</> : null}
+      <h6>Size</h6>{R("size", K === "ribbon" ? "Thickness" : undefined)}{K !== "ribbon" ? [...(hold ? ["sizeVar"] : ["sizeVar", "s0", "s1", "s2", "mid"]), ...(K === "shader" ? ["asp", "rot0", "rotVar", "ox", "oy"] : [])].map((k) => R(k)) : ["rhead", "rtail"].map((k) => R(k))}
+      <h6>{K === "drawn" ? "Colour" : K === "shader" ? "Colours, light to dark" : "Colours, hot to cool"}</h6>
       {K === "drawn" ? <div className="seg">{EM_BY.get("cmode")!.options!.map(([o, l]) => <button key={o} data-fx="cmode" data-v={o} className={emVal(e, "cmode") === o ? "on" : ""} onClick={() => set({ cmode: o }, "Colour")}>{l}</button>)}</div> : null}
       {K === "drawn" && emVal(e, "cmode") === "random" ? <div className="fx-cols">{cols.map((c, i) => <span key={i}><input type="color" value={c} onChange={(ev) => set({ cols: cols.map((q, j) => (j === i ? ev.target.value : q)).join(",") }, "Colours", "em:" + id + "cols" + i)} />{cols.length > 1 ? <button title="Take it out" onClick={() => set({ cols: cols.filter((_, j) => j !== i).join(",") }, "Colours")}>×</button> : null}</span>)}<button className="fx-addcol" onClick={() => set({ cols: [...cols, "#ffffff"].join(",") }, "Colours")}>+</button></div>
-        : <>{Cc("c0")}{Cc("c1")}{Cc("c2")}{core ? Cc("c3") : null}{K === "ribbon" ? R("rc4") : null}</>}
+        : K === "shader" ? <>{["c0", "c1", "c2", "c3", "rc4"].map((k) => R(k, BANDS[k]))}{["blend", "line", "soft"].map((k) => R(k))}</> : <>{Cc("c0")}{Cc("c1")}{Cc("c2")}{core ? Cc("c3") : null}{K === "ribbon" ? R("rc4") : null}</>}
       {K === "drawn" ? <>{R("cVar")}{R("shade")}{R("dk")}{Number(emVal(e, "dk")) > 0 ? R("dkc") : null}</> : null}
       {K === "ribbon" ? <>{R("rcool")}{R("blend")}<h6>Flame drawing</h6>{["lick", "rwarp", "redge"].map((k) => R(k))}{R("dark", "Dark pools")}{R("strand", "Thin dark strands")}</> : null}
       {K === "melt" ? <><h6>The shape</h6>{R("melt")}{emVal(e, "melt") ? R("fuse") : null}{R("core")}{core ? ["hot", "lick", "blend", "ageFade"].map((k) => R(k)) : null}{R("cut")}{Number(emVal(e, "cut")) > 0 ? <>{R("dark")}{R("strand")}</> : null}{["soft", "wob", "line", "seam"].map((k) => R(k))}{Number(emVal(e, "line")) || Number(emVal(e, "seam")) || Number(emVal(e, "dark")) ? R("lc") : null}{R("shade")}</> : null}
       <h6>Fade and light</h6>{R("op")}
-      {K === "drawn" ? ["fin", "fout", "glow", "glowSize", "tw", "twf"].map((k) => R(k)) : null}{K === "ribbon" ? R("ageFade", "Tail fades") : null}{K !== "drawn" ? R("halo") : null}{R("add")}{K !== "ribbon" ? <>{R("clip", "Flat base")}{R("flat")}{R("lit")}</> : null}
+      {K === "drawn" ? ["fin", "fout", "glow", "glowSize", "tw", "twf"].map((k) => R(k)) : K === "shader" && !hold ? ["fin", "fout"].map((k) => R(k)) : null}{K === "ribbon" ? R("ageFade", "Tail fades") : null}{K !== "drawn" ? R("halo") : null}{R("add")}{K !== "ribbon" ? <>{R("clip", "Flat base")}{R("flat")}{R("lit")}</> : null}
     </Section>
     <Section id="vfx-move" title="Movement" defaultOpen>
       {K === "ribbon" ? <>{["speed", "dir", "rslow", "rlift", "wave", "wavef", "rflow", "twos"].map((k) => R(k))}<p className="dim always">Moving the effect itself (keys, a path, an object it follows) also draws the tail out behind it.</p></>
-        : ["speed", "speedVar", "dir", "spread", ...(z === "shape" ? ["out"] : []), "wave", "wavef", "wind", "wan", "wanf", ...(K === "drawn" ? ["spin", "spinVar", "tum"] : []), "str", "align", "carry", "follow", "deep"].map((k) => R(k))}
+        : hold ? ["shv", "twos", "spin", "spinVar"].map((k) => R(k)) : ["speed", "speedVar", "dir", "spread", ...(z === "shape" ? ["out"] : []), "grav", "damp", "gnd", "wave", "wavef", "wind", "wan", "wanf", ...(K === "drawn" ? ["spin", "spinVar", "tum"] : K === "shader" ? ["spin", "spinVar", "shv", "twos"] : []), "str", "align", "carry", "follow", "deep"].map((k) => R(k))}
     </Section>
-    <Forces id={id} top={top} scene={scene} ribbon={K === "ribbon"}>{K !== "ribbon" ? <>{R("land")}{R("strip")}{emVal(e, "land") === "splash" ? R("spl") : null}</> : null}</Forces>
+    <Forces id={id} top={top} scene={scene} ribbon={K === "ribbon" || hold} ground={Number(emVal(e, "gnd")) >= 0}>{K !== "ribbon" ? <>{R("land")}{R("strip")}{emVal(e, "land") === "splash" ? R("spl") : null}</> : null}</Forces>
   </>;
 }
-function Forces({ id, top, scene, ribbon, children }: { id: Id; top: Id; scene: Scene; ribbon: boolean; children: ReactNode }) {
+function Forces({ id, top, scene, ribbon, ground, children }: { id: Id; top: Id; scene: Scene; ribbon: boolean; ground: boolean; children: ReactNode }) {
   const mods = (scene.mods ?? []).filter((m) => (m.targets.includes(id) && PHYS.includes(m.type)) || (m.type === "path" && (m.targets.includes(id) || m.targets.includes(top)))), hasFloor = mods.some((m) => m.type === "collide");
   const shapes = Object.values(scene.nodes).filter((q) => q.kind === "shape" && q.gi === undefined && !emitOf(q) && !sfxOf(q)?.hide && (q.geom.type === "path" || q.parent === null));
   return <Section id="vfx-force" title="Forces and follow" defaultOpen>
     <div className="fx-add">{FORCES.filter(([t]) => (t === "path" || !ribbon)).map(([t, l]) => <button key={t} data-force={t} title={modMeta(t).note} onClick={() => S().setScene(addForce(S().doc.scene, t, id, top), "Force: " + l)}>+ {modMeta(t).icon} {l}</button>)}</div>
-    {ribbon ? <p className="dim always">A ribbon is one drawn shape: it follows paths and objects; the other forces are for particles.</p> : null}
+    {ribbon ? <p className="dim always">This layer stands still or is one drawn shape: it follows paths and objects; the other forces are for flying particles.</p> : null}
     {mods.map((m) => { const meta = modMeta(m.type); return <div key={m.id} className="fx-force" data-mod={m.id}>
       <div className="fx-fh"><input type="checkbox" checked={m.on} title="On / off" onChange={(e) => editMod(m.id, (q) => ({ ...q, on: e.target.checked }), "Force on / off")} /><span>{meta.icon} {FORCES.find((q) => q[0] === m.type)?.[1] ?? meta.label}</span><button title="Take it away" onClick={() => { const sc = S().doc.scene; S().setScene({ ...sc, mods: (sc.mods ?? []).filter((q) => q.id !== m.id) }, "Remove force"); }}>🗑</button></div>
       {meta.params.filter((q) => !["walls", "bodies", "exact", "px", "spread", "ox", "oy", "oz", "orot", "osw", "osh", "from", "carry", "angular"].includes(q.k)).map((q) => q.node
         ? <label key={q.k} className="prop"><span>{q.label}</span><select data-mp={q.k} value={String(m.p[q.k] || "")} onChange={(e) => editMod(m.id, (w) => ({ ...w, p: { ...w.p, [q.k]: e.target.value } }), "Path")}><option value="">pick a line you drew (Pen)…</option>{shapes.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         : <Row key={q.k} q={q as PDef} v={m.p[q.k] as string | number | boolean} kp={{ id: MODK + m.id, p: "p." + q.k }} on={(v) => editMod(m.id, (w) => ({ ...w, p: { ...w.p, [q.k]: v } }), m.name + ": " + q.label, "mp:" + m.id + q.k)} />)}
     </div>; })}
-    {hasFloor ? children : null}
+    {hasFloor || ground ? children : null}
     <h6>Follow an object or character</h6><LinkEditor id={top} />
   </Section>;
 }
@@ -171,7 +193,7 @@ export function VfxPanel() {
   const cur = L ? (layer && L.list.includes(layer) ? layer : L.list.includes(sel[0]) ? sel[0] : L.list[L.list.length - 1]) : null, n = cur ? scene.nodes[cur] : undefined;
   return <div className="fxp">
     <Library top={L?.top ?? null} />
-    {L && L.list.length > 1 ? <div className="fx-layers"><h6>{scene.nodes[L.top]?.name}: layers</h6><div className="row2">{L.list.map((id) => <button key={id} data-layer={id} className={id === cur ? "on" : ""} onClick={() => useVfx.setState({ layer: id })}>{scene.nodes[id].name}</button>)}</div></div> : null}
+{L ? <Whole L={L} scene={scene} cur={cur} /> : null}
     {n && emitOf(n) ? <EmitterUI key={n.id} id={n.id} top={L!.top} scene={scene} /> : n && sfxOf(n) ? <ShaderUI key={n.id} id={n.id} top={L!.top} scene={scene} /> : <p className="dim always">Select an effect (click its ✦ mark on the canvas) to change its settings.</p>}
   </div>;
 }

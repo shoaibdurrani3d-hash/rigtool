@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { newAnim } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { affApply, affInv, camAff, worldAff } from "../core/geom";
-import { fxLayers, fxNodes, unpackFx, type FxPack } from "../core/fxScene";
+import { fxLayers, fxNodes, setMaster, unpackFx, type FxPack } from "../core/fxScene";
 import { linkTargets, linkTo } from "../core/link";
 import { addEmitter, presetOf } from "../core/particlePresets";
 import { emitOf, setEmit } from "../core/particles";
@@ -18,23 +18,24 @@ import type { Ptr, ToolHandler } from "./tools";
 
 const S = () => useApp.getState();
 // pick = the card chosen in the library ("mine:<id>" = one of your own); stick = placed effects follow the object they were put on
-export const useVfx = create<{ pick: string; stick: boolean; layer: Id | null }>(() => ({ pick: "comet", stick: false, layer: null }));
+export const useVfx = create<{ pick: string; stick: boolean; once: boolean; cat: string; layer: Id | null }>(() => ({ pick: "boom-classic", stick: false, once: false, cat: "fire", layer: null }));
 export const pickName = (id: string) => id.startsWith("mine:") ? presetsOf("vfx").find((p) => p.id === id.slice(5))?.name ?? "effect" : presetOf(id)?.label ?? sfxPreset(id)?.label ?? id;
 const rootOf = (s: Scene, id: Id) => { let q = id; while (s.nodes[q]?.parent) q = s.nodes[q].parent!; return q; };
 
 // put the effect in the scene (at = the click; none = where that effect usually goes), select it and let it play
 export function putEffect(pick: string, at?: [number, number], onto?: Id | null): Id | null {
-  const s = S(), sc: Scene = { ...s.doc.scene, anim: s.doc.scene.anim ?? newAnim() }, sx = sfxPreset(pick); let r: { scene: Scene; id: Id };
-  if (sx?.aura) {      // an aura goes ON something
-    const id = onto ?? s.selection[0]; if (!id || !sc.nodes[id]) { s.say(`${sx.label}: select an object or a character first (or drag the card onto it)`); return null; }
+  const s = S(), sc: Scene = { ...s.doc.scene, anim: s.doc.scene.anim ?? newAnim() }, sx = sfxPreset(pick), on = !!sx?.aura || !!presetOf(pick)?.on; let r: { scene: Scene; id: Id };
+  if (on) {      // an aura goes ON something
+    const id = onto ?? s.selection[0]; if (!id || !sc.nodes[id]) { s.say(`${pickName(pick)}: select an object or a character first (or drag the card onto it)`); return null; }
     let top = id; for (let q = sc.nodes[id]; q?.parent; q = sc.nodes[q.parent]) if ((sc.nodes[q.parent]?.extra as { rig?: unknown } | undefined)?.rig) top = q.parent;      // a part of a character = the whole character
-    r = { scene: setSfx(sc, top, pick), id: top };
+    r = sx ? { scene: setSfx(sc, top, pick), id: top } : addEmitter(sc, pick, undefined, undefined, top);
   } else if (pick.startsWith("mine:")) { const p = presetsOf<FxPack>("vfx").find((q) => q.id === pick.slice(5)); if (!p) return null; r = unpackFx(sc, p.data, at, p.name); }
   else if (sx) r = addSfx(sc, pick, at ?? [sc.frame.w / 2, sc.frame.h * 0.75]);
   else r = addEmitter(sc, pick, at);
-  let out = r.scene; if (onto && !sx?.aura) { const T = linkTargets(out, r.id), root = rootOf(out, onto), t = T.find((q) => q.id === onto || rootOf(out, q.id) === root); if (t) out = linkTo(out, r.id, t.id, s.frame) ?? out; }
+  let out = r.scene; { const L = fxLayers(out, r.id), v = useVfx.getState(), timed = L?.list.filter((id) => { const p = emitOf(out.nodes[id])?.p; return p && (p.mode === "burst" || (p.mode === "hold" && p.pre === 0)); }) ?? []; if (L && timed.length) out = setMaster(out, { top: L.top, list: L.list }, { ...(s.frame > 0 && timed.length ? { start: s.frame } : {}), ...(v.once ? { every: 0 } : {}) }); }      // a hit starts at the playhead
+  if (onto && !on) { const T = linkTargets(out, r.id), root = rootOf(out, onto), t = T.find((q) => q.id === onto || rootOf(out, q.id) === root); if (t) out = linkTo(out, r.id, t.id, s.frame) ?? out; }
   s.setScene(out, "Add effect: " + pickName(pick)); s.select([r.id]); useVfx.setState({ pick, layer: null });
-  useApp.setState({ timeline: true, playing: true }); s.say(`${pickName(pick)} added${onto && !sx?.aura ? " (it follows the object)" : ""}: K = play / stop`); return r.id;
+  useApp.setState({ timeline: true, playing: true }); s.say(`${pickName(pick)} added${onto && !on ? " (it follows the object)" : ""}: K = play / stop`); return r.id;
 }
 const origin = (s: Scene, id: Id) => { const m = worldAff(s, s.nodes[id]); return [m[4], m[5]] as const; };
 export function drawFxMarks(x: CanvasRenderingContext2D, px: number, s: Scene, sel: Id[]) {
@@ -52,7 +53,7 @@ export function placeFxTool(): ToolHandler {
     down(p) {
       const s = S(), hit = markAt(s.doc.scene, p);
       if (hit) { const L = fxLayers(s.doc.scene, hit)!; s.select([L.top]); useVfx.setState({ layer: hit }); drag = { id: L.top, base: s.doc.scene, wx: p.wx, wy: p.wy, moved: false }; return; }
-      const v = useVfx.getState(), under = v.stick || sfxPreset(v.pick)?.aura ? hitTest(s.doc.scene, p.wx, p.wy, 4 / p.zoom) : null; putEffect(v.pick, [p.wx, p.wy], under);
+      const v = useVfx.getState(), under = v.stick || sfxPreset(v.pick)?.aura || presetOf(v.pick)?.on ? hitTest(s.doc.scene, p.wx, p.wy, 4 / p.zoom) : null; putEffect(v.pick, [p.wx, p.wy], under);
     },
     move(p) {
       hover = p; if (!drag) return; const n = drag.base.nodes[drag.id], inv = affInv(parentMap(drag.base, n)), a = affApply(inv, drag.wx, drag.wy), b = affApply(inv, p.wx, p.wy); drag.moved = true;
@@ -77,7 +78,7 @@ export function cursorFxTool(): ToolHandler {
   return {
     down(p) {
       const s = S(); let sc = s.doc.scene; const L = fxLayers(sc, s.selection[0]); let id = [useVfx.getState().layer, ...(L?.list ?? [])].find((q): q is Id => !!q && !!L?.list.includes(q) && !!emitOf(sc.nodes[q])) ?? null;
-      const orig = sc; if (!id) { const q = presetOf(useVfx.getState().pick), r = addEmitter({ ...sc, anim: sc.anim ?? newAnim() }, q && !q.also && !q.sfx && !q.p.ribbon ? q.id : "sparks", [p.wx, p.wy]); sc = r.scene; id = r.id; }
+      const orig = sc; if (!id) { const q = presetOf(useVfx.getState().pick), r = addEmitter({ ...sc, anim: sc.anim ?? newAnim() }, q && !q.also && !q.sfx && !q.layers && !q.p.ribbon ? q.id : "sparks", [p.wx, p.wy]); sc = r.scene; id = r.id; }
       useApp.setState({ timeline: true, playing: false }); if (!sc.anim) sc = { ...sc, anim: newAnim() };
       const e = emitOf(sc.nodes[id])!; s.preview({ ...sc, nodes: { ...sc.nodes, [id]: setEmit(sc.nodes[id], {}, { ...(e.p.mode === "burst" ? { mode: "flow", rate: Number(e.p.rate) || 80 } : {}), ...(e.p.ribbon ? { ribbon: false, rate: 80 } : {}), pre: 0 }) } });
       rec = { id, orig, f0: s.frame, t0: performance.now(), cur: [], raf: 0, last: p, depth: sc.nodes[id].depth }; step();
