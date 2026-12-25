@@ -8,7 +8,7 @@ import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { autoFitPerson } from "../../src/ui/charEditor";
-import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
+import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
 import { applyLibPose, type LibAnim, type MotionLib } from "../../src/core/motionLib";
 import { applyMotion3D, M3_DEFAULT } from "../../src/core/motion3d";
 import { isAuto, toLib3D } from "../../src/core/lib3d";

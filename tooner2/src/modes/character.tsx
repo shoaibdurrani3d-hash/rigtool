@@ -11,7 +11,7 @@ import { GuideButton } from "../ui/guideView";
 import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
 import { stageTool } from "../ui/stageTool";
 import { autoFitPerson, CharacterEditor, openCharEditor, openNewCharacter, setCharMakers, useCharEditor } from "../ui/charEditor";
-import { CHAR_MODES, setCharMode, useCharMode, wireCharMode, type CharMode } from "../ui/charMode";
+import { setCharMode, useCharMode, wireCharMode, type CharMode } from "../ui/charMode";
 import { partsOf } from "../core/charViews";
 import { autoBend, detachAll, svgPartGroups } from "../core/charImport";
 import { applyWorldTemplate } from "../world/templates";
@@ -25,7 +25,6 @@ import { spriteSetOf } from "../core/sprites";
 import { BrushPanel } from "../ui/brushTool";
 import { openStudio } from "../ui/viewStudio";
 import { nearTurn, TurnGrid, turnSlots } from "../ui/turnGrid";
-import { addToeBones } from "../core/toes";
 import { Anim3DCards, BoneMapCard, Import3DPanel, useM3 } from "../ui/motion3dPanel";
 import { rightSlot } from "../ui/rightSlot";
 import { registerEditors, RightDock, wm } from "../ui/editorWindows";
@@ -38,22 +37,17 @@ import { LayerEditorPanel } from "../ui/layerEditor";
 import { SpriteEditorPanel, HandPosePanel, openSprite, openHandPose } from "../ui/spriteEditor";
 import * as SE from "../core/spriteEls";
 import { RigKeyPanel, openMKE } from "../ui/rigKeyEditor";
-import { Head360Panel, head360Tool } from "../ui/head360";
-import { Angle360Panel, angle360Tool } from "../ui/angle360";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
-import { CharacterCreatorWindow, openCharacterCreator } from "../ui/characterCreator";
-import { ComposerWindow, openComposer } from "../ui/composerWindow";
 import { DexterTurn, DexterWindow, openDexter, pickedDexter } from "../ui/dexterWindow";
+import { openTurn, TurnWindow } from "../ui/turnWindow";
 import { keyTurnAnim, TURN_ANIMS, type TurnAnim } from "../core/turnAnims";
-import { BodyStudioWindow, openBodyStudio } from "../ui/bodyStudio";
-import { setOutlineMerge } from "../core/outlineMerge";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { mirrorPose, SLOTS, SW_HALF, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, normView, shownDrawing, turnMode, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
+import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, normView, partOf, pinPoint, poseBones, rigOf, setRig, twoAngles, viewRig, viewSide, viewsOf, withPins, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
 import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
@@ -61,20 +55,17 @@ import { deleteNodes } from "../core/doc";
 import { captureAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
-import { AGES, BUILD_SLOTS, DEFAULT_FACE, EXPRESSIONS, FACE_KEYS, FACE_STYLES, PARTS, PART_LABEL, addDrawnState, addFace, addFaceTo, addHeadShapes, autoBlink, envelope, faceIn, faceOf, faceOfChar, faceSet, faceSets, keyVisemes, lipSync, loadFaceSets, partOfPiece, removeDrawnState, resetEdits, setFace, setThumb, stateSVG, visemesFromAudio, type DrawnStroke, type FaceParams, type PartKey, type SlotId } from "../core/face";
 import { create } from "zustand";
 import { savePreset, usePresetList } from "../ui/presetStore";
 import { PresetActions, UserCreatedHead } from "../ui/presetUI";
 import { USER_CAT, type Preset } from "../core/presets";
 import { applyPose } from "../core/anim";
-import { audioEvents, audioOf, mixEvents, sfxPCM } from "../core/audio";
-import { decodeAsset, decoded } from "../render/audioDecode";
 import { toLib3D } from "../core/lib3d";
 import { addStickPerson } from "../core/stickPerson";
-import { attachRest } from "../core/charImport";
-import { BASE_CHARACTER_SVG } from "../data/baseCharacter";
-import { charThumb, packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
-import { deleteMyChar, exportMyChar, importMyChar, loadMyChars, readMyChar, renameMyChar, useMyChars } from "../ui/myCharStore";
+import DEX_READY from "../data/dexReady.json";
+import { addDexChar, dexOf } from "../core/dexter/toRig";
+import { packCharacter, placeCharacter, type SavedChar } from "../core/myChars";
+import { deleteMyChar, exportMyChar, importMyChar, loadMyChars, readMyChar, renameMyChar, saveMyChar, useMyChars } from "../ui/myCharStore";
 
 const S = () => useApp.getState();
 
@@ -193,55 +184,6 @@ function ViewBar({ id, rig }: { id: Id; rig: Rig }) {
 // Creator): one drawing per drawn angle, moved / sized in between, switched half way (an 8 deg blend). Smooth: blended all the way (for
 // drawings with matched points). For the picked part / piece (Ctrl+click = one shape): its own style, Hide at this angle, Copy this angle
 // to the next one (the same points - then reshape it there: it morphs smoothly, like CTA's deform / Live2D's warp keys).
-function TurnStyle({ id, rig }: { id: Id; rig: Rig }) {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), mode = turnMode(rig), { a, mirror } = viewSide(rig.view);
-  const setMode = (m: "switch" | "morph") => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, turn: m })), m === "switch" ? "Turn style: Switch (CTA)" : "Turn style: Smooth morph");
-  const under = new Set(subtree(sc, id, []));
-  const target = sel.find((q) => q !== id && under.has(q) && sc.nodes[q]);
-  const viewShapes = (root: Id) => subtree(sc, root, []).filter((q) => { const n = sc.nodes[q]; return n?.kind === "shape" && !!drawOf(n)?.views && Object.keys(drawOf(n)!.views!).length > 1; });
-  const pieces = target ? viewShapes(target) : [];
-  const tn = target ? sc.nodes[target] : undefined, pStyle = (tn?.extra as { turn?: string } | undefined)?.turn === "smooth" ? "smooth" : "switch";
-  const slot = SLOTS.find((q) => Math.abs(q - a) < 0.01) as Slot | undefined, next = slot !== undefined && slot < 180 ? (slot + 45) as Slot : undefined;
-  const hiddenHere = slot !== undefined && pieces.length > 0 && pieces.every((q) => !shownDrawing(drawOf(sc.nodes[q])!.views![slot]));
-  const editViews = (label: string, f: (v: Views, ex: Record<string, unknown>) => Views | null, extra?: (ex: Record<string, unknown>) => Record<string, unknown>) => {
-    const s0 = S().doc.scene, nodes = { ...s0.nodes }; let n = 0;
-    for (const q of pieces) { const nd = s0.nodes[q], ex = { ...((nd.extra as Record<string, unknown>) ?? {}) }, v = f({ ...((ex.views as Views) ?? {}) }, ex); if (!v) continue; nodes[q] = { ...nd, extra: { ...ex, views: v } as never }; n++; }
-    if (target && extra) { const nd = nodes[target]; nodes[target] = { ...nd, extra: extra({ ...((nd.extra as Record<string, unknown>) ?? {}) }) as never }; }
-    if (n || extra) S().setScene({ ...s0, nodes }, label);
-  };
-  const setPiece = (st: "switch" | "smooth") => { if (!target) return; const s0 = S().doc.scene, nd = s0.nodes[target], ex = { ...((nd.extra as Record<string, unknown>) ?? {}) }; if (st === "smooth") ex.turn = "smooth"; else delete ex.turn; S().setScene({ ...s0, nodes: { ...s0.nodes, [target]: { ...nd, extra: (Object.keys(ex).length ? ex : undefined) as never } } }, `"${nd.name}": ${st === "smooth" ? "smooth morph" : "switch"} when turning`); };
-  const hide = () => { if (slot === undefined) return; editViews(hiddenHere ? `Show "${tn?.name}" at ${slot}°` : `Hide "${tn?.name}" at ${slot}°`, (v, ex) => {
-    const st = { ...((ex.hidV as Record<string, unknown>) ?? {}) };
-    if (hiddenHere) { if (!(String(slot) in st)) return null; v[slot] = st[slot] as never; delete st[slot]; } else { if (!shownDrawing(v[slot])) return null; st[slot] = v[slot]; v[slot] = null; }
-    ex.hidV = Object.keys(st).length ? st : undefined; return v; }); };
-  const copyNext = () => { if (slot === undefined || next === undefined) return; editViews(`Copy "${tn?.name}" ${slot}° to ${next}° (same points: reshape it at ${next}°)`, (v) => { if (!v[slot]) return null; v[next] = v[slot]; return v; }, (ex) => ({ ...ex, turn: "smooth" }));
-    S().say(`Copied: turn to ${next}° and reshape it with Edit points - the points match, so it morphs smoothly between ${slot}° and ${next}°`); };
-  // the switch strip: 0..180 (turned left = the same, mirrored); the drawn angles, the switch blends, where the picked piece is hidden, the angle now
-  const W = 228, X = (deg: number) => 6 + (deg / 180) * (W - 12);
-  const hid = (s: Slot) => pieces.length > 0 && pieces.every((q) => !shownDrawing(drawOf(sc.nodes[q])!.views![s]));
-  return <div className="turn-style" data-turnstyle={mode}>
-    <div className="prop"><span>Turn style</span><div className="seg">
-      <button className={"mini" + (mode === "switch" ? " on" : "")} data-turnmode="switch" title="Cartoon Animator's way: one drawing per drawn angle, moved / sized in between, switched half way with a quick 8° blend - no melting outlines" onClick={() => setMode("switch")}>Switch</button>
-      <button className={"mini" + (mode === "morph" ? " on" : "")} data-turnmode="morph" title="The drawings are blended all the way between the drawn angles - for drawings made with matched points" onClick={() => setMode("morph")}>Smooth</button></div></div>
-    <svg className="turn-strip" width={W} height={34} viewBox={`0 0 ${W} 34`}>
-      <line x1={X(0)} x2={X(180)} y1={14} y2={14} stroke="#556" strokeWidth={4} strokeLinecap="round" />
-      {SLOTS.map((q) => <g key={q}><line x1={X(q)} x2={X(q)} y1={6} y2={22} stroke={hid(q) ? "#a55" : "#cfd8ea"} strokeWidth={2} /><text x={X(q)} y={32} fontSize={8} textAnchor="middle" fill="#9aa6bd">{q}°</text></g>)}
-      {mode === "switch" ? [22.5, 67.5, 112.5, 157.5].map((m) => <rect key={m} className="turn-switch" x={X(m - SW_HALF * 45)} y={10} width={X(m + SW_HALF * 45) - X(m - SW_HALF * 45)} height={8} rx={2} fill="#f5b942" opacity={0.85}><title>switch at {m}° (blend {Math.round(m - SW_HALF * 45)}-{Math.round(m + SW_HALF * 45)}°)</title></rect>) : null}
-      <circle cx={X(a)} cy={14} r={5} fill="#5aa9ff" stroke="#fff" strokeWidth={1.5}><title>now: {Math.round(normView(rig.view))}°{mirror ? " (turned left: the right side mirrored)" : ""}</title></circle>
-    </svg>
-    <p className="dim">{mode === "switch" ? "Yellow = where a drawing switches to the next (a quick blend); in between each drawing is only moved / sized." : "Blended all the way between the drawn angles."}{mirror ? " Turned left: the right side's drawings mirrored; the front / back stay the right way round." : ""}</p>
-    {target ? <div className="turn-piece" data-turnpiece={target}>
-      <div className="prop"><span title={pieces.length + " drawn pieces"}>{tn?.name}</span><div className="seg">
-        <button className={"mini" + (pStyle === "switch" ? " on" : "")} data-piece-turn="switch" disabled={!pieces.length} onClick={() => setPiece("switch")} title="Like the character (Switch)">Switch</button>
-        <button className={"mini" + (pStyle === "smooth" ? " on" : "")} data-piece-turn="smooth" disabled={!pieces.length} onClick={() => setPiece("smooth")} title="Only this part / piece blends all the way (its drawings have matched points)">Smooth</button></div></div>
-      <div className="ced-btns">
-        <button className="mini" data-turn-hide disabled={slot === undefined || !pieces.length} title={slot === undefined ? "Turn to a drawn angle first (0, 45, 90, 135, 180)" : "Not shown at this drawn angle (a far ear behind the head); it hides / shows at the switch"} onClick={hide}>{hiddenHere ? `Show at ${slot}°` : `Hide at ${slot ?? "—"}°`}</button>
-        <button className="mini" data-turn-copy disabled={next === undefined || !pieces.length} title={next === undefined ? "Turn to 0, 45, 90 or 135 first" : `Copies this drawing to ${next}° with the same points - reshape it there: it morphs smoothly`} onClick={copyNext}>Copy {slot ?? "—"}° → {next ?? "—"}°</button>
-      </div>
-      {!pieces.length ? <p className="dim">This part has one drawing (it turns by the bones / auto turn).</p> : null}
-    </div> : <p className="dim">Click a part (Ctrl+click: one shape) for its own turn settings.</p>}
-  </div>;
-}
 // Object mode, a character selected: its turn widget on the canvas, next to it (drag = turn / up-down; Auto-key keys it at the playhead)
 function CanvasTurn({ box }: { box: HTMLDivElement | null }) {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), view = useApp((s) => s.view), mode = useApp((s) => s.mode), playing = useApp((s) => s.playing), cm = useCharMode((q) => q.mode), on = turnSlots.useShown(), hold = useRef<{ left: number; top: number } | null>(null), [, redraw] = useState(0);      // hold: the widget stays put while you drag (the character turns under it)
@@ -310,7 +252,7 @@ function HandsFeetCard({ id, rig }: { id: Id; rig: Rig }) {
   if (!parts.length) return null;
   const onBone = sel?.char === id ? rig.parts.find((p) => p.bone === sel.bone && parts.includes(p.node))?.node : undefined, cur = pick && parts.includes(pick) ? pick : onBone ?? parts[0];
   return <Card id="sprites" title="Hands & feet" note="sprites · keyable" demo={["keying"]}>
-    <button className="pri mke-open" data-spropen="1" title="Open the Sprite Editor (Alt+S): every drawing of the hands / feet, sprite keys, Auto by angle, Ben's sheet hands; ✋ Hand Pose Editor = Alt+H" onClick={openSprite}>🖐 Sprite Editor <span className="dim">Alt+S</span></button>
+    <button className="pri mke-open" data-spropen="1" title="Open the Sprite Editor (Alt+S): every drawing of the hands / feet, sprite keys, Auto by angle; ✋ Hand Pose Editor = Alt+H" onClick={openSprite}>🖐 Sprite Editor <span className="dim">Alt+S</span></button>
     <BoneHandsRow id={id} rig={rig} />
     <div className="char-chips spr-parts">{parts.map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (q === cur ? " on" : "")} onClick={() => setPick(q)}>{sc.nodes[q]?.name}{spriteSetOf(sc.nodes[q])?.list.length ? ` · ${Math.round(rig.sprite?.[q] ?? 0)}` : ""}</button>)}</div>
     <SpriteCard id={id} rig={rig} partId={cur} keyBtn={spriteKey} />
@@ -419,159 +361,6 @@ function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
 }
 
 // the face rig (C6): a face made from sliders - pick a style, shape each feature, expressions, age + details; every slider has its key
-// the voice track mixed to samples (for lip-sync)
-async function voiceSamples(): Promise<{ L: Float32Array; sr: number; fps: number } | null> {
-  const s0 = S().doc.scene, A = audioOf(s0), voice = new Set(A.clips.filter((c) => c.track === "voice").map((c) => c.id)); if (!voice.size) return null;
-  const ev = audioEvents(s0).filter((e) => e.clip && voice.has(e.clip));
-  for (const e of ev) if (e.key.startsWith("file:")) { const a = e.key.slice(5), d = A.assets?.[a]; if (d) await decodeAsset(a, d.data); }
-  const fps = s0.anim?.fps ?? 24, frames = s0.anim?.frames ?? 120, sr = 16000, [L] = mixEvents(ev, (k) => (k.startsWith("file:") ? decoded(k.slice(5)) : sfxPCM(k)), 0, frames / fps, sr);
-  return { L, sr, fps };
-}
-// face rig v2 (owner brief): a step-by-step flow - 1 face type (reshape with Liquify, cut / add head shapes), 2 detail (flat .. detailed),
-// 3 age + gender, 4 features (each from the made sliders or an SVG set: a picture picker + a slider morphing between the drawings, plus
-// position / size / turn / opacity / line-or-shape, pen editing), 5 expressions + lip-sync (mouth shapes from the voice), 6 colours, 7 build your own
-const FACE_TYPES: [string, string, Partial<FaceParams>][] = [["round", "Round", { head: "round", special: "none" }], ["oval", "Oval", { head: "oval", special: "none" }], ["square", "Square", { head: "square", special: "none" }], ["long", "Long", { head: "long", special: "none" }], ["heart", "Heart", { head: "heart", special: "none" }], ["chibi", "Chibi", { head: "chibi", special: "none", headH: 0.92 }], ["animal", "Animal", { head: "round", special: "muzzle", ears: "cat", nose: "none" }], ["beak", "Bird", { head: "round", special: "beak", ears: "none", nose: "none" }]];
-const PART_STYLES: Record<PartKey, [keyof FaceParams, string[]]> = { hair: ["hair", ["short", "spiky", "sidepart", "bob", "long", "bun", "bald", "none"]], eyes: ["eyes", ["cartoon", "oval", "anime", "dot", "happy"]], brows: ["brows", ["line", "thick", "angled", "none"]], mouth: ["mouth", ["smile", "lips", "line", "cartoon"]], nose: ["nose", ["button", "dot", "line", "big", "none"]], ears: ["ears", ["round", "pointy", "cat", "none"]] };
-const PART_SLIDERS: Record<PartKey, (keyof FaceParams)[]> = { hair: ["hairLen"], eyes: ["eyeSize", "eyeSpacing", "eyeY", "eyeTilt", "lids", "lookX", "lookY", "blink"], brows: ["browThick", "browY", "browTilt"], mouth: ["mouthWidth", "mouthY", "lipThick", "smile", "open"], nose: ["noseSize", "noseY"], ears: ["earSize"] };
-const FACE_COLORS: [keyof FaceParams, string][] = [["skin", "Skin"], ["hairColor", "Hair"], ["eyeColor", "Eyes"], ["lip", "Lips"], ["line", "Lines"]];
-const FACE_MORE: [string, (keyof FaceParams)[]][] = [["Expression", ["blink", "open", "smile", "angry", "sad", "surprise", "lookX", "lookY"]], ["Age details", ["wrinkles", "bags", "beard", "moustache", "glassesOn", "freckles", "blush"]], ["Head", ["headW", "headH", "jaw", "turn", "lineWidth"]]];
-function FaceSlider({ fid, k, P, set }: { fid: Id; k: keyof FaceParams; P: FaceParams; set: (patch: Partial<FaceParams>, lab: string, key?: string) => void }) {
-  const d = FACE_KEYS.find((q) => q[0] === k); if (!d) return null;
-  const st = d[3] - d[2] > 10 ? 1 : 0.01, v = Number(P[k]) || 0;
-  return <label className="prop slider face-slider"><span>{d[1]}</span><input type="range" className={"face-" + String(k)} min={d[2]} max={d[3]} step={st} value={v} onChange={(e) => set({ [k]: +e.target.value } as Partial<FaceParams>, d[1], "face:" + fid + String(k))} /><NumIn v={v} step={st} on={(x) => set({ [k]: x } as Partial<FaceParams>, d[1])} /><KeyBtn id={fid} p={"face." + String(k)} label={d[1]} /></label>;
-}
-function FeaturePanel({ fid, part, P, set }: { fid: Id; part: PartKey; P: FaceParams; set: (patch: Partial<FaceParams>, lab: string, key?: string) => void }) {
-  const sets = faceSets(part), cur = P[`${part}Set`], fs = cur ? faceSet(cur) : undefined, n = fs?.items.length ?? 0, v = Number(P[`${part}V`]) || 0, [style, opts] = PART_STYLES[part];
-  const pick = (i: number) => { const f = S().frame, auto = useBones.getState().autoKey; let s1 = setFace(S().doc.scene, fid, { [`${part}V`]: i } as Partial<FaceParams>); if (auto || S().doc.scene.anim?.tracks[fid]?.[`face.${part}V`]) { s1 = setKey(s1, fid, `face.${part}V`, f, i); } S().setScene(s1, `${PART_LABEL[part]}: ${fs?.items[i]?.label ?? fs?.items[i]?.name ?? i}`, null, true); };
-  const pieces = () => { const g = S().doc.scene.nodes[fid] as { children: Id[] }; return g.children.filter((c) => { const nm = S().doc.scene.nodes[c]?.name ?? ""; return partOfPiece(nm) === part; }); };
-  const line = !!P[`${part}Line`];
-  return <div className="face-feature" data-part={part}>
-    <label className="prop"><span>Drawings</span><select className={"face-set-" + part} value={cur} onChange={(e) => set({ [`${part}Set`]: e.target.value, [`${part}V`]: 0 } as Partial<FaceParams>, PART_LABEL[part] + ": " + (e.target.value ? faceSet(e.target.value)?.label : "made from sliders"))}>
-      <option value="">Made from sliders</option>{sets.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
-    {fs ? <>
-      <div className="face-set-grid">{fs.items.map((it, i) => <button key={i} data-i={i} className={"face-set-item" + (Math.round(v) === i ? " on" : "")} title={(it.label ?? it.name) + " - click: use it (keyed when the part is animated or Auto-key is on)"} onClick={() => pick(i)}><img alt={it.name} src={setThumb(fs, i)} /><small>{it.label ?? it.name}</small></button>)}</div>
-      <label className="prop slider face-slider"><span>Drawing (morph)</span><input type="range" className={"face-drawing-" + part} min={0} max={Math.max(0, n - 1)} step={0.01} value={v} onChange={(e) => set({ [`${part}V`]: +e.target.value } as Partial<FaceParams>, PART_LABEL[part] + ": drawing", "face:" + fid + part + "V")} /><NumIn v={v} step={0.01} on={(x) => set({ [`${part}V`]: x } as Partial<FaceParams>, PART_LABEL[part] + ": drawing")} /><KeyBtn id={fid} p={`face.${part}V`} label={PART_LABEL[part] + ": drawing"} /></label>
-    </> : <>
-      <label className="prop"><span>Style</span><select className={"face-pick-" + String(style)} value={P[style] as string} onChange={(e) => set({ [style]: e.target.value } as Partial<FaceParams>, PART_LABEL[part] + ": " + e.target.value)}>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
-      {PART_SLIDERS[part].map((k) => <FaceSlider key={String(k)} fid={fid} k={k} P={P} set={set} />)}
-    </>}
-    {(["Dx", "Dy", "Sc", "Rot", "Op"] as const).map((x) => <FaceSlider key={x} fid={fid} k={`${part}${x}` as keyof FaceParams} P={P} set={set} />)}
-    <div className="row wrap">
-      <button className={"mini face-line" + (line ? " on" : "")} data-part={part} title="Line: the part is drawn as outlines only; Shape: filled shapes" onClick={() => set({ [`${part}Line`]: line ? 0 : 1 } as Partial<FaceParams>, PART_LABEL[part] + (line ? ": shapes" : ": lines"))}>{line ? "▭ Lines (click: shapes)" : "◼ Shapes (click: lines)"}</button>
-      <button className="mini face-pen" title="Select this part's shapes and edit their points with the pen (or move / scale / turn them, change fill / stroke / opacity in Properties): your edit stays part of the face" onClick={() => { const ids = pieces(); if (!ids.length) { S().say("This part has no shapes in this view"); return; } S().select(ids); S().setTool("direct"); S().say(`${PART_LABEL[part]}: ${ids.length} shape(s) selected - drag points (Pen adds points), or use Transform / Properties; Esc = done`); }}>✒ Edit with pen</button>
-      {P.edits && Object.keys(P.edits).some((k) => partOfPiece(k.replace(/_\d+$/, "").replace(/_/g, " ")) === part) ? <button className="mini face-reset" onClick={() => S().setScene(resetEdits(S().doc.scene, fid, part), "Reset hand edits")}>↺ Undo my edits on this part</button> : null}
-    </div>
-  </div>;
-}
-export function FaceBox({ charId }: { charId: Id | null }) {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), [part, setPart] = useState<PartKey>("eyes"), [more, setMore] = useState(""), [ready, setReady] = useState(faceSets().length > 0);
-  useEffect(() => { if (!ready) void loadFaceSets().then(() => setReady(true)); }, [ready]);
-  const fid = charId ? faceOfChar(sc, charId) : faceIn(sc, sel[0]), P0 = fid ? faceOf(sc.nodes[fid]) : null;
-  const host = !charId && !fid && sel.length === 1 && sc.nodes[sel[0]] && !(sc.nodes[sel[0]].extra as { isGuide?: boolean } | undefined)?.isGuide ? sc.nodes[sel[0]] : null;
-  const add = (style: string, patch?: Partial<FaceParams>) => {
-    const s0 = S().doc.scene, old = charId ? faceOfChar(s0, charId) : null;
-    if (old) { const st = FACE_STYLES.find((q) => q.id === style); S().setScene(setFace(s0, old, { ...(st?.p ?? {}), ...(patch ?? {}) }), "Face style: " + (st?.label ?? style)); return; }
-    let r: { scene: Scene; id: Id } | null;
-    if (host) { r = addFaceTo(s0, host.id, style); if (!r) { S().say("A face can't go there (a part of a character: give the character its face instead)"); return; } }
-    else r = addFace(s0, charId, style);
-    if (patch) r = { ...r, scene: setFace(r.scene, r.id, patch) };
-    S().setScene(r.scene, host ? "Face on " + host.name : "Add face"); if (!charId) S().select([r.id]);
-    S().say(host ? `Face put on "${host.name}": it moves, turns and sways with it` : charId ? "Face added on the head bone: now go step by step (detail, age and gender, features...)" : "Face added: go step by step below");
-  };
-  if (!fid || !P0) return <>
-    <p className="dim face-hint">{charId ? "Step 1 - pick the face type (it replaces the plain head; every step after it changes this face)." : host ? `Put a face on "${host.name}" (a tree, a cup, a rock… it follows the object's motion and sway): pick a style.` : "Select any object to put a face on it, or pick a face type for a free face (with a Turn slider)."}</p>
-    <div className="face-styles">{FACE_STYLES.map((st) => <button key={st.id} data-face={st.id} className="mini face-style" title={"Start from the " + st.label + " face"} onClick={() => add(st.id)}>{st.label}</button>)}</div></>;
-  const P = { ...DEFAULT_FACE, ...P0 };
-  const set = (patch: Partial<FaceParams>, lab: string, key?: string) => S().setScene(setFace(S().doc.scene, fid, patch), lab, key ?? null);
-  const keyAll = (patch: Partial<FaceParams>, lab: string) => { const f = S().frame; let s1 = setFace(S().doc.scene, fid, patch); for (const k in patch) { const v = (patch as Record<string, unknown>)[k]; if (typeof v === "number") s1 = setKey(s1, fid, "face." + k, f, v); } S().setScene(s1, lab, null, true); S().say(`◆ ${lab}: keyed at frame ${f}`); };
-  const K = (s1: Scene, i: Id, p: string, f: number, v: number) => setKey(s1, i, p, f, v);
-  const anim = () => { const s0 = S().doc.scene; return { ...s0, anim: s0.anim ?? { fps: 24, frames: 120, tracks: {} } }; };
-  const blinks = () => { const s0 = anim(); S().setScene(autoBlink(s0, fid, S().frame, s0.anim!.frames, K), "Auto blinks", null, true); S().say("Blinks keyed every ~3 s from the playhead to the end (Blink row in the timeline)"); };
-  const lipsShapes = async () => { const v = await voiceSamples(); if (!v) { S().say("Add a voice clip first (Audio > Voice track): its sounds pick the mouth shapes"); return; } await loadFaceSets(); const names = visemesFromAudio(v.L, v.sr, v.fps); S().setScene(keyVisemes(anim(), fid, names, 0, K), "Lip-sync (mouth shapes)", null, true); S().say(`Lip-sync: ${names.length} frames sorted into the 12 mouth shapes (hold keys on "Mouth / lips: drawing") - fix any frame with the mouth-shape buttons`); };
-  const lipsOpen = async () => { const v = await voiceSamples(); if (!v) { S().say("Add a voice clip first (Audio > Voice track): the mouth then opens with its loudness"); return; } const env = envelope(v.L, v.sr, v.fps); S().setScene(lipSync(anim(), fid, env, 0, K), "Lip-sync", null, true); S().say(`Lip-sync: the mouth opens with the voice (${env.length} frames of "Mouth open" keys)`); };
-  const lipSet = P.mouthSet ? faceSet(P.mouthSet) : undefined, vis = lipSet?.visemes ? Object.entries(lipSet.visemes) : null;
-  const typeOf = FACE_TYPES.find(([, , q]) => q.head === P.head && (q.special ?? "none") === P.special)?.[0];
-  return <div className="face-box" data-face-id={fid}>
-    <div className="face-turn" title="The head's own turn (Face rig), on top of the body's turn: click a dot or drag between them"><div className="row"><b>Head turn</b><span className="dim">{Math.round(P.turn)}°</span><KeyBtn id={fid} p="face.turn" label="Head turn" /></div>
-      <TurnGrid rows={1} view={P.turn} w={250} className="face-turn-grid" onSet={(v, _p, l) => set({ turn: Math.max(-180, Math.min(180, Math.round(nearTurn(P.turn, v)))) }, "Head turn " + l, "face-turn:" + fid)} /></div>
-    <details className="face-step" open><summary>1 · Face type</summary>
-      <div className="face-styles">{FACE_TYPES.map(([id, lab, q]) => <button key={id} data-type={id} className={"mini face-type" + (typeOf === id ? " on" : "")} onClick={() => set(q, "Face type: " + lab)}>{lab}</button>)}</div>
-      {(["headW", "headH", "jaw"] as const).map((k) => <FaceSlider key={k} fid={fid} k={k} P={P} set={set} />)}
-      <div className="row wrap">
-        <button className="mini face-liquify" title="Brush over the head to reshape it (push, twirl, pucker, bloat) - or double-click the head on the canvas" onClick={() => { S().select([fid + "~Head"]); S().setTool("liquify"); S().say("Reshape the head: brush over it (Liquify; [ ] = brush size). Double-click the head does this too"); }}>💧 Reshape head (Liquify)</button>
-        <button className="mini face-headpts" onClick={() => { S().select([fid + "~Head"]); S().setTool("direct"); }}>◇ Head points</button>
-        <button className="mini face-cutadd" title="Draw circles / rectangles / freehand shapes on the face, then Erase them from the head (sharp edges) or Add them to it" onClick={() => { openBuild(fid); useBuild.setState({ slot: "head" as SlotId }); }}>✂ Erase / add head shapes</button>
-        {P.headShapes?.length ? <button className="mini face-headclear" onClick={() => set({ headShapes: [] }, "Clear head shapes")}>Clear head shapes ({P.headShapes.length})</button> : null}
-      </div>
-    </details>
-    <details className="face-step" open><summary>2 · Detail (flat → detailed)</summary>
-      <div className="row wrap">{([["Flat", 0], ["Simple", 0.35], ["Normal", 0.5], ["Detailed", 0.8], ["Full detail", 1]] as [string, number][]).map(([l, d]) => <button key={l} data-detail={d} className={"mini face-detail" + (Math.abs(P.detail - d) < 0.02 ? " on" : "")} onClick={() => set({ detail: d }, "Detail: " + l)}>{l}</button>)}</div>
-      <FaceSlider fid={fid} k="detail" P={P} set={set} />
-    </details>
-    <details className="face-step" open><summary>3 · Age and gender</summary>
-      <div className="row wrap face-genders">{(["female", "male", "neutral"] as const).map((gd) => <button key={gd} data-gender={gd} className={"mini face-gender" + (P.gender === gd ? " on" : "")} onClick={() => set({ gender: gd }, "Gender: " + gd)}>{gd === "female" ? "♀ Female" : gd === "male" ? "♂ Male" : "Neutral"}</button>)}</div>
-      <div className="row wrap face-ages">{AGES.map((a) => <button key={a.id} data-age={a.id} className={"mini face-age" + (Math.abs(P.age - (a.p.age ?? 0)) < 0.02 ? " on" : "")} title={`${a.label}: the same face, only sliders change (Shift = key it)`} onClick={(e) => (e.shiftKey ? keyAll(a.p, a.label) : set(a.p, a.label))}>{a.label}</button>)}</div>
-      <FaceSlider fid={fid} k="age" P={P} set={set} />
-    </details>
-    <details className="face-step" open><summary>4 · Features (SVG sets or sliders)</summary>
-      <div className="face-tabs">{PARTS.map((q) => <button key={q} data-part={q} className={"mini face-tab" + (part === q ? " on" : "")} onClick={() => setPart(q)}>{PART_LABEL[q]}{P[`${q}Set`] ? " ★" : ""}</button>)}</div>
-      {ready ? <FeaturePanel fid={fid} part={part} P={P} set={set} /> : <p className="dim">Loading the SVG sets…</p>}
-    </details>
-    <details className="face-step" open><summary>5 · Expressions and lip-sync</summary>
-      <div className="row wrap face-exprs">{EXPRESSIONS.map((x) => <button key={x.id} data-expr={x.id} className="mini face-expr" title={`${x.label}: click = set + key it at the playhead`} onClick={() => keyAll(x.p, x.label.replace(/^\S+ /, ""))}>{x.label}</button>)}</div>
-      <div className="row wrap"><button className="mini face-blinks" onClick={blinks}>👁 Auto blinks</button><button className="mini face-lipshapes" onClick={() => void lipsShapes()} title="Sorts the voice into the 12 lip-sync mouth shapes (your LipSync sheet) and keys them">🗣 Lip-sync: mouth shapes</button><button className="mini face-lips" onClick={() => void lipsOpen()} title="The mouth opens and closes with the voice's loudness">🗣 Lip-sync: open / close</button></div>
-      {vis ? <><div className="face-visemes">{vis.map(([nm, i]) => <button key={nm} data-v={nm} className={"mini face-viseme" + (Math.round(P.mouthV) === i ? " on" : "")} title={`Mouth shape ${lipSet!.items[i]?.label ?? nm}: click = key it at the playhead (hold)`} onClick={() => { const s1 = keyVisemes(S().doc.scene, fid, [nm], S().frame, K, lipSet!.id); S().setScene(setFace(s1, fid, { mouthV: i }), "Mouth shape " + nm, null, true); }}><img alt={nm} src={setThumb(lipSet!, i, 34)} /><small>{lipSet!.items[i]?.label ?? nm}</small></button>)}</div>
-        <FaceSlider fid={fid} k="mouthV" P={P} set={set} /></>
-        : <p className="dim">Mouth shapes: pick "Lip-sync mouths (12)" in 4 · Features › Mouth (or press Lip-sync: mouth shapes).</p>}
-    </details>
-    <details className="face-step"><summary>6 · Colours</summary>
-      <div className="row wrap">{FACE_COLORS.map(([k, lab]) => <label key={String(k)} className="face-color" title={lab}><input type="color" value={P[k] as string} onChange={(e) => set({ [k]: e.target.value } as Partial<FaceParams>, lab + " colour", "facec:" + fid + String(k))} />{lab}</label>)}</div>
-    </details>
-    <details className="face-step"><summary>7 · Draw your own parts / start from a ready face</summary>
-      <div className="row wrap"><button className="mini face-build" onClick={() => openBuild(fid)} title="Draw your own eyes / mouth / nose / brows / ears with the pen or brush; drawing a slot again adds a state of its slider">✏ Build: draw your own parts</button></div>
-      <div className="face-styles">{FACE_STYLES.map((st) => <button key={st.id} data-face={st.id} className="mini face-style" onClick={() => add(st.id)}>{st.label}</button>)}</div>
-    </details>
-    <div className="face-more">{FACE_MORE.map(([g, ks]) => <div key={g} className="face-group"><button className="mini face-group-btn" data-g={g} onClick={() => setMore(more === g ? "" : g)}>{more === g ? "▾" : "▸"} More: {g}</button>{more === g ? ks.map((k) => <FaceSlider key={String(k)} fid={fid} k={k} P={P} set={set} />) : null}</div>)}</div>
-    <p className="dim">Every slider has its ◆ key (Auto-key keys any you change). Double-click the head = Liquify; double-click any other face shape = edit its points. Your edits stay part of the face.</p>
-  </div>;
-}
-// the Build canvas (C7): draw a slot on the canvas (pen / brush / shapes) at the face, "Add as state" puts the drawing in the face; drawing the
-// same slot again adds the next state of its slider (morphing in between). The section stays while you draw (the selection changes)
-const useBuild = create<{ face: Id | null; slot: SlotId; snap: Set<Id> }>(() => ({ face: null, slot: "mouth", snap: new Set() }));
-const SETS_KEY = "t2.faceSets";
-const loadSets = (): { name: string; drawn: FaceParams["drawn"] }[] => { try { return JSON.parse(localStorage.getItem(SETS_KEY) || "[]"); } catch { return []; } };
-function openBuild(fid: Id) {
-  const s0 = S().doc.scene, F = s0.nodes[fid]; useBuild.setState({ face: fid, snap: new Set(Object.keys(s0.nodes)) });
-  const W = worldAff(s0, F, false), [x, y] = affApply(W, 0, 0), R = (faceOf(F)?.size ?? 30) * Math.hypot(W[0], W[1]); S().setView({ cx: x, cy: y, zoom: Math.min(8, 260 / Math.max(5, R)) });
-  S().select([]); S().setTool("pen"); S().say("Build: pick a slot, draw it on the canvas at the face (Pen, Brush, shapes), then Add as state");
-}
-const BUILD_TOOLS: [string, string][] = [["pen", "✒ Pen"], ["curve", "〰 Curve"], ["freehand", "✎ Freehand"], ["paintbrush", "🖌 Brush"], ["ellipse", "◯ Ellipse"], ["rect", "▭ Rect"], ["direct", "◇ Edit points"]];
-function BuildBox() {
-  const { face: fid, slot } = useBuild(), sc = useApp((s) => s.doc.scene), tool = useApp((s) => s.tool), [sets, setSets] = useState(loadSets), [setName, setSetName] = useState("My parts");
-  const F = fid ? sc.nodes[fid] : undefined, P0 = faceOf(F); if (!fid || !P0) return <p className="dim">The face is gone. <button className="mini" onClick={() => useBuild.setState({ face: null })}>Close</button></p>;
-  const P = { ...DEFAULT_FACE, ...P0 }, snap = useBuild.getState().snap, under = (id: Id) => { let n = sc.nodes[id]; while (n) { if (faceOf(n)) return true; n = n.parent ? sc.nodes[n.parent] : (undefined as never); } return false; };
-  const fresh = Object.keys(sc.nodes).filter((id) => !snap.has(id) && sc.nodes[id].kind === "shape" && !under(id) && !(sc.nodes[id].parent && !snap.has(sc.nodes[id].parent!) && sc.nodes[sc.nodes[id].parent!]?.kind === "shape"));
-  const headMode = (slot as string) === "head", S0 = BUILD_SLOTS.find((q) => q.id === slot) ?? BUILD_SLOTS[2], states = headMode ? [] : P.drawn?.[slot] ?? [];
-  const headShape = (mode: "cut" | "add") => { if (!fresh.length) { S().say("Draw a circle / rectangle / freehand shape on the head first"); return; } const s1 = addHeadShapes(S().doc.scene, fid, fresh, mode); S().setScene(s1, mode === "cut" ? "Erase from head" : "Add to head"); useBuild.setState({ snap: new Set(Object.keys(s1.nodes)) }); S().select([]); S().say(mode === "cut" ? `${fresh.length} shape(s) erased from the head (sharp edge, outlined)` : `${fresh.length} shape(s) added to the head (one outline)`); };
-  const add = () => { if (!fresh.length) { S().say("Draw the " + S0.label.toLowerCase() + " on the canvas first (at the face)"); return; } const s1 = addDrawnState(S().doc.scene, fid, slot, fresh); S().setScene(s1, "Build: " + S0.label + " state " + (states.length + 1)); useBuild.setState({ snap: new Set(Object.keys(s1.nodes)) }); S().select([]); S().say(`${S0.label}: state ${states.length + 1} added` + (states.length ? ` - the ${FACE_KEYS.find((q) => q[0] === S0.drive)?.[1] ?? S0.drive} slider now morphs ${states.length + 1} drawings` : " - draw it again (changed) for the next state")); };
-  const saveSet = () => { const l = [...sets.filter((q) => q.name !== setName), { name: setName, drawn: P.drawn }]; try { localStorage.setItem(SETS_KEY, JSON.stringify(l)); } catch { /* */ } setSets(l); S().say(`"${setName}" saved to your part sets (use it on any face)`); };
-  const dv = Number(P[S0.drive]) || 0, dl = FACE_KEYS.find((q) => q[0] === S0.drive)?.[1] ?? String(S0.drive);
-  return <div className="build-box" data-face-id={fid}>
-    <div className="face-slots">{BUILD_SLOTS.map((q) => <button key={q.id} data-slot={q.id} className={"mini face-slot" + (q.id === slot ? " on" : "")} onClick={() => useBuild.setState({ slot: q.id })}>{q.label}{P.drawn?.[q.id]?.length ? ` (${P.drawn[q.id]!.length})` : ""}</button>)}<button data-slot="head" className={"mini face-slot" + (headMode ? " on" : "")} onClick={() => useBuild.setState({ slot: "head" as SlotId })}>Head shape{P.headShapes?.length ? ` (${P.headShapes.length})` : ""}</button></div>
-    <div className="draw-tools">{BUILD_TOOLS.map(([t, l]) => <button key={t} data-tool={t} className={"mini draw-tool" + (tool === t ? " on" : "")} onClick={() => S().setTool(t)}>{l}</button>)}</div>
-    {headMode ? <><div className="row wrap"><button className="mini build-cut" onClick={() => headShape("cut")} title="The shapes you drew are cut out of the head (a sharp edge, with an outline)">✂ Erase from head ({fresh.length} drawn)</button><button className="mini build-addhead" onClick={() => headShape("add")} title="The shapes you drew join the head (one outline round both)">＋ Add to head ({fresh.length} drawn)</button></div>
-      {P.headShapes?.length ? <button className="mini build-headclear" onClick={() => S().setScene(setFace(S().doc.scene, fid, { headShapes: [] }), "Clear head shapes")}>Clear head shapes ({P.headShapes.length})</button> : <p className="dim">Draw circles (Ellipse), rectangles or freehand shapes over the head, then Erase or Add.</p>}</> : <>
-    <div className="row wrap"><button className="mini build-add" onClick={add} title="The shapes you drew since the last state become the next state of this slot">＋ Add as state {states.length + 1} of {S0.label.toLowerCase()} ({fresh.length} drawn)</button></div>
-    {states.length ? <div className="build-states">{states.map((st: DrawnStroke[], i) => <span key={i} className="build-state" data-i={i}><img alt={"state " + (i + 1)} src={"data:image/svg+xml;utf8," + encodeURIComponent(stateSVG(st))} /><small>{states.length > 1 ? Math.round((i / (states.length - 1)) * 100) : 0}</small><button className="mini" title="Remove this state" onClick={() => S().setScene(removeDrawnState(S().doc.scene, fid, slot, i), "Remove state")}>✕</button></span>)}</div> : <p className="dim">No drawing for this slot yet: the made {S0.label.toLowerCase()} shows.</p>}
-    {states.length > 1 ? <label className="prop slider face-slider"><span>{dl}</span><input type="range" className="build-drive" min={0} max={1} step={0.01} value={dv} onChange={(e) => S().setScene(setFace(S().doc.scene, fid, { [S0.drive]: +e.target.value } as Partial<FaceParams>), dl, "face:" + fid + S0.drive)} /><code>{Math.round(dv * 100)}</code><KeyBtn id={fid} p={"face." + String(S0.drive)} label={dl} /></label> : null}
-    {states.length ? <button className="mini build-clear" onClick={() => S().setScene(removeDrawnState(S().doc.scene, fid, slot, "all"), "Clear slot")}>Use the made {S0.label.toLowerCase()} again</button> : null}</>}
-    <div className="row"><input className="build-set-name" value={setName} onChange={(e) => setSetName(e.target.value)} onKeyDown={(e) => e.stopPropagation()} style={{ flex: 1 }} /><button className="mini build-save" onClick={saveSet} disabled={!P.drawn}>Save as part set</button></div>
-    {sets.length ? <div className="row wrap">{sets.map((q) => <button key={q.name} className="mini build-use" title="Put this set's drawings on the face" onClick={() => S().setScene(setFace(S().doc.scene, fid, { drawn: q.drawn }), "Use part set")}>{q.name}</button>)}</div> : null}
-    <div className="row"><button className="mini build-done" onClick={() => { useBuild.setState({ face: null }); S().setTool("select"); S().select([fid]); }}>✓ Done</button></div>
-    <p className="dim">Eyes follow Blink (draw open, then closed); the mouth follows Mouth open (draw closed, half, open: lip-sync drives it); the others have their own "Drawn … (states)" slider.</p>
-  </div>;
-}
-
 // the pose + animation library (Tooner Studio's 665 poses / 164 animations, loaded the first time the section opens)
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 async function loadLib() { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; }
@@ -728,8 +517,6 @@ registerEditors("character", [
   { id: "lay", title: "Layer Editor", icon: "⧉", guide: "ch-layer", Body: () => <LayerEditorPanel />, tool: false, at: "right", off: [-60, 120], rail: true, w: 380, h: 640 },      // 3D-8: CTA's Layer Editor (layer keys) - Alt+L
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip
-  { id: "h360", title: "360 Head Creator", icon: "🔄", guide: "ch-head360", Body: () => <Head360Panel />, at: "left", w: 340, h: 680 },      // F2: its canvas tool is the 🔄 tool
-  { id: "a360", title: "360 Angle Creator", icon: "🔄", guide: "ch-angle360", Body: () => <Angle360Panel />, at: "left", off: [18, 18], w: 560, h: 780 },      // 3D-A: every part's angle pad; its canvas tool is the a360 tool
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
 ]);
 // F1 card (Face mode): what the head's layers are + open the Layer Manager / Auto mask in one click
@@ -738,7 +525,7 @@ function HeadLayersCard({ id }: { id: Id | null }) {
   const rows = headLayers(sc, id), face = faceLayer(sc, id, rows), masked = rows.filter((q) => maskState(sc, id, q.id, face) === "on").length;
   return <><p className="ced-p hl-card-p">{rows.length ? <>{rows.length} head layers · mask shape: <b>{face ? sc.nodes[face]?.name : "none (name a layer Face)"}</b> · {masked} masked</> : "No head layers: attach parts to the Head bone, or import an SVG whose head group holds groups named Face, Eye L, Brow R, Nose, Mouth..."}</p>
     <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
-      <button className="mini h3-open" title="🔄 360 Head Creator: the head turns left / right / up / down - features slide, squash and go under the face at angle points" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("h360"); }}>🔄 360 Head Creator</button>
+      <button className="mini h3-open" title="How the head turns: points, layers, masks, preview, record" onClick={() => openTurn(id)}>🔄 360 Turn</button>
       <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
       <button className="mini fk-open" title="😀 Face Key Editor (Animate, Ctrl+K): key expressions, templates, head turn / tilt at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fke")); }}>😀 Face Key Editor</button>
       <button className="mini ht-open" title="🎯 Head turn gizmo (Animate, H): drag on the canvas to turn / tilt the head - keys at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("hturn")); }}>🎯 Head turn</button>
@@ -760,30 +547,25 @@ function OpenEditor({ ch }: { ch: Id | null }) {
 export async function openExample(id: string) {
   const { CHAR_EXAMPLES: L, exampleDoc } = await import("./charExamples"), ex = L.find((q) => q.id === id); if (!ex) return;
   const r = exampleDoc(ex); S().newTab(r.doc); S().select([r.select]); S().setTool("bones"); useApp.setState({ timeline: true }); S().setFrame(0);
-  if (id === "studio") { requestAnimationFrame(() => { fitFrame(); openStudio(r.select); }); return; }      // the views studio open on it
   useApp.setState({ playing: true });
   requestAnimationFrame(fitFrame);
 }
 const CHAR_EXAMPLES = [
-  { id: "views", title: "1 · Turnaround: every view is a drawing" }, { id: "swing", title: "2 · Arms / legs in front of or behind the body" }, { id: "look", title: "3 · Head over the shoulder (own view turn)" },
-  { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" }, { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" }, { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
-  { id: "rig", title: "7 · Rig your own art (person + animal)" }, { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)" },
-  { id: "studio", title: "9 · Draw character views (views studio)" }, { id: "library", title: "10 · Pose and animation library (665 poses, 164 animations)" }, { id: "props", title: "11 · Props in hands (coffee, broom, sword…)" }, { id: "face", title: "12 · Face rig: baby, young man, elder by sliders" }, { id: "faceany", title: "13 · Face on anything + Build (a talking tree)" }, { id: "facev2", title: "14 · Face builder: SVG sets, gender, detail, lip-sync shapes" },
-  { id: "speed", title: "15 · Speed test: bending with bones (mesh)" },
-  { id: "focus", title: "16 · Focus solo: a big scene, one layer soloed" },
-  { id: "import", title: "17 · Import an SVG character, attach, bend" },
-  { id: "head360", title: "18 · Head from your own layers: 360 turn + expressions" },
-  { id: "facekeys", title: "19 · Face Key Editor + Face Puppet: keyed expressions, head keys, a puppet take" },
-  { id: "lips", title: "20 · Voice & Lips: lip-sync keys on the Lips row (from typed words)" },
-  { id: "fcliplib", title: "21 · Facial clips: copy / paste onto another character + the Facial Clip Library" },
-  { id: "tts", title: "22 · Text to speech: two characters talk (Built-in voices), lips keyed from the words" },
-  { id: "lipstr", title: "23 · Lip key strength: the same word whispered, said and shouted (45 / 100 / 170 %)" },
-  { id: "m3import", title: "24 · Import 3D Motion: a 3D walk seen at 3/4, then a run from the side (bands on the timeline)" },
-  { id: "m3skel", title: "25 · Our 3D library on 3 skeletons: a person, a stickman and a full body with shoulders (bone mapping)" },
-  { id: "m3body", title: "26 · Body tab + toe bones: toe roll in a walk, an uphill walk (offsets), walking toward the camera (Z 600)" },
-  { id: "a360", title: "27 · 360 Angle Creator: each part's drawing per angle - Ben kneeling, the far foot fixed at its point" },
-  { id: "mclips", title: "28 · Motion clips: Ben walks (2 loops), waves, sits down - clips joined by Blend in + Align, one fix on top" },  { id: "mke", title: "29 · Motion Key Editor: Ben squats and reaches - hands / feet locked (red keys, straight) vs not locked (grey, arcs)" },  { id: "sprites", title: "30 · Sprite Editor + Hand Pose: Ben punches (a Fist key), waves (Auto Hand Flip: his palm), thumbs up (library hand)" },  { id: "layers", title: "31 · Layer Editor: Ben puts his hands behind his back (a Bottom key), then crosses his arms and swaps the top one" },  { id: "bonehands", title: "32 · Bone hands: Ben's right hand closes smoothly into a fist and points; the left waves open" },  { id: "mymotions", title: "33 · 3D-9: Ben walks and turns from front to side (projection keys); Ben's kneel saved and put on a short kid (retargeted)" },  { id: "fbben", title: "34 · 3D-B: free-bone Ben (layers + bones, no rig) walks, waves and kneels from 3D motions - Human bones, end effectors, Custom Rig GUI" },  { id: "pilot", title: "35 · Motion Pilot: Ben walks under the mouse and back (Move X, Flip, Walk by mouse movement), five butterflies follow a leader (Turn + Flock)" }, { id: "pilot2", title: "36 · Motion Pilot samples: bubbles fade in on a click one after another (Flock), a flame of 4 pictures, a jellyfish (Scale + Wave) whose take was converted to a path" }, { id: "pilot3", title: "37 · Motion Pilot: a cartoon car drives under the mouse and back - Move X, Flip, Y-axis Vibration (engine), its two tires turn (Rotating tires by mouse movement)" },  { id: "scenepilot", title: "38 · Motion Pilot › 🌿 Scene: a windy meadow - three mouse swipes = gusts through the grass and trees, a click = a camera jolt, the clouds drift after the mouse; Ben stands in it" },
-  { id: "facemodel", title: "39 · Face model (0.8): one front drawing turns in 360 on a ball (Auto turn) + a face on a cup turns on its ball" },
+  { id: "views", title: "1 · Turnaround: every view is a drawing" },
+  { id: "swing", title: "2 · Arms / legs in front of or behind the body" },
+  { id: "look", title: "3 · Head over the shoulder (own view turn)" },
+  { id: "blink", title: "4 · Shape sets: the face blinks (Shape slider)" },
+  { id: "pose", title: "5 · Posing: turn bones (FK) and reach (IK)" },
+  { id: "stage", title: "6 · In the 3D world: walk toward the camera, then away" },
+  { id: "rig", title: "7 · Rig your own art (person + animal)" },
+  { id: "keying", title: "8 · Keying every option (◆ buttons, Auto-key, box + I)" },
+  { id: "library", title: "9 · Pose and animation library (665 poses, 164 animations)" },
+  { id: "props", title: "10 · Props in hands (coffee, broom, sword…)" },
+  { id: "speed", title: "11 · Speed test: bending with bones (mesh)" },
+  { id: "focus", title: "12 · Focus solo: a big scene, one layer soloed" },
+  { id: "import", title: "13 · Import an SVG character, attach, bend" },
+  { id: "pilot2", title: "14 · Motion Pilot samples: bubbles fade in on a click one after another (Flock), a flame of 4 pictures, a jellyfish (Scale + Wave) whose take was converted to a path" },
+  { id: "pilot3", title: "15 · Motion Pilot: a cartoon car drives under the mouse and back - Move X, Flip, Y-axis Vibration (engine), its two tires turn (Rotating tires by mouse movement)" },
 ];
 
 // "▶ Demo" at the top of a section (owner 2026-12-07: clutter - the demos are in ▶ Examples; kept for the examples' own use)
@@ -820,14 +602,6 @@ function Card({ id, title, note, demo, children }: { id: string; title: React.Re
   const flip = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest(".guide-btn, button, input, select, label")) return; const nx = open ? "-" : id; useOpenCard.setState({ id: nx }); try { localStorage.setItem("t2.openCard", nx); } catch { /* fine */ } };
   return <section className={"char-card fold" + (open ? " open" : "")} data-card={id}><h4 onClick={flip} title="Click: open / fold this group"><GuideButton id={"ch-" + id} /><span className="t">{title}</span>{note ? <span className="ced-h-note">{note}</span> : null}{void demo}<span className="cc-arrow">▸</span></h4><div className="cc-body">{children}</div></section>;
 }
-// UI5: the step bar replaces the mode buttons; leaving Face (any way) ends a face build
-useCharMode.subscribe((a, b) => { if (a.mode !== b.mode && a.mode !== "face" && useBuild.getState().face) useBuild.setState({ face: null }); });
-// V2: the canvas modes (ui/charMode.ts) + the face rig (kept for reference; the step bar is shown instead)
-export function ModeBar({ mode }: { mode: CharMode }) {
-  const pick = (m: CharMode) => { if (m !== "face" && useBuild.getState().face) useBuild.setState({ face: null }); setCharMode(m); };
-  return <div className="char-modes"><GuideButton id="char-modes" />{CHAR_MODES.map(([m, ic, l, tip]) => <button key={m} data-cmode={m} className={"char-mode" + (mode === m ? " on" : "")} title={tip} onClick={() => pick(m)}><span className="ic">{ic}</span>{l}</button>)}
-    <button data-cmode="face" className={"char-mode face" + (mode === "face" ? " on" : "")} title="The face rig (the head has its own rig and its own views)" onClick={() => pick("face")}><span className="ic">🙂</span>Face</button></div>;
-}
 function ExamplesMenu({ all }: { all: boolean }) {
   return <details className="char-examples-menu" open={all || undefined}><summary>▶ Examples <span className="k">{CHAR_EXAMPLES.length} ▾</span></summary>
     <p className="ced-p">Each opens in a new tab and plays (Space = play / pause); a note on the canvas says what to watch.</p>
@@ -839,84 +613,69 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
   return <>
     <ExamplesMenu all={all} />
     <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
-      <div className="char-start"><button className="char-new" title="The Character Editor, step by step: import an SVG (or use art from the canvas, or the stick person), skeleton, attach parts, IK / FK" onClick={openNewCharacter}>＋ New character…</button><div className="char-modes"><b>Make a character - pick a way</b>
-        <button data-studio-open="1" title="Slider mode: pick a base, swap parts, morph the body with sliders, then fix any part at any angle in the 360 Creator" onClick={() => openBodyStudio()}><i>🎚</i>Slider mode<small>base, parts, sliders, 360 Creator</small></button>
-        <button data-cmp-open="1" title="Cartoon Animator mode: a face, then drawn clothes, shoes and hands swapped onto the skeleton" onClick={openComposer}><i>🧩</i>Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button><button data-dexter-open="1" title="Dexter style: its own builder with sliders, pen and FFD for face, hair, body and clothes; ✔ puts the character here, rigged, with the 360 turn" onClick={() => openDexter(charSpot, pickedDexter())}><i>🎭</i>Dexter style<small>own builder: face, hair, body, 360 turn</small></button><button data-cc-open="1" className="old" title="The slider window from before: five views next to each other, look-alikes" onClick={() => openCharacterCreator()}>Classic slider window (look-alikes)</button></div><OpenEditor ch={id} /></div>
+      <div className="char-start"><button className="char-new" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>＋ New character</button>
+        <div className="char-styles"><span>Style</span><button className="mini on" data-style="dexter" title="Each style has its own builder with its own sliders">🎭 Dexter cartoon</button></div>
+        {id && pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : null}
+        <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button><OpenEditor ch={id} /></div></div>
       <CharLibrary />
-      {id ? <><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
-        : <p className="ced-p">Select a character on the canvas, or make one: ＋ New character… (an SVG, art you drew in ✎ Edit mode, or the stick person).</p>}
+      {id ? <><button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
+        : <p className="ced-p">Pick a character on the canvas, click a ready-made one, or make your own with ＋ New character.</p>}
     </Card>
     {id && rig ? <>
-      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><DexterTurn id={id} spot={charSpot} /><TurnStyle id={id} rig={rig} /></Card>
+      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><button className="char-turn360" data-turn360="1" title="One maker for the head turn: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part at any angle, preview with the mouse, record" onClick={() => openTurn(id)}>🔄 360 Turn…</button><DexterTurn id={id} /></Card>
       <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
     </> : null}
   </>;
 }
 // K1: under ＋ New character…: the ready-made characters and My characters (saved from the editor's Finish step); click = onto the stage
 const charSpot = (): [number, number] => { const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length; return [s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85]; };
+async function saveMine(id: Id) {
+  const n = S().doc.scene.nodes[id], old = (n?.extra as { myChar?: string } | undefined)?.myChar, c = n ? packCharacter(S().doc.scene, id, n.name, old && old !== "base" ? old : undefined) : null; if (!c) return;
+  try { await saveMyChar(c); const s1 = S().doc.scene, m = s1.nodes[id]; if (m) S().setScene({ ...s1, nodes: { ...s1.nodes, [id]: { ...m, extra: { ...m.extra, myChar: c.id } } } }, "Save to My characters"); S().say(`★ "${c.name}" is in My characters`); } catch (e) { S().say((e as Error).message); }
+}
 export function addSaved(c: SavedChar, label = c.name): Id {
   const [x, y] = charSpot(), r = placeCharacter(S().doc.scene, c, x, y), n = r.scene.nodes[r.id];
   S().setScene({ ...r.scene, nodes: { ...r.scene.nodes, [r.id]: { ...n, name: c.name, extra: { ...n.extra, myChar: c.id } } } }, "Add " + label); S().select([r.id]); return r.id;
 }
-export function addBaseCharacter(): Id | null {
-  const s0 = S().doc.scene, r = importCharacter(s0, BASE_CHARACTER_SVG, "biped"); if (!r.id) return null;
-  const s1 = addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), c = packCharacter(s1, r.id, "Base character", "base")!      /* 3D-2: our starting characters come with toe bones */, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
-  S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Base character" } } }, "Add base character"); S().select([p.id]); return p.id;
-}
-// 3D-B 🧍 3D Motion dummies (Cartoon Animator's "Dummy for 3D Motion"): the base character in plain greys, its face hidden (a plain head),
-// standing at one of the 5 angles; "All 5" = a row of the 5 (each with the selected character's 3D motion clip at its angle, if it has one)
+// 3D-B 🧍 3D Motion dummies: a plain grey stick person at one of the 5 angles; "All 5" = a row of the 5 (each with the selected character's
+// 3D motion clip at its angle, if it has one)
 export const DUMMY_ANGLES: [number, string][] = [[0, "Front 0"], [-45, "Front Side -45"], [-90, "Side -90"], [-135, "Back Side -135"], [180, "Back 180"]];
 function greyDummy(s: Scene, id: Id, view: number, name: string): Scene {
   const nodes = { ...s.nodes }, lum = (c: string) => { const m = /^#?([0-9a-f]{6})/i.exec(c); if (!m) return 0.6; const v = parseInt(m[1], 16); return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; };
-  const grey = (c: string) => { const g = Math.round(150 + lum(c) * 70), h = g.toString(16).padStart(2, "0"); return "#" + h + h + h; };
-  const head = (nodes[id] as { children?: Id[] }).children?.map((c) => nodes[c]).find((n) => n?.name?.toLowerCase() === "head");
-  const headShapes = head ? subtree(s, head.id, []).map((q) => nodes[q]).filter((n): n is ShapeNode => n?.kind === "shape") : [], area = (n: ShapeNode) => { const b = geomBox(n.geom); return (b.x1 - b.x0) * (b.y1 - b.y0); };
-  const keep = headShapes.length ? headShapes.reduce((a, q) => (area(q) > area(a) ? q : a), headShapes[0]).id : null;
-  for (const q of subtree(s, id, [])) { const n = nodes[q]; if (!n || n.kind !== "shape") continue;
-    if (headShapes.some((h) => h.id === q) && q !== keep) { nodes[q] = { ...n, visible: false, fill: null, stroke: null }; continue; }      // no paint (a view drawing shows a hidden shape again)
-    nodes[q] = { ...n, fill: n.fill?.type === "solid" ? { type: "solid", color: grey(n.fill.color) } : n.fill ? { type: "solid", color: "#b8b8b8" } : null, stroke: n.stroke ? { ...n.stroke, color: "#5e5e66" } : null }; }
+  const grey = (c: string) => { const h = Math.round(110 + lum(c) * 110).toString(16).padStart(2, "0"); return "#" + h + h + h; };
+  for (const q of subtree(s, id, [])) { const n = nodes[q]; if (n?.kind === "shape") nodes[q] = { ...n, fill: n.fill ? { type: "solid", color: n.fill.type === "solid" ? grey(n.fill.color) : "#b8b8b8" } : null, stroke: n.stroke ? { ...n.stroke, color: grey(n.stroke.color) } : null }; }
   nodes[id] = { ...nodes[id], name, extra: { ...nodes[id].extra, dummy: view } as never };
   return setRig({ ...s, nodes }, id, (r) => ({ ...r, view }));
 }
 export function addDummies(angles: [number, string][]): Id[] {
-  const s0 = S().doc.scene, r = importCharacter({ ...s0, nodes: {}, root: [] }, BASE_CHARACTER_SVG, "biped"); if (!r.id) return [];
-  const c = packCharacter(addToeBones(attachRest(autoFitPerson(r.scene, r.id), r.id).scene, r.id), r.id, "Dummy", "dummy"); if (!c) return [];
+  const s0 = S().doc.scene;
   const sel = S().selection.map((q) => s0.nodes[q]).find((n) => n && mclipsOf(s0, n.id).length), clip = sel ? mclipsOf(s0, sel.id).find((q) => (q.src.kind === "lib" || q.src.kind === "bvh") && q.o) : undefined;      // a rigged or a free-bone character's 3D clip (a free-bone one is made again on each dummy from its 3D motion)
-  let s = s0; const made: Id[] = [], [x0, y] = charSpot(), w = Math.abs(c.box.x1 - c.box.x0) * 1.25 || 260;
-  angles.forEach(([v, nm], i) => { const p = placeCharacter(s, c, x0 + (i - (angles.length - 1) / 2) * w * (angles.length > 1 ? 1 : 0), y); s = greyDummy(p.scene, p.id, v, "Dummy · " + nm); made.push(p.id); });
+  let s = s0; const made: Id[] = [], [x0, y] = charSpot(), w = 260;
+  angles.forEach(([v, nm], i) => { const p = addStickPerson(s, x0 + (i - (angles.length - 1) / 2) * w * (angles.length > 1 ? 1 : 0), y); s = greyDummy(p.scene, p.id, v, "Dummy · " + nm); made.push(p.id); });
   S().setScene(applyPose(s, S().frame), angles.length > 1 ? "Add 5 dummies" : "Add dummy " + angles[0][1]); S().select(made);
   if (clip && angles.length > 1) void import("../ui/motion3dPanel").then(async ({ clipSource }) => { const src = await clipSource(clip); if (!src) return; let s2 = S().doc.scene;
     for (const [i, id] of made.entries()) { const n = bakeMClip(s2, id, src, clip.src, { ...clip.o!, proj: angles[i][0], pk: undefined }, clip.at, `${clip.name} ${angles[i][1]}`); if (n) s2 = settleClips(putMClips(s2, [...mclipsOf(s2), { ...n, loop: clip.loop, speed: clip.speed }]), id); }
     S().setScene(applyPose(s2, S().frame), `"${clip.name}" on the 5 dummies`); S().say(`🧍 5 dummies, each doing "${clip.name}" at its angle`); });
   return made;
 }
-// Ben, the 360 starting rig: his 360 head (the face turns with every view), his 360 angle setup (hips, feet, arms, hands) and expressions
-export async function addBenRig(): Promise<Id | null> {
-  const { addLayeredHead360 } = await import("./charExamples"), b = addLayeredHead360({ ...S().doc.scene, nodes: {}, root: [] }), c = packCharacter(b.scene, b.id, "Ben (360 starting rig)", "ben");
-  if (!c) return null; const s0 = S().doc.scene, [x, y] = charSpot(), p = placeCharacter(s0, c, x, y), n = p.scene.nodes[p.id];
-  S().setScene({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...n, name: "Ben" } } }, "Add Ben (360 starting rig)"); S().select([p.id]); return p.id;
+// the ready-made people of the 🎭 Dexter builder: made by the builder itself (ui/dexReady.ts), so they are normal builder characters
+export async function addReady(i: number): Promise<Id> {
+  S().say(`Making ${DEX_READY[i].n}…`); const { makeReady } = await import("../ui/dexReady"), D = await makeReady(i), [x, y] = charSpot(), r = addDexChar(S().doc.scene, D, x, y);
+  S().setScene(r.scene, "Add " + DEX_READY[i].n); S().select([r.id]); S().say(`${DEX_READY[i].n} is on the canvas: pose, turn, or ✎ Change this character`); return r.id;
 }
-// Max / Mia, the base characters (modes/baseChars.ts): every view drawn from one model, exact skeleton, 360 head with expressions
-export async function addBaseChar(which: import("./baseChars").BaseCharId): Promise<Id | null> {
-  const B = await import("./baseChars"), D = await B.loadBaseChar(which), [x, y] = charSpot(), r = B.addBaseChar(S().doc.scene, D, x, y);
-  S().setScene(applyPose(r.scene, S().frame), "Add " + D.name); S().select([r.id]); return r.id;
-}
-const basePics: Record<string, string> = {};
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
-const DUMMY_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="11" r="8" fill="#c8c8c8" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 21 H39 L41 46 H19 Z" fill="#bdbdbd" stroke="#5e5e66" stroke-width="1.5"/><path d="M21 23 L13 44 M39 23 L47 44 M24 46 L22 75 M36 46 L38 75" stroke="#a9a9a9" stroke-width="6" stroke-linecap="round"/></svg>';
+const DUMMY_PIC = STICK_PIC.replace(/#222/g, "#9a9aa2").replace('fill="none" stroke="#9a9aa2"', 'fill="#d6d6da" stroke="#9a9aa2"');
 function CharLibrary() {
+  const [wait, setWait] = useState("");
   const [dum, setDum] = useState(false), list = useMyChars((x) => x.list), loaded = useMyChars((x) => x.loaded), [menu, setMenu] = useState<string | null>(null), [ren, setRen] = useState<{ id: string; name: string } | null>(null), [sure, setSure] = useState("");
   useEffect(() => { if (!loaded) void loadMyChars(); }, [loaded]);
-  const [mpic, setMpic] = useState(basePics);
-  useEffect(() => { if (!basePics.max) void import("./baseChars").then(async (B) => { for (const q of B.BASE_CHARS) { const r = B.addBaseChar({ ...S().doc.scene, nodes: {}, root: [] }, await B.loadBaseChar(q.id), 0, 0); basePics[q.id] = charThumb(r.scene, r.id); } setMpic({ ...basePics }); }); }, []);
   const err = (e: unknown) => S().say((e as Error).message || String(e));
   const use = async (id: string, edit = false) => { const c = await readMyChar(id); if (!c) { S().say("That character's file is missing - Delete it from the list"); return; } const nid = addSaved(c); setMenu(null); if (edit) openCharEditor(nid, "", "attach"); else S().say(`"${c.name}" added (rigged, every view)`); };
   return <div className="char-lib">
     <div className="char-lib-hd">Ready-made</div>
     <div className="char-lib-grid">
-      {([["max", "Max", "Max: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"], ["mia", "Mia", "Mia: every view drawn from one model (front, 3/4, side, 3/4 back, back), exact skeleton, arms and legs that bend, long hair, 360 head with expressions and lip-sync mouths - ready for poses, 2D and 3D motion"]] as const).map(([k, nm, tip]) =>
-        <button key={k} className="char-lib-item" data-ready={k} title={tip} onClick={() => { void addBaseChar(k).then((id) => id && S().say(`${nm} added (every view drawn, rigged, face ready)`)).catch(err); }}>{mpic[k] ? <img src={svgUrl(mpic[k])} alt="" /> : <i />}<span>{nm}</span></button>)}
+      {DEX_READY.map((q, i) => <button key={q.n} className="char-lib-item" data-ready={q.n.toLowerCase()} disabled={!!wait} title={`${q.n}: a ready character of the Dexter cartoon style, with bones, 360 turn, expressions, lip-sync and 14 hands. ✎ Change this character opens it in the builder.`} onClick={() => { setWait(q.n); void addReady(i).catch(err).finally(() => setWait("")); }}><img src={q.pic} alt="" /><span>{wait === q.n ? "Making…" : q.n}</span></button>)}
       <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>
       <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
@@ -933,7 +692,7 @@ function CharLibrary() {
         <button data-act="export" onClick={() => { setMenu(null); void exportMyChar(c.id).then((p) => p && S().say("Exported: " + p)).catch(err); }}>⬇ Export JSON</button>
         <button data-act="delete" className="danger" onClick={() => { if (sure !== c.id) { setSure(c.id); return; } setMenu(null); void deleteMyChar(c.id).then(() => S().say(`"${c.name}" deleted from My characters`)); }}>{sure === c.id ? "Sure? Delete" : "🗑 Delete"}</button>
       </div> : null}
-    </div>)}</div> : <p className="ced-p char-lib-empty">None yet: make one with ＋ New character… and tick "Save to My characters" on the editor's last step (Finish).</p>}
+    </div>)}</div> : <p className="ced-p char-lib-empty">None yet: pick a character on the canvas and press ★ Save to My characters.</p>}
   </div>;
 }
 function OpacityRow({ id }: { id: Id }) {
@@ -949,6 +708,7 @@ function EditCards({ id }: { id: Id | null }) {
       <div className="char-chips">{partsOf(sc, cid).map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (part === q ? " on" : "")} onClick={() => { S().select([q]); useCharMode.setState({ char: cid, part: q }); }}>{sc.nodes[q]?.name}</button>)}</div>
       <p className="ced-p">{part ? `Drawing now goes into ${sc.nodes[part]?.name} and moves with it (in this view). The other parts are faded.` : "Click a part on the canvas or here: the others fade, and what you draw goes into it."}</p>
     </Card> : <Card id="draw" title="Draw new art"><p className="ced-p">Draw with the tools on the left (pens, brush, shapes). Then select the pieces and press ＋ New character… › Use art from the canvas.</p><div className="ced-btns"><button className="char-new2" onClick={openNewCharacter}>＋ New character…</button></div></Card>}
+    {cid && dexOf(sc, cid) ? <button className="char-again" data-dex-edit="body" title="Body type, clothes, hands and shoes in the builder; ✔ changes the same character" onClick={() => openDexter(charSpot, cid)}>✎ Change body and clothes</button> : null}
     <LookCard />
     {cid && r ? <Card id="inview" title={part ? sc.nodes[part]?.name ?? "Part" : "Part"} note="bone · shapes" demo={["blink", "studio"]}>
       <PartBox id={cid} rig={r} />
@@ -976,20 +736,18 @@ function PoseCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
 }
 function Panel() {
   const sc = useApp((s) => s.doc.scene), sel0 = useApp((s) => s.selection), m3ids = useM3((q) => (q.open ? q.ids : null)), sel = sel0.length ? sel0 : m3ids ?? [], ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined) ?? undefined, tool = useApp((s) => s.tool);
-  const cm = useCharMode((q) => q.mode), building = useBuild((b) => b.face), id = ch && rig ? ch.id : null;
+  const mode0 = useCharMode((q) => q.mode), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
-  const mode: CharMode = building ? "face" : cm;
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><BodyStudioWindow /><CharacterCreatorWindow /><FaceCreatorWindow />
+  const mode: CharMode = mode0;
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><DexterWindow /><TurnWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
       {mode === "edit" || all ? <EditCards id={id} /> : null}
       {mode === "pose" || all ? <PoseCards id={id} rig={rig} /> : null}
       {mode === "face" || all ? <>
-        {building ? <Card id="build" title="Build the face (draw your own parts)" demo={["faceany"]}><BuildBox /></Card> : null}
-        <Card id="facecreator" title="🙂 Face Creator" note="sliders · FFD"><FaceCreatorCard id={id} /></Card>
-        <Card id="face" title="Face rig" demo={["facev2", "faceany", "face"]}><FaceBox charId={id} /></Card>
-        <Card id="headlayers" title="Head from your own layers" note="masks"><HeadLayersCard id={id} /></Card>
+        <Card id="facecreator" title={id && dexOf(sc, id) ? "🙂 Face" : "🙂 Face Creator"} note={id && dexOf(sc, id) ? "🎭 Dexter cartoon" : "sliders · FFD"}><FaceCreatorCard id={id} /></Card>
+        {id && dexOf(sc, id) ? null : <Card id="headlayers" title="Head from your own layers" note="masks"><HeadLayersCard id={id} /></Card>}
       </> : null}
     </div>
   </div>;
@@ -998,14 +756,14 @@ function Panel() {
 // the character as named head layers that turn in 360
 function FaceCreatorCard({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), pick = sel[0] ?? id, tg = targetOf(sc, pick), made = !!faceParamsFor(sc, pick);
-  const ch0 = pick ? charOf(sc, pick) : null, bodyCh = ch0 && (ch0.extra as { bodyCreator?: unknown } | undefined)?.bodyCreator ? ch0 : null;      // a body from the old slider creator (removed 2026-12-24): its merged outlines switch
+  const dex = id && dexOf(sc, id) ? id : null; if (dex) return <div className="fc-card"><p className="ced-hint">The face, hair and mouth of this character are made in its own builder.</p>
+    <div className="fc-card-btns"><button className="char-btn" data-dex-edit="face" onClick={() => openDexter(charSpot, dex)}>✎ Change the face</button></div></div>;
   const what = tg.kind === "none" ? "Nothing picked: the face becomes an object of its own (or ➕ New character in the window)." : tg.kind === "replace" ? `${tg.name}: ✔ Put on replaces its stick head with named head layers (Face, Eye L / R, Brow L / R, Nose, Mouth, Hair front / back...).` : tg.kind === "rig" ? `${tg.name}: the face goes on its head bone (Whole head hides the old head drawing; Face only puts the features on it).` : `${tg.name}: the face goes on this object and moves with it (Face only = eyes, brows, nose, mouth; Whole head = a full head).`;
   return <div className="fc-card">
     <p className="ced-hint">{made ? "This face was made in the Face Creator: open it to change any slider; ✔ Put on replaces it. " : ""}{what}</p>
     <div className="fc-card-btns">
       <button className="char-btn" data-fc-open="1" onClick={() => openFaceCreator(pick ?? null)}>{made ? "🙂 Edit face" : "🙂 Open Face Creator"}</button>
     </div>
-    {bodyCh ? <label className="prop chk" data-olmerge="1" title="Body parts that meet at a joint (hips, shoulders, neck) show one outer outline there; lines away from the joints stay. Drawing only: the shapes, bones, keys and views are not changed."><input type="checkbox" checked={rigOf(bodyCh)?.olMerge !== false} onChange={(e) => S().setScene(setOutlineMerge(S().doc.scene, bodyCh.id, e.target.checked), e.target.checked ? "Merged outlines on" : "Merged outlines off")} /><span>Merged outlines at joints</span></label> : null}
   </div>;
 }
 // the active tool's own options, wherever that tool is used (Liquify modes / size / strength, brush settings, transform)
@@ -1021,8 +779,6 @@ const mode: ModeModule = {
     { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Click = a part (hand, head...), Alt+click = the whole character, Ctrl+click = one shape, Tab / Shift+Tab = level up / down; double-click = the Character Editor" },
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
     { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
-    { id: "h360", label: "360 Head", group: "Pose", sub: ["face"], hint: "360 Head Creator: pick a point on its pad, then drag a head layer = move it there (Shift = turn, Alt = size)", handler: head360Tool },
-    { id: "a360", icon: "🔄", label: "360 Angle", group: "Pose", sub: ["pose"], hint: "360 Angle Creator: click a part, pick a point on its pad, then drag the part (Shift = turn, Alt = size) or its lattice handles", handler: angle360Tool },
     { id: "stage", label: "Stage", key: "Alt+G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
     ...drawTools(["edit", "face"], { direct: "Edit a part's drawing for the current view (its points)", pen: "Draw / add points (in Character views: the shapes go into the chosen part, only in that view)" }, { gradient: "Shift+G" }),      // K4: the same Draw · Paint · Deform as every mode
     ...deformTools({ xform: ["object", "edit", "face"], liquify: ["edit", "face"] }),

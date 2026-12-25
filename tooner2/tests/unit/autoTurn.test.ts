@@ -9,7 +9,7 @@ import { clipOf, ensureViews, reshapeShapes, setClip, shapesBox, startFromNeares
 import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
-import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
+import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
 import { geomBox, worldAff } from "../../src/core/geom";
 import type { Id, Scene } from "../../src/core/types";
 

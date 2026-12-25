@@ -1,16 +1,15 @@
 // 3D-7 Sprite Editor + Hand Pose Editor (Cartoon Animator's Sprite Editor (S) and Hand Pose Editor; mockup tests/browser/mockups-3d7-sprites.html):
 // a hand / foot's drawings ("elements"). Two kinds:
-//  - element drawings inside the part: Ben's sheet drawings (Relaxed, 3/4, Side, Back, Palm, Fist... ids <part>_sheet_<tag>_<i>) or ones
-//    made here (extra.el = the name). Point-only shapes: the 360 Angle Creator's table picks one per angle ("Auto"), a key forces one;
+//  - element drawings inside the part (Relaxed, 3/4, Side, Back, Palm, Fist...; extra.el = the name). Point-only shapes: the part's angle
+//    table picks one per angle ("Auto"), a key forces one;
 //  - sprites in the part's list (core/sprites.ts: the 54-hand library, an SVG sheet, the part's own drawing) shown in its slot shapes.
 // A sprite key is the part's "rig.p.<part>" hold key (0 = Auto, n = the list's n-th: a list entry may name an element: { sheet: name }).
 // Hands Facing = "rig.hf.<part>" (rig.ts HF_NAMES). Auto Hand Flip / Palm Facing / Hand Flip = rig.hand (the Hand tab).
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 import { setKey } from "./anim";
 import { elOfShape, elTag, partBind, rigOf, setRig, type HandOpts, type Rig } from "./rig";
-import { handLibrary, isSheetShape, setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
+import { handLibrary, setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
 import { akey } from "./angle360";
-import { SHEET_NAMES, addSheetDrawing } from "./benSetup";
 import { affInv } from "./geom";
 import { BH_COLS, BH_REST, FC_KEYS, FINGERS, JOINT_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls, type Finger, type Joints } from "./boneHand";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
@@ -21,27 +20,20 @@ export const GESTURES: Record<string, number[]> = {
   Natural: [21, 22, 23, 40, 44, 45, 13, 41, 8], Number: [1, 52, 24, 12, 38, 32, 7, 27], Sign: [6, 28, 4, 30, 5, 29, 31, 34, 42, 16, 3],
   Hold: [18, 48, 49, 25, 26, 39, 2, 51], Reach: [9, 10, 53, 15, 19, 35, 47, 20, 46], Open: [11, 14, 36, 37, 33, 43, 17, 50, 54],
 };
-const NAMES = new Map([...SHEET_NAMES.hands, ...SHEET_NAMES.feet].map((n) => [elTag(n), n]));
 export interface El { name: string; tag: string; ids: Id[]; angles: number[]; keys: string[] }
 const shapeKids = (s: Scene, part: Id): ShapeNode[] => { const g = s.nodes[part]; return g && g.kind === "group" ? g.children.map((c) => s.nodes[c]).filter((q): q is ShapeNode => q?.kind === "shape") : []; };
 const a3dOf = (n: SceneNode) => (n.extra as { a3d?: Record<string, string> } | undefined)?.a3d ?? {};
-// the part's element drawings, in Ben's sheet order, with the angles (row "across") and all pad points that use them
+// the part's element drawings, with the angles (row "across") and all pad points that use them
 export function elementsOf(s: Scene, part: Id): El[] {
   const by = new Map<string, El>();
   for (const n of shapeKids(s, part)) {
-    const tag = elOfShape(n); if (!tag) continue; const e = by.get(tag) ?? { name: (n.extra as { el?: string } | undefined)?.el ?? NAMES.get(tag) ?? tag, tag, ids: [], angles: [], keys: [] }; by.set(tag, e); e.ids.push(n.id);
+    const tag = elOfShape(n); if (!tag) continue; const e = by.get(tag) ?? { name: (n.extra as { el?: string } | undefined)?.el ?? /^Sheet (.+?)(?: \d+)?$/.exec(n.name ?? "")?.[1] ?? tag, tag, ids: [], angles: [], keys: [] }; by.set(tag, e); e.ids.push(n.id);
     for (const [k, d] of Object.entries(a3dOf(n))) if (d && !e.keys.includes(k)) e.keys.push(k);
   }
   for (const e of by.values()) e.angles = COLS.filter((c) => e.keys.includes(akey(c, 0)));
-  const order = [...NAMES.keys()]; return [...by.values()].sort((a, b) => (order.indexOf(a.tag) + 1 || 99) - (order.indexOf(b.tag) + 1 || 99));
+  return [...by.values()];
 }
 export const roleOf = (r: Rig, part: Id): "hand" | "foot" | null => { const b = r.bones.find((q) => q.id === r.parts.find((p) => p.node === part)?.bone); return b?.role === "hand" || b?.role === "foot" ? b.role : null; };
-// Ben's sheet drawings not in this part yet (one click adds them); only for parts that already hold sheet drawings
-export function sheetMissing(s: Scene, char: Id, part: Id): string[] {
-  const r = rigOf(s.nodes[char]), role = r ? roleOf(r, part) : null; if (!role || !shapeKids(s, part).some(isSheetShape)) return [];
-  const have = new Set(elementsOf(s, part).map((e) => e.tag)); return SHEET_NAMES[role === "hand" ? "hands" : "feet"].filter((n) => !have.has(elTag(n)));
-}
-export const addSheetEl = (s: Scene, char: Id, part: Id, name: string): Scene => addSheetDrawing(s, char, part, name);
 // the parts the editor lists: hands and feet first, then any part with drawings to switch
 export function spriteParts(s: Scene, char: Id): { node: Id; label: string; role: "hand" | "foot" | null }[] {
   const r = rigOf(s.nodes[char]); if (!r) return [];

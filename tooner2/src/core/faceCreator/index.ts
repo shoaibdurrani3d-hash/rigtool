@@ -13,7 +13,6 @@ import { install as beard } from "./parts/beard";
 import { install as extras } from "./parts/extras";
 import { install as shades } from "./parts/shades";
 import { install as hairlocks } from "./parts/hairlocks";
-import { DX_DEFAULTS, renderDexter } from "./dexter";
 import { fragBox, latticeUsed, unionBox, warpFrag, type Box, type Lattice } from "./ffdWarp";
 
 export type FaceParams = Record<string, any> & { kind?: "human" | "creature"; ffd?: Record<string, Lattice> };
@@ -46,8 +45,6 @@ export function engine(): Engine {
     if (!E.FFD_BOX[part]) E.FFD_BOX[part] = box;
     return used ? warpFrag(body, box, L!) : body;
   };
-  // a face of another style generator (the Dexter-style cartoon, dexter.ts) is drawn by that one: the same named layers, so everything after works the same
-  const d0 = E.defaults, r0 = E.render, h0 = E.handles; E.defaults = () => ({ ...d0(), ...DX_DEFAULTS }); E.render = (P: FaceParams, opt?: object) => (P.look === "dexter" ? renderDexter(P, opt) : r0(P, opt)); E.handles = (P: FaceParams) => (P.look === "dexter" ? [] : h0(P));
   X = E as Engine;
   return X;
 }

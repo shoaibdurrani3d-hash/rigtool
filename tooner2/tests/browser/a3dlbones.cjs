@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), W = '[data-editor="m3d"]';
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   // (1) example 25: three characters, the same bands, three skeletons
-  await S(async () => { const m = await import("/src/modes/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "m3skel"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); });
+  await S(async () => { const m = await import("/tests/fixtures/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "m3skel"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); });
   await wait(600);
   const chars = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return Object.values(sc.nodes).filter((n) => n.extra && n.extra.rig).map((n) => ({ id: n.id, name: n.name, nb: n.extra.rig.bones.length, bands: (n.extra.rig.m3 && n.extra.rig.m3.bands || []).map((q) => q.name) })); });
   const by = (re) => chars.find((c) => re.test(c.name));

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { applyPose, newAnim } from "../../src/core/anim";
 import { applyLay, applyRigs, rigOf, setRig } from "../../src/core/rig";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import * as L from "../../src/core/layerKeys";
 import type { Scene } from "../../src/core/types";
 

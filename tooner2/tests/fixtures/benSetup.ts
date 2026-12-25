@@ -2,14 +2,14 @@
 // Creator stores for Ben, the layered base character, so every library / 3D motion shows the right drawing for where each part points.
 // Done as a recipe of the creator's own edits (Generate, Layer, pen edits = a3d outlines at a point, the bend's hip joint), not as data,
 // so it follows Ben's art when that changes.
-import type { Geom, Id, Scene } from "./types";
-import { partBind, rigOf, setRig } from "./rig";
-import { affInv } from "./geom";
+import type { Geom, Id, Scene } from "../../src/core/types";
+import { partBind, rigOf, setRig } from "../../src/core/rig";
+import { affInv } from "../../src/core/geom";
 import { generate, partsOf, setLay, setMethod, setRowBy, setWeight, setXf, shapesOf } from "./angle360Edit";
-import { akey, aparse } from "./angle360";
-import { geomToPaths, mapPaths, parseD, toD } from "./paths";
-import SHEET from "../data/benSheet.json";
-import { elOfShape } from "./sprites";
+import { akey, aparse } from "../../src/core/angle360";
+import { geomToPaths, mapPaths, parseD, toD } from "../../src/core/paths";
+import SHEET from "./benSheet.json";
+import { elOfShape } from "../../src/core/sprites";
 
 type Ex = { a3d?: Record<string, string>; a3e?: Record<string, 1> };
 type Box = { x0: number; y0: number; x1: number; y1: number };

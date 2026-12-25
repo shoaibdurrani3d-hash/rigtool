@@ -8,17 +8,13 @@ import { useApp } from "./store";
 import { HF_NAMES, rigOf, setRig, viewSide, effView, type Rig } from "../core/rig";
 import * as E from "../core/spriteEls";
 import { spriteOf, spriteSetOf, spritesFromSvg, setSprites, type Sprite, type SpriteRef } from "../core/sprites";
-import { geomToPaths, parseD } from "../core/paths";
-import { sheetItems } from "../core/benSetup";
-import { akey } from "../core/angle360";
-import { setEd } from "../core/angle360Edit";
+import { geomToPaths } from "../core/paths";
 import type { Id, Scene, ShapeNode } from "../core/types";
 import { GuideButton } from "./guideView";
 import { register } from "./shortcuts";
 import { wm } from "./editorWindows";
 import { mkeChar } from "./rigKeyEditor";
 import { mke } from "./mkeState";
-import { useA360 } from "./angle360";
 import { BH_GESTURES, drawBoneHand, type Curls, type CurlVals, type Template } from "../core/boneHand";
 
 const S = () => useApp.getState();
@@ -34,8 +30,6 @@ function elThumb(s: Scene, ids: Id[]): Th {
     items.push({ d: n.geom.type === "path" ? n.geom.d : "", fill: fillOf(n.fill) }); }
   return isFinite(x0) ? { items, box: [x0, y0, x1, y1] } : null;
 }
-// a drawing of Ben's sheet not in the part yet (drawn as on the sheet)
-const sheetThumb = (kind: "hands" | "feet", name: string): Th => { const items = sheetItems(kind, name); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const it of items) for (const q of parseD(it.d)) for (const v of q.nodes) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); } return isFinite(x0) ? { items, box: [x0, y0, x1, y1] } : null; };
 const spThumb = (sp: Sprite | null): Th => (sp ? { items: sp.items.map((it) => ({ d: it.d, fill: fillOf(it.fill) })), box: [sp.box.x0, sp.box.y0, sp.box.x1, sp.box.y1] } : null);
 function Pic({ t, size = 56 }: { t: Th; size?: number }) {
   if (!t) return <svg width={size} height={size} />;
@@ -57,11 +51,6 @@ const hoverOff = () => { if (hoverBase) { const b = hoverBase; hoverBase = null;
 const settle = () => { if (hoverBase) { S().preview(hoverBase); hoverBase = null; } };
 // ---- actions ----
 export function keyRef(char: Id, part: Id, ref: SpriteRef | null, label?: string) { settle(); commit(E.keyElement(S().doc.scene, char, part, S().frame, ref), label ?? `Sprite key: ${E.refName(ref ?? undefined)} at ${S().frame}`); }
-function editDrawing(char: Id, part: Id) {
-  const r = rigOf(S().doc.scene.nodes[char]); if (!r?.a360?.[part]) { S().say("This part has no angle drawings: give it a 360 pad in the 🔄 360 Angle Creator first"); return; }
-  if (S().mode !== "character") { S().say("Edit drawing works in Character › Pose (the 360 Angle Creator's pen / FFD)"); return; }
-  const key = akey(colNow(r, part), 0); useA360.getState().set({ part, key }); S().select([part]); commit(setEd(S().doc.scene, char, { part, key }), "Edit drawing at " + key); S().setTool("a360");
-}
 // ================= 🖐 Sprite Editor =================
 export function SpriteEditorPanel() {
   const sc = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), st = useSPR(), file = useRef<HTMLInputElement>(null);
@@ -69,7 +58,7 @@ export function SpriteEditorPanel() {
   if (!char || !r) return <div className="spr-win"><p className="ced-p">Select a character (or one of its hands / feet) to switch its drawings.</p></div>;
   const parts = E.spriteParts(sc, char), part = partNow(sc, char);
   if (!part) return <div className="spr-win"><p className="ced-p">This character has no hand / foot parts.</p></div>;
-  const els = E.elementsOf(sc, part), missing = E.sheetMissing(sc, char, part), set = spriteSetOf(sc.nodes[part]), list = set?.list ?? [], now = E.refNow(sc, char, part), nowIdx = Math.round(r.sprite?.[part] ?? 0);
+  const els = E.elementsOf(sc, part), set = spriteSetOf(sc.nodes[part]), list = set?.list ?? [], now = E.refNow(sc, char, part), nowIdx = Math.round(r.sprite?.[part] ?? 0);
   const keyed = !!sc.anim?.tracks[char]?.["rig.p." + part]?.length, col = colNow(r, part), table = E.angleTable(sc, part);
   const tr = sc.anim?.tracks[char]?.["rig.p." + part] ?? [], next = tr.find((k) => k.f > S().frame);
   const sel = st.sel, selRef = refOfSel(sc, part, sel), selEl = sel && "tag" in sel ? els.find((e) => e.tag === sel.tag) : undefined;
@@ -98,13 +87,11 @@ export function SpriteEditorPanel() {
     <h5>② Elements</h5>
     <div className="spr-els">
       {els.map((e) => tile("e" + e.tag, elThumb(sc, e.ids), e.name, isNow({ sheet: e.name }), { tag: e.tag }, <>{e.angles.length ? <b className="spr-ang">{e.angles.join(" ")}°</b> : null}{tr.some((k) => k.f === S().frame) && isNow({ sheet: e.name }) ? <b className="spr-kbadge">◆</b> : null}</>, { sheet: e.name }))}
-      {missing.map((n) => <button key={"m" + n} className="spr-el add" data-sprmiss={n} style={{ justifyContent: "flex-end" }} title={`${n}: on Ben's sheet, not in this ${pname} yet - click = add it`} onClick={() => { settle(); commit(E.addSheetEl(S().doc.scene, char, part, n), "Add " + n); }}><Pic t={sheetThumb(parts.find((p) => p.node === part)?.role === "foot" ? "feet" : "hands", n)} /><b className="spr-ang">＋</b><span>{n}</span></button>)}
       {list.map((ref, i) => ("sheet" in ref ? null : tile("l" + i, spThumb(spriteOf(ref)), E.refName(ref), isNow(ref), { idx: i + 1 }, null, ref)))}
       <button className="spr-el add" data-sprb="add" onClick={() => useSPR.setState({ add: !st.add })}>＋ Add ▾</button>
       <button className={"spr-el add" + (st.lib ? " on" : "")} data-sprb="lib" onClick={() => useSPR.setState({ lib: !st.lib })}>📚 Hand library<br />54 {st.lib ? "▾" : "▸"}</button>
     </div>
     {st.add ? <div className="spr-menu" data-spr="addmenu">
-      {missing.map((n) => <button key={n} onClick={() => { settle(); commit(E.addSheetEl(S().doc.scene, char, part, n), "Add " + n); useSPR.setState({ add: false }); }}>From Ben's sheet: {n}</button>)}
       <button onClick={() => { useSPR.setState({ lib: true, add: false }); }}>From the Hand library (54)…</button>
       <button onClick={() => { useSPR.setState({ add: false }); file.current?.setAttribute("data-replace", ""); file.current?.click(); }}>An SVG file… (each group = one drawing)</button>
       {selRef && !("sheet" in selRef) && els.length ? <button onClick={() => { settle(); const sp = spriteOf(selRef); if (!sp) return; const o = E.addElFromSprite(S().doc.scene, part, sp); commit(o.scene, "Make " + o.name + " a drawing of the hand"); useSPR.setState({ add: false, sel: { tag: E.elementsOf(o.scene, part).find((q) => q.name === o.name)?.tag ?? "" } }); }}>Draw from it: {E.refName(selRef)} as a drawing of {pname}</button> : null}
@@ -120,12 +107,11 @@ export function SpriteEditorPanel() {
     </div>
     {st.rename !== null && selEl ? <div className="row spr-rename"><input autoFocus defaultValue={st.rename} data-spr="rename" onKeyDown={(e) => { if (e.key === "Enter") { commit(E.renameEl(S().doc.scene, part, selEl.tag, (e.target as HTMLInputElement).value), "Rename drawing"); useSPR.setState({ rename: null, sel: { tag: E.elementsOf(S().doc.scene, part).find((q) => q.name === (e.target as HTMLInputElement).value.trim())?.tag ?? selEl.tag } }); } if (e.key === "Escape") useSPR.setState({ rename: null }); }} /><span className="dim">Enter = rename</span></div> : null}
     <div className="row spr-btns">
-      <button className="mini" data-sprb="edit" disabled={!selEl} title="Open the 360 Angle Creator on this part at its angle now (pen / FFD)" onClick={() => editDrawing(char, part)}>✎ Edit drawing (pen / FFD at this angle)</button>
       <button className="mini" data-sprb="preview" disabled={!selRef} title="Hold = see the picked drawing on the canvas (no key)" onPointerDown={() => selRef && hoverOn(char, part, selRef)} onPointerUp={hoverOff} onPointerLeave={hoverOff}>👁 Preview</button>
     </div>
     {els.length ? <><h5>③ Auto by angle <span className="dim">(<b className="spr-now">{col}° now</b>)</span></h5>
       <div className="spr-angles">{E.COLS.map((c) => { const e = els.find((q) => q.tag === table[c]); return <button key={c} data-sprangle={c} className={"spr-el" + (c === col ? " now" : "") + (st.pickAngle === c ? " sel" : "")} title={`${c}°: shows ${e?.name ?? "-"} - click, then click a drawing above = this angle shows it`} onClick={() => useSPR.setState({ pickAngle: st.pickAngle === c ? null : c })}><b className="spr-deg">{c}°</b><Pic t={e ? elThumb(sc, e.ids) : null} size={44} /><span>{e?.name ?? "-"}</span></button>; })}</div>
-      <p className="dim spr-note">{st.pickAngle !== null ? `Now click the drawing ${st.pickAngle}° should show (the "across" point; Esc = cancel).` : "Click an angle, then a drawing = that angle shows it (the 360 Angle Creator's Sprite points, row across)."}</p></> : null}
+      <p className="dim spr-note">{st.pickAngle !== null ? `Now click the drawing ${st.pickAngle}° should show (Esc = cancel).` : "Click an angle, then a drawing = that angle shows it ."}</p></> : null}
     {list.some((q) => !("sheet" in q)) ? <><h5>④ Fit <span className="dim">(library / SVG drawings: wrist on the joint)</span></h5>
       <label className="prop slider"><span>Turn</span><input type="range" data-sprfit="rot" min={-180} max={180} step={1} value={set?.rot ?? 0} onChange={(e) => opt({ rot: +e.target.value }, "Sprite turn")} /><code>{set?.rot ?? 0}°</code></label>
       <label className="prop slider"><span>Size</span><input type="range" data-sprfit="size" min={0.3} max={2.5} step={0.01} value={set?.size ?? 1} onChange={(e) => opt({ size: +e.target.value }, "Sprite size")} /><code>{Math.round((set?.size ?? 1) * 100)}%</code></label>
@@ -142,10 +128,10 @@ export function HandPosePanel() {
   const hands = E.handParts(sc, char); if (!hands.length) return <div className="spr-win"><p className="ced-p">This character has no hand parts.</p></div>;
   const lab = (h: { label: string }) => (/(^|\W)L$|left/i.test(h.label) || /_L$/.test(h.label) ? "L" : "R");
   const targets = hands.filter((h) => st.apply === "both" || lab(h) === st.apply), first = targets[0] ?? hands[0];
-  const hf = Math.round(r.hf?.[first.node] ?? 0), els = E.elementsOf(sc, first.node), own = [...els.map((e) => e.name), ...E.sheetMissing(sc, char, first.node)];
+  const hf = Math.round(r.hf?.[first.node] ?? 0), els = E.elementsOf(sc, first.node), own = els.map((e) => e.name);
   const each = (f: (s: Scene, part: Id) => Scene, label: string) => { settle(); let s = S().doc.scene; for (const h of targets) s = f(s, h.node); commit(s, label); };
   const facing = (v: number) => each((s, p) => E.keyFacing(s, char, p, S().frame, Math.round(rigOf(s.nodes[char])?.hf?.[p] ?? 0) === v ? 0 : v), `Hands Facing: ${HF_NAMES[v]} at ${S().frame}`);
-  const ownEl = (name: string) => each((s, p) => { let q = s; if (!E.elementsOf(q, p).some((e) => e.name === name) && E.sheetMissing(q, char, p).includes(name)) q = E.addSheetEl(q, char, p, name); return E.elementsOf(q, p).some((e) => e.name === name) ? E.keyElement(q, char, p, S().frame, { sheet: name }) : q; }, `Hand: ${name} at ${S().frame}`);
+  const ownEl = (name: string) => each((s, p) => (E.elementsOf(s, p).some((e) => e.name === name) ? E.keyElement(s, char, p, S().frame, { sheet: name }) : s), `Hand: ${name} at ${S().frame}`);
   const gesture = (i: number) => each((s, p) => E.keyElement(s, char, p, S().frame, { lib: "hands", i: i - 1 }), `Gesture ${i} at ${S().frame}`);
   const nowRef = E.refNow(sc, char, first.node);
   if (E.isBoneHand(sc, char, first.node)) return <BonePose char={char} hands={hands} targets={targets} first={first.node} hf={hf} each={each} />;
@@ -157,7 +143,7 @@ export function HandPosePanel() {
     <div className="ced-seg hp-styles">{Object.keys(E.GESTURES).map((k) => <button key={k} data-hps={k} className={st.style === k ? "on" : ""} onClick={() => useSPR.setState({ style: k })}>{k}</button>)}</div>
     <div className="hp-grid">{E.GESTURES[st.style].map((i) => <button key={i} className={"spr-gt" + (nowRef && "lib" in nowRef && nowRef.i === i - 1 ? " on" : "")} data-hpg={i} title={`Hand ${i}`} onClick={() => gesture(i)} onPointerEnter={() => hoverOn(char, first.node, { lib: "hands", i: i - 1 })} onPointerLeave={hoverOff}><Pic t={spThumb(E.libSprite(i))} size={46} /><i>{i}</i></button>)}</div>
     {own.length ? <><h5>{rigOf(sc.nodes[char])?.parts.length ? (sc.nodes[char]?.name ?? "The character") + "'s own hands" : "Own hands"}</h5>
-      <div className="hp-grid">{own.map((n) => { const e = els.find((q) => q.name === n); return <button key={n} className={"spr-gt" + (nowRef && "sheet" in nowRef && nowRef.sheet === n ? " on" : "") + (e ? "" : " add")} data-hpown={n} title={`${n}${e ? "" : " (added from the sheet on the first click)"}`} onClick={() => ownEl(n)}><Pic t={e ? elThumb(sc, e.ids) : sheetThumb("hands", n)} size={46} /><i>{n}</i></button>; })}</div></> : null}
+      <div className="hp-grid">{own.map((n) => { const e = els.find((q) => q.name === n)!; return <button key={n} className={"spr-gt" + (nowRef && "sheet" in nowRef && nowRef.sheet === n ? " on" : "")} data-hpown={n} title={n} onClick={() => ownEl(n)}><Pic t={elThumb(sc, e.ids)} size={46} /><i>{n}</i></button>; })}</div></> : null}
     <h5>Apply To</h5>
     <div className="ced-seg hp-apply">{([["both", "Both Hands"], ["L", "L Hand"], ["R", "R Hand"]] as const).map(([k, n]) => <button key={k} data-hpa={k} className={st.apply === k ? "on" : ""} onClick={() => useSPR.setState({ apply: k })}>{n}</button>)}</div>
     <div className="row spr-btns">

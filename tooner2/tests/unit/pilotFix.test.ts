@@ -12,7 +12,7 @@ import { captureOAnim, PROP_MOTIONS } from "../../src/core/objAnims";
 import { pathModOf, takeToPath } from "../../src/core/takePath";
 import { effectOf, modIndex } from "../../src/core/mods";
 import { mclipsOf } from "../../src/core/motionClips";
-import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { addLayeredCharacter, CHAR_EXAMPLES } from "../fixtures/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
 import { toLib3D } from "../../src/core/lib3d";
 import type { MotionLib } from "../../src/core/motionLib";

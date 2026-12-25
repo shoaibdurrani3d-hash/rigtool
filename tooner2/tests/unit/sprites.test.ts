@@ -8,7 +8,7 @@ import { partBind, rigOf, setRig } from "../../src/core/rig";
 import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
-import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
+import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
 import { handLibrary, isSpriteSlot, ownSprite, setSprites, spritesFromSvg } from "../../src/core/sprites";
 import { affApply, affInv, geomBox, worldAff } from "../../src/core/geom";
 import type { Id, Scene } from "../../src/core/types";

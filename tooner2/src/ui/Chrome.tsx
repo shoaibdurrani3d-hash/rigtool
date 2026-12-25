@@ -147,7 +147,7 @@ const GROUP_LABEL: Record<string, string> = { Generate: "Generate", "Symbol tool
 // (or right-click) opens the list of its tools.
 const FAM_OF: Record<string, string> = { rect: "Shapes", ellipse: "Shapes", direct: "Pen", pen: "Pen", curve: "Pen", freehand: "Pen", width: "Pen", addpt: "Pen", delpt: "Pen",
   paintbrush: "Paint", eraser: "Paint", gradient: "Paint", xform: "Deform", liquify: "Deform", cage: "Deform", modhandles: "Deform", viewffd: "Deform",
-  fas: "Face", h360: "Face", fke: "Face", hturn: "Face", fpup: "Face", bones: "Character", a360: "Character", stage: "Character",
+  fas: "Face", fke: "Face", hturn: "Face", fpup: "Face", bones: "Character", stage: "Character",
   ffd: "Animate", fbones: "Animate", fpose: "Animate", spring: "Animate", pilot: "Animate", cmask: "Animate" };
 const FAM_ICON: Record<string, string> = { Shapes: "▭", Pen: "✒", Paint: "🖌", Deform: "⌇", Face: "🙂", Character: "🦴", Animate: "⏺" };
 export const famOf = (t: { id: string; group?: string }) => FAM_OF[t.id] ?? t.group ?? "Tools";
@@ -196,7 +196,7 @@ export function PanelHead() {
 export function ModePanel() {
   const ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;
-  return <div className="t2-modepanel" data-mode={mode}>{m ? <m.Panel /> : null}</div>;
+  return <div className="t2-modepanel" data-mode={mode}>{m ? <m.Panel /> : <div className="t2-loading"><i />Loading…</div>}</div>;
 }
 
 // UI3: a quiet status bar - the tool's hint and the zoom (+ the last message); the drawing numbers only with View > Performance numbers

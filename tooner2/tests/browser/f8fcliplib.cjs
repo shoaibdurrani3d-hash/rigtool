@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   const ids = await S(async () => {
-    const ex = await import("/src/modes/charExamples.ts"), r = ex.exampleDoc(ex.CHAR_EXAMPLES.find((q) => q.id === "fcliplib")), a = window.__t2.useApp.getState();
+    const ex = await import("/tests/fixtures/charExamples.ts"), r = ex.exampleDoc(ex.CHAR_EXAMPLES.find((q) => q.id === "fcliplib")), a = window.__t2.useApp.getState();
     a.loadDoc({ ...a.doc, scene: r.doc.scene }); window.__t2.useApp.getState().select([r.select]);
     const sc = window.__t2.useApp.getState().doc.scene; return { ben: r.select, sam: Object.values(sc.nodes).find((n) => n.name === "Sam").id };
   });

@@ -7,7 +7,7 @@ import { applyPose, getProp, newAnim } from "../../src/core/anim";
 import { legOf, M3_DEFAULT, type M3Opts } from "../../src/core/motion3d";
 import { toLib3D } from "../../src/core/lib3d";
 import type { MotionLib } from "../../src/core/motionLib";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { mclipsOf, putMClips } from "../../src/core/motionClips";
 import { bakeMClip, settleClips } from "../../src/core/motionClipOps";

@@ -7,7 +7,7 @@ import type { GroupNode, Scene, ShapeNode } from "../../src/core/types";
 import { SCENE_DEFAULT, SCENE_PROFILES, gustAt, gustField, sceneShake, sceneTake, lightTargets, upScene, type SIn, type SceneOpts } from "../../src/core/scenePilot";
 import { physicsAt } from "../../src/core/physics";
 import { swayBend } from "../../src/core/motion";
-import { CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { CHAR_EXAMPLES } from "../fixtures/charExamples";
 import { presetsOf } from "../../src/ui/presetStore";
 
 const box = (id: string, x: number, y: number, name = id): ShapeNode => ({ id, kind: "shape", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 80, h: 60 }, fill: { type: "solid", color: "#888888" }, stroke: null });

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
-import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
+import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
 import { newDoc, subtree } from "../../src/core/doc";
 import { newHistory } from "../../src/core/history";
 import { levelUp, pickIds, stepDown, stepUp } from "../../src/ui/pick";

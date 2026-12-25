@@ -91,3 +91,6 @@ export function wireCharMode() {
     setCharMode(e.ctrlKey || e.metaKey ? (m === "pose" ? "object" : "pose") : m === "edit" ? "object" : "edit");
   });
 }
+
+/** the character of the first picked thing */
+export const charNow = (sc: Scene): Id | null => charOf(sc, useApp.getState().selection[0])?.id ?? null;

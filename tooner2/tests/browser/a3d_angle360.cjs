@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), W = '[data-editor="a360"]';
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const id = await S(async () => { const m = await import("/src/modes/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "a360"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); return r.select; });
+  const id = await S(async () => { const m = await import("/tests/fixtures/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "a360"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); return r.select; });
   await wait(700);
   const rig = () => S((id) => { const r = window.__t2.useApp.getState().doc.scene.nodes[id].extra.rig; return { view: r.view, ed: r.a3ed || null, pads: Object.keys(r.a360 || {}).length, pose: JSON.stringify(r.pose), chk: r.a3chk || {}, pts: r.a360 }; }, id);
   const r0 = await rig(); ok(r0.pads === 4, `(1) example 27: the right Ben has ${r0.pads} pads (legs + feet)`);

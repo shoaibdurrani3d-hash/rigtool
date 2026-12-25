@@ -1,11 +1,11 @@
 // Phase 0.8: a head from ONE front drawing made of named layers (our own vector art, no per-view drawings) on the ready-made stick person -
 // the face model's "Layers / PSD" source: Auto turn on a ball turns it in 360 (eyes, nose, mouth slide round the head, the front hair bends
 // round it, the ears go behind) with nothing set by hand. Used by example 39 and the 0.8 tests.
-import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { addStickPerson } from "../core/stickPerson";
-import { applyRigs, rigOf, setRig } from "../core/rig";
-import { setAuto } from "../core/faceModel";
-import { ensure360, setLayout } from "../core/head360Edit";
+import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../../src/core/types";
+import { addStickPerson } from "../../src/core/stickPerson";
+import { applyRigs, rigOf, setRig } from "../../src/core/rig";
+import { setAuto } from "../../src/core/faceModel";
+import { ensure360, setLayout } from "../../src/core/head360Edit";
 
 const egg = (cx: number, cy: number, rx: number, ry: number): string => { const k = 0.5523; return `M ${cx - rx} ${cy} C ${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C ${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C ${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C ${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
 const n2 = (v: number) => +v.toFixed(2);

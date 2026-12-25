@@ -10,9 +10,9 @@
 import type { Geom, Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "../types";
 import { addNodes, uid } from "../doc";
 import { affApply, affInv, affMul, geomBox, type Aff } from "../geom";
-import { parseD, toD } from "../paths";
+import { parseD as readD, toD } from "../paths";
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
-import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
+import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
 import type { FaceEl, Head360, HPoint, HXf } from "../head360";
 import type { JointMerge } from "../outlineMerge";
 import type { ShadeSpec } from "../shading";
@@ -21,6 +21,7 @@ import { ensureFx } from "../faceSetup";
 import { setMasked } from "../headLayers";
 import type { SpriteItem, SpriteRef } from "../sprites";
 import { addToeBones } from "../toes";
+import { readyTurn, setPitch } from "../turnRig";
 import { VISEMES } from "../visemes";
 
 type XY = [number, number];
@@ -46,6 +47,9 @@ interface Prim { d: string; fill: Paint | null; stroke: Stroke | null; op: numbe
 const I: Aff = [1, 0, 0, 1, 0, 0], num = (v: string | undefined, d = 0) => { const q = parseFloat(v ?? ""); return Number.isFinite(q) ? q : d; };
 const r2 = (v: number) => Math.round(v * 100) / 100, same = (m: Aff) => m.every((v, i) => Math.abs(v - I[i]) < 1e-9);
 /** a path through a matrix (points and handles: exact) */
+// path data read once per character (the same outline is asked for many times while it is built): READ ONLY
+const READ = new Map<string, ReturnType<typeof readD>>();
+const parseD = (d: string): ReturnType<typeof readD> => { let p = READ.get(d); if (!p) READ.set(d, (p = readD(d))); return p; };
 export function xfPath(d: string, m: Aff): string {
   return toD(parseD(d).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((n) => { const [x, y] = affApply(m, n.x, n.y); return { x: r2(x), y: r2(y), ix: r2(m[0] * n.ix + m[2] * n.iy), iy: r2(m[1] * n.ix + m[3] * n.iy), ox: r2(m[0] * n.ox + m[2] * n.oy), oy: r2(m[1] * n.ox + m[3] * n.oy) }; }) })));
 }
@@ -102,7 +106,8 @@ export function lineUp(lists: Partial<Record<Slot, Prim[]>>, first: Slot[], same
   const slots = SLOTS.filter((s) => lists[s]?.length); let M: (Merged & { ds: Desc | null })[] = [];
   for (const s of slots) {
     const L = lists[s]!, S = L.map(sigOf), mb = L.filter((p) => p.d && (p.main || !L.some((q) => q.main))).map((p) => bb4(p.d)), B = mb.length ? { x0: Math.min(...mb.map((q) => q.x0)), y0: Math.min(...mb.map((q) => q.y0)), x1: Math.max(...mb.map((q) => q.x1)), y1: Math.max(...mb.map((q) => q.y1)) } : null, D = L.map((p) => (p.main ? null : descOf(p, B)));
-    const n = M.length, k = L.length, T = Array.from({ length: n + 1 }, () => new Float64Array(k + 1)), W = (i: number, j: number) => (M[i].sig === S[j] ? (same9 ? (M[i].ref.k === L[j].k ? 1.6 : 1) : likeness(M[i].ds, D[j])) : 0);
+    const alone = (j: number) => S.filter((q) => q === S[j]).length === 1 && M.filter((q) => q.sig === S[j]).length === 1;      // (the one soft shadow of a part is the same one wherever it moved: the chin's on the neck)
+    const n = M.length, k = L.length, T = Array.from({ length: n + 1 }, () => new Float64Array(k + 1)), W = (i: number, j: number) => (M[i].sig === S[j] ? (same9 ? (M[i].ref.k === L[j].k ? 1.6 : 1) : likeness(M[i].ds, D[j]) || (L[j].blur && alone(j) ? 1 : 0)) : 0);
     for (let i = n - 1; i >= 0; i--) for (let j = k - 1; j >= 0; j--) { const w = W(i, j); T[i][j] = Math.max(w ? T[i + 1][j + 1] + w : 0, T[i + 1][j], T[i][j + 1]); }
     const out: typeof M = []; let i = 0, j = 0;
     while (i < n || j < k) { const w = i < n && j < k ? W(i, j) : 0; if (w && Math.abs(T[i][j] - (T[i + 1][j + 1] + w)) < 1e-9) { out.push({ ...M[i], at: { ...M[i].at, [s]: L[j] }, ds: D[j] }); i++; j++; } else if (j >= k || (i < n && T[i + 1][j] >= T[i][j + 1])) out.push(M[i++]); else { out.push({ sig: S[j], at: { [s]: L[j] }, ref: L[j], ds: D[j] }); j++; } }
@@ -183,13 +188,12 @@ const DEPTH: Record<string, number> = { nose: 1.12, ear_l: 0.9, ear_r: 0.9 };
 const NICE: Record<string, string> = { arm: "arm", hand: "hand", leg: "leg", foot: "shoe" };
 const FEATURES = ["eye_l", "eye_r", "iris_l", "iris_r", "brow_l", "brow_r", "nose", "mouth"];
 const T0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
-export type DexTurn = "ball" | "smooth";
 
 const GROUPS = [["skull", "face", "noseP"], ["hb", "cap", "hf"]];
 /** which drawing of the builder a shape was made from: the front and the back are the same drawing for both sides */
 interface Src { g: string; k0?: number; k180?: number; sig: string }
 interface Built { src: Map<Id, Src>; jx: number; nodes: SceneNode[]; rig: Rig; skins: [Id, string[]][]; masked: Id[]; face: Id; textures: Record<string, Texture> }
-function build(D: DexData, cid: Id): Built { const R = side(D, cid, "R"); return D.viewsL ? joinSides(R, side(D, cid, "L")) : R; }
+function build(D: DexData, cid: Id): Built { const R = side(D, cid, "R"), out = D.viewsL ? joinSides(R, side(D, cid, "L")) : R; READ.clear(); return out; }
 /** the character turned to the right; L = only the head, turned to the left (worked out as its mirror image, joinSides puts it the right way round) */
 function side(D: DexData, cid: Id, sd: "R" | "L"): Built {
   const L9 = sd === "L", FLP: Aff = L9 ? [-1, 0, 0, 1, 2 * D.cx, 0] : I, NEAR = L9 || !D.viewsL ? "ear_l" : "ear_r", FARE = NEAR === "ear_l" ? "ear_r" : "ear_l", src = new Map<Id, Src>();
@@ -322,8 +326,8 @@ function side(D: DexData, cid: Id, sd: "R" | "L"): Built {
     else if (L === "nose_side") { const d = hAt(id, 90); if (d) { const q = bb4(d); for (const v of [0, 45, 135, 180] as Slot[]) { const f = faceD[v]; if (!f) continue; const [, x1] = reach(f, q.y0, q.y1), w = (q.x1 - q.x0) * (v === 45 || v === 135 ? 0.5 : 0.3), at = v === 0 || v === 180 ? (bb4(f).x0 + bb4(f).x1) / 2 + w / 2 : x1 - 1.2; o[v] = fitBox(d, at - w, at); } } }
     else if (L === FARE) { for (const v of [45, 90, 135] as Slot[]) { const src = hAt(id, v === 45 ? 0 : 180) ?? hAt(id, 0) ?? hAt(id, 180), back = v === 135 ? hAt("cap", 135) ?? hAt("hb", 135) ?? faceD[135] : faceD[v]; if (!src || !back) continue; const q = bb4(src), [a, b] = reach(back, q.y0, q.y1), w = (q.x1 - q.x0) * 0.45; o[v] = v === 135 ? fitBox(src, a + 1.5, a + 1.5 + w) : fitBox(src, b - 1.5 - w, b - 1.5); } }
     else if (L === "hair_cap") { const d = hAt(id, 90) ?? hAt(id, 135); if (d) for (const v of [0, 45] as Slot[]) { const h = hAt("hf", v) ?? hAt("hb", v); if (!h) continue; const H = bb4(h), W = H.x1 - H.x0, at9 = solid(h); let best: [number, number, number, number, number] | null = null;
-      for (const w of [0.3, 0.2, 0.12]) for (let i = 0; i <= 8; i++) { const a = H.x0 + W * (0.06 + 0.055 * i), b = a + W * w; let t = -Infinity, u = Infinity; for (let z = 0; z <= 8; z++) { const q = at9(a + ((b - a) * z) / 8); if (!q) { u = -Infinity; break; } t = Math.max(t, q[0]); u = Math.min(u, q[1]); } const s = Math.min(b - a, u - t - 4) - i * 0.4; if (!best || s > best[4]) best = [a + 1.5, b - 1.5, t + 2, u - 2, s]; }
-      if (best && best[3] > best[2] + 1) o[v] = fitBox(d, best[0], best[1], best[2], best[3]); } }      // (under the front hair, at the back of the head)
+      for (const w of [0.3, 0.2, 0.12, 0.08, 0.05]) for (let i = 0; i <= 8; i++) { const a = H.x0 + W * (0.06 + 0.055 * i), b = a + W * w; let t = -Infinity, u = Infinity; for (let z = 0; z <= 8; z++) { const q = at9(a + ((b - a) * z) / 8); if (!q) { u = -Infinity; break; } t = Math.max(t, q[0]); u = Math.min(u, q[1]); } const s = Math.min(b - a, u - t - 4) - i * 0.4; if (!best || s > best[4]) best = [a + 1.5, b - 1.5, t + 2, u - 2, s]; }
+      if (best && best[3] > best[2] + 0.5) o[v] = fitBox(d, best[0], best[1], best[2], best[3]); } }      // (under the front hair, at the back of the head)
     return o; };
   const longHair = (id: string): boolean => { const d = hAt(id, 45), f = faceD[45]; if (!d || !f || !hAt(id, 0) || !hAt(id, 90)) return false; const q = bb4(d), F = bb4(f); return q.y1 > F.y1 && reach(d, (F.y0 + F.y1) / 2, F.y1)[1] > (F.x0 + F.x1) / 2; };
   const irisIn: Id[] = [], inGroup = (id: string) => (D.groups ?? GROUPS).some((g) => g.includes(id));
@@ -436,14 +440,14 @@ function joinSides(R: Built, L: Built): Built {
   // the points of the turn: right half from one, left half from the other
   const root = out.get(cid)!, rg = rigOf(root)!, lh = rigOf(NL.get(cid))!.h360!, mp = (q: Id) => to.get(q) ?? q, pts = { ...rg.h360!.pts };
   for (const [k, p] of Object.entries(lh.pts)) if (+k.split(":")[0] < 0) pts[k] = { ...(p.xf ? { xf: Object.fromEntries(Object.entries(p.xf).map(([i, x]) => [mp(i), x])) } : {}), ...(p.order ? { order: Object.fromEntries(Object.entries(p.order).map(([c, o]) => [mp(c), o.map(mp)])) } : {}) };
-  out.set(cid, { ...root, extra: { ...(root.extra as object), rig: { ...rg, h360: { ...rg.h360!, pts } } } } as SceneNode);
+  out.set(cid, { ...root, extra: { ...(root.extra as object), rig: { ...rg, h360: { ...rg.h360!, pts, two: true } } } } as SceneNode);
   return { ...R, nodes: [out.get(cid)!, ...[...out.values()].filter((n) => n.id !== cid)] };
 }
 /** arms / legs bend at the elbow / knee, toes, expressions, the features end at the face's edge */
 function finish(s: Scene, cid: Id, B: Built): Scene {
-  let sc = s; for (const [gid, bl] of B.skins) if (sc.nodes[gid]) sc = setPartSkin(sc, cid, gid, true, 0.5, bl);
-  sc = setRig(sc, cid, (q) => ({ ...q, parts: q.parts.map((p) => (p.skin && B.skins.some(([g]) => g === p.node) ? { ...p, skin: { ...p.skin, ...bendPreset("elbow", p.skin.bones) } } : p)) }));
-  sc = addToeBones(applyRigs(sc), cid); sc = ensureFx(applyRigs(sc), cid).scene; sc = setMasked(sc, cid, B.masked, true, B.face); return applyRigs(sc);
+  // (everything the rig needs is set in one go: applying a rig redraws every part)
+  const root = s.nodes[cid], r0 = rigOf(root)!, parts = r0.parts.map((p) => { const bl = B.skins.find(([g]) => g === p.node)?.[1]; if (!bl || !s.nodes[p.node]) return p; return { ...p, skin: { ...(p.skin ?? {}), bones: bl, soft: 0.5, ...bendPreset("round", [...new Set([p.bone, ...bl])]), ...bendPreset("elbow", bl) } }; });
+  let sc = setRig(s, cid, (q) => ({ ...q, parts })); sc = ensureFx(addToeBones(sc, cid), cid).scene; sc = setMasked(sc, cid, B.masked, true, B.face); return readyTurn(sc, cid);
 }
 interface DexExtra { rig: Rig; dexter?: unknown }
 /** the builder's file this character was made from (to open it again), or null */
@@ -458,18 +462,7 @@ export function addDexChar(s: Scene, D: DexData, x: number, y: number): { scene:
 export function applyDexChar(s: Scene, cid: Id, D: DexData): Scene {
   const ch = s.nodes[cid], r0 = rigOf(ch); if (!ch || ch.kind !== "group" || !r0) return s; const B = build(D, cid), [root, ...rest] = B.nodes, nodes = { ...s.nodes }, keep = new Set(rest.map((n) => n.id));
   const drop = (id: Id) => { const q = nodes[id]; if (!q) return; if (q.kind === "group") q.children.forEach(drop); delete nodes[id]; }; ch.children.forEach(drop); for (const n of rest) nodes[n.id] = n; void keep;
-  const n1 = rigOf(root)!, rig: Rig = { ...n1, view: r0.view, pitch: r0.pitch, pose: r0.pose, fw: r0.fw, z: r0.z, vo: r0.vo, root: r0.root, pins: r0.pins, hx: r0.hx, hy: r0.hy, hl: r0.hl ?? n1.hl, fv: r0.fv, lip: r0.lip, sprite: r0.sprite, flip: r0.flip, turn: r0.turn, olMerge: r0.olMerge, ...(r0.ik ? { ik: r0.ik } : {}), h360: { ...n1.h360!, smooth: r0.h360?.smooth ?? n1.h360!.smooth, auto: r0.h360?.auto ?? true } };
+  const n1 = rigOf(root)!, rig: Rig = { ...n1, view: r0.view, pitch: r0.pitch, pose: r0.pose, fw: r0.fw, z: r0.z, vo: r0.vo, root: r0.root, pins: r0.pins, hx: r0.hx, hy: r0.hy, hl: r0.hl ?? n1.hl, fv: r0.fv, lip: r0.lip, sprite: r0.sprite, flip: r0.flip, turn: r0.turn, olMerge: r0.olMerge, ...(r0.ik ? { ik: r0.ik } : {}), h360: { ...n1.h360!, smooth: n1.h360!.smooth, ...(r0.h360?.fix ? { fix: r0.h360.fix } : {}) } };
   nodes[cid] = { ...ch, children: (root as SceneNode & { children: Id[] }).children, extra: { ...(ch.extra as object), rig, dexter: D.state ?? null } } as SceneNode;
-  return setDexTurn(finish({ ...s, nodes, textures: { ...(s.textures ?? {}), ...B.textures } }, cid, B), cid, dexTurn(s, cid));
-}
-// ---- how the head goes from one drawn angle to the next: on Tooner's 360 ball (as Max and Mia), or every point runs smoothly
-const headShapes = (s: Scene, cid: Id): Id[] => { const out: Id[] = [], r = rigOf(s.nodes[cid]), w = (id: Id) => { const n = s.nodes[id]; if (!n) return; if (n.kind === "shape") out.push(id); else n.children.forEach(w); }; for (const p of r?.parts ?? []) if (p.bone === "head") w(p.node); return out; };
-type DexShape = { views?: Views; turn?: string; dexs?: 1 };
-export const dexTurn = (s: Scene, cid: Id): DexTurn => (headShapes(s, cid).some((id) => (s.nodes[id].extra as DexShape | undefined)?.dexs) ? "smooth" : "ball");
-export function setDexTurn(s: Scene, cid: Id, t: DexTurn): Scene {      // (dexs marks the features that were on the ball, to put them back)
-  if (dexTurn(s, cid) === t) return s; const nodes = { ...s.nodes };
-  for (const id of headShapes(s, cid)) { const n = nodes[id], ex = (n.extra ?? {}) as DexShape; if (!ex.views) continue;
-    if (t === "smooth" && !ex.turn && n.name !== "Head ball") nodes[id] = { ...n, extra: { ...ex, turn: "smooth", dexs: 1 } } as SceneNode;
-    else if (t === "ball" && ex.dexs) { const { turn: _t, dexs: _d, ...rest } = ex; void _t; void _d; nodes[id] = { ...n, extra: rest } as SceneNode; } }
-  return applyRigs({ ...s, nodes });
+  const out = finish({ ...s, nodes, textures: { ...(s.textures ?? {}), ...B.textures } }, cid, B), pit = r0.h360?.pit; return pit ? applyRigs(setPitch(out, cid, pit[0], pit[1])) : out;
 }

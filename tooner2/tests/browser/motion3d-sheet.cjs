@@ -17,7 +17,7 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.env.OUT |
   const box = await p.locator(".t2-viewport").boundingBox();
   const spec = { items, motion: MOTION, frames: 76, cx: 210 + 3 * 250, cy: 545, zoom: Math.min(box.width / 1820, box.height / 1080) };
   const len = await p.evaluate(async (spec) => {
-    const [doc, anim, rig, ci, sp, ch, sample, libm, geom, ed, m3] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/src/core/charImport.ts", "/src/core/stickPerson.ts", "/src/modes/character.tsx", "/src/data/baseCharacter.ts", "/src/data/stickrigLib.json?import", "/src/core/geom.ts", "/src/ui/charEditor.tsx", "/src/core/motion3d.ts"].map((u) => import(u)));
+    const [doc, anim, rig, ci, sp, ch, sample, libm, geom, ed, m3] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/src/core/charImport.ts", "/src/core/stickPerson.ts", "/src/modes/character.tsx", "/tests/fixtures/baseCharacter.ts", "/src/data/stickrigLib.json?import", "/src/core/geom.ts", "/src/ui/charEditor.tsx", "/src/core/motion3d.ts"].map((u) => import(u)));
     const lib = libm.default ?? libm, A = lib.anims.find((q) => q.id === spec.motion);
     let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: spec.frames } };
     const mk = (id, x, y, rx, ry, c) => ({ id, kind: "shape", name: id.replace(/\d+$/, ""), parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx, ry }, fill: { type: "solid", color: c }, stroke: { color: "#2a2a30", width: 3 } });

@@ -15,7 +15,7 @@ const URL = process.env.URL || "http://localhost:5200/", OUT = process.env.OUT |
   const ids = process.env.MOTIONS ? process.env.MOTIONS.split(",") : await p.evaluate(async () => (await import("/src/data/tooner3d.ts")).TOONER3D.map((a) => a.id));
   for (const mid of ids) {
     const info = await p.evaluate(async ({ mid, SKEL }) => {
-      const [doc, anim, rig, ex, m3, l3, sv, mp, hit] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/src/modes/charExamples.ts", "/src/core/motion3d.ts", "/src/core/lib3d.ts", "/src/core/skelVariants.ts", "/src/ui/motion3dPanel.tsx", "/src/ui/hit.ts"].map((u) => import(u)));
+      const [doc, anim, rig, ex, m3, l3, sv, mp, hit] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/rig.ts", "/tests/fixtures/charExamples.ts", "/src/core/motion3d.ts", "/src/core/lib3d.ts", "/src/core/skelVariants.ts", "/src/ui/motion3dPanel.tsx", "/src/ui/hit.ts"].map((u) => import(u)));
       const L3 = l3.toLib3D((await mp.loadLib()).lib), A = L3.anims.find((q) => q.id === mid);
       const projs = [0, 45, 90, 135, 180], G = 120;
       const moments = SKEL ? [Math.round(A.len * 0.5)] : (A.loop ? [0, 0.25, 0.5, 0.75] : [0, 1 / 3, 2 / 3, 1]).map((u) => Math.round(A.len * u));

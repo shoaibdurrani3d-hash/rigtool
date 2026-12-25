@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  const id = await S(async () => { const ex = await import("/src/modes/charExamples.ts"), r = ex.exampleDoc(ex.CHAR_EXAMPLES.find((q) => q.id === "lipstr")), a = window.__t2.useApp.getState();
+  const id = await S(async () => { const ex = await import("/tests/fixtures/charExamples.ts"), r = ex.exampleDoc(ex.CHAR_EXAMPLES.find((q) => q.id === "lipstr")), a = window.__t2.useApp.getState();
     a.loadDoc({ ...a.doc, scene: r.doc.scene }); window.__t2.useApp.getState().select([r.select]); return r.select; });
   await wait(300);
   const keys = () => S(async (c) => { const L = await import("/src/core/lips.ts"); return (window.__t2.useApp.getState().doc.scene.anim.tracks[c]["rig.lip"] || []).map((k) => ({ f: k.f, i: L.lipIndex(k.v), pct: L.lipStrength(k.v) })); }, id);

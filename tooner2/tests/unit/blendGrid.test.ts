@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
 import { newDoc } from "../../src/core/doc";
-import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
+import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
 import { applyPose, getProp } from "../../src/core/anim";
 import { poseBones, rigOf, setRig, viewSide } from "../../src/core/rig";

@@ -6,7 +6,7 @@ import { applyPose, autoKey, getProp, newAnim, poseNode } from "../../src/core/a
 import { applyMotion3D, M3_DEFAULT, type M3Opts } from "../../src/core/motion3d";
 import { toLib3D } from "../../src/core/lib3d";
 import type { MotionLib } from "../../src/core/motionLib";
-import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { addLayeredCharacter, CHAR_EXAMPLES } from "../fixtures/charExamples";
 import { breakMClip, edgeMClip, FIX, fixFrames, mclipsOf, mend, putMClips, setMClip } from "../../src/core/motionClips";
 import { alignClips, bakeMClip, collectMClips, flattenMClip, settleClips } from "../../src/core/motionClipOps";
 import { rigOf, setRigProp } from "../../src/core/rig";

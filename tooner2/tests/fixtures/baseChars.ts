@@ -9,19 +9,19 @@
 //    (left turns = the right ones mirrored), the face features (eyes, irises, brows, blush, mouth) are layers drawn once from the front,
 //    moved / squeezed / hidden per angle exactly where the model has them; expressions (core/faceSetup.ts) made on them (blink, look,
 //    brows, mouth shapes - the lip-sync mouths are Ben's set, fitted to the mouth).
-import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { addNodes, emptyScene, subtree, uid } from "../core/doc";
-import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { geomToPaths, parseD, toD } from "../core/paths";
-import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../core/rig";
-import type { HPoint, HXf, Head360 } from "../core/head360";
-import { bendPreset } from "../core/bend";
-import { ensureFx } from "../core/faceSetup";
-import { setMasked } from "../core/headLayers";
-import { setBoneHand, setBoneHandOpts } from "../core/spriteEls";
-import { addToeBones } from "../core/toes";
-import { importCharacter } from "./character";
-import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
+import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../../src/core/types";
+import { addNodes, emptyScene, subtree, uid } from "../../src/core/doc";
+import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../../src/core/geom";
+import { geomToPaths, parseD, toD } from "../../src/core/paths";
+import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../../src/core/rig";
+import type { HPoint, HXf, Head360 } from "../../src/core/head360";
+import { bendPreset } from "../../src/core/bend";
+import { ensureFx } from "../../src/core/faceSetup";
+import { setMasked } from "../../src/core/headLayers";
+import { setBoneHand, setBoneHandOpts } from "../../src/core/spriteEls";
+import { addToeBones } from "../../src/core/toes";
+import { importCharacter } from "../../src/modes/character";
+import { LAYERED_CHARACTER_SVG } from "./layeredCharacter";
 
 interface Sh { n: string; d: string; f: string; s: string | null; r: number }
 // a colour region in every view: the same number of points in each (it morphs as the character turns); null = not seen from there
@@ -40,7 +40,7 @@ export const BASE_CHARS: { id: BaseCharId; name: string; tip: string }[] = [
 const cache = new Map<BaseCharId, BaseCharData>();
 export async function loadBaseChar(which: BaseCharId): Promise<BaseCharData> {
   let d = cache.get(which);
-  if (!d) { const m = which === "max" ? await import("../data/chars/max.json") : await import("../data/chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
+  if (!d) { const m = which === "max" ? await import("./chars/max.json") : await import("./chars/mia.json"); d = ((m as { default?: unknown }).default ?? m) as BaseCharData; cache.set(which, d); }
   return d;
 }
 

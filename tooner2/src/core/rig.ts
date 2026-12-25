@@ -731,7 +731,7 @@ const DERIVED = new WeakSet<object>();      // geometries applyRigs produced (an
 const LEFTV = new WeakMap<object, { r: Views | undefined; t: Views }>();
 const leftViews = (d: ShapeDraw): Views => { const c = LEFTV.get(d.viewsL!); if (c && c.r === d.views) return c.t; const t: Views = { ...d.views, ...d.viewsL }; LEFTV.set(d.viewsL!, { r: d.views, t }); return t; };
 /** has drawings of its own for the left side (nothing of it is mirrored) */
-export const ownLeft = (d: ShapeDraw | null | undefined): boolean => !!d?.noMirror && !!d.viewsL && Object.keys(d.viewsL).length > 0;
+export const ownLeft = (d: ShapeDraw | null | undefined): boolean => { const v = d?.noMirror ? d.viewsL : undefined; return !!v && (0 in v || 45 in v || 90 in v || 135 in v || 180 in v); };
 // a shape's drawing at view a, shape-set value sv, side (left = own left drawings when it has them)
 export function drawingAt(d: ShapeDraw, a: number, sv = 0, left = false, auto = false): Geom | null | undefined {
   const tab = (i: number): Views | undefined => { if (i <= 0) { if (left && d.noMirror && d.viewsL && SLOTS.some((q) => q in d.viewsL!)) return leftViews(d); return d.views; } return d.sets?.[i - 1] ?? d.views; };
@@ -916,7 +916,10 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     // head keeps its front drawing and the 360 head moves the features (rig.hx = the head's own turn on top); past it the back view
     // (a Full 360 head draws the back too; extra.h3only: 1 = a layer shown only while the 360 head draws, 2 = only while the face is toward us)
     const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3o9 = !!rig0.h360?.over, h3f = !!he && (he.a <= (h3o9 ? 112.5 : 90) || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
-    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror ? -1 : 1) * he!.a) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
+    // two = a head with its own drawings for both sides (never a mirror picture): in a body turned left (drawn mirrored) it is put on the right
+    // way round and turned as it is seen, so face, parting and light stay on their side when the body crosses the front
+    const two9 = mirror && h3f && !!rig0.headViews && !!rig0.h360?.two;
+    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror !== two9 ? -1 : 1) * he!.a) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     const EP = elPlan(rig0, rig, a, get);      // 3D-7 sprite keys / Hands Facing / Auto Hand Flip
@@ -926,6 +929,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const pb = partBind(rig, p); let m = affMul(bm, pb);
       if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
+      if (two9 && p.bone === hb!.id) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
       if (p.adj) m = affMul(m, p.adj); { const k = paAff(rig0.pa, p.node); if (k) m = affMul(m, k); }      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
       partM.set(p.node, m); const t = decompose(m);
@@ -991,7 +995,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
       }
       const swo: { A?: Aff; W?: H360Warp } = {}, sw = !auto && plan && !sv && d.views && !(left && d.noMirror && d.viewsL) ? switchedGeom(d.views, pa.a, Ln, plan, swo, ballOf(nid)) : undefined;      // Phase 0.7: switch, not melt (0.8: turned on the ball)
-      const seen = left && ownLeft(d) ? d.seenL ?? (d.seen && SLOTS) : d.seen, aa = Math.abs(pa.a), sp9 = left && ownLeft(d) ? d.spanL ?? d.span : d.span, off = (!!sp9 && (aa < sp9[0] || aa >= sp9[1])) || !!seen && !seen.includes(SLOTS[Math.max(0, Math.min(4, Math.ceil(Math.abs(pa.a) / 45 - 0.5 - 1e-12)))]);
+      const seen = left && ownLeft(d) ? d.seenL ?? (d.seen && SLOTS) : d.seen, aa = Math.abs(pa.a), sp9 = left && ownLeft(d) ? d.spanL ?? d.span : d.span, off = (!!sp9 && (aa <= sp9[0] || aa > sp9[1])) || !!seen && !seen.includes(SLOTS[Math.max(0, Math.min(4, Math.ceil(Math.abs(pa.a) / 45 - 0.5 - 1e-12)))]);
       const g = off ? null : auto ? autoG : sw !== undefined ? sw : drawingAt(d, pa.a, sv, left, rig.morph !== "swap");      // drawings with different points: auto morph (unless the character is set to swap)
       if (g === undefined) return;
       if (g === null) { if (n.visible) put({ ...n, visible: false }); setBallW(nid, undefined); return; }
@@ -1097,6 +1101,10 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const g2 = get(c) as typeof pn; if (kids !== g2.children && kids.length !== g2.children.length) put({ ...g2, children: kids });
       return true;
     };
+    if (rig0.h360?.two) for (const p of rig.parts) {      // the light stays on its side of the picture when the body is drawn mirrored: its colour run goes the other way (extra.lm); the soft shade stays by itself
+      if (p.bone === hb?.id) continue; const w = (q: Id) => { const n = get(q); if (!n) return; if (n.kind === "group") { n.children.forEach(w); return; } if (n.kind !== "shape") return;
+        const f = n.fill, { lm, ...rest } = (n.extra ?? {}) as { lm?: 1 }; if (f?.type !== "linear" || f.y0 !== f.y1 || !!lm === mirror) return;
+        put({ ...n, fill: { ...f, x0: f.x1, x1: f.x0 }, extra: mirror ? { ...rest, lm: 1 } : rest } as never); }; w(p.node); }
     for (const c of ch.children) {
       const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
       if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }

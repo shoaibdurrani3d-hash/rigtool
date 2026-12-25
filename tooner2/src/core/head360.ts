@@ -29,7 +29,17 @@ export interface QuickSet { r: number; u: number; l: number; d: number; mask: bo
 // smooth = Smooth Mode: the degrees over which two drawings of an element blend where one changes into the next (0 = a hard swap)
 export type FaceTurn = "ball" | "sprite" | "fixed";
 export interface FaceEl { r?: string; d?: number; t?: FaceTurn }
-export interface Head360 { over?: number;      /* how far past the last pad column the turn goes on (a head with a drawn back keeps turning until the back takes over) */ layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
+/** Your own changes at the points of the 360 Turn window (ui/turnWindow.tsx), on top of the drawn or generated turn: by layer NAME, moves in
+ *  head widths, on the grid of its own layout (Quick / 9 / 25 = up to the biggest angles, Full 360 = all the way round). */
+export interface TurnFix { layout: HLayout; quick: QuickSet; pts: Record<string, HPoint>; grid?: Record<string, HGrid>; mask?: Record<string, boolean>; ed?: Record<string, string[]>; take?: { fps: number; hx: number[]; hy: number[] }; ball?: boolean }
+/** a place on the head turn (90 deg = 1) on the grid of the changes */
+export function fixPlace(f: TurnFix, hx: number, hy: number): [number, number] {
+  const x = ((((hx + 2) % 4) + 4) % 4) - 2, y = Math.max(-1, Math.min(1, hy)); if (f.layout === "full") return [Math.abs(hx) === 2 ? hx : x, y];
+  return [Math.max(-1, Math.min(1, (x * 90) / Math.max(1, x >= 0 ? f.quick.r : f.quick.l))), y];
+}
+/** ... and back: a place on the pad -> the head turn */
+export const padToTurn = (f: TurnFix, x: number): number => (f.layout === "full" ? x : (x * Math.max(1, x >= 0 ? f.quick.r : f.quick.l)) / 90);
+export interface Head360 { two?: boolean;      /* its own drawings for both sides: never mirrored, also not in a body turned left */ pit?: [number, number];      /* how far it looks up / down (degrees) */ fix?: TurnFix; sets?: Record<string, Id[]>; fw?: number;      /* sets = the layers a name stands for (an eye = its white, lids and iris), fw = the head's width */ over?: number;      /* how far past the last pad column the turn goes on (a head with a drawn back keeps turning until the back takes over) */ layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
 export const QUICK_DEFAULT: QuickSet = { r: 40, u: 30, l: 40, d: 15, mask: true, layer: true, hair: true };
 // the ball model: a cartoon face is flatter than a ball - the slide round it is 0.8 of a ball's (up / down 0.5: with 0.8 the eyes went
 // under the bangs at Up 30 on the owner's base character)
@@ -262,7 +272,7 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
   // a node's space -> the head frame (as drawn); null = not in the head
   const toHead = (id: Id | null | undefined, d = 0): Aff | null => { if (!id || d > 12) return null; if (id === h.frame) return [1, 0, 0, 1, 0, 0]; if (id === charId) return Ai; const n = get(id); if (!n) return null; const up = toHead(n.parent, d + 1); return up ? affMul(up, affOf(baseT(n))) : null; };
   const frameOf = (n: SceneNode): Aff | null => toHead(n.parent);
-  const xfs = new Set([...xfLayers(h), ...(ex ? ex.xf.keys() : [])]), dvs = new Set([...dvLayers(h), ...(ex ? ex.bends.keys() : [])]), sprs = new Set([...sprLayers(h), ...(ex ? ex.spr.keys() : [])]), ords = orderContainers(h), hDv = new Set(dvLayers(h));
+  const fix = h.fix && h.sets ? fixOf(get, charId, h, hx, hy, frameOf, baseT) : null, xfs = new Set([...xfLayers(h), ...(ex ? ex.xf.keys() : []), ...(fix ? fix.M.keys() : [])]), dvs = new Set([...dvLayers(h), ...(ex ? ex.bends.keys() : []), ...(fix ? fix.B.keys() : [])]), sprs = new Set([...sprLayers(h), ...(ex ? ex.spr.keys() : [])]), ords = orderContainers(h), hDv = new Set(dvLayers(h));
   // Wrap hair: the head turn's angles (the quick maxima; past the profile it holds) and the face's ball in the head's space
   const q = h.quick, wrapIds = new Set((h.wrap?.layers ?? []).filter((id) => get(id)));
   // Phase 0.8 Auto turn on a ball: the turn's angles at any pad place (Full 360: ±1 = the profile, ±2 = the back; else ±1 = the Quick
@@ -312,6 +322,7 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
     const bw = x1 - x0 || 1, bh = y1 - y0 || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     if (hDv.has(id)) { const D = dvAt(h, id, hx, hy), g = gridOf(h, id); if (D.some((q) => Math.abs(q) > 1e-9)) hB.set(id, { t: "lat", x0, y0, bw, bh, g, D: [...D] }); }
+    const fb = fix?.B.get(id); if (fb) hB.set(id, fb);
     const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, { t: "exp", cx, cy, bw, bh, eb: eb.map((q) => ({ w: q.w, area: q.area, dv32: Array.from(q.dv32) })) });
   }
   const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...wB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
@@ -357,26 +368,79 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
       const F0 = frameOf(n), b0 = F0 && boxInParent(get, n, base);
       if (F0 && b0) { const [qx, qy] = affApply(F0, (b0.x0 + b0.x1) / 2, (b0.y0 + b0.y1) / 2), B = ball, r = h.el?.[id]?.r, k = ballXf((qx - B.cx) / B.R, (qy - B.cy) / B.Ry, elDepth(h, id), yaw, pitch, r !== "nose" && r !== "ear"); o = sumF(o, { x: k.dx * B.R, y: k.dy * B.Ry, r: 0, sx: k.sx, sy: k.sy, h: k.hide ? 1 : 0 }); }
     }
-    const fade = fading.includes(id) ? 1 - fadeB : 1;
-    if (isZero(o) && isZero(oe) && fade >= 1) { if (e3?.h3) { const { h3: _h, ...rest } = e3; void _h; put({ ...n, t: base, opacity: baseO, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
+    const fade = fading.includes(id) ? 1 - fadeB : 1, fm = fix?.M.get(id);
+    if (isZero(o) && isZero(oe) && fade >= 1 && !fm) { if (e3?.h3) { const { h3: _h, ...rest } = e3; void _h; put({ ...n, t: base, opacity: baseO, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
     const F = frameOf(n); if (!F) continue;
     const b = boxInParent(get, n, base); if (!b) continue;
     const [px, py] = affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);      // the pivot: the layer's centre (in the head's space)
-    const O = affMul(xfAff(o, px, py), xfAff(oe, px, py));
-    const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = o.h >= 0.5 ? 0 : baseO * fade;      // hide switches (half way between the points), never a see-through fade (Ben's fringe was half transparent at 3/4)
+    const O0 = affMul(xfAff(o, px, py), xfAff(oe, px, py)), O = fm ? affMul(fm.M, O0) : O0;
+    const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = o.h >= 0.5 || fm?.hide ? 0 : baseO * fade;      // hide switches (half way between the points), never a see-through fade (Ben's fringe was half transparent at 3/4)
     if (sameT(t, n.t) && near(op, n.opacity) && e3?.h3) continue;      // (fade: the back hair coming over the face, Phase 0.8)
     put({ ...n, t, opacity: op, extra: { ...(e3 ?? {}), h3: { t: base, at: t, o: baseO } } as never });
   }
   // layer order inside head parts (the character's own children: applyRigs orders them with headPartOrder)
-  for (const c of new Set([...ords, ...(h.auto ? [h.frame] : [])])) {
+  for (const c of new Set([...ords, ...(h.auto || fix?.order ? [h.frame] : [])])) {
     if (c === charId) continue;
     const g = get(c); if (!g || g.kind !== "group") continue;
     const ex = g.extra as { h3o?: { base: Id[]; at: Id[] } } | undefined, same = (a: Id[], b: Id[] | undefined) => !!b && a.length === b.length && a.every((q, i) => q === b[i]);
-    const base = ex?.h3o && same(g.children, ex.h3o.at) ? ex.h3o.base : g.children, want = orderAt(h, c, hx, hy) ?? (c === h.frame && backHair.length && behind ? [...base.filter((q) => !backHair.includes(q)), ...backHair] : null);
+    const base = ex?.h3o && same(g.children, ex.h3o.at) ? ex.h3o.base : g.children, want0 = orderAt(h, c, hx, hy) ?? (c === h.frame && backHair.length && behind ? [...base.filter((q) => !backHair.includes(q)), ...backHair] : null), want = c === h.frame && fix?.order ? fixOrder(get, h, refillOrder(base, want0 ?? base), fix.order, fix.was ?? fix.order) : want0;
     if (!want) { if (ex?.h3o) { const { h3o: _o, ...rest } = ex; void _o; put({ ...g, children: base, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
     const next = refillOrder(base, want); if (same(next, g.children) && ex?.h3o) continue;
     put({ ...g, children: next, extra: { ...(ex ?? {}), h3o: { base, at: next } } as never });
   }
+}
+/** the head's layers in the order you set at a point */
+function fixOrder(get: (id: Id) => SceneNode | undefined, h: Head360, now: Id[], names: string[], was: string[]): Id[] {
+  // only the names you moved change their place (`was` = the order at that point before): a name's shown layer goes, with its line, right in
+  // front of the layer it was put on; layers of the same name that lie elsewhere on purpose (a far ear's line, a nose's line) stay there
+  const own = new Map<Id, string>(); for (const [n, ids] of Object.entries(h.sets ?? {})) for (const id of ids) own.set(id, n);
+  const at = new Map(was.map((n, i) => [n, i])), seq = names.filter((n) => at.has(n)), best: number[] = [], prev: number[] = [];
+  seq.forEach((n, i) => { best[i] = 1; prev[i] = -1; for (let j = 0; j < i; j++) if (at.get(seq[j])! < at.get(n)! && best[j] + 1 > best[i]) { best[i] = best[j] + 1; prev[i] = j; } });
+  let e = best.reduce((a, b, i) => (b > (best[a] ?? 0) ? i : a), 0); const stay = new Set<string>(); while (e >= 0 && seq.length) { stay.add(seq[e]); e = prev[e]; }
+  let out = [...now]; const top = (n: string) => topLayer(get, out, own, n);
+  for (let i = 0; i < seq.length; i++) { const n = seq[i]; if (stay.has(n)) continue; const t = top(n); if (!t) continue; const nm = (get(t)?.name ?? "") + "_line", mine = out.filter((q) => q === t || (own.get(q) === n && get(q)?.name === nm)); if (mine[mine.length - 1] !== t) mine.push(...mine.splice(mine.indexOf(t), 1));
+    const rest = out.filter((q) => !mine.includes(q)); let p = i - 1; while (p >= 0 && !top(seq[p])) p--;
+    const under = p >= 0 ? topLayer(get, rest, own, seq[p]) : null, over = seq.slice(i + 1).map((q) => rest.find((c) => own.get(c) === q)).find((q) => !!q);
+    const k = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : 0; out = [...rest.slice(0, k), ...mine, ...rest.slice(k)]; stay.add(n); }
+  return out;
+}
+/** the frontmost shown layer of a name in this list (else its frontmost one): what "Nose" or "Ear L" is at this angle */
+function topLayer(get: (id: Id) => SceneNode | undefined, list: Id[], own: Map<Id, string>, n: string): Id | null {
+  const shown = (q: SceneNode | undefined, d = 0): boolean => !!q && q.visible && d < 12 && (q.kind !== "group" || q.children.some((c) => shown(get(c), d + 1))); let any: Id | null = null;
+  for (let i = list.length - 1; i >= 0; i--) { if (own.get(list[i]) !== n || /_line$/.test(get(list[i])?.name ?? "")) continue; if (shown(get(list[i]))) return list[i]; any ??= list[i]; } return any;
+}
+/** the names in the order they lie now, back to front */
+export function nameOrder(get: (id: Id) => SceneNode | undefined, h: Head360, list: Id[]): string[] {
+  const own = new Map<Id, string>(); for (const [n, ids] of Object.entries(h.sets ?? {})) for (const id of ids) own.set(id, n);
+  return Object.keys(h.sets ?? {}).map((n) => { const t = topLayer(get, list, own, n); return [n, t ? list.indexOf(t) : -1] as const; }).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
+}
+/** the box a name's layers fill at this turn, in the head's space (as drawn: without your changes) */
+export function setBox(get: (id: Id) => SceneNode | undefined, ids: Id[], frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): { x0: number; y0: number; x1: number; y1: number } | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of ids) { const n = get(id); if (!n || !n.visible || /_line$/.test(n.name)) continue; const rest = n.kind === "group" ? n.children.map((c) => get(c)).find((c) => c?.name === "Neutral") : undefined;      // (a mouth: its shape at rest, so the box stays the same while it speaks)
+    const F0 = frameOf(n), F = F0 && rest ? affMul(F0, affOf(baseT(n))) : F0, b = F && boxInParent(get, rest ?? n, rest ? rest.t : baseT(n)); if (!F || !b) continue; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }
+  return x1 > x0 ? { x0, y0, x1, y1 } : null;
+}
+/** every name's box at this turn (the head's space, as drawn), and that space on the character */
+export function headBoxes(s: { nodes: Record<Id, SceneNode> }, charId: Id, h: Head360): Record<string, { x0: number; y0: number; x1: number; y1: number }> {
+  const get = (q: Id) => s.nodes[q], H = get(h.frame); if (!H) return {}; const Ai = affInv(affOf(H.t)), bt = (n: SceneNode): Transform => { if (n.parent === charId) return n.t; const e = (n.extra as { h3?: H3 } | undefined)?.h3; return e && sameT(n.t, e.at) ? e.t : n.t; };
+  const up = (id: Id | null | undefined, d = 0): Aff | null => { if (!id || d > 12) return null; if (id === h.frame) return [1, 0, 0, 1, 0, 0]; if (id === charId) return Ai; const n = get(id); if (!n) return null; const u = up(n.parent, d + 1); return u ? affMul(u, affOf(bt(n))) : null; };
+  const out: ReturnType<typeof headBoxes> = {}; for (const [n, ids] of Object.entries(h.sets ?? {})) { const b = setBox(get, ids, (q) => up(q.parent), bt); if (b) out[n] = b; } return out;
+}
+headBoxes.space = (s: { nodes: Record<Id, SceneNode> }, h: Head360): Aff => affOf(s.nodes[h.frame]!.t);
+export interface FixAt { M: Map<Id, { M: Aff; hide: boolean }>; B: Map<Id, BendD>; order: string[] | null; was?: string[] }
+function fixOf(get: (id: Id) => SceneNode | undefined, _charId: Id, h: Head360, hx: number, hy: number, frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): FixAt {
+  const f = h.fix!, H: Head360 = { layout: f.layout, frame: h.frame, pts: f.pts, grid: f.grid }, [x, y] = fixPlace(f, hx, hy), W = h.fw ?? 1, out: FixAt = { M: new Map(), B: new Map(), order: null };
+  const xf = new Set(xfLayers(H)), dv = new Set(dvLayers(H));
+  for (const n of new Set([...xf, ...dv])) {
+    const ids = (h.sets?.[n] ?? []).filter((q) => get(q)); if (!ids.length) continue; const o0 = xf.has(n) ? xfAt(H, n, x, y) : ZERO, o = { ...o0, x: o0.x * W, y: o0.y * W }, D = dv.has(n) ? dvAt(H, n, x, y) : [], bent = D.some((q) => Math.abs(q) > 1e-9);
+    if (isZero(o) && !bent) continue; const b = setBox(get, ids, frameOf, baseT); if (!b) continue;
+    if (!isZero(o)) { const M = xfAff(o, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); for (const id of ids) out.M.set(id, { M, hide: o.h >= 0.5 }); }
+    if (bent) for (const id of ids) out.B.set(id, { t: "lat", x0: b.x0, y0: b.y0, bw: b.x1 - b.x0 || 1, bh: b.y1 - b.y0 || 1, g: gridOf(H, n), D: [...D] });
+  }
+  // the order: the nearest point of the grid, if you changed it there
+  if (Object.values(f.pts).some((p) => p.order?.head)) { let k = "", d = Infinity; for (const [a, b] of padPoints(f.layout)) { const q = Math.hypot(a - x, b - y); if (q < d - 1e-6) { d = q; k = pkey(a, b); } } out.order = f.pts[k]?.order?.head ?? null; out.was = f.pts[k]?.order?.was; }
+  return out;
 }
 // the head parts' order among the character's children at this head turn (the others keep their places)
 export function headPartOrder(h: Head360, charId: Id, kids: Id[], hx: number, hy: number): Id[] { const want = orderAt(h, charId, hx, hy); return want ? refillOrder(kids, want) : kids; }

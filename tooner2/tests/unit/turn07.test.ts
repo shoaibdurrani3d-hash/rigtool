@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
-import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
+import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
 import { newDoc, subtree } from "../../src/core/doc";
 import { drawOf, rigOf, setRig, turnMode, type Views } from "../../src/core/rig";
 import { dropFalseHandEdits } from "../../src/core/rigEdit";

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { applyPose, newAnim } from "../../src/core/anim";
 import { applyRigs, getRigProp, hfFace, hfFlip, rigKeyProps, rigOf, setRig } from "../../src/core/rig";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import { BH_GESTURES, curlsOf, drawBoneHand, gestureOfName, lerpCurls, nearestGesture } from "../../src/core/boneHand";
 import * as SE from "../../src/core/spriteEls";
 import type { Scene } from "../../src/core/types";

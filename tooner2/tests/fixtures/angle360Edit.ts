@@ -1,12 +1,12 @@
 // 3D-A edits on the scene (the 360 Angle Creator window and its canvas tool use these; every one returns a new scene)
-import type { Geom, Id, Scene, SceneNode } from "./types";
-import { affApply, geomBox } from "./geom";
-import { geomToPaths, mapPaths, toD } from "./paths";
-import { applyRigs, boneFacing, nearestSlot, poseBones, rigOf, setRig, viewSide, withPins, viewRig, type Rig } from "./rig";
-import { adoptStrokes } from "./charViews";
-import { resampleDv, type HGrid, type HXf } from "./head360";
-import { akey, aparse, averageOf, colsOf, dOf, gridOfPad, mirrorDv, mirrorXf, morphD, newPad, rowOf, rowsOf, setPoint, zone, type A3Ed, type ALayout, type AMethod, type APad, type APoint, type ShapeA3 } from "./angle360";
-import { isSpriteSlot } from "./sprites";
+import type { Geom, Id, Scene, SceneNode } from "../../src/core/types";
+import { affApply, geomBox } from "../../src/core/geom";
+import { geomToPaths, mapPaths, toD } from "../../src/core/paths";
+import { applyRigs, boneFacing, nearestSlot, poseBones, rigOf, setRig, viewSide, withPins, viewRig, type Rig } from "../../src/core/rig";
+import { adoptStrokes } from "../../src/core/charViews";
+import { resampleDv, type HGrid, type HXf } from "../../src/core/head360";
+import { akey, aparse, averageOf, colsOf, dOf, gridOfPad, mirrorDv, mirrorXf, morphD, newPad, rowOf, rowsOf, setPoint, zone, type A3Ed, type ALayout, type AMethod, type APad, type APoint, type ShapeA3 } from "../../src/core/angle360";
+import { isSpriteSlot } from "../../src/core/sprites";
 
 type Shape = SceneNode & { kind: "shape" };
 type SEx = ShapeA3 & { a3e?: Record<string, 1>; a3g?: { geom: Geom; d: string; vis?: boolean }; views?: unknown };

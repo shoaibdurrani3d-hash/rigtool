@@ -1,4 +1,4 @@
-// UI5 (owner mockup 2026-12-20): Character mode's one row of steps - Create › Face › Body › 360 Views › Rig › 3D Motion - plus
+// UI5 (owner mockup 2026-12-20): Character mode's one row of steps - Create › Face › Body › 360 Turn › Rig › 3D Motion - plus
 // "Edits go to: Setup (base) | Animate (keys)" and "View 2D | 3D". Each step = the canvas mode + the tool / window it needs.
 //   Setup / Animate is today's Auto-key switch (Animate = every character value you change gets a key at the playhead; Setup = no new
 //   keys, only values that already have keys keep keying). The full base / keys split is Phase 0.5.
@@ -10,13 +10,14 @@ import { useBones } from "./boneTool";
 import { layoutOf, useWM, wm } from "./editorWindows";
 import { GuideButton } from "./guideView";
 import { toggleOrbit, useOrbit } from "./orbit3d";
+import { openTurn } from "./turnWindow";
 
 export type Step = "create" | "face" | "body" | "views" | "rig" | "motion";
-export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; win?: string; dock?: "left" | "right"; tip: string }[] = [
+export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; win?: string; dock?: "left" | "right"; open?: () => void; tip: string }[] = [
   { id: "create", label: "Create", mode: "object", tool: "select", tip: "Make or open a character, size, opacity, props (the whole character)" },
-  { id: "face", label: "Face", mode: "face", tip: "The face: face rig, head from your own layers, 360 Head, facial setup" },
+  { id: "face", label: "Face", mode: "face", tip: "The face: Face Creator, face rig, head from your own layers, facial setup" },
   { id: "body", label: "Body", mode: "edit", tip: "One part at a time: its points, colours, details (the other parts fade)" },
-  { id: "views", label: "360 Views", mode: "pose", tool: "a360", dock: "left", tip: "360 Angle Creator: each part's drawing per angle" },
+  { id: "views", label: "360 Turn", mode: "object", tool: "select", open: () => { openTurn(); }, tip: "How the head turns: Quick, 9, 25 points or all the way round; fix any part at any angle, preview and record" },
   { id: "rig", label: "Rig", mode: "pose", tool: "bones", tip: "Bones, IK handles, keys, the pose & animation library" },
   { id: "motion", label: "3D Motion", mode: "pose", tool: "bones", win: "m3d", dock: "right", tip: "Import 3D Motion: 3D motions on the character" },
 ];
@@ -32,10 +33,11 @@ export function stepNow(step: Step | null, m: CharMode): Step {
 export function goStep(id: Step) {
   const s = STEPS.find((q) => q.id === id)!; useStep.setState({ step: id }); try { localStorage.setItem(LS, id); } catch { /* fine */ }
   const L = layoutOf("character");      // the window another step opened closes (no windows left over from the step before)
-  for (const w of ["a360", "m3d"]) if (w !== s.win && w !== s.tool && L.wins[w]?.open) wm.close(w);
+  for (const w of ["m3d"]) if (w !== s.win && w !== s.tool && L.wins[w]?.open) wm.close(w);
   setCharMode(s.mode);
   if (s.tool && useApp.getState().tool !== s.tool) useApp.getState().setTool(s.tool);
   if (s.win) wm.open(s.win);
+  s.open?.();
   const ed = s.win ?? s.tool;      // the step's window sits in the side bar (left = the step's panel, right = beside Layers), not floating
   if (s.dock && ed) requestAnimationFrame(() => wm.dock(ed, s.dock!));
 }

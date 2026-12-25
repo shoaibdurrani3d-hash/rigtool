@@ -187,9 +187,8 @@ function charBase(who: "base" | "stick"): Promise<{ s: Scene; id: string }> {
   let p = charCache.get(who);
   if (!p) { p = (async () => {
     if (who === "stick") { const { addStickPerson } = await import("../core/stickPerson"); const r = addStickPerson(emptyScene(), 0, 0); return { s: r.scene, id: r.id }; }
-    const [{ importCharacter }, { autoFitPerson }, { attachRest }, { BASE_CHARACTER_SVG }] = await Promise.all([import("../modes/character"), import("./charEditor"), import("../core/charImport"), import("../data/baseCharacter")]);
-    const r = importCharacter(emptyScene(), BASE_CHARACTER_SVG, "biped"); if (!r.id) throw new Error("base character");
-    return { s: attachRest(autoFitPerson(r.scene, r.id), r.id).scene, id: r.id };
+    const [{ makeReady }, { addDexChar }] = await Promise.all([import("./dexReady"), import("../core/dexter/toRig")]), r = addDexChar(emptyScene(), await makeReady(1), 0, 0);      // Dex, one of the builder's ready people
+    return { s: r.scene, id: r.id };
   })(); charCache.set(who, p); }
   return p;
 }

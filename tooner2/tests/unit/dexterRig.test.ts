@@ -6,12 +6,13 @@ import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
 import { geomBox } from "../../src/core/geom";
-import { addDexChar, applyDexChar, dexOf, dexTurn, lineUp, sameWay, setDexTurn, type DexData } from "../../src/core/dexter/toRig";
+import { addDexChar, applyDexChar, dexOf, lineUp, sameWay, type DexData } from "../../src/core/dexter/toRig";
 import { applyRigs, rigOf, setRig } from "../../src/core/rig";
+import { fixOnRig, headAt, setFix, withWas } from "../../src/core/turnRig";
 import { VISEMES } from "../../src/core/visemes";
 import type { Id, Scene, ShapeNode } from "../../src/core/types";
 
-const DIR = "docs/prototypes/dexter/builder/", src = ["core", "data-face", "data-body", "views", "sheets", "draw", "blend", "export"].map((n) => readFileSync(DIR + n + ".js", "utf8")).join("\n");
+const DIR = "docs/prototypes/dexter/builder/", src = ["core", "data-face", "data-body", "views", "turn2", "sheets", "draw", "blend", "export"].map((n) => readFileSync(DIR + n + ".js", "utf8")).join("\n");
 const ctx = createContext({ console, document: { createElement: () => ({ getContext: () => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { /* no pictures here */ } }), toDataURL: () => "" }) } });
 runInContext(src, ctx);
 const make = (sex: "m" | "f", i: number, more = ""): DexData => JSON.parse(runInContext(`(()=>{const s=character(CHARS[${sex === "m" ? 0 : 6}+${i}]);s.mode='body';s.B=newBody('${sex}');Object.assign(s.B,OUTFITS['${sex}'][${i}]);setBody(s);${more};const e=tnExport(s);e.state=s;return JSON.stringify(e)})()`, ctx) as string);
@@ -37,7 +38,7 @@ describe("Dexter characters in Tooner", () => {
       for (let v = 0; v <= 180; v += 3) { const s = at(C.scene, C.id, { view: v, hl: 0 }), now = new Map(under(s, C.id).filter((q) => q.visible && / line$|^Face$|^Tee$|^Torso$/.test(q.name)).map((q) => { const b = geomBox(q.geom); return [q.id, [b.x0, b.y0, b.x1, b.y1]]; }));
         if (last) for (const [id, b] of now) { const a = last.get(id); if (a) worst = Math.max(worst, ...a.map((q, i) => Math.abs(q - b[i]))); } last = now; }
       expect(worst).toBeLessThan(9);      // (of 300: the character's height)
-      expect(shown(at(C.scene, C.id, { view: 90, hl: 0 }), C.id, "iris_l")).toBe(true); expect(shown(at(C.scene, C.id, { view: 120, hl: 0 }), C.id, "iris_l")).toBe(false); expect(shown(at(C.scene, C.id, { view: 180, hl: 0 }), C.id, "mouth")).toBe(false); }
+      expect(shown(at(C.scene, C.id, { view: 90, hl: 0 }), C.id, "iris_l")).toBe(true); expect(shown(at(C.scene, C.id, { view: 135, hl: 0 }), C.id, "iris_l")).toBe(false); expect(shown(at(C.scene, C.id, { view: 180, hl: 0 }), C.id, "mouth")).toBe(false); }
   });
   it("arms, legs, hands and shoes never get thin between two angles, and a hand keeps its round fingertips", () => {
     const width = (s: Scene, name: string) => { const g = named(s, M.id, name), n = under(s, g).filter((q) => q.visible && q.fill && !/line/.test(q.name))[0], b = geomBox(n.geom); return b.x1 - b.x0; }, all = Array.from({ length: 37 }, (_, i) => at(M.scene, M.id, { view: i * 5, hl: 0 }));
@@ -48,7 +49,7 @@ describe("Dexter characters in Tooner", () => {
     for (const v of [22.5, 67.5, 112.5, 157.5]) { const a = at(M.scene, M.id, { view: v, hl: 0 }), b = at(M.scene, M.id, { view: v - 0.01, hl: 0 }), vis = (s: Scene) => under(s, M.id).filter((q) => q.visible).map((q) => q.id); expect(vis(a)).toEqual(vis(b)); }
   });
   it("looks left at the front, straight ahead from the side; its own head turn works on top", () => {
-    const f = named(M.scene, M.id, "eye_l"), x = (s: Scene) => { const b = box(s, under(s, f)); return (b[0] + b[1]) / 2; }; const L = x(at(M.scene, M.id, { view: 0, hl: -45 })), C = x(at(M.scene, M.id, { view: 0, hl: 0 })), R = x(at(M.scene, M.id, { view: 0, hl: 45 }));
+    const f = named(M.scene, M.id, "eye_l"), g = named(M.scene, M.id, "eye_r"), x = (s: Scene, f0 = f) => { const b = box(s, under(s, f0)); return (b[0] + b[1]) / 2; }; const L = x(at(M.scene, M.id, { view: 0, hl: -45 }), g), C = x(at(M.scene, M.id, { view: 0, hl: 0 })), R = x(at(M.scene, M.id, { view: 0, hl: 45 }));
     expect(L).toBeCloseTo(-R, 0); expect(C).not.toBeCloseTo(R, 0); expect(x(at(M.scene, M.id, { view: 90, hl: -45 }))).toBeCloseTo(x(at(M.scene, M.id, { view: 90, hl: 0 })), 3);
   });
   it("an expression held while the head looks left is not taken for an edit (also after the file was saved and opened)", () => {
@@ -57,13 +58,25 @@ describe("Dexter characters in Tooner", () => {
     expect(bx(again)).toEqual(bx(a)); expect(bx(opened)).toEqual(bx(a)); expect(views(again)).toEqual(views(M.scene)); expect(views(opened)).toEqual(views(M.scene));
   });
   it("changed in the builder: new drawings on the same character; place, pose, keys and turn stay", () => {
-    const s = setDexTurn(at(M.scene, M.id, { view: 45, pose: { uaL: -60 }, hl: 0 }), M.id, "smooth"), n = applyDexChar(s, M.id, make("m", 0, "s.col.hair='#c03020'")), r = rigOf(n.nodes[M.id])!;
-    expect(r.view).toBe(45); expect(r.pose.uaL).toBe(-60); expect(r.hl).toBe(0); expect(n.nodes[M.id].t).toMatchObject({ x: 100, y: 200 }); expect(dexTurn(n, M.id)).toBe("smooth");
+    const s = at(M.scene, M.id, { view: 45, pose: { uaL: -60 }, hl: 0 }), n = applyDexChar(s, M.id, make("m", 0, "s.col.hair='#c03020'")), r = rigOf(n.nodes[M.id])!;
+    expect(r.view).toBe(45); expect(r.pose.uaL).toBe(-60); expect(r.hl).toBe(0); expect(n.nodes[M.id].t).toMatchObject({ x: 100, y: 200 });
     expect((dexOf(n, M.id) as { col: { hair: string } }).col.hair).toBe("#c03020"); expect(Object.values(n.nodes).every((q) => !q.parent || !!n.nodes[q.parent])).toBe(true);
   });
-  it("the two ways to turn the head can be switched back and forth", () => {
-    expect(dexTurn(M.scene, M.id)).toBe("ball"); const s = setDexTurn(M.scene, M.id, "smooth"); expect(dexTurn(s, M.id)).toBe("smooth"); const b = setDexTurn(s, M.id, "ball"); expect(dexTurn(b, M.id)).toBe("ball");
-    const ex = (q: Scene) => under(q, M.id).map((n) => (n.extra as { turn?: string })?.turn ?? ""); expect(ex(b)).toEqual(ex(M.scene));
+  it("the head crosses the front without a jump: a little left and a little right of the front are the same face", () => {
+    for (const D of [man, long, make("f", 0)]) { const C = addDexChar(emptyScene(), D, 0, 0), boxes = (hl: number) => new Map(under(at(C.scene, C.id, { view: 0, hl }), named(C.scene, C.id, "head")).filter((q) => q.visible && q.fill && !/cut$|_cap_\d+$/.test(q.id)).map((q) => { const b = geomBox(q.geom); return [q.id, [b.x0, b.y0, b.x1, b.y1]]; }));      // (the cap and the cut lie under the front hair)
+      const a = boxes(-1), b = boxes(1); let n = 0, worst = 0; for (const [id, q] of a) { const o = b.get(id); if (!o) continue; n++; worst = Math.max(worst, ...q.map((v, i) => Math.abs(v - o[i]))); }
+      expect(n).toBeGreaterThan(20); expect(worst).toBeLessThan(2.5); }      // (of 300: the character's height)
+  });
+  it("🔄 360 Turn: a part moved at a point moves there, not at the front; another face from the builder keeps it", () => {
+    const set = setFix(M.scene, M.id, { ...fixOnRig(M.scene, M.id), pts: { "1:0": { xf: { Nose: { x: 0.3 } } } } }), moved = (hx: number) => { const a = headAt(set, M.id, hx, 0).T.Nose ?? [1, 0, 0, 1, 0, 0], b = headAt(M.scene, M.id, hx, 0).T.Nose ?? [1, 0, 0, 1, 0, 0]; return Math.abs(a[4] - b[4]); };
+    expect(moved(0)).toBeLessThan(0.01); expect(moved(1)).toBeGreaterThan(8);
+    const other = applyDexChar(set, M.id, make("m", 0, "s.col.hair='#c03020'")); expect(rigOf(other.nodes[M.id])!.h360!.fix?.pts["1:0"]).toEqual({ xf: { Nose: { x: 0.3 } } });
+  });
+  it("🔄 360 Turn: a new order at a point moves only that part (the far ear and the side nose's line stay where they were)", () => {
+    const h0 = 40 / 90, kids = (s: Scene) => { const q = at(s, M.id, { view: 0, hl: 0, hx: h0 }), f = rigOf(q.nodes[M.id])!.h360!.frame; return (q.nodes[f] as { children: Id[] }).children.map((c) => q.nodes[c].name); };
+    const posed = at(M.scene, M.id, { view: 0, hl: 0, hx: h0 }), was = headAt(posed, M.id, h0, 0).order, put = (o: string[]) => { const f = fixOnRig(M.scene, M.id); return setFix(M.scene, M.id, withWas(M.scene, M.id, { ...f, pts: { "1:0": { order: { head: o } } } }, undefined)); };
+    expect(kids(put(was))).toEqual(kids(M.scene));
+    const up = was.filter((n) => n !== "Mouth"); up.splice(up.indexOf("Hair front") + 1, 0, "Mouth"); const a = kids(M.scene).filter((n) => n !== "mouth"), b = kids(put(up)); expect(b.filter((n) => n !== "mouth")).toEqual(a); expect(b.indexOf("mouth")).toBeGreaterThan(b.indexOf("hair_front"));
   });
   it("a mirrored outline is only read backwards: its points stay exactly where they are", () => {
     const a = "M 0 0 L 10 0 L 12 20 L 0 20 Z", b = "M 0 0 L 0 20 L 12 20 L 10 0 Z", [x, y] = sameWay([a, b]); expect(x).toBe(a); expect(y!.replace(/[^\d.\s-]/g, "").trim().split(/\s+/).slice(0, 2)).toEqual(["0", "0"]);

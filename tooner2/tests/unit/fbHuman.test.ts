@@ -7,8 +7,8 @@ import type { Scene } from "../../src/core/types";
 import { svgPartGroups } from "../../src/core/charImport";
 import { charMod, makeBoneChar } from "../../src/core/boneChar";
 import { fbDef, poseFb } from "../../src/core/freeBones";
-import { CHAR_EXAMPLES } from "../../src/modes/charExamples";
-import { LAYERED_CHARACTER_SVG } from "../../src/data/layeredCharacter";
+import { CHAR_EXAMPLES } from "../fixtures/charExamples";
+import { LAYERED_CHARACTER_SVG } from "../fixtures/layeredCharacter";
 import { eeChain, eeOf, eeRefusal, humanBones, mapOf, missingSlots, motionReady, toggleEE } from "../../src/core/fbHuman";
 
 export function freeBen() {

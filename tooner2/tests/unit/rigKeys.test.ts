@@ -6,7 +6,7 @@ import { applyPose, getProp, newAnim, setKey } from "../../src/core/anim";
 import { applyRigs, boneAngle, boneTip, effView, pinTarget, poseBones, restAt, reverseJoint, rigOf, setRig, viewSide, withPins, type Rig } from "../../src/core/rig";
 import { flipHip, keyLocks, poseKeys, resetBones, toggleLock } from "../../src/core/rigKeys";
 import { keyRigChanges } from "../../src/ui/boneTool";
-import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { addLayeredCharacter, CHAR_EXAMPLES } from "../fixtures/charExamples";
 import type { Scene } from "../../src/core/types";
 
 const ben = (v = 90) => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }); return { s: setRig(applyRigs(r.scene), r.id, (q) => ({ ...q, view: v })), id: r.id }; };

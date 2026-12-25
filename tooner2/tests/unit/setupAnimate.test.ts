@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import "../../src/core/rig";
 import { useApp } from "../../src/ui/store";
 import { useBones } from "../../src/ui/boneTool";
-import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
+import { addBaseChar, loadBaseChar } from "../fixtures/baseChars";
 import { addNodes, makeShape, newDoc, subtree } from "../../src/core/doc";
 import { affInv, worldAff } from "../../src/core/geom";
 import { setKey } from "../../src/core/anim";

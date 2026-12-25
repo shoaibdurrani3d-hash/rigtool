@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   const cid = await S(async () => {      // the base character + two takes: A looks right (frames 10-40), B looks left (50-80)
-    const [doc, anim, ex, FC] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/modes/charExamples.ts", "/src/core/faceClips.ts"].map((u) => import(u)));
+    const [doc, anim, ex, FC] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/tests/fixtures/charExamples.ts", "/src/core/faceClips.ts"].map((u) => import(u)));
     const s0 = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 120 } }, r = ex.addLayeredHead360(s0);
     const fr = (v) => Array.from({ length: 30 }, () => ({ "rig.hx": v, "rig.e.mouth.Open": v > 0 ? 0.6 : 0 }));
     let s = FC.addFClip(r.scene, { ...FC.clipFromFrames(r.id, "Right", 10, fr(1)), id: "ca" }); s = FC.addFClip(s, { ...FC.clipFromFrames(r.id, "Left", 50, fr(-1)), id: "cb" });

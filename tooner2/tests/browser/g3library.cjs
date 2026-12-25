@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
   const addBase = () => p.evaluate(async () => {
-    const [doc, anim, ci, ch, base, ed] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx", "/src/data/baseCharacter.ts", "/src/ui/charEditor.tsx"].map((u) => import(u)));
+    const [doc, anim, ci, ch, base, ed] = await Promise.all(["/src/core/doc.ts", "/src/core/anim.ts", "/src/core/charImport.ts", "/src/modes/character.tsx", "/tests/fixtures/baseCharacter.ts", "/src/ui/charEditor.tsx"].map((u) => import(u)));
     let s = { ...doc.emptyScene(), frame: { ...doc.emptyScene().frame, bg: "#ece6d8" }, anim: { ...anim.newAnim(), frames: 150 } };
     const r = ch.importCharacter(s, base.BASE_CHARACTER_SVG, "biped"); s = ci.attachRest(ed.autoFitPerson(r.scene, r.id), r.id).scene;
     const a = window.__t2.useApp.getState(); a.loadDoc({ ...a.doc, scene: s }); const nd = window.__t2.useApp.getState().doc.scene.nodes[r.id]; window.__t2.useApp.getState().select([r.id]); window.__t2.useApp.getState().setView({ cx: nd.t.x, cy: nd.t.y - 150, zoom: 0.8 }); return r.id;
