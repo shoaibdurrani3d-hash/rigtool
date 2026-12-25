@@ -770,6 +770,9 @@ export class Renderer {
         }
         if (mask && !shadowing) {      // its own mask (or the cut of its shade) inside a masked group: the group's mask cuts it as well
           const own = (nd.extra as { mask?: MaskSpec } | undefined)?.mask; let up: MaskSpec | undefined = dm ? own : undefined; if (dm || own) for (let q = maskStack.length - 1; q >= 0 && !up; q--) { const z = maskStack[q]; if (!("direct" in z)) up = z; }
+          // a shape in a masked group INSIDE another masked group (an iris: cut by the Face, in a group cut by its eye): the outer mask cuts it
+          // too. Only the inner one did, so a closed eye (Blink) left the iris showing above the lid.
+          else if (ms && !own) for (let q = maskStack.length - 1; q >= 0 && !up; q--) { const z = maskStack[q]; if (!("direct" in z) && z.id !== ms.id) up = z; }
           if (up && up.id !== ms?.id && up.mode !== "luma" && !up.invert) { const also = itemsUnder(local, up.id); if (also.length) mask = { ...mask, also }; }
         }
         if (mask || bump) c = c + "|" + hashStr(JSON.stringify([mask ? { ...mask, items: mask.items.map((q) => ({ ...q, geom: objKey(q.geom) })), ...(mask.also ? { also: mask.also.map((q) => ({ ...q, geom: objKey(q.geom) })) } : {}) } : 0, bump]));

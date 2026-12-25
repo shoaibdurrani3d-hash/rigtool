@@ -1070,6 +1070,17 @@ const G: Record<string, Guide> = {
     ],
     tips: ["Alt+click picks the whole character, a click picks one part.", "A ready-made person takes a second or two: the builder draws all its angles for you.", "The picked character has its own card under this one: change it, size, opacity, save."],
   },
+  "ch-faceanim": {
+    title: "Animate the face",
+    intro: "The face tools of Animate mode, one click from the Face step. They work on every character with a face: a builder character, a Cartoon Animator one, a Face Creator face. Each opens in Animate mode on the picked character and writes keys at the playhead.",
+    options: [
+      ["😀 Face Key Editor", "Key the face at the playhead. Morph: drag a feature on the dummy. Template: one click for Happy, Sad, Angry, Surprise, Blink and more. Transform and Deform: move or bend one feature. Head Orientation and Head Tilting turn the head. Examples: ① Happy at frame 0, Surprise at frame 12; ② a Blink key every 60 frames."],
+      ["🎯 Head turn", "Drag on the canvas: the head turns and tilts, keyed at the playhead. Examples: ① look left at frame 10, right at frame 30; ② a small nod."],
+      ["👄 Voice & Lips", "Lip-sync: from a voice clip (it finds the mouth shapes) or from typed words. The mouth shapes are keys on the Lips row of the timeline: change any of them there. Examples: ① drop a recorded line and press Lip-sync; ② type \"hello\" for a quick test."],
+      ["🎎 Face Puppet", "The mouse drives the face live. Press record, move the mouse, Space stops: the take is a Facial Clip on the timeline (move it, loop it, blend it). Examples: ① a surprised look that follows your hand; ② eyes that wander while the body walks."],
+    ],
+    tips: ["How the head TURNS (what each part does at each angle) is step 4, 🔄 360 Turn.", "The keys are on the timeline rows Head, Face, Eye, Lips and Facial Clip: View › Timeline."],
+  },
   "ch-this": {
     title: "This character",
     intro: "The character you picked on the canvas: change it, size it, save it. The card's name is the character's name.",

@@ -529,11 +529,19 @@ function HeadLayersCard({ id }: { id: Id | null }) {
     <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
       <button className="mini h3-open" title="How the head turns: points, layers, masks, preview, record" onClick={() => openTurn(id, "head")}>🔄 360 Turn</button>
       <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
-      <button className="mini fk-open" title="😀 Face Key Editor (Animate, Ctrl+K): key expressions, templates, head turn / tilt at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fke")); }}>😀 Face Key Editor</button>
-      <button className="mini ht-open" title="🎯 Head turn gizmo (Animate, H): drag on the canvas to turn / tilt the head - keys at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("hturn")); }}>🎯 Head turn</button>
-      <button className="mini lips-open" title="👄 Voice & Lips (Animate): lip-sync from a voice clip or typed words, mouth-shape keys on the Lips row" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); let n = 0; const go = () => { const st = useApp.getState(); if (st.mode === "animate" && st.modeReady) wm.open("lips"); else if (n++ < 100) setTimeout(go, 50); }; setTimeout(go, 30); }}>👄 Voice & Lips</button>
-      <button className="mini fp-open" title="🎎 Face Puppet (Animate): the mouse drives the face live; record it as keys" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fpup")); }}>🎎 Face Puppet</button>
       <button className="mini hl-auto" disabled={!face} title="The eyes and brows are clipped by the Face in every view (they vanish at the face's edge when the head turns)" onClick={() => { const r = autoMask(useApp.getState().doc.scene, id); if (r.ids.length) useApp.getState().setScene(r.scene, "Auto mask"); useApp.getState().say(r.ids.length ? "Masked by the Face: " + r.ids.map((q) => sc.nodes[q]?.name).join(", ") : "No eye or brow layers found (name them Eye L, Brow R...)"); }}>✂ Auto mask (eyes, brows)</button></div></>;
+}
+// ② Face › animate it: the four face tools of Animate mode, one click from here (they were only in the card for heads made of your own layers)
+function FaceAnimCard({ id }: { id: Id | null }) {
+  if (!id) return <p className="ced-p">Pick a character first.</p>;
+  const go = (f: () => void) => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); let n = 0; const run = () => { const st = useApp.getState(); if (st.mode === "animate" && st.modeReady) f(); else if (n++ < 100) setTimeout(run, 50); }; setTimeout(run, 30); };
+  return <><p className="ced-p">These open in Animate mode, on this character. Each writes keys at the playhead.</p>
+    <div className="char-faceanim">
+      <button className="char-btn fk-open" data-fa="fke" title="😀 Face Key Editor (Ctrl+K): expressions by Morph, Template (Happy, Sad, Angry, Blink...), Transform or Deform; head turn and tilt" onClick={() => go(() => useApp.getState().setTool("fke"))}>😀 Face Key Editor<small>expressions · templates</small></button>
+      <button className="char-btn ht-open" data-fa="hturn" title="🎯 Head turn (H): drag on the canvas to turn and tilt the head" onClick={() => go(() => useApp.getState().setTool("hturn"))}>🎯 Head turn<small>drag on the canvas</small></button>
+      <button className="char-btn lips-open" data-fa="lips" title="👄 Voice & Lips: lip-sync from a voice clip or from typed words; mouth shapes as keys on the Lips row" onClick={() => go(() => wm.open("lips"))}>👄 Voice & Lips<small>lip-sync</small></button>
+      <button className="char-btn fp-open" data-fa="fpup" title="🎎 Face Puppet: the mouse drives the face live; record it as a Facial Clip" onClick={() => go(() => useApp.getState().setTool("fpup"))}>🎎 Face Puppet<small>record with the mouse</small></button>
+    </div></>;
 }
 const sc0 = () => S().doc.scene;
 // a character from the builder is changed in its builder (its drawings at every angle come from there): the Character Editor is for your own art
@@ -766,6 +774,7 @@ function Panel() {
       {mode === "face" || all ? <>
         <Card id="facecreator" title={id && dexOf(sc, id) ? "🙂 Face" : "🙂 Face Creator"} note={id && dexOf(sc, id) ? "🎭 Dexter cartoon" : "sliders · FFD"}><FaceCreatorCard id={id} /></Card>
         {id && dexOf(sc, id) ? null : <Card id="headlayers" title="Head from your own layers" note="masks"><HeadLayersCard id={id} /></Card>}
+        <Card id="faceanim" title="Animate the face" note="expressions · lips · puppet"><FaceAnimCard id={id} /></Card>
       </> : null}
     </div>
   </div>;

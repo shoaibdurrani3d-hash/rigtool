@@ -1397,3 +1397,8 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .t2-note { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); z-index: 900; max-width: 620px; padding: 10px 16px; border-radius: 8px; background: #2b3a55; border: 1px solid #5b8ad0; color: #fff; font-size: 13px; line-height: 1.4; box-shadow: 0 8px 24px #0008; cursor: pointer; }
 .char-lib .char-lib-item:hover, .char-lib .char-lib-item:disabled { background: #fff; color: #23232b; } .char-lib .char-lib-item.add:hover { background: #3a3d48; color: #fff; }
 .char-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 7px 10px; font-weight: 700; font-size: 13px; text-align: left; border: 1px solid #5b8ad0; background: #1d2a3c; color: #fff; } .char-cta small { font-weight: 400; font-size: 11px; color: var(--dim); } .char-cta:hover { background: #2b4a77; }
+
+/* ② Face › Animate the face: four tools, two a row */
+.char-faceanim { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.char-faceanim .char-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 9px; text-align: left; font-weight: 600; }
+.char-faceanim .char-btn small { font-weight: 400; color: #9aa3b2; font-size: 11px; }
