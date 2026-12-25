@@ -1,6 +1,7 @@
 // Draws VFX particles (F1, core/particles.ts): one instanced draw call per emitter (a second one for its glow). The art is rasterised once
 // into a texture array of its own (a layer per variant x frame, with mipmaps: tiny flakes stay clean), in light / body / shade slots that
 // the shader turns into the particle's colour. The scene's lights, global light and depth haze act on particles as on every other shape.
+import { ShaderSprites } from "./shaderSprites";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { INST, SPLASH_FRAMES, type Drawn } from "../core/particles";
 import { ART, drawArtCell, drawSplash } from "../core/particleArt";
@@ -126,6 +127,7 @@ interface Tex { tex: WebGLTexture; used: number; own: boolean }
 export class ParticleGL {
   private prog: WebGLProgram; private vao: WebGLVertexArrayObject; private vbo: WebGLBuffer; private loc: Record<string, WebGLUniformLocation | null> = {};
   private progF!: WebGLProgram; private progC!: WebGLProgram; private locF: Record<string, WebGLUniformLocation | null> = {}; private locC: Record<string, WebGLUniformLocation | null> = {}; private vaoC!: WebGLVertexArrayObject;
+  private shd: ShaderSprites | null = null;
   private progR: WebGLProgram | null = null; private locR: Record<string, WebGLUniformLocation | null> = {}; private vaoR: WebGLVertexArrayObject | null = null; private vboR: WebGLBuffer | null = null;
   private field: { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number } | null = null;
   time = 0;
@@ -211,6 +213,7 @@ export class ParticleGL {
   // returns the draw calls made; the caller binds its own program / buffers again afterwards
   draw(scene: Scene, d: Drawn, pics: Id[] | undefined, W: number, H: number, view: { x: number; y: number; k: number }, haze: number[], glob: number, LT: PartLights, mask: number): number {
     if (d.ribbon) return this.drawRibbon(d, W, H, view);
+    if (d.sh) { const gl = this.gl; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, d.data.subarray(0, d.n * INST), gl.STREAM_DRAW); this.shd ??= new ShaderSprites(gl); return this.shd.draw(d.sh, d.n, W, H, view, this.time, d.add, d.lit ? glob : 1, d.clipY, haze); }
     if (d.blob) return this.drawBlob(d, W, H, view, glob);
     const gl = this.gl, L = this.loc, T = this.texFor(scene, d.art, pics); let calls = 1;
     gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, d.data.subarray(0, d.n * INST), gl.STREAM_DRAW);

@@ -4,8 +4,11 @@ import { addNodes, uid } from "./doc";
 import { newMod, type ModType, type Modifier } from "./mods";
 import { emitOf, type EmitVal, type Emitter } from "./particles";
 import { addSfx } from "./shaderFx";
+import { FX_LIBRARY, type Layer } from "./fxLibrary";
+import { affApply, worldAff } from "./geom";
+import { zoneNode } from "./particles";
 
-export interface VfxPreset { id: string; label: string; note: string; art: string; p: Record<string, EmitVal>; geom: (w: number, h: number) => Geom; at: (w: number, h: number) => [number, number]; forces?: (h: number) => [ModType, Modifier["p"]][]; depth?: number; bg: [string, string]; view: number; also?: string[]; sfx?: [string, number, number][]; part?: boolean; cat?: string }      // also = more layers added with it (fire = flames + smoke + embers); part = only used as such a layer      // bg / view: the thumbnail's sky (top, bottom) and how many units it shows
+export interface VfxPreset { id: string; label: string; note: string; art: string; p: Record<string, EmitVal>; geom: (w: number, h: number) => Geom; at: (w: number, h: number) => [number, number]; forces?: (h: number) => [ModType, Modifier["p"]][]; depth?: number; bg: [string, string]; view: number; also?: string[]; sfx?: [string, number, number][]; part?: boolean; cat?: string; layers?: Layer[]; c?: [number, number]; on?: boolean; behind?: number; old?: boolean }      // also = more layers added with it (fire = flames + smoke + embers); part = only used as such a layer      // bg / view: the thumbnail's sky (top, bottom) and how many units it shows
 const pt = (r = 6): Geom => ({ type: "ellipse", rx: r, ry: r });
 const box = (w: number, h: number): Geom => ({ type: "rect", w, h });
 const mid = (w: number, h: number): [number, number] => [w / 2, h * 0.55];
@@ -44,6 +47,10 @@ export const VFX_PRESETS: VfxPreset[] = [
   { id: "hit", label: "Hit", note: "An impact flash with sparks: punches, landings, things that collide", art: "burst", also: ["hitsparks"], p: { zone: "point", mode: "burst", count: 1, every: 36, life: 0.22, lifeVar: 0, size: 300, sizeVar: 0.1, s0: 0.5, s1: 1, s2: 1.1, mid: 0.3, c0: "#ffffff", c1: "#fff0a8", c2: "#ffb52e", shade: 0.9, fin: 0, fout: 0, add: 0.2, lit: false, speed: 0, spin: 0, wind: 0 }, geom: () => pt(3), at: (w, h) => [w / 2, h * 0.55], bg: ["#3b2a5e", "#6a3c6e"], view: 420 },
   { id: "hitsparks", part: true, label: "Hit sparks", note: "", art: "spark", p: { zone: "point", mode: "burst", count: 14, every: 36, life: 0.3, lifeVar: 0.4, size: 70, sizeVar: 0.5, s0: 1, s1: 0.8, s2: 0.1, c0: "#ffffff", c1: "#ffd75a", c2: "#ff8a2e", shade: 0.8, fin: 0, fout: 0.2, add: 0.25, lit: false, speed: 900, speedVar: 0.4, dir: 0, spread: 360, align: true, str: 0.6, wind: 0 }, geom: () => pt(3), at: (w, h) => [w / 2, h * 0.55], forces: () => [["drag", { linear: 4, angular: 0 }]], bg: ["#3b2a5e", "#6a3c6e"], view: 420 },
 ];
+// the older ones keep their place (files made with them open as before); old = a newer effect in the library does it better, no card
+const CAT_OF: Record<string, string> = { rain: "weather", storm: "weather", snow: "weather", blizzard: "weather", embers: "fire", glowfire: "fire", comet: "trail", comet2: "trail", sparks: "zap", motes: "light", confetti: "fun" };
+for (const q of VFX_PRESETS) if (!q.part) { q.cat = CAT_OF[q.id]; if (!q.cat) q.old = true; }
+for (const q of FX_LIBRARY) { const L = q.layers[0]; VFX_PRESETS.push({ id: q.id, label: q.label, note: q.note, cat: q.cat, art: L.art, p: L.p, geom: () => L.geom, at: (w, h) => [w / 2, h * q.ay], bg: q.bg, view: q.view, layers: q.layers, c: [960, 1080 * q.ay + q.cy], on: q.on, behind: q.behind }); }
 export const presetOf = (id: string | undefined) => VFX_PRESETS.find((q) => q.id === id);
 // a preset that takes the scene's light (smoke, dust, snow...) gets the scene's own mood when added: at night it is dark blue-grey, not white
 const lum = (c: string) => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return ((v >> 16 & 255) * 0.3 + (v >> 8 & 255) * 0.59 + (v & 255) * 0.11) / 255; };
@@ -52,12 +59,31 @@ export function moodColors(s: Scene, e: Emitter): Emitter {
   const hz = s.look?.haze, base = (hz?.strength ?? 0) > 0 ? hz!.color : s.frame.bg, l = lum(base); if (l > 0.42) return e;
   const v = parseInt(base.replace("#", "").slice(0, 6), 16) || 0, ch = [v >> 16 & 255, v >> 8 & 255, v & 255], mx = Math.max(...ch, 1), k = Math.min(1, (0.42 - l) / 0.3), dim = 1 - 0.42 * k;
   const f = (c: string) => { const q = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return "#" + [q >> 16 & 255, q >> 8 & 255, q & 255].map((x, i) => Math.round(x * dim * (1 - 0.45 * k + (0.45 * k * ch[i]) / mx)).toString(16).padStart(2, "0")).join(""); };
-  return { ...e, p: { ...e.p, c0: f(String(e.p.c0)), c1: f(String(e.p.c1)), c2: f(String(e.p.c2)) } };
+  return { ...e, p: { ...e.p, ...Object.fromEntries(["c0", "c1", "c2", ...(e.p.sh ? ["c3", "rc4"] : [])].map((q) => [q, f(String(e.p[q] ?? "#ffffff"))])) } };
 }
 const FORCE_NAME: Partial<Record<ModType, string>> = { gravity: "Gravity", collide: "Ground", drag: "Air resistance" };
 // add a preset to the scene: a new emitter object in front + its forces; at = the click (point-like effects go there)
-export function addEmitter(s: Scene, pid: string, atXY?: [number, number], data?: { emit: Emitter; forces?: [ModType, Modifier["p"]][]; name?: string; geom?: Geom }): { scene: Scene; id: Id } {
-  const q = presetOf(pid) ?? VFX_PRESETS[0], r = addOne(s, pid, atXY, data); if (data || (!q.also?.length && !q.sfx?.length)) return r;
+// make a layer bigger or smaller: its size, speeds and distances together
+const SCALE = ["size", "speed", "wave", "wan", "grav", "strip", "spl", "rlift"];
+export function scaleP(p: Record<string, EmitVal>, k: number): Record<string, EmitVal> { const o = { ...p }; for (const q of SCALE) if (typeof o[q] === "number") o[q] = Math.round((o[q] as number) * k * 100) / 100; if (typeof o.gnd === "number" && o.gnd >= 0) o.gnd = Math.round(o.gnd * k); if (typeof o.line === "number") o.line = Math.round(o.line * Math.sqrt(k) * 10) / 10; return o; }
+export function scaleGeom(g: Geom, k: number): Geom {
+  if (g.type === "ellipse") return { ...g, rx: g.rx * k, ry: g.ry * k }; if (g.type === "rect") return { ...g, w: g.w * k, h: g.h * k };
+  if (g.type === "path" && /^M [-\d. ]+L [-\d. ]+$/.test(g.d)) return { ...g, d: g.d.replace(/-?\d+(\.\d+)?/g, (v) => String(Math.round(+v * k * 10) / 10)) }; return g;
+}
+function addLayers(s: Scene, q: VfxPreset, atXY?: [number, number], onto?: Id | null): { scene: Scene; id: Id } {
+  let [x, y] = atXY ?? q.at(s.frame.w, s.frame.h), k = 1; const T = q.on && onto ? s.nodes[onto] : undefined;
+  if (T) { const B = zoneNode(s, T).box, m = worldAff(s, T, false), a = affApply(m, B.x0, B.y0), b = affApply(m, B.x1, B.y1); x = (a[0] + b[0]) / 2; y = (a[1] + b[1]) / 2; k = Math.max(0.15, Math.min(4, Math.hypot(b[0] - a[0], b[1] - a[1]) / 700)); }      // on a character: as big as it is
+  const nodes = { ...s.nodes }, pair = uid("fxp");
+  const group = (list: Layer[], name: string): Id => {
+    const gid = uid("fxg"), kids = list.map((l) => { const id = uid("fx"), e = moodColors(s, { v: 1, preset: q.id, art: l.art, ...(T && l.p.zone === "shape" ? { src: onto! } : {}), p: { ...scaleP(l.p, k) } }); if (!T && q.on && l.p.zone === "shape") { /* nothing under it: its own outline */ }
+      nodes[id] = { id, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { x: l.x * k, y: l.y * k, rot: 0, sx: 1, sy: 1 }, geom: !T && q.on ? { type: "ellipse", rx: 110, ry: 230 } : scaleGeom(l.geom, k), fill: null, stroke: null, extra: { emit: e } } as ShapeNode; return id; });
+    nodes[gid] = { id: gid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: kids, extra: { fxp: pair } } as Scene["nodes"][string]; return gid;
+  };
+  if (!T || !q.behind) { const id = group(q.layers!, q.label); return { scene: { ...s, nodes, root: [...s.root, id] }, id }; }
+  let top = onto!; while (nodes[top].parent) top = nodes[top].parent!; const back = group(q.layers!.slice(0, q.behind), q.label + " (behind)"), front = group(q.layers!.slice(q.behind), q.label), i = s.root.indexOf(top), root = [...s.root]; root.splice(i, 1, back, top, front); return { scene: { ...s, nodes, root }, id: front };
+}
+export function addEmitter(s: Scene, pid: string, atXY?: [number, number], data?: { emit: Emitter; forces?: [ModType, Modifier["p"]][]; name?: string; geom?: Geom }, onto?: Id | null): { scene: Scene; id: Id } {
+  const q = presetOf(pid) ?? VFX_PRESETS[0]; if (q.layers && !data) return addLayers(s, q, atXY, onto); const r = addOne(s, pid, atXY, data); if (data || (!q.also?.length && !q.sfx?.length)) return r;
   // several layers: one group, so the effect moves, follows and is deleted as one
   const [x, y] = atXY ?? q.at(s.frame.w, s.frame.h), b0 = q.at(s.frame.w, s.frame.h), gid = uid("fxg"); let out = r.scene; const kids = [r.id];
   for (const [sid, dx, dy] of q.sfx ?? []) { const k = addSfx(out, sid, [x + dx, y + dy]); out = k.scene; kids.splice(kids.length - 1, 0, k.id); }      // shader layers go behind the particles

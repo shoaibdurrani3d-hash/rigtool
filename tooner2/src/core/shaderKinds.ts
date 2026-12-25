@@ -1,0 +1,36 @@
+// The shader drawings (F1, second system): every one is drawn live by its own small shader (render/shaderSprites.ts) instead of a picture:
+// it grows, burns, breaks up and glows by itself, at any size. An emitter with a shader drawing uses these six shape sliders (0..1).
+export interface ShKind { id: string; label: string; g: "Smoke & fire" | "Hits & energy" | "Liquid" | "Magic" | "Ground & solids" | "Air & sky"; k: [string, number][]; join?: boolean }
+export const SH_KINDS: ShKind[] = [
+  { id: "puff", label: "Cartoon puff", g: "Smoke & fire", join: true, k: [["Round lobes", 0.8], ["Ragged edge", 0.25], ["Breaks up at the end", 0.5], ["Shadow size", 0.5], ["Burning (hot to smoke)", 0], ["Swirl", 0.2]] },
+  { id: "flame", label: "Flame", g: "Smoke & fire", k: [["Waves", 0.5], ["Licking tongues", 0.6], ["Hot core", 0.5], ["Torn tip", 0.5], ["Lean", 0.5], ["Width", 0.5]] },
+  { id: "blast", label: "Fire ball", g: "Smoke & fire", k: [["Boiling", 0.6], ["Dark crust", 0.5], ["Cools down", 0.6], ["Breaks up at the end", 0.6], ["Relief", 0.5], ["Hole in the middle", 0]] },
+  { id: "ring", label: "Shock ring", g: "Hits & energy", k: [["Thickness", 0.4], ["Broken up", 0.3], ["Uneven", 0.2], ["Second ring", 0], ["Fades inward", 0.5], ["Spikes", 0]] },
+  { id: "star", label: "Impact star", g: "Hits & energy", k: [["Spikes", 0.4], ["Uneven spikes", 0.6], ["Fat spikes", 0.4], ["Opens from the middle", 0.7], ["Wobble", 0], ["Two layers", 0.5]] },
+  { id: "rays", label: "Speed rays", g: "Hits & energy", k: [["Rays", 0.5], ["Thickness", 0.5], ["Empty middle", 0.4], ["Length", 0.5], ["Uneven", 0.6], ["Half circle", 0]] },
+  { id: "slash", label: "Slash", g: "Hits & energy", k: [["Sweep", 0.5], ["Thickness", 0.5], ["Streaks", 0.5], ["Ragged tail", 0.4], ["Straight", 0], ["Echo line", 0.3]] },
+  { id: "streak", label: "Speed streak", g: "Hits & energy", k: [["Pointed", 0.6], ["Split ends", 0.3], ["Wobble", 0], ["Hot core", 0.5], ["", 0], ["", 0]] },
+  { id: "bolt", label: "Lightning", g: "Hits & energy", k: [["Jagged", 0.5], ["Branches", 0.6], ["Thickness", 0.4], ["Flicker", 0.6], ["Grows down", 0.6], ["Second strand", 0.4]] },
+  { id: "zap", label: "Electric ring", g: "Hits & energy", k: [["Jagged", 0.5], ["Arcs", 0.5], ["Thickness", 0.4], ["Flicker", 0.7], ["Gaps", 0.4], ["Size", 0.7]] },
+  { id: "beam", label: "Beam", g: "Hits & energy", k: [["Thickness", 0.4], ["Boiling edge", 0.4], ["Streaks", 0.5], ["Pulses", 0.3], ["Flare at the start", 0.5], ["Spiral line", 0]] },
+  { id: "crown", label: "Water crown", g: "Liquid", k: [["Fingers", 0.5], ["Height", 0.6], ["Spread", 0.5], ["Thickness", 0.5], ["Droplets", 0.6], ["Uneven", 0.5]] },
+  { id: "splat", label: "Splat", g: "Liquid", k: [["Arms", 0.6], ["Drops around", 0.6], ["Drips down", 0.3], ["Shine", 0.6], ["Fat arms", 0.5], ["Uneven", 0.6]] },
+  { id: "drop", label: "Liquid drop", g: "Liquid", k: [["Tail", 0.6], ["Wobble", 0.3], ["Shine", 0.7], ["Splits up", 0.3], ["", 0], ["", 0]] },
+  { id: "ripple", label: "Water rings", g: "Liquid", k: [["Rings", 0.5], ["Thickness", 0.4], ["Broken up", 0.5], ["Uneven", 0.3], ["Filled", 0], ["", 0]] },
+  { id: "falls", label: "Falling water", g: "Liquid", k: [["Streaks", 0.5], ["Foam at the edge", 0.5], ["Flows up", 0], ["Narrow at the top", 0], ["Speed", 0.5], ["Foam at the end", 0.5]] },
+  { id: "wave", label: "Water surface", g: "Liquid", k: [["Wave height", 0.4], ["Foam", 0.5], ["Light lines", 0.5], ["Speed", 0.5], ["Wave length", 0.5], ["Rolls over", 0]] },
+  { id: "bubble", label: "Bubble", g: "Liquid", k: [["Rim", 0.4], ["Shine", 0.7], ["Pops at the end", 0.6], ["Wobble", 0.3], ["Rainbow", 0.4], ["", 0]] },
+  { id: "orb", label: "Energy ball", g: "Magic", k: [["Boiling", 0.5], ["Bright rim", 0.6], ["Hot core", 0.6], ["Swirl", 0.5], ["Speed", 0.5], ["Spiky edge", 0]] },
+  { id: "portal", label: "Portal", g: "Magic", k: [["Twist", 0.6], ["Torn edge", 0.4], ["Dark middle", 0.5], ["Speed", 0.5], ["Arms", 0.5], ["Bright rim", 0.5]] },
+  { id: "rune", label: "Magic circle", g: "Magic", k: [["Star points", 0.4], ["Rings", 0.6], ["Signs", 1], ["Line thickness", 0.4], ["Turning speed", 0.4], ["Inner star", 0.5]] },
+  { id: "shield", label: "Shield", g: "Magic", k: [["Cells", 0.5], ["Bright rim", 0.6], ["Running wave", 0.6], ["Fill", 0.3], ["Speed", 0.4], ["Broken", 0]] },
+  { id: "glint", label: "Glint", g: "Magic", k: [["Long arms", 0.7], ["Second cross", 0.4], ["Round glow", 0.5], ["Twinkles", 0.4], ["Thin", 0.5], ["", 0]] },
+  { id: "crack", label: "Crack", g: "Ground & solids", k: [["Branches", 0.5], ["Width", 0.5], ["Hot inside", 0], ["Cross cracks", 0.5], ["Lit edge", 0.5], ["Crooked", 0.5]] },
+  { id: "rock", label: "Rock chunk", g: "Ground & solids", k: [["Corners", 0.4], ["Uneven", 0.5], ["Faces", 0.6], ["Hot cracks", 0], ["", 0], ["", 0]] },
+  { id: "shard", label: "Crystal", g: "Ground & solids", k: [["Slim", 0.5], ["Uneven", 0.4], ["Shine", 0.6], ["Grows", 0.5], ["", 0], ["", 0]] },
+  { id: "cloud", label: "Cloud", g: "Air & sky", join: true, k: [["Fluffy", 0.6], ["Flat below", 0.7], ["Shadow size", 0.5], ["Torn ends", 0.2], ["Drifts", 0.3], ["Long", 0.5]] },
+  { id: "fog", label: "Mist", g: "Air & sky", k: [["Pattern size", 0.5], ["Patchy", 0.5], ["Stretched", 0.6], ["Speed", 0.3], ["Streaky top", 0], ["Bands", 0]] },
+  { id: "tornado", label: "Whirlwind", g: "Air & sky", k: [["Bands", 0.6], ["Sways", 0.5], ["Ragged edge", 0.5], ["Thin foot", 0.7], ["Speed", 0.5], ["See-through", 0.2]] },
+  { id: "gust", label: "Wind line", g: "Air & sky", k: [["Curl", 0.7], ["Thickness", 0.4], ["Length", 0.6], ["Wave", 0.4], ["", 0], ["", 0]] },
+];
+export const SH_BY = new Map(SH_KINDS.map((k) => [k.id, k]));
