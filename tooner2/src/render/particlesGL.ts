@@ -148,7 +148,7 @@ export class ParticleGL {
 
 // the shapes of an own picture (an object or a group), in its own space
 type Leaf = { geom: import("../core/types").Geom; fill: import("../core/types").Paint | null; stroke: import("../core/types").Stroke | null; op: number; rel: [number, number, number, number, number, number] };
-function leaves(s: Scene, id: Id): Leaf[] {
+export function leaves(s: Scene, id: Id): Leaf[] {
   const root = s.nodes[id]; if (!root) return []; const inv = affInv(worldAff(s, root, false)), out: Leaf[] = [];
   const eat = (n: SceneNode, op: number) => { if (n !== root && !n.visible) return; if (n.kind === "group") n.children.forEach((c) => s.nodes[c] && eat(s.nodes[c], op * n.opacity)); else out.push({ geom: n.geom, fill: n.fill, stroke: n.stroke, op: op * n.opacity, rel: affMul(inv, worldAff(s, n, false)) }); };
   eat(root, 1); return out;

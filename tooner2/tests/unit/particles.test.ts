@@ -5,6 +5,7 @@ import { addEmitter, applyVfx, moodColors, VFX_PRESETS } from "../../src/core/pa
 import { INST, MAX_ALIVE, PF, aliveAt, cursorAt, drawnAt, emitOf, resetParticles, setEmit, snapAt, type EmitVal } from "../../src/core/particles";
 import { applyPose, getProp, setKey } from "../../src/core/anim";
 import { newMod } from "../../src/core/mods";
+import { setSfx, sfxAmount, sfxOf } from "../../src/core/shaderFx";
 import { physicsAt } from "../../src/core/physics";
 import type { Scene, ShapeNode } from "../../src/core/types";
 
@@ -53,11 +54,19 @@ describe("presets", () => {
   it("smoke is darker in a night scene", () => { const day = { ...base(), frame: { w: 1920, h: 1080, bg: "#ffffff" } }, q = { v: 1 as const, art: "smoke", p: { c0: "#cccccc", c1: "#cccccc", c2: "#cccccc" } }; expect(moodColors(day, q).p.c0).toBe("#cccccc"); expect(parseInt(String(moodColors({ ...day, frame: { ...day.frame, bg: "#0a1430" } }, q).p.c0).slice(1, 3), 16)).toBeLessThan(0x90); });
 });
 describe("merged blobs, layers, following", () => {
-  it("fire = flames + smoke + embers in one group; flames are merged with holes and a hot core", () => {
-    const r = addEmitter(base(), "fire", [700, 800]), g = r.scene.nodes[r.id]; expect(g.kind).toBe("group"); if (g.kind !== "group") return; expect(g.children).toHaveLength(3);
-    const fl = g.children.map((id) => r.scene.nodes[id] as ShapeNode).find((n) => emitOf(n)!.preset === "fire")!, d = drawnAt(r.scene, fl, 2, r.scene.camera)!;
-    expect(d.blob).toBeTruthy(); expect(d.blob!.core).toBeGreaterThan(0); let cut = 0; for (let i = 0; i < d.n; i++) cut += d.data[i * INST + 6]; expect(cut).toBeGreaterThan(0); expect(cut).toBeLessThan(d.n / 2);
-    const q = snapAt(r.scene, fl.id, 48)!; let sx = 0; for (let i = 0; i < q.n; i++) sx += q.s[i * F + PF.x] / q.n; expect(Math.abs(sx - 700)).toBeLessThan(90);      // born where the group stands
+  it("fire = shader smoke + shader flames + ember particles in one group", () => {
+    const r = addEmitter(base(), "fire", [700, 800]), g = r.scene.nodes[r.id]; expect(g.kind).toBe("group"); if (g.kind !== "group") return;
+    const kids = g.children.map((id) => r.scene.nodes[id]); expect(kids.map((n) => sfxOf(n)?.preset ?? emitOf(n)?.preset)).toEqual(["sx-smoke", "sx-flame", "fire"]);
+    expect(sfxOf(kids[0])!.hide).toBe(true); const q = snapAt(r.scene, kids[2].id, 48)!; let sx = 0; for (let i = 0; i < q.n; i++) sx += q.s[i * F + PF.x] / q.n; expect(Math.abs(sx - 700)).toBeLessThan(90);      // embers are born where the group stands
+  });
+  it("merged puffs: some cut holes, the rest carry how young they are", () => {
+    const r = addEmitter(base(), "blacksmoke"), n = r.scene.nodes[r.id] as ShapeNode, d = drawnAt(r.scene, n, 2, r.scene.camera)!; expect(d.blob).toBeTruthy(); let cut = 0; for (let i = 0; i < d.n; i++) cut += d.data[i * INST + 6]; expect(cut).toBeGreaterThan(0); expect(cut).toBeLessThan(d.n / 2);
+  });
+  it("a shader effect goes on a character and its settings are keyable", () => {
+    const s0 = base(), a = makeShape({ type: "rect", w: 100, h: 200 }, 500, 500, "#ff0000"), s1 = setSfx({ ...s0, nodes: { [a.id]: a }, root: [a.id] }, a.id, "sx-shadow"), fx = sfxOf(s1.nodes[a.id])!;
+    expect(fx.hide).toBeFalsy(); expect(fx.passes[0].p.rim).toBeGreaterThan(0); expect(getProp(s1.nodes[a.id], "sx.0.reach")).toBe(240); expect([0, 5, 10, 95, 100].map((f) => Math.round(sfxAmount({ name: "", p: { from: 0, tin: 10, to: 100, tout: 10 } }, 1, f) * 100))).toEqual([0, 50, 100, 50, 0]);
+    const s2 = setKey(setKey(s1, a.id, "sx.0.reach", 0, 0), a.id, "sx.0.reach", 100, 400); expect(getProp(applyPose(s2, 50).nodes[a.id], "sx.0.reach")).toBeCloseTo(200, 0);
+    expect(sfxOf(setSfx(s1, a.id, null).nodes[a.id])).toBeUndefined();
   });
   it("follows a character: born on the outline of all its parts, and moves with it", () => {
     const { s: s0, id } = one({ zone: "shape", edge: "edge", mode: "burst", count: 80, speed: 0, life: 9 }), a = makeShape({ type: "rect", w: 100, h: 100 }, -100, 0, "#ff0000"), b = makeShape({ type: "rect", w: 100, h: 100 }, 100, 0, "#00ff00"), gid = "g1";

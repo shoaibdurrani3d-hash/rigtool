@@ -3,6 +3,7 @@
 // i = how the next segment arrives at it (linear / ease = slow in). "Easy ease" = both ease.
 // The document always holds the pose at the current frame (doc.scene values = the tracks evaluated there): tools edit what you see;
 // editing an animated property writes a key at the current frame (auto-key). Moving the playhead re-poses (not an undo step).
+import { sfxProp, setSfxProp } from "./shaderFx";
 import { emProp, setEmProp } from "./particles";
 import { applyRigs, charOf, depthNeighbours, getRigLock, getRigProp, ikChain, poseBones, rigKeyProps, rigOf, setRigLock, setRigProp, viewSide, type Rig } from "./rig";
 import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
@@ -54,7 +55,8 @@ export function getProp(n: SceneNode, p: string): number | string | undefined {
   if (p === "rig.lock") return getRigLock(n);
   if (p === "rig.lay") { const r = rigOf(n); return r ? r.lay ?? "" : undefined; }      // 3D-8 layer keys (a hold key)      // 3D-6: which hands / feet are locked (a hold key)
   if (p.startsWith("rig.")) return getRigProp(n, p);      // a character's view + bone turns (C1)
-  if (p.startsWith("em.")) return emProp(n, p);      // a VFX emitter's settings (F1)
+  if (p.startsWith("em.")) return emProp(n, p);
+  if (p.startsWith("sx.")) return sfxProp(n, p);      // a shader effect's settings      // a VFX emitter's settings (F1)
   if (p.startsWith("face.")) return getFaceProp(n, p);      // face rig sliders (C6)
   if (p === "t.z") return n.t.z ?? 0;      // every object has a depth (0 = the main plane)
   if (p.startsWith("t.")) return n.t[p.slice(2) as keyof SceneNode["t"]];
@@ -79,6 +81,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
   if (p === "rig.lay") { const r = rigOf(n); if (!r || typeof v !== "string" || (r.lay ?? "") === v) return n; return { ...n, extra: { ...(n.extra as object), rig: { ...r, lay: v || undefined } } as never }; }
   if (p.startsWith("rig.")) return typeof v === "number" ? setRigProp(n, p, v) : n;
   if (p.startsWith("em.")) return setEmProp(n, p, v);
+  if (p.startsWith("sx.")) return setSfxProp(n, p, v);
   if (p.startsWith("face.")) return typeof v === "number" ? setFaceProp(n, p, v) : n;
   if (p.startsWith("t.")) return { ...n, t: { ...n.t, [p.slice(2)]: v as number } };
   if (p === "opacity") return { ...n, opacity: Math.max(0, Math.min(1, v as number)) };
