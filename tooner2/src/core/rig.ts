@@ -12,6 +12,7 @@ import { applyFaces } from "./face";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
+import { bodyHidden, bodyMats } from "./turnBody";
 import { applyHead360, ballYaw, baseGeom, BALL_SMALL, emptyHead, headPartOrder, smoothDeg, type Head360 } from "./head360";
 import { sameWarp, type H360Warp, type Warp } from "./warp";
 import { apply360, aparse, layer360, restore360, rowOf } from "./angle360";
@@ -77,7 +78,7 @@ export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; st
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
 // hl = where the head looks while the body faces the front (degrees, + = the picture's right): Dexter-style characters are drawn with the head in 3/4; it goes away over the first 45 degrees of the body's turn
-export interface Rig { hl?: number; olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
+export interface Rig { bfix?: import("./turnBody").BodyFix; hl?: number; olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
@@ -923,6 +924,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     const EP = elPlan(rig0, rig, a, get);      // 3D-7 sprite keys / Hands Facing / Auto Hand Flip
+    const bF = rig0.bfix?.vt ? bodyMats(rig0.bfix, rig.bones, (b) => { const q = M.get(b); return q ? [mirror ? -q[4] : q[4], q[5]] : null; }, (b) => rig.parts.some((p) => p.bone === b), rig0.view) : null;
     const partM = new Map<Id, Aff>();      // Phase 0.7: each part's matrix (its left-side flip undone for the front / back drawings)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
@@ -930,7 +932,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (two9 && p.bone === hb!.id) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }
-      if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
+      if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.sy !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
+      if (bF) { const F = bF.get(p.bone); if (F) m = affMul(F, m); }      // 🔄 Body 360 (core/turnBody.ts): your move / turn / size of this bone at this angle, and of what it hangs on
       if (p.adj) m = affMul(m, p.adj); { const k = paAff(rig0.pa, p.node); if (k) m = affMul(m, k); }      // Phase 0.5: moved / turned / sized by hand - kept in the part's own space, in every pose and view
       partM.set(p.node, m); const t = decompose(m);
       if (!(near(t.x, n.t.x) && near(t.y, n.t.y) && near(t.rot, n.t.rot) && near(t.sx, n.t.sx) && near(t.sy, n.t.sy) && near(t.k ?? 0, n.t.k ?? 0))) put({ ...n, t });
@@ -1106,7 +1109,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         const f = n.fill, { lm, ...rest } = (n.extra ?? {}) as { lm?: 1 }; if (f?.type !== "linear" || f.y0 !== f.y1 || !!lm === mirror) return;
         put({ ...n, fill: { ...f, x0: f.x1, x1: f.x0 }, extra: mirror ? { ...rest, lm: 1 } : rest } as never); }; w(p.node); }
     for (const c of ch.children) {
-      const hid = !!rig.vt && partBone.has(c) && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5, n = get(c), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
+      const n = get(c), hid = partBone.has(c) && ((!!rig.vt && offsetAt(rig.vt, c, rig0.view, rig0.pitch ?? 0).h > 0.5) || (!!rig0.bfix?.hide && !!n && bodyHidden(rig0.bfix, n.name, rig0.view))), vh = !!(n?.extra as { vh?: number } | undefined)?.vh;      // V4: hidden in this view
       if (n && hid) { if (n.visible || !vh) put({ ...n, visible: false, extra: { ...(n.extra as object), vh: 1 } as never }); continue; }
       if (n && vh) { const { vh: _v, ...ex } = n.extra as { vh?: number }; put({ ...n, visible: true, extra: (Object.keys(ex).length ? ex : undefined) as never }); }
       if (spritePass(c)) continue;
@@ -1194,7 +1197,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const k0 = cur.children, o: Partial<Record<Slot, Id[]>> = { 0: k0 }; for (const q of SLOTS) if (q !== 0) { const v = autoOrder(rig0, q, k0); if (v) o[q] = v; }
       if (Object.keys(o).length > 1) { ordAll = o; cur = { ...cur, extra: { ...(cur.extra as object), rig: { ...rigS, order: o } } as never }; put(cur); }
     }
-    const ord = ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c, lb = (cur.extra as { lbase?: { base: Id[]; at: Id[] } } | undefined)?.lbase;
+    const bo = rig0.bfix?.order?.[slot], byName = bo ? new Map(cur.children.map((q) => [get(q)?.name ?? "", q] as const)) : null;      // 🔄 Body 360: your order of the parts at this angle (by name)
+    const ord = bo && byName ? bo.map((q) => byName.get(q)).filter((q): q is Id => !!q) : ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c, lb = (cur.extra as { lbase?: { base: Id[]; at: Id[] } } | undefined)?.lbase;
     const c0 = lb && lb.at.length === cur.children.length && lb.at.every((q, i) => q === cur.children[i]) ? lb.base : cur.children;      // 3D-8: the order before the layer keys moved it (so Release = auto again)
     let kids = !ord?.length && h3c && h3c.at.length === c0.length && h3c.at.every((q, i) => q === c0[i]) ? h3c.base : c0;      // F2: the drawing's own order under a head-turn order
     if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone

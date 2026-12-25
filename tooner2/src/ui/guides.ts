@@ -467,6 +467,22 @@ const G: Record<string, Guide> = {
     ],
     tips: ["Fix one side, then ⇋ Mirror: half the work.", "Changing the character in its builder keeps your 360 changes.", "The Front is the drawing itself: change it in the builder or with the pen."],
   },
+  "ch-body360": {
+    title: "🔄 360 Turn › 🧍 Body",
+    intro: "The same maker as the head's, for the whole body. The body's turn is already drawn at 8 angles. Go to an angle and fix what you do not like there: move, turn, size or hide a part, or change which part is in front. A change belongs to its angle and runs out smoothly toward the angles beside it. Every change is on the character at once.",
+    options: [
+      ["🙂 Head · 🧍 Body", "The two buttons at the top switch between the head's turn and the body's turn. Examples: ① fix the far ear in Head; ② switch to Body and bring the far arm forward at ¾."],
+      ["🎯 Turn pad", "8 dots: Front, ¾, Side, ¾ back, Back and the same on the left. Click a dot (or a card below) to edit that angle; drag along the row, or use the slider, to watch the turn. A pink dot has changes. Examples: ① drag from Front to Side right and look for a bad spot; ② click ¾ right to fix it there."],
+      ["🗂 Parts", "Every part of the body, front ones on top. 👁 = hide this part at this angle. Drag a row = its order at this angle. Examples: ① the far arm behind the torso at ¾; ② hide the far hand at the Side."],
+      ["✎ Fix this point", "Move X / Y, Turn, Width, Height of the picked part at this angle. Or drag the part on the picture; mouse wheel = size, Alt + wheel = turn. What hangs on the part follows: move the arm and the hand comes with it. A size stays with the part. Examples: ① the near arm 10 forward at the Side; ② the torso 90 % wide at the Side."],
+      ["Keys: G · R · S", "As in Blender: the picked part follows the mouse - G move, R turn, S size. X or Y = only that way, Shift = fine. Click or Enter = done, Esc = back. Arrows nudge (Shift = more), Page Up / Page Down = one layer forward / back, H = hide."],
+      ["⇋ Mirror · ⧉ Copy · 📋 Paste · Average · Reset", "Mirror: this angle to the other side - the right arm's change goes to the left arm. Copy / Paste: to another angle. Average: half way between the two angles beside it. Reset: this part, or the whole point. Examples: ① fix ¾ right, Mirror = ¾ left is done; ② Average at the Side after fixing ¾ and ¾ back."],
+      ["Onion", "Shows the angles beside this one faintly."],
+      ["▶ Preview · ● Record", "Preview: the body turns with your mouse (Space starts and stops). Record writes it as Turn keys on the timeline from the playhead. Example: ● Record, turn from the front to the back, Space."],
+      ["↺ As drawn · ↶ ↷", "Takes all your changes off / undo, redo."],
+    ],
+    tips: ["The Front is the drawing itself: change it in the builder or with the pen.", "Fix one side, then ⇋ Mirror.", "Changing the character in its builder keeps your body changes."],
+  },
   "ch-facesetup": {
     title: "Facial Animation Setup",
     intro: "Cartoon Animator's Facial Animation Setup on a head made from your own layers: every face feature (Brow, Eye, Iris L / R, Nose, Mouth) has a list of expressions, each made by bending (a 12-point box), moving or switching the drawing of its layers. 🙂 Make the expressions builds them all from made defaults, so the face works at once; then fix the ones you want. Their strengths are keyable (rig.e.<feature>.<expression>, the Face Key Editor next) and add up, and they ride the 360 head turn. Open it from Face › Head from your own layers › 🙂 Facial Animation Setup (its tool: 🙂 Face Setup).",

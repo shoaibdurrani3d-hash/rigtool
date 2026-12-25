@@ -78,7 +78,16 @@ export function mountTurn(root, ctx) {
   const VB = src.vb(), U = VB[2] / 400;      // U = one picture unit of the Face Creator (its picture is 400 wide)
   let on = false, hx = 0, hy = 0, key = "0:0", layer = null, tab = "xf", preview = false, rec = null, onion = false, masked = true, clip = null, raf = 0, cardsKey = "", cardsTimer = 0;
   const T = src.T, setT = src.setT, ensure = src.ensure;
-  const R = () => padRange(T().layout);
+  // what the maker works on decides these (a body's turn has its own points, names and store: ui/turnWindow.tsx bodySource)
+  const B = !!src.body, what = B ? "character" : "face";
+  const PTS = () => (src.points ? src.points() : padPoints(T().layout));
+  const R = () => (src.range ? src.range() : padRange(T().layout));
+  const nameOf = (x, y) => (src.name ? src.name(x, y) : pointName(T(), x, y));
+  const anglesOf = (x, y) => (src.angles ? src.angles(x, y) : pointAngles(T(), x, y));
+  const val = (n, x, y) => (src.value ? src.value(n, x, y) : gridValue(turnHead(T()), n, x, y));
+  const putXf = (k, n, o) => (src.setXf ? src.setXf(k, n, o) : setT(setPointXf(T(), k, n, o)));
+  const putOrder = (k, o) => (src.setOrder ? src.setOrder(k, o) : setT(setPointOrder(T(), k, o)));
+  const lab = (n) => (src.label ? src.label(n) : n);
   const padXY = (x, y) => [138 + (x / R()) * 118, 95 - y * 76];
   const fromPad = (px, py) => [Math.max(-R(), Math.min(R(), ((px - 138) / 118) * R())), Math.max(-1, Math.min(1, (95 - py) / 76))];
   const tip = (s) => { $("#fc-ttip").textContent = s; $("#fc-ttip").style.opacity = s ? 1 : 0; };
@@ -86,15 +95,15 @@ export function mountTurn(root, ctx) {
   // ---- drawing ----
   function fill(i) { i.style.setProperty("--p", ((+i.value - +i.min) / (+i.max - +i.min || 1)) * 100 + "%"); }
   function drawPad() {
-    const t = T(), pts = padPoints(t.layout), ed = t.ed ?? {};
+    const t = T(), pts = PTS(), ed = t.ed ?? {};
     $("#fc-tpad").innerHTML = `<g stroke="#30343d">${[0, 1, 2, 3, 4].map((i) => `<line x1="${i * 69}" y1="0" x2="${i * 69}" y2="190"/>`).join("")}${[0, 1, 2, 3, 4].map((i) => `<line x1="0" y1="${i * 47.5}" x2="276" y2="${i * 47.5}"/>`).join("")}</g>` +
-      pts.map(([x, y]) => { const [a, b] = padXY(x, y), k = pkey(x, y); return `<circle class="pt${ed[k]?.length ? " ed" : ""}${k === key ? " sel" : ""}" data-k="${k}" cx="${a}" cy="${b}" r="${k === "0:0" ? 6 : 5.5}"><title>${pointName(t, x, y)}</title></circle>`; }).join("") +
+      pts.map(([x, y]) => { const [a, b] = padXY(x, y), k = pkey(x, y); return `<circle class="pt${ed[k]?.length ? " ed" : ""}${k === key ? " sel" : ""}" data-k="${k}" cx="${a}" cy="${b}" r="${k === "0:0" ? 6 : 5.5}"><title>${nameOf(x, y)}</title></circle>`; }).join("") +
       (() => { const [a, b] = padXY(hx, hy); return `<circle class="dot" cx="${a}" cy="${b}" r="7"/>`; })();
-    const [yaw, pitch] = pointAngles(t, hx, hy); $("#fc-tyawv").textContent = Math.round(yaw) + "°"; $("#fc-tpitv").textContent = Math.round(pitch) + "°";
+    const [yaw, pitch] = anglesOf(hx, hy); $("#fc-tyawv").textContent = Math.round(yaw) + "°"; $("#fc-tpitv").textContent = B ? (hy > 0.33 ? "up" : hy < -0.33 ? "down" : "level") : Math.round(pitch) + "°";
     $("#fc-tyaw").min = -R(); $("#fc-tyaw").max = R(); $("#fc-tyaw").value = hx; $("#fc-tpit").value = hy; fill($("#fc-tyaw")); fill($("#fc-tpit"));
     el.querySelectorAll("#fc-tlay button").forEach((b) => b.classList.toggle("on", b.dataset.l === t.layout));
   }
-  function ghosts() { if (!onion) return []; const t = T(), pts = padPoints(t.layout).filter(([x, y]) => pkey(x, y) !== key); pts.sort((a, b) => Math.hypot(a[0] - hx, a[1] - hy) - Math.hypot(b[0] - hx, b[1] - hy)); return pts.slice(0, 2); }
+  function ghosts() { if (!onion) return []; const pts = PTS().filter(([x, y]) => pkey(x, y) !== key); pts.sort((a, b) => Math.hypot(a[0] - hx, a[1] - hy) - Math.hypot(b[0] - hx, b[1] - hy)); return pts.slice(0, 2); }
   function drawStage() {
     src.stage($("#fc-tface"), hx, hy, { masked, ghost: ghosts() });
     drawHand();
@@ -105,7 +114,7 @@ export function mountTurn(root, ctx) {
     if (!layer || preview) { svg.innerHTML = ""; return; }
     const { S, at } = src.at(hx, hy), b = S.box[layer], A = at[layer]; if (!b) { svg.innerHTML = ""; return; }
     const M = A?.T ?? [1, 0, 0, 1, 0, 0], c = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => ap(M, x, y));
-    let s = `<polygon points="${c.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#3b82f6" stroke-width="${1.2 * U}" stroke-dasharray="${4 * U} ${3 * U}"/><text x="${c[0][0]}" y="${c[0][1] - 5 * U}" fill="#8fb7ff" font-size="${11 * U}" font-family="Segoe UI,sans-serif">${layer}${key ? "" : " (pick a point to edit)"}</text>`;
+    let s = `<polygon points="${c.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#3b82f6" stroke-width="${1.2 * U}" stroke-dasharray="${4 * U} ${3 * U}"/><text x="${c[0][0]}" y="${c[0][1] - 5 * U}" fill="#8fb7ff" font-size="${11 * U}" font-family="Segoe UI,sans-serif">${lab(layer)}${key ? "" : " (pick a point to edit)"}</text>`;
     if (tab === "dv" && key && key !== "0:0") {
       const H = turnHead(T()), g = gridOf(H, layer), [x, y] = key.split(":").map(Number), dv = dvGrid(H, layer, x, y), bw = b[2] - b[0], bh = b[3] - b[1];
       const hp = restHandles(g).map(([u, v], i) => ap(M, b[0] + (u + (dv[2 * i] ?? 0)) * bw, b[1] + (v + (dv[2 * i + 1] ?? 0)) * bh));
@@ -117,40 +126,41 @@ export function mountTurn(root, ctx) {
     svg.querySelectorAll(".h").forEach((h) => (h.onpointerdown = (e) => dragHandle(e, +h.dataset.h)));
   }
   function drawLayers() {
-    const t = T(), { order } = src.at(hx, hy), [x, y] = key ? key.split(":").map(Number) : [0, 0], H = turnHead(t);
-    $("#fc-tlayers").innerHTML = [...order].reverse().map((n) => { const hid = key ? gridValue(H, n, x, y).h >= 0.5 : false;
-      return `<div class="tly${n === layer ? " sel" : ""}" draggable="true" data-n="${n}"><button class="mini eye${hid ? " hid" : ""}" title="Hide at this point">👁</button><span>${n}</span>${n === "Face" ? `<span class="src" title="The mask shape">◼ mask</span>` : `<button class="mini mk${src.mask(n) ? " on" : ""}" title="Clipped by the Face (every point)">✂</button>`}</div>`; }).join("");
+    const { order } = src.at(hx, hy), [x, y] = key ? key.split(":").map(Number) : [0, 0];
+    $("#fc-tlayers").innerHTML = [...order].reverse().map((n) => { const hid = key ? val(n, x, y).h >= 0.5 : false;
+      return `<div class="tly${n === layer ? " sel" : ""}" draggable="true" data-n="${n}"><button class="mini eye${hid ? " hid" : ""}" title="Hide at this point">👁</button><span>${lab(n)}</span>${B ? "<span></span>" : n === "Face" ? `<span class="src" title="The mask shape">◼ mask</span>` : `<button class="mini mk${src.mask(n) ? " on" : ""}" title="Clipped by the Face (every point)">✂</button>`}</div>`; }).join("");
     el.querySelectorAll(".tly").forEach((row) => {
       const n = row.dataset.n;
       row.onclick = (e) => { if (e.target.closest("button")) return; layer = n; drawLayers(); drawHand(); drawFix(); };
       const mk = row.querySelector(".mk"); if (mk) mk.onclick = () => { ctx.push(); src.setMask(n, !src.mask(n)); drawLayers(); drawStage(); };
-      row.querySelector(".eye").onclick = () => { if (!key || key === "0:0") { tip("Pick a point (not the Front) to hide a part there"); return; } ctx.push(); const [a, b] = key.split(":").map(Number), cur = gridValue(turnHead(T()), n, a, b); setT(setPointXf(T(), key, n, { ...pick(cur), h: cur.h >= 0.5 ? 0 : 1 })); drawLayers(); };
+      row.querySelector(".eye").onclick = () => { if (!key || key === "0:0") { tip("Pick a point (not the Front) to hide a part there"); return; } ctx.push(); const [a, b] = key.split(":").map(Number), cur = val(n, a, b); putXf(key, n, { ...pick(cur), h: cur.h >= 0.5 ? 0 : 1 }); drawLayers(); if (B) drawStage(); };
       row.ondragstart = (e) => { e.dataTransfer.setData("text/plain", n); };
       row.ondragover = (e) => { e.preventDefault(); row.classList.add("drop"); }; row.ondragleave = () => row.classList.remove("drop");
       row.ondrop = (e) => { e.preventDefault(); row.classList.remove("drop"); const from = e.dataTransfer.getData("text/plain"); if (!from || from === n) return; if (!key || key === "0:0") { tip("Pick a point (not the Front) to change the order there"); return; }
-        const front = [...src.at(hx, hy).order].reverse().filter((q) => q !== from); front.splice(front.indexOf(n), 0, from); ctx.push(); setT(setPointOrder(T(), key, [...front].reverse())); refresh(); };
+        const front = [...src.at(hx, hy).order].reverse().filter((q) => q !== from); front.splice(front.indexOf(n), 0, from); ctx.push(); putOrder(key, [...front].reverse()); refresh(); };
     });
   }
   const pick = (o) => ({ x: o.x, y: o.y, r: o.r, sx: o.sx, sy: o.sy });
   function drawFix() {
     const t = T(), [x, y] = key ? key.split(":").map(Number) : [0, 0];
-    $("#fc-tfixt").textContent = key && key !== "0:0" ? `✎ ${pointName(t, x, y)}${layer ? " · " + layer : ""}` : "✎ Fix this point";
-    if (!key || key === "0:0") { $("#fc-tfix").innerHTML = `<div class="thint">Click a point on the pad (or a card below), then pick a part (click it on the face or in Layers). The Front is the drawing itself.</div>`; return; }
-    const H = turnHead(t), o = layer ? gridValue(H, layer, x, y) : null, g = layer ? gridOf(H, layer) : 3;
-    $("#fc-tfix").innerHTML = `<div class="ttabs"><button data-t="xf" class="${tab === "xf" ? "on" : ""}">Transform</button><button data-t="dv" class="${tab === "dv" ? "on" : ""}">Deform</button></div>` +
-      (!layer ? `<div class="thint">Pick a part: click it on the face or in Layers.</div>` : tab === "xf" ? `<div class="tnum">${[["x", "Move X", o.x * 100], ["y", "Move Y", o.y * 100], ["r", "Turn °", o.r], ["sx", "Width %", o.sx * 100], ["sy", "Height %", o.sy * 100]].map(([k, l, v]) => `<label>${l}<input data-k="${k}" type="number" step="any" value="${Math.round(v * 10) / 10}"></label>`).join("")}<label>Hide<input data-k="h" type="checkbox"${o.h >= 0.5 ? " checked" : ""} style="width:auto"></label></div><div class="thint">Or drag the part on the face (wheel = size, Alt+wheel = turn, H = hide).</div>`
+    $("#fc-tfixt").textContent = key && key !== "0:0" ? `✎ ${nameOf(x, y)}${layer ? " · " + lab(layer) : ""}` : "✎ Fix this point";
+    if (!key || key === "0:0") { $("#fc-tfix").innerHTML = `<div class="thint">Click a point on the pad (or a card below), then pick a part (click it on the ${what} or in ${B ? "Parts" : "Layers"}). The Front is the drawing itself.</div>`; return; }
+    const H = B ? null : turnHead(t), o = layer ? val(layer, x, y) : null, g = layer && H ? gridOf(H, layer) : 3; if (B) tab = "xf";
+    $("#fc-tfix").innerHTML = (B ? "" : `<div class="ttabs"><button data-t="xf" class="${tab === "xf" ? "on" : ""}">Transform</button><button data-t="dv" class="${tab === "dv" ? "on" : ""}">Deform</button></div>`) +
+      (!layer ? `<div class="thint">Pick a part: click it on the ${what} or in ${B ? "Parts" : "Layers"}.</div>` : tab === "xf" ? `<div class="tnum">${[["x", "Move X", o.x * 100], ["y", "Move Y", o.y * 100], ["r", "Turn °", o.r], ["sx", "Width %", o.sx * 100], ["sy", "Height %", o.sy * 100]].map(([k, l, v]) => `<label>${l}<input data-k="${k}" type="number" step="any" value="${Math.round(v * 10) / 10}"></label>`).join("")}<label>Hide<input data-k="h" type="checkbox"${o.h >= 0.5 ? " checked" : ""} style="width:auto"></label></div><div class="thint">Or drag the part on the ${what} (wheel = size, Alt+wheel = turn, H = hide). Keys: G move, R turn, S size (X / Y = one way only).</div>`
         : `<div class="seg" id="fc-tgrid">${[[2, "2×2"], [3, "3×3"], [4, "4×4"], [8, "8×8"], ["p", "Perspective"]].map(([v, l]) => `<button data-g="${v}" class="${String(g) === String(v) ? "on" : ""}">${l}</button>`).join("")}</div><div class="thint">Drag the handles on the face. Perspective: corners squash, sides bow.</div><div class="tbtns"><button id="fc-tdvreset">↺ Deform</button></div>`) +
       `<div class="tbtns"><button id="fc-tmirror" title="Copy this point to the other side, left / right swapped">⇋ Mirror</button><button id="fc-tcopy">⧉ Copy</button><button id="fc-tpaste">📋 Paste</button></div><div class="tbtns"><button id="fc-tavg" title="Made from the points beside it">≈ Average</button><button id="fc-treset" title="This part back to Quick setup / as drawn here">↺ Part</button><button id="fc-tresetp" title="The whole point">↺ Point</button></div>`;
     el.querySelectorAll("#fc-tfix .ttabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; drawFix(); drawHand(); }));
     el.querySelectorAll("#fc-tfix .tnum input").forEach((inp) => (inp.onchange = () => { const k = inp.dataset.k, v = inp.type === "checkbox" ? (inp.checked ? 1 : 0) : parseFloat(inp.value); if (Number.isNaN(v)) return; ctx.push();
-      const val = k === "x" || k === "y" || k === "sx" || k === "sy" ? v / 100 : v, cur = gridValue(turnHead(T()), layer, x, y); setT(setPointXf(T(), key, layer, { ...pick(cur), h: cur.h, [k]: val })); refresh(); }));
+      const nv = k === "x" || k === "y" || k === "sx" || k === "sy" ? v / 100 : v, cur = val(layer, x, y); putXf(key, layer, { ...pick(cur), h: cur.h, [k]: nv }); refresh(); }));
     el.querySelectorAll("#fc-tgrid button").forEach((b) => (b.onclick = () => { const gg = b.dataset.g === "p" ? "p" : +b.dataset.g; ctx.push(); const t2 = T(); setT({ ...t2, grid: { ...(t2.grid ?? {}), [layer]: gg } }); drawFix(); drawHand(); }));
     const btn = (id, f) => { const b = $(id); if (b) b.onclick = f; };
     btn("#fc-tdvreset", () => { ctx.push(); const t2 = T(), p = { ...(t2.pts[key] ?? {}) }; if (p.dv) { const d = { ...p.dv }; delete d[layer]; p.dv = d; } setT({ ...t2, pts: { ...t2.pts, [key]: p } }); refresh(); });
-    btn("#fc-tmirror", () => { ctx.push(); setT(mirrorTurnPoint(T(), key)); refresh(); tip("Mirrored to " + pointName(T(), -x, y)); });
-    btn("#fc-tcopy", () => { clip = JSON.parse(JSON.stringify(T().pts[key] ?? {})); tip("Point copied"); });
-    btn("#fc-tpaste", () => { if (!clip) return; ctx.push(); const t2 = T(); setT({ ...t2, pts: { ...t2.pts, [key]: JSON.parse(JSON.stringify(clip)) }, ed: { ...(t2.ed ?? {}), [key]: Object.keys(clip.xf ?? {}) } }); refresh(); });
-    btn("#fc-tavg", () => { ctx.push(); setT(src.average(T(), key)); refresh(); });
+    btn("#fc-tmirror", () => { ctx.push(); if (src.mirror) src.mirror(key); else setT(mirrorTurnPoint(T(), key)); refresh(); tip("Mirrored to " + nameOf(-x, y)); });
+    btn("#fc-tcopy", () => { clip = src.copy ? src.copy(key) : JSON.parse(JSON.stringify(T().pts[key] ?? {})); tip("Point copied"); });
+    btn("#fc-tpaste", () => { if (!clip) return; ctx.push(); if (src.paste) src.paste(key, clip); else { const t2 = T(); setT({ ...t2, pts: { ...t2.pts, [key]: JSON.parse(JSON.stringify(clip)) }, ed: { ...(t2.ed ?? {}), [key]: Object.keys(clip.xf ?? {}) } }); } refresh(); });
+    btn("#fc-tavg", () => { ctx.push(); if (src.avg) src.avg(key); else setT(src.average(T(), key)); refresh(); });
+    if (src.reset) { btn("#fc-treset", () => { if (!layer) return; ctx.push(); src.reset(key, layer); refresh(); }); btn("#fc-tresetp", () => { ctx.push(); src.reset(key); refresh(); }); return; }
     btn("#fc-treset", () => { if (!layer) return; ctx.push(); const fresh = src.fresh(key); let t2 = resetPoint(T(), key, layer); if (fresh?.xf?.[layer]) t2 = { ...t2, pts: { ...t2.pts, [key]: { ...(t2.pts[key] ?? {}), xf: { ...(t2.pts[key]?.xf ?? {}), [layer]: fresh.xf[layer] } } } }; setT(t2); refresh(); });
     btn("#fc-tresetp", () => { ctx.push(); const fresh = src.fresh(key); const t2 = resetPoint(T(), key); setT(fresh ? { ...t2, pts: { ...t2.pts, [key]: fresh } } : t2); refresh(); });
   }
@@ -164,8 +174,8 @@ export function mountTurn(root, ctx) {
   function drawCards(force) {
     // the picked card goes to the middle of the strip (only the strip moves: scrollIntoView could also scroll the window around it)
     const t = T(), k = src.key() + masked, show = () => { const c = el.querySelector(".tcard.on"), bx = $("#fc-tcards"); if (!c || !bx) return; const r = c.getBoundingClientRect(), q = bx.getBoundingClientRect(); bx.scrollLeft += r.left + r.width / 2 - (q.left + q.width / 2); }; if (!force && k === cardsKey) { el.querySelectorAll(".tcard").forEach((c) => c.classList.toggle("on", c.dataset.k === key)); show(); return; } const at = $("#fc-tcards").scrollLeft; cardsKey = k;
-    const pts = padPoints(t.layout).slice().sort((a, b) => b[1] - a[1] || a[0] - b[0]), box = $("#fc-tcards"); clearTimeout(cardsTimer);
-    box.innerHTML = pts.map(([x, y]) => { const kk = pkey(x, y); return `<button class="tcard${kk === key ? " on" : ""}" data-k="${kk}"><div class="ci" style="width:80px;height:88px"></div><span>${pointName(t, x, y)}</span>${t.ed?.[kk]?.length ? '<b class="ed">✎</b>' : ""}</button>`; }).join("");
+    const pts = PTS().slice().sort((a, b) => b[1] - a[1] || a[0] - b[0]), box = $("#fc-tcards"); clearTimeout(cardsTimer);
+    box.innerHTML = pts.map(([x, y]) => { const kk = pkey(x, y); return `<button class="tcard${kk === key ? " on" : ""}" data-k="${kk}"><div class="ci" style="width:80px;height:88px"></div><span>${nameOf(x, y)}</span>${t.ed?.[kk]?.length ? '<b class="ed">✎</b>' : ""}</button>`; }).join("");
     box.scrollLeft = at; box.querySelectorAll(".tcard").forEach((c) => (c.onclick = () => selectPoint(c.dataset.k))); show();
     let i = 0; const step = () => { const c = box.querySelectorAll(".tcard")[i]; if (!c || !on) return; const [x, y] = c.dataset.k.split(":").map(Number); src.card(c.querySelector(".ci"), x, y, masked); i++; cardsTimer = setTimeout(step, 0); };
     step();
@@ -210,16 +220,16 @@ export function mountTurn(root, ctx) {
   // the parts on the face: click = pick it; drag (Transform, at a point) = move it there; wheel = size, Alt+wheel = turn
   $("#fc-tface").addEventListener("pointerdown", (e) => {
     if (preview) return; const g = src.pick(e, svgPt(e)); if (!g) return; e.preventDefault(); layer = g; drawLayers(); drawFix(); drawHand();
-    if (!key || key === "0:0" || tab !== "xf") { if (!key || key === "0:0") tip("Pick a point on the pad to move " + layer + " there"); return; }
-    const [x, y] = key.split(":").map(Number), W = src.at(hx, hy).S.W, start = gridValue(turnHead(T()), layer, x, y), [x0, y0] = svgPt(e); let pushed = false;
-    const mv = (ev) => { const [x1, y1] = svgPt(ev); if (!pushed) { ctx.push(); pushed = true; } setT(setPointXf(T(), key, layer, { ...pick(start), h: start.h, x: start.x + (x1 - x0) / W, y: start.y + (y1 - y0) / W })); drawStage(); };
+    if (!key || key === "0:0" || tab !== "xf") { if (!key || key === "0:0") tip("Pick a point on the pad to move " + lab(layer) + " there"); return; }
+    const [x, y] = key.split(":").map(Number), W = src.at(hx, hy).S.W, start = val(layer, x, y), [x0, y0] = svgPt(e); let pushed = false;
+    const mv = (ev) => { const [x1, y1] = svgPt(ev); if (!pushed) { ctx.push(); pushed = true; } putXf(key, layer, { ...pick(start), h: start.h, x: start.x + (x1 - x0) / W, y: start.y + (y1 - y0) / W }); drawStage(); };
     const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); refresh(); };
     addEventListener("pointermove", mv); addEventListener("pointerup", up);
   });
   $("#fc-tface").addEventListener("wheel", (e) => {
     const g = preview ? null : src.pick(e, svgPt(e)); if (g && g !== layer) { layer = g; drawLayers(); drawHand(); }
-    if (preview || !layer || !key || key === "0:0") return; e.preventDefault(); const [x, y] = key.split(":").map(Number), c = gridValue(turnHead(T()), layer, x, y);
-    ctx.push(); if (e.altKey) setT(setPointXf(T(), key, layer, { ...pick(c), h: c.h, r: c.r + e.deltaY * 0.05 })); else { const f = 1 - e.deltaY * 0.001; setT(setPointXf(T(), key, layer, { ...pick(c), h: c.h, sx: c.sx * f, sy: c.sy * f })); } drawStage(); drawFix();
+    if (preview || !layer || !key || key === "0:0") return; e.preventDefault(); const [x, y] = key.split(":").map(Number), c = val(layer, x, y);
+    ctx.push(); if (e.altKey) putXf(key, layer, { ...pick(c), h: c.h, r: c.r + e.deltaY * 0.05 }); else { const f = 1 - e.deltaY * 0.001; putXf(key, layer, { ...pick(c), h: c.h, sx: c.sx * f, sy: c.sy * f }); } drawStage(); drawFix();
   }, { passive: false });
   function dragHandle(e, i) {
     e.preventDefault(); e.stopPropagation(); const t = T(), H = turnHead(t), g = gridOf(H, layer), [x, y] = key.split(":").map(Number), dv0 = dvGrid(H, layer, x, y).slice();
@@ -233,20 +243,27 @@ export function mountTurn(root, ctx) {
   let grab = null, mouse = null;
   el.addEventListener("pointermove", (e) => { mouse = e; if (grab) grab.move(e); });
   function startGrab(m) {
-    const t0 = T(), [x, y] = key.split(":").map(Number), k0 = key, n = layer, was = gridValue(turnHead(t0), n, x, y), { S, at } = src.at(hx, hy), b = S.box[n]; if (!b) return;
+    const t0 = T(), back = src.hold ? src.hold() : () => setT(t0), [x, y] = key.split(":").map(Number), k0 = key, n = layer, was = val(n, x, y), { S, at } = src.at(hx, hy), b = S.box[n]; if (!b) return;
     const c = ap(at[n]?.T ?? [1, 0, 0, 1, 0, 0], (b[0] + b[2]) / 2, (b[1] + b[3]) / 2); let p0 = mouse ? svgPt(mouse) : null, ax = "", used = false;
-    const name = { g: "Move", r: "Turn", s: "Size" }[m], say = (v) => tip(name + " " + n + (ax ? " · " + ax.toUpperCase() : "") + v + " - click = done, Esc = back");
-    const end = (ok) => { grab = null; removeEventListener("pointerdown", down, true); $("#fc-tstage").style.cursor = ""; if (!ok) setT(t0); tip(""); refresh(); };
+    const name = { g: "Move", r: "Turn", s: "Size" }[m], say = (v) => tip(name + " " + lab(n) + (ax ? " · " + ax.toUpperCase() : "") + v + " - click = done, Esc = back");
+    const end = (ok) => { grab = null; removeEventListener("pointerdown", down, true); $("#fc-tstage").style.cursor = ""; if (!ok) back(); tip(""); refresh(); };
     const down = (e) => { e.preventDefault(); e.stopPropagation(); end(e.button === 0); };
     grab = { end, axis: (a) => { ax = ax === a ? "" : a; if (mouse) grab.move(mouse); }, move: (e) => {
       const p = svgPt(e); p0 ??= p; const f = e.shiftKey ? 0.1 : 1, o = { ...pick(was), h: was.h }; let v = "";
       if (m === "g") { const dx = ax === "y" ? 0 : (p[0] - p0[0]) * f, dy = ax === "x" ? 0 : (p[1] - p0[1]) * f; o.x += dx / S.W; o.y += dy / S.W; v = ` ${Math.round((dx / S.W) * 100)} · ${Math.round((dy / S.W) * 100)}`; }
       else if (m === "r") { const a = ((Math.atan2(p[1] - c[1], p[0] - c[0]) - Math.atan2(p0[1] - c[1], p0[0] - c[0])) * 180) / Math.PI, d = (((a % 360) + 540) % 360 - 180) * f; o.r += d; v = ` ${Math.round(d)}°`; }
       else { const d0 = Math.max(1e-3, Math.hypot(p0[0] - c[0], p0[1] - c[1])), z = 1 + (Math.hypot(p[0] - c[0], p[1] - c[1]) / d0 - 1) * f; if (ax !== "y") o.sx *= z; if (ax !== "x") o.sy *= z; v = ` ${Math.round(z * 100)} %`; }
-      if (!used) { ctx.push(); used = true; } setT(setPointXf(T(), k0, n, o)); drawStage(); say(v); } };
+      if (!used) { ctx.push(); used = true; } putXf(k0, n, o); drawStage(); say(v); } };
     addEventListener("pointerdown", down, true); $("#fc-tstage").style.cursor = "move"; say(": move the mouse");
   }
   if (src.rig) { for (const q of ["#fc-tqmask", "#fc-tqlayer", "#fc-tqball"]) $(q).closest("label").style.display = "none"; $("#fc-tqapply").closest(".card").querySelector("small").textContent = "how far the outer points turn"; }      // (a character's own layers: ✂ and the order are in the list; its turn is already drawn or made)
+  if (B) {
+    $("#fc-tlay").closest(".card").style.display = "none"; $("#fc-tqapply").closest(".card").style.display = "none"; $("#fc-tmask").style.display = "none";
+    $("#fc-tpad").previousElementSibling.querySelector("span").textContent = "🎯 Turn pad"; const rows = el.querySelectorAll(".tl .trow span"); rows[0].textContent = "Turn (left ↔ right)"; if (!src.rows) { rows[1].parentElement.style.display = "none"; $("#fc-tpit").style.display = "none"; } else rows[1].textContent = "Up / down";
+    $("#fc-tpvhint").textContent = "Preview: the character turns with the mouse; every part blends between your points every frame.";
+    $("#fc-ttrack b").textContent = "Turn track"; $("#fc-tlayers").nextElementSibling.textContent = "👁 = hide at this point. Drag rows = the order of the parts at this angle (left and right twin share it). Keys: G move, R turn, S size, arrows nudge, Page Up / Down order, H hide.";
+    $("#fc-tlayers").closest(".card").querySelector(".ch span").textContent = "🗂 Parts"; $("#fc-trec").title = "Record the mouse turn as Turn keys on the timeline";
+  }
   void latticeAt; void defaultTurn;
   return {
     show(v) { on = v; el.style.display = v ? "flex" : "none"; if (v) { ensure(); drawQuick(); refresh(); drawCards(true); } else { if (preview) setPreview(false); } },
@@ -257,13 +274,13 @@ export function mountTurn(root, ctx) {
       if (e.key === " " && !typing) { e.preventDefault(); if (rec) stopRec(); else setPreview(!preview); return true; }
       if (e.key === "Escape" && (preview || rec)) { if (rec) stopRec(); else setPreview(false); return true; }
       if (grab && !typing) { const k = e.key.toLowerCase(); if (k === "escape") grab.end(false); else if (k === "enter" || k === " ") grab.end(true); else if (k === "x" || k === "y") grab.axis(k); e.preventDefault(); return true; }
-      if (/^[grs]$/i.test(e.key) && !typing && !e.ctrlKey && !e.metaKey) { if (!layer) tip("Pick a part first (click it on the face or in Layers)"); else if (!key || key === "0:0") tip("Pick a point first (not the Front): the change belongs to that angle"); else startGrab(e.key.toLowerCase()); return true; }
+      if (/^[grs]$/i.test(e.key) && !typing && !e.ctrlKey && !e.metaKey) { if (!layer) tip("Pick a part first (click it on the " + what + " or in " + (B ? "Parts" : "Layers") + ")"); else if (!key || key === "0:0") tip("Pick a point first (not the Front): the change belongs to that angle"); else startGrab(e.key.toLowerCase()); return true; }
       // (a slider or a list that has the focus keeps its own arrow / Page keys: Yaw, Pitch, the Quick setup angles)
       const at = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null, own = at?.tagName === "SELECT" || (at?.tagName === "INPUT" && (at as HTMLInputElement).type === "range");
       if (own && /^(Arrow|Page|Home|End)/.test(e.key)) return false;
-      if (/^Arrow/.test(e.key) && !typing && layer && key && key !== "0:0") { e.preventDefault(); ctx.push(); const [x, y] = key.split(":").map(Number), c = gridValue(turnHead(T()), layer, x, y), d = e.shiftKey ? 0.05 : 0.01, D = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]; setT(setPointXf(T(), key, layer, { ...pick(c), h: c.h, x: c.x + D[0], y: c.y + D[1] })); refresh(); return true; }
-      if (/^Page(Up|Down)$/.test(e.key) && !typing && layer && key && key !== "0:0") { e.preventDefault(); const o = [...src.at(hx, hy).order], i = o.indexOf(layer), j = i + (e.key === "PageUp" ? 1 : -1); if (i >= 0 && j >= 0 && j < o.length) { ctx.push(); o.splice(i, 1); o.splice(j, 0, layer); setT(setPointOrder(T(), key, o)); refresh(); tip(layer + (e.key === "PageUp" ? " one layer forward here" : " one layer back here")); } return true; }
-      if ((e.key === "h" || e.key === "H") && !typing && layer && key && key !== "0:0") { ctx.push(); const [x, y] = key.split(":").map(Number), c = gridValue(turnHead(T()), layer, x, y); setT(setPointXf(T(), key, layer, { ...pick(c), h: c.h >= 0.5 ? 0 : 1 })); refresh(); return true; }
+      if (/^Arrow/.test(e.key) && !typing && layer && key && key !== "0:0") { e.preventDefault(); ctx.push(); const [x, y] = key.split(":").map(Number), c = val(layer, x, y), d = e.shiftKey ? 0.05 : 0.01, D = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]; putXf(key, layer, { ...pick(c), h: c.h, x: c.x + D[0], y: c.y + D[1] }); refresh(); return true; }
+      if (/^Page(Up|Down)$/.test(e.key) && !typing && layer && key && key !== "0:0") { e.preventDefault(); const o = [...src.at(hx, hy).order], i = o.indexOf(layer), j = i + (e.key === "PageUp" ? 1 : -1); if (i >= 0 && j >= 0 && j < o.length) { ctx.push(); o.splice(i, 1); o.splice(j, 0, layer); putOrder(key, o); refresh(); tip(lab(layer) + (e.key === "PageUp" ? " one layer forward here" : " one layer back here")); } return true; }
+      if ((e.key === "h" || e.key === "H") && !typing && layer && key && key !== "0:0") { ctx.push(); const [x, y] = key.split(":").map(Number), c = val(layer, x, y); putXf(key, layer, { ...pick(c), h: c.h >= 0.5 ? 0 : 1 }); refresh(); return true; }
       return false;
     },
     api: { select: selectPoint, layer: (n) => { layer = n; refresh(); }, tab: (t) => { tab = t; refresh(); }, angle: () => [hx, hy], state: () => ({ key, layer, preview, rec: !!rec }), setAngle: (a, b) => { key = null; hx = a; hy = b; live(); } },

@@ -17,7 +17,7 @@ export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; wi
   { id: "create", label: "Create", mode: "object", tool: "select", tip: "Make or open a character, size, opacity, props (the whole character)" },
   { id: "face", label: "Face", mode: "face", tip: "The face: Face Creator, face rig, head from your own layers, facial setup" },
   { id: "body", label: "Body", mode: "edit", tip: "One part at a time: its points, colours, details (the other parts fade)" },
-  { id: "views", label: "360 Turn", mode: "object", tool: "select", open: () => { openTurn(); }, tip: "How the head turns: Quick, 9, 25 points or all the way round; fix any part at any angle, preview and record" },
+  { id: "views", label: "360 Turn", mode: "object", tool: "select", open: () => { openTurn(); }, tip: "How the character turns: its head (points on a pad) and its body (8 angles). Fix any part at any angle, preview and record" },
   { id: "rig", label: "Rig", mode: "pose", tool: "bones", tip: "Bones, IK handles, keys, the pose & animation library" },
   { id: "motion", label: "3D Motion", mode: "pose", tool: "bones", win: "m3d", dock: "right", tip: "Import 3D Motion: 3D motions on the character" },
 ];

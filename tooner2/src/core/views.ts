@@ -6,21 +6,21 @@
 import type { Id } from "./types";
 import type { Aff } from "./geom";
 
-export interface VOff { x?: number; y?: number; s?: number; r?: number; h?: number }      // move (character units), scale (1 = as drawn), turn (deg), hide (1)
+export interface VOff { x?: number; y?: number; s?: number; sy?: number; r?: number; h?: number }      // move (character units), scale (1 = as drawn; sy = its height on its own, else as s), turn (deg), hide (1)
 export type ViewTable = Record<string, Record<Id, VOff>>;      // "turn:row" -> part -> offset
 export const TURNS = [0, 45, 90, 135, 180, 225, 270, 315];
 export const vkey = (turn: number, row: number) => `${((Math.round(turn / 45) * 45) % 360 + 360) % 360}:${row}`;
 export const parseKey = (k: string): [number, number] => { const [a, b] = k.split(":").map(Number); return [a, b]; };
 const norm = (v: number) => ((v % 360) + 360) % 360;
 export const mirrorTurn = (t: number) => (360 - t) % 360;
-export const isSet = (o: VOff | undefined) => !!o && ((o.x ?? 0) !== 0 || (o.y ?? 0) !== 0 || (o.s ?? 1) !== 1 || (o.r ?? 0) !== 0 || (o.h ?? 0) !== 0);
-type Full = { x: number; y: number; s: number; r: number; h: number };
-const ZERO: Full = { x: 0, y: 0, s: 1, r: 0, h: 0 };
-const full = (o: VOff): Full => ({ x: o.x ?? 0, y: o.y ?? 0, s: o.s ?? 1, r: o.r ?? 0, h: o.h ?? 0 });
+export const isSet = (o: VOff | undefined) => !!o && ((o.x ?? 0) !== 0 || (o.y ?? 0) !== 0 || (o.s ?? 1) !== 1 || (o.sy ?? o.s ?? 1) !== 1 || (o.r ?? 0) !== 0 || (o.h ?? 0) !== 0);
+export type Full = { x: number; y: number; s: number; sy: number; r: number; h: number };
+const ZERO: Full = { x: 0, y: 0, s: 1, sy: 1, r: 0, h: 0 };
+const full = (o: VOff): Full => ({ x: o.x ?? 0, y: o.y ?? 0, s: o.s ?? 1, sy: o.sy ?? o.s ?? 1, r: o.r ?? 0, h: o.h ?? 0 });
 const mir = (o: Full): Full => ({ ...o, x: -o.x, r: -o.r });
-const lerp = (a: Full, b: Full, u: number): Full => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, s: a.s + (b.s - a.s) * u, r: a.r + (b.r - a.r) * u, h: a.h + (b.h - a.h) * u });
-const sub = (a: Full, b: Full): Full => ({ x: a.x - b.x, y: a.y - b.y, s: a.s - b.s, r: a.r - b.r, h: a.h - b.h });
-const add = (a: Full, b: Full, k: number): Full => ({ x: a.x + b.x * k, y: a.y + b.y * k, s: a.s + b.s * k, r: a.r + b.r * k, h: a.h + b.h * k });
+const lerp = (a: Full, b: Full, u: number): Full => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, s: a.s + (b.s - a.s) * u, sy: a.sy + (b.sy - a.sy) * u, r: a.r + (b.r - a.r) * u, h: a.h + (b.h - a.h) * u });
+const sub = (a: Full, b: Full): Full => ({ x: a.x - b.x, y: a.y - b.y, s: a.s - b.s, sy: a.sy - b.sy, r: a.r - b.r, h: a.h - b.h });
+const add = (a: Full, b: Full, k: number): Full => ({ x: a.x + b.x * k, y: a.y + b.y * k, s: a.s + b.s * k, sy: a.sy + b.sy * k, r: a.r + b.r * k, h: a.h + b.h * k });
 // one row's set views of a part (left ones not set: their right twin mirrored)
 function rowPoints(vt: ViewTable | undefined, part: Id, row: number): Map<number, Full> {
   const own = new Map<number, Full>();
@@ -53,8 +53,8 @@ export function offsetAt(vt: ViewTable | undefined, part: Id, view: number, pitc
 }
 // the matrix that moves / scales / turns a part round its pivot (its bone's joint), in character space
 export function offsetAff(o: Full, px: number, py: number): Aff {
-  const a = (o.r * Math.PI) / 180, c = Math.cos(a) * o.s, s = Math.sin(a) * o.s;
-  return [c, s, -s, c, px + o.x - (c * px - s * py), py + o.y - (s * px + c * py)];
+  const a = (o.r * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), A = c * o.s, B = s * o.s, C = -s * o.sy, D = c * o.sy;
+  return [A, B, C, D, px + o.x - (A * px + C * py), py + o.y - (B * px + D * py)];
 }
 // edits (the Character Editor's step 6)
 export function setOff(vt: ViewTable | undefined, key: string, part: Id, patch: VOff): ViewTable {
@@ -63,7 +63,7 @@ export function setOff(vt: ViewTable | undefined, key: string, part: Id, patch: 
   const out = { ...(vt ?? {}) }; if (Object.keys(row).length) out[key] = row; else delete out[key];
   return out;
 }
-export function resetOff(vt: ViewTable | undefined, key: string, part: Id): ViewTable { return setOff(vt, key, part, { x: 0, y: 0, s: 1, r: 0, h: 0 }); }
+export function resetOff(vt: ViewTable | undefined, key: string, part: Id): ViewTable { return setOff(vt, key, part, { x: 0, y: 0, s: 1, sy: 1, r: 0, h: 0 }); }
 // this view's settings onto the mirror view (left <-> right), every part
 export function mirrorView(vt: ViewTable | undefined, key: string): ViewTable {
   const [t, row] = parseKey(key), mk = `${mirrorTurn(t)}:${row}`; if (mk === key) return vt ?? {};

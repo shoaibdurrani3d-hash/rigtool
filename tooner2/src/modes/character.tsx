@@ -526,7 +526,7 @@ function HeadLayersCard({ id }: { id: Id | null }) {
   const rows = headLayers(sc, id), face = faceLayer(sc, id, rows), masked = rows.filter((q) => maskState(sc, id, q.id, face) === "on").length;
   return <><p className="ced-p hl-card-p">{rows.length ? <>{rows.length} head layers · mask shape: <b>{face ? sc.nodes[face]?.name : "none (name a layer Face)"}</b> · {masked} masked</> : "No head layers: attach parts to the Head bone, or import an SVG whose head group holds groups named Face, Eye L, Brow R, Nose, Mouth..."}</p>
     <div className="row wrap"><button className="mini hl-open" title="The Layer Manager window: the head's layers with 👁 🔒 ● ✂ (mask by the Face) and drag = order" onClick={() => { useApp.getState().select([id]); wm.open("lmgr"); }}>🗂 Layer Manager</button>
-      <button className="mini h3-open" title="How the head turns: points, layers, masks, preview, record" onClick={() => openTurn(id)}>🔄 360 Turn</button>
+      <button className="mini h3-open" title="How the head turns: points, layers, masks, preview, record" onClick={() => openTurn(id, "head")}>🔄 360 Turn</button>
       <button className="mini fas-open" title="🙂 Facial Animation Setup: every feature's expressions (blink, smile, raise...) made by bending / moving / switching your own layers" onClick={() => { useApp.getState().select([id]); useApp.getState().setTool("fas"); }}>🙂 Facial Animation Setup</button>
       <button className="mini fk-open" title="😀 Face Key Editor (Animate, Ctrl+K): key expressions, templates, head turn / tilt at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("fke")); }}>😀 Face Key Editor</button>
       <button className="mini ht-open" title="🎯 Head turn gizmo (Animate, H): drag on the canvas to turn / tilt the head - keys at the playhead" onClick={() => { useApp.getState().select([id]); useApp.setState({ mode: "animate" }); requestAnimationFrame(() => useApp.getState().setTool("hturn")); }}>🎯 Head turn</button>
@@ -627,7 +627,7 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
         : <p className="ced-p">Pick a character on the canvas, click a ready-made one, or make your own with ＋ New character.</p>}
     </Card>
     {id && rig ? <>
-      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><button className="char-turn360" data-turn360="1" title="One maker for the head turn: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part at any angle, preview with the mouse, record" onClick={() => openTurn(id)}>🔄 360 Turn…</button><DexterTurn id={id} /></Card>
+      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><div className="char-turn360-row"><button className="char-turn360" data-turn360="1" title="How the HEAD turns: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part of the face at any angle, preview with the mouse, record" onClick={() => openTurn(id, "head")}>🔄 Head 360…</button><button className="char-turn360" data-body360="1" title="How the BODY turns: at each of the 8 angles move, turn, size, hide or reorder any part, preview with the mouse, record" onClick={() => openTurn(id, "body")}>🔄 Body 360…</button></div><DexterTurn id={id} /></Card>
       <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
     </> : null}
   </>;
