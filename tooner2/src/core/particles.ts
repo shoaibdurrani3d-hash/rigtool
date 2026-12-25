@@ -339,6 +339,25 @@ export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
 export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; melt: boolean; fuse: number; c3: number[]; deep: number; lick: number; dark: number; strand: number; blend: number; ageFade: number; halo: number; clipY: number | null; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
+// the strip a ribbon is painted on: evenly spaced points, corners rounded to about its own thickness, and on the inside of a bend never wider
+// than the bend itself (else the strip folds over itself and shows spikes). 4 numbers per corner: x, y, along (0..1), across (1 = half width)
+export function ribbonStrip(P: Float32Array, n: number, hw: number, ext = 3.4, N = 72): { v: Float32Array; len: number } {
+  const D = new Float64Array(n); for (let i = 1; i < n; i++) D[i] = D[i - 1] + Math.hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]);
+  const L = Math.max(1e-3, D[n - 1]); let q = new Float64Array(N * 2), r = new Float64Array(N * 2);
+  for (let i = 0, k = 0; i < N; i++) { const d = (i / (N - 1)) * L; while (k < n - 2 && D[k + 1] < d) k++; const w = Math.min(1, Math.max(0, (d - D[k]) / (D[k + 1] - D[k] || 1))); for (let c = 0; c < 2; c++) q[i * 2 + c] = P[k * 2 + c] + (P[k * 2 + 2 + c] - P[k * 2 + c]) * w; }
+  const h = L / (N - 1), sg = Math.min(hw * 1.1, L * 0.1), it = Math.min(120, Math.round((2 * sg * sg) / (h * h)));
+  for (let j = 0; j < it; j++) { r.set(q); for (let i = 2; i < N * 2 - 2; i++) r[i] = q[i] * 0.5 + (q[i - 2] + q[i + 2]) * 0.25; [q, r] = [r, q]; }
+  let len = 0; const S = new Float64Array(N), T = new Float64Array(N * 2), K = new Float64Array(N), v = new Float32Array((N + 1) * 8);
+  for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1), x = q[b * 2] - q[a * 2], y = q[b * 2 + 1] - q[a * 2 + 1], l = Math.hypot(x, y); if (i) len += Math.hypot(q[i * 2] - q[i * 2 - 2], q[i * 2 + 1] - q[i * 2 - 1]); S[i] = len; T[i * 2] = l > 1e-6 ? x / l : i ? T[i * 2 - 2] : 1; T[i * 2 + 1] = l > 1e-6 ? y / l : i ? T[i * 2 - 1] : 0; }
+  len = Math.max(1e-3, len);
+  for (let i = 0; i < N; i++) { const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1); K[i] = Math.asin(Math.max(-1, Math.min(1, T[a * 2] * T[b * 2 + 1] - T[a * 2 + 1] * T[b * 2]))) / Math.max(1e-6, S[b] - S[a]); }      // how much it bends (+ = toward the first side)
+  const lim = (sgn: number) => { const W = new Float64Array(N), o = new Float64Array(N); for (let i = 0; i < N; i++) W[i] = Math.min(ext * hw, 0.9 / Math.max(1e-6, sgn * K[i])); for (let i = 0; i < N; i++) { let m = Infinity; for (let j = 0; j < N; j++) m = Math.min(m, W[j] + Math.abs(S[j] - S[i]) * 0.7); o[i] = m; } return o; }, A = lim(1), B = lim(-1);
+  for (let i = -1; i < N; i++) {      // (one extra pair ahead of the head: room for its glow)
+    const j = Math.max(0, i), tx = T[j * 2], ty = T[j * 2 + 1], x = q[j * 2] - (i < 0 ? tx * hw * 3 : 0), y = q[j * 2 + 1] - (i < 0 ? ty * hw * 3 : 0), u = i < 0 ? (-hw * 3) / len : S[j] / len, o = (i + 1) * 8;
+    v[o] = x - ty * A[j]; v[o + 1] = y + tx * A[j]; v[o + 2] = u; v[o + 3] = A[j] / hw; v[o + 4] = x + ty * B[j]; v[o + 5] = y - tx * B[j]; v[o + 6] = u; v[o + 7] = -B[j] / hw;
+  }
+  return { v, len };
+}
 export interface Ribbon { pts: Float32Array; n: number; hw: number; len: number; c: number[][]; lick: number; dark: number; strand: number; blend: number; fade: number; halo: number; flow: number; warp: number; edge: number; head: number; cool: number; tail: number; twos: boolean; op: number; seed: number }
 const RSIM = new WeakMap<Scene, Map<Id, Sim>>();
 export interface Shade { kind: string; k: number[]; c: number[][]; blend: number; halo: number; line: number; soft: number; twos: boolean; hold: boolean; join: boolean; sp: number }

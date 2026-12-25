@@ -21,7 +21,7 @@ uniform float K[6]; uniform vec3 uC0, uC1, uC2, uC3, uC4, uHaze; uniform float u
 #define K6 K[5]
 #define TAU 6.2831853
 #define ss smoothstep
-float D = -1., M = 1., G = 0.; vec3 C = vec3(1.);
+float D = -1., M = 1., G = 0., PX = 0., THIN = 0.; vec3 C = vec3(1.);
 float h1(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n1(float x) { float i = floor(x), f = x - i; return mix(h1(i), h1(i + 1.), f); }      // straight pieces: jagged lines
@@ -33,7 +33,7 @@ float smax(float a, float b, float k) { return -smin(-a, -b, k); }
 float cap(vec2 p, vec2 a, vec2 b, float ra, float rb) { vec2 d = b - a; float h = clamp(dot(p - a, d) / max(dot(d, d), 1e-6), 0., 1.); return mix(ra, rb, h) - length(p - a - d * h); }      // a rod, thick ra .. rb
 float eo(float x) { x = 1. - clamp(x, 0., 1.); return 1. - x * x * x; }
 // the five colours as bands: v = 1 the first (lightest / hottest) .. 0 the fourth
-vec3 pal(float v) { float w = mix(clamp(fwidth(v), .004, .04), .13, uBlend); vec3 c = mix(uC3, uC2, ss(.25 - w, .25 + w, v)); c = mix(c, uC1, ss(.5 - w, .5 + w, v)); return mix(c, uC0, ss(.75 - w, .75 + w, v)); }
+vec3 pal(float v) { float w = mix(clamp(fwidth(v), .004, clamp(.04 * PX / vPx, .04, .2)), .13, uBlend); vec3 c = mix(uC3, uC2, ss(.25 - w, .25 + w, v)); c = mix(c, uC1, ss(.5 - w, .5 + w, v)); return mix(c, uC0, ss(.75 - w, .75 + w, v)); }
 float edge(float d) { return ss(-vPx, vPx, d); }
 `;
 const TAIL = `
@@ -41,9 +41,11 @@ void main() {
   if (uClip > .5 && vY > uClipY) discard;
   float a = vA.x, s = vA.y * 97.3 + 1.7, sec = vA.z, t = (uHold > .5 ? uTime : sec) * uSp;
   if (uTwos > .5) { float q = floor(sec * 12.) / 12.; a *= sec > .001 && uHold < .5 ? q / sec : 1.; t = floor(t * 12.) / 12.; }
+  PX = max(vPx, max(length(vec2(dFdx(vQ.x), dFdy(vQ.x))), length(vec2(dFdx(vQ.y), dFdy(vQ.y)))));      // one screen pixel in the drawing's own units, on its squashed side (thin streaks and flat rings stay smooth)
   fx(vQ, clamp(a, 0., 1.), s, t + s);
-  float L = uLine / max(vHs, 1.), sf = uSoft * .35, A = ss(-vPx - sf, vPx + sf, D) * M, O = 0.;
-  if (uLine > 0. && uPass < 1) O = edge(D + L) * M;
+  float pw = THIN > 0. ? PX : clamp(length(vec2(dFdx(D), dFdy(D))), vPx, PX);
+  float L = uLine / max(vHs, 1.), sf = uSoft * .35, A = ss(-pw - sf, pw + sf, D) * M, O = 0.;
+  if (uLine > 0. && uPass < 1) O = ss(-pw, pw, D + L) * M;
   if (uPass == 0) A = 0.;
   vec3 c = mix(uC4, C, O > 0. ? A / max(max(A, O), 1e-4) : 1.); A = max(A, O);
   float g = uPass > 0 && uPass < 9 ? 0. : clamp(G, 0., 1.5) * uHalo * ss(1.4, .55, length(vQ));
@@ -127,7 +129,7 @@ void fx(vec2 q, float a, float s, float t) {
   streak: `
 void fx(vec2 q, float a, float s, float t) {
   float u = (q.x + 1.) * .5; if (u < 0. || u > 1.) { D = -1.; return; } q.y += (vn(vec2(q.x * 2.4 - t * 3., s)) - .5) * K3 * .7; float w = mix(.5, .16, K1) * pow(u, mix(.5, 1.3, K1)) * pow(1. - u, .3) * 1.5; float n = vn(vec2(q.y * 16. + s, u * 2. - t));
-  w *= 1. - ss(.6, 1., a) * .9; D = w - abs(q.y) - K2 * n * w * (1. - u) * 1.8; C = pal(clamp(D / max(w, .02) * (.7 + .6 * K4) + .1 + u * .25, 0., 1.)); G = exp(-length(vec2((q.x - .55) * .9, q.y * 3.)) * 3.);
+  w *= 1. - ss(.6, 1., a) * .9; D = w - abs(q.y) - K2 * n * w * (1. - u) * 1.8; THIN = 1.; C = pal(clamp(D / max(w, max(.02, PX * 1.5)) * (.7 + .6 * K4) + .35 * ss(w * .7, w * 2.5, PX) + .1 + u * .25, 0., 1.)); G = exp(-length(vec2((q.x - .55) * .9, q.y * 3.)) * 3.);
 }`,
   bolt: `
 float jx(float y, float sd) { float amp = mix(.12, .75, K1); return ((n1(y * 3.1 + sd) - .5) + (n1(y * 7.3 + sd * 1.7) - .5) * .5 + (n1(y * 16. + sd * 2.3) - .5) * .26 + (n1(y * 34. + sd) - .5) * .1) * amp; }

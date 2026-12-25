@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { emptyScene, makeShape } from "../../src/core/doc";
 import { addEmitter, applyVfx, moodColors, VFX_PRESETS } from "../../src/core/particlePresets";
-import { INST, MAX_ALIVE, PF, aliveAt, cursorAt, drawnAt, emitOf, resetParticles, setEmit, snapAt, type EmitVal } from "../../src/core/particles";
+import { INST, MAX_ALIVE, PF, aliveAt, cursorAt, drawnAt, emitOf, resetParticles, setEmit, snapAt, type EmitVal, ribbonStrip } from "../../src/core/particles";
 import { applyPose, getProp, setKey } from "../../src/core/anim";
 import { newMod } from "../../src/core/mods";
 import { setSfx, sfxAmount, sfxOf } from "../../src/core/shaderFx";
@@ -80,5 +80,12 @@ describe("merged blobs, layers, following", () => {
     s = { ...s, nodes: { ...s.nodes, [road.id]: road }, root: [...s.root, road.id], mods: [{ ...m, p: { ...m.p, path: road.id, speed: 0.5, auto: true } }] };
     const q = snapAt(s, id, 40)!, xs = Array.from({ length: q.n }, (_, i) => q.s[i * F + PF.x]), ys = Array.from({ length: q.n }, (_, i) => q.s[i * F + PF.y]);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500); for (const y of ys) expect(Math.abs(y - 700)).toBeLessThan(30);
+  });
+  it("a ribbon's strip never folds over itself, also on a sharp corner or a start from standing still", () => {
+    const N = 40, corner = new Float32Array(N * 2), start = new Float32Array(N * 2); for (let i = 0; i < N; i++) { corner[i * 2] = i < 6 ? -i * 30 : -180 - (i - 6) * 28; corner[i * 2 + 1] = i < 6 ? -i * 32 : -192 + (i - 6) * 9; start[i * 2] = i < 5 ? -i * 45 : -225 - Math.min(80, (i - 5) * 3); start[i * 2 + 1] = i < 5 ? i * 14 : 70 + Math.sin(i) * 2; }
+    for (const P of [corner, start]) {
+      const { v, len } = ribbonStrip(P, N, 58); expect(len).toBeGreaterThan(200); expect([...v].every(Number.isFinite)).toBe(true);
+      for (let o = 8; o + 12 < v.length; o += 8) for (const c of [0, 4]) { const tx = (v[o + 8] + v[o + 12] - v[o] - v[o + 4]), ty = (v[o + 9] + v[o + 13] - v[o + 1] - v[o + 5]); expect((v[o + 8 + c] - v[o + c]) * tx + (v[o + 9 + c] - v[o + 1 + c]) * ty).toBeGreaterThan(-1); }
+    }
   });
 });

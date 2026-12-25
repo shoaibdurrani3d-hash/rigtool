@@ -3,7 +3,7 @@
 // the shader turns into the particle's colour. The scene's lights, global light and depth haze act on particles as on every other shape.
 import { ShaderSprites } from "./shaderSprites";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { INST, SPLASH_FRAMES, type Drawn } from "../core/particles";
+import { INST, SPLASH_FRAMES, type Drawn, ribbonStrip } from "../core/particles";
 import { ART, drawArtCell, drawSplash } from "../core/particleArt";
 import { affApply, affInv, affMul, contentKey, geomBox, paintShape, worldAff } from "../core/geom";
 
@@ -170,25 +170,18 @@ export class ParticleGL {
     return t;
   }
   private drawRibbon(d: Drawn, W: number, H: number, view: { x: number; y: number; k: number }): number {
-    const gl = this.gl, r = d.ribbon!, EXT = 3.4, P = r.pts, N = r.n, V = new Float32Array((N + 1) * 8), pad = (r.hw * 3) / r.len;
+    const gl = this.gl, r = d.ribbon!, { v: V, len } = ribbonStrip(r.pts, r.n, r.hw);
     if (!this.progR) {
       const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "ribbon shader"); return x; };
       const p = (this.progR = gl.createProgram()!); gl.attachShader(p, sh(gl.VERTEX_SHADER, VSR)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FSR)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "ribbon link");
       for (const u of ["uView", "uSize", "uAsp", "uTime", "uLick", "uDark", "uStrand", "uBlend", "uFade", "uHalo", "uWarp", "uEdge", "uHead", "uCool", "uTail", "uOp", "uSeed", "uAddK", "uC0", "uC1", "uC2", "uC3", "uC4"]) this.locR[u] = gl.getUniformLocation(p, u);
       this.vaoR = gl.createVertexArray(); this.vboR = gl.createBuffer(); gl.bindVertexArray(this.vaoR); gl.bindBuffer(gl.ARRAY_BUFFER, this.vboR); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
     }
-    let acc = 0;
-    for (let i = -1; i < N; i++) {      // (one extra pair ahead of the head: room for its glow)
-      const j = Math.max(0, i), a = Math.max(0, j - 1), b = Math.min(N - 1, j + 1); let tx = P[b * 2] - P[a * 2], ty = P[b * 2 + 1] - P[a * 2 + 1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-      if (i > 0) acc += Math.hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]);
-      const x = i < 0 ? P[0] - tx * r.hw * 3 : P[i * 2], y = i < 0 ? P[1] - ty * r.hw * 3 : P[i * 2 + 1], u = i < 0 ? -pad : acc / r.len, o = (i + 1) * 8, w = r.hw * EXT;
-      V[o] = x - ty * w; V[o + 1] = y + tx * w; V[o + 2] = u; V[o + 3] = EXT; V[o + 4] = x + ty * w; V[o + 5] = y - tx * w; V[o + 6] = u; V[o + 7] = -EXT;
-    }
     gl.useProgram(this.progR); gl.bindVertexArray(this.vaoR); gl.bindBuffer(gl.ARRAY_BUFFER, this.vboR); gl.bufferData(gl.ARRAY_BUFFER, V, gl.STREAM_DRAW); const L = this.locR, t = this.time * r.flow;
-    gl.uniform3f(L.uView, view.k, view.x, view.y); gl.uniform2f(L.uSize, W, H); gl.uniform1f(L.uAsp, r.len / r.hw); gl.uniform1f(L.uTime, r.twos ? Math.floor(t * 12) / 12 : t); gl.uniform1f(L.uLick, r.lick); gl.uniform1f(L.uDark, r.dark); gl.uniform1f(L.uStrand, r.strand); gl.uniform1f(L.uBlend, r.blend); gl.uniform1f(L.uFade, r.fade);
+    gl.uniform3f(L.uView, view.k, view.x, view.y); gl.uniform2f(L.uSize, W, H); gl.uniform1f(L.uAsp, len / r.hw); gl.uniform1f(L.uTime, r.twos ? Math.floor(t * 12) / 12 : t); gl.uniform1f(L.uLick, r.lick); gl.uniform1f(L.uDark, r.dark); gl.uniform1f(L.uStrand, r.strand); gl.uniform1f(L.uBlend, r.blend); gl.uniform1f(L.uFade, r.fade);
     gl.uniform1f(L.uHalo, r.halo); gl.uniform1f(L.uWarp, r.warp); gl.uniform1f(L.uEdge, r.edge); gl.uniform1f(L.uHead, r.head); gl.uniform1f(L.uCool, r.cool); gl.uniform1f(L.uTail, r.tail); gl.uniform1f(L.uOp, r.op); gl.uniform1f(L.uSeed, r.seed); gl.uniform1f(L.uAddK, d.add);
     for (let i = 0; i < 5; i++) gl.uniform3fv(L["uC" + i], r.c[i]);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, (N + 1) * 2); return 1;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, V.length / 4); return 1;
   }
   private drawBlob(d: Drawn, W: number, H: number, view: { x: number; y: number; k: number }, glob: number): number {
     const gl = this.gl, b = d.blob!, target = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
