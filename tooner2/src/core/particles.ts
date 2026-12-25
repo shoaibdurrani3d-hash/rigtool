@@ -17,7 +17,7 @@ export const emitOf = (n: SceneNode | undefined): Emitter | undefined => (n?.kin
 export const EMK = "em.";      // track props of an emitter's settings: "em.rate", "em.c0"...
 
 // ---- settings ----
-export interface EmParam { k: string; label: string; g: "emit" | "look" | "blob" | "motion" | "ground"; def: EmitVal; min?: number; max?: number; step?: number; unit?: string; color?: boolean; bool?: boolean; options?: [string, string][]; nokey?: boolean; tip?: string }
+export interface EmParam { k: string; label: string; g: "emit" | "look" | "blob" | "ribbon" | "motion" | "ground"; def: EmitVal; min?: number; max?: number; step?: number; unit?: string; color?: boolean; bool?: boolean; options?: [string, string][]; nokey?: boolean; tip?: string }
 export const EM_PARAMS: EmParam[] = [
   { k: "zone", label: "Comes from", g: "emit", def: "area", nokey: true, options: [["point", "Point"], ["line", "Line"], ["area", "Area"], ["shape", "Shape"], ["cursor", "Cursor"]] },
   { k: "edge", label: "On the shape", g: "emit", def: "edge", nokey: true, options: [["edge", "Along its edge"], ["fill", "Inside it"]] },
@@ -60,6 +60,7 @@ export const EM_PARAMS: EmParam[] = [
   { k: "flat", label: "Lies flat", g: "look", def: 0, min: 0, max: 0.95, step: 0.01, tip: "Squashed like a ring on the ground" },
   { k: "merge", label: "Merge into one cartoon shape", g: "blob", def: false, bool: true, nokey: true },
   { k: "melt", label: "Melt together (smooth)", g: "blob", def: false, bool: true, nokey: true, tip: "Off = round puffs that keep their bumps; on = one flowing shape (fire, trails, liquid)" },
+  { k: "fuse", label: "How much they melt", g: "blob", def: 1, min: 0, max: 1, step: 0.01, tip: "Low = round lobes that just touch, high = one smooth flowing shape" },
   { k: "core", label: "Hot to cool colours", g: "blob", def: 0, min: 0, max: 1, step: 0.01, tip: "Colour runs from the birth colour (young, hot) to the oldest colour" },
   { k: "c3", label: "Oldest colour", g: "blob", def: "#4a1840", color: true },
   { k: "hot", label: "Hotter inside", g: "blob", def: 0.4, min: 0, max: 1.5, step: 0.01, tip: "The middle of the shape is hotter than its edge" },
@@ -76,6 +77,16 @@ export const EM_PARAMS: EmParam[] = [
   { k: "line", label: "Outline", g: "blob", def: 0, min: 0, max: 12, step: 0.1 },
   { k: "seam", label: "Lines between puffs", g: "blob", def: 0, min: 0, max: 8, step: 0.1, tip: "The drawn inner lines of a cartoon cloud" },
   { k: "lc", label: "Line colour", g: "blob", def: "#3a3a44", color: true },
+  { k: "ribbon", label: "Flame ribbon (drawn by a shader)", g: "ribbon", def: false, bool: true, nokey: true, tip: "One flowing drawn shape instead of particles: trails, flames, slashes, wind. Uses Life, Speed, Direction, Size, Snaking and the colours" },
+  { k: "rc4", label: "Coldest colour", g: "ribbon", def: "#2a1836", color: true },
+  { k: "rcool", label: "Cools along its length", g: "ribbon", def: 1, min: 0.2, max: 3, step: 0.01 },
+  { k: "rflow", label: "Flow speed", g: "ribbon", def: 1, min: 0, max: 4, step: 0.01 },
+  { k: "rwarp", label: "Curl", g: "ribbon", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "redge", label: "Ragged edge", g: "ribbon", def: 0.5, min: 0, max: 2, step: 0.01 },
+  { k: "rhead", label: "Head length", g: "ribbon", def: 0.2, min: 0.01, max: 0.9, step: 0.01, tip: "How far back the point of the head reaches" },
+  { k: "rslow", label: "Slows down", g: "ribbon", def: 1, min: 0, max: 6, step: 0.01 },
+  { k: "rlift", label: "Rises", g: "ribbon", def: 0, min: -2000, max: 2000, step: 1 },
+  { k: "twos", label: "On twos (hand-drawn timing)", g: "ribbon", def: false, bool: true, nokey: true },
   { k: "speed", label: "Speed", g: "motion", def: 100, min: 0, max: 3000, step: 1 },
   { k: "speedVar", label: "Speed variation", g: "motion", def: 0.3, min: 0, max: 1, step: 0.01 },
   { k: "dir", label: "Direction°", g: "motion", def: 90, min: -180, max: 180, step: 1, tip: "0 = right, 90 = down, -90 = up" },
@@ -175,7 +186,7 @@ const ids = new WeakMap<object, number>(); let idSeq = 1; const oid = (o: object
 
 const modsFor = (s: Scene, id: Id) => (s.mods ?? []).filter((m) => m.on && m.targets.includes(id));
 const chain = (s: Scene, n: SceneNode): SceneNode[] => { const out: SceneNode[] = [n]; let p = n.parent ? s.nodes[n.parent] : undefined; while (p && out.length < 99) { out.push(p); p = p.parent ? s.nodes[p.parent] : undefined; } return out; };
-const LOOK = new Set(EM_PARAMS.filter((q) => (q.g === "look" || q.g === "blob") && !["size", "sizeVar"].includes(q.k)).map((q) => q.k));      // read when drawing: changing them keeps the simulation
+const LOOK = new Set(EM_PARAMS.filter((q) => (q.g === "look" || q.g === "blob" || q.g === "ribbon") && !["size", "sizeVar"].includes(q.k)).map((q) => q.k));      // read when drawing: changing them keeps the simulation
 function simKey(s: Scene, n: ShapeNode, e: Emitter): string {
   const T = s.anim?.tracks ?? {}, tr = T[n.id] ?? {}, bare = (id: Id, t: SceneNode["t"]) => { const k = T[id] ?? {}; return Object.entries(t).filter(([a]) => !k["t." + a]); };
   const src = e.src ? s.nodes[e.src] : undefined, holders = [n as SceneNode, ...(src ? [src] : [])].flatMap((q) => chain(s, q));
@@ -311,14 +322,29 @@ export function snapAt(s: Scene, id: Id, f: number): Snap | null {
 export const INST = 12;      // x, y, axis X (2), axis Y (2), art layer, opacity, r, g, b, haze
 const rgb = (c: string): [number, number, number] => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 const ease = (u: number) => u * u * (3 - 2 * u);
-export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; melt: boolean; c3: number[]; deep: number; lick: number; dark: number; strand: number; blend: number; ageFade: number; halo: number; clipY: number | null; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
-export interface Drawn { blob?: Blob; clipY: number | null; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
+export interface Blob { c0: number[]; c1: number[]; c2: number[]; core: number; melt: boolean; fuse: number; c3: number[]; deep: number; lick: number; dark: number; strand: number; blend: number; ageFade: number; halo: number; clipY: number | null; soft: number; wob: number; line: number; seam: number; lc: number[]; px: number; op: number }
+export interface Ribbon { pts: Float32Array; n: number; hw: number; len: number; c: number[][]; lick: number; dark: number; strand: number; blend: number; fade: number; halo: number; flow: number; warp: number; edge: number; head: number; cool: number; twos: boolean; op: number; seed: number }
+const RSIM = new WeakMap<Scene, Map<Id, Sim>>();
+export interface Drawn { ribbon?: Ribbon; blob?: Blob; clipY: number | null; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024);
 // the particles of one emitter at a time (seconds), in page units through the scene camera; valid until the next call
 export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera"], op = 1, hazeK = 0): Drawn | null {
   const e = emitOf(n); if (!e) return null;
-  const fps = s.anim?.fps ?? 24, t = time * fps, fl = Math.floor(t + 1e-6), u = Math.max(0, t - fl) < 1e-6 ? 0 : t - fl, S0 = snapAt(s, n.id, u > 0 ? fl + 1 : fl); if (!S0 || !S0.n) return null;
+  const fps = s.anim?.fps ?? 24, t = time * fps, fl = Math.floor(t + 1e-6), u = Math.max(0, t - fl) < 1e-6 ? 0 : t - fl, rb = !!emVal(e, "ribbon"), S0 = (rb ? null : snapAt(s, n.id, u > 0 ? fl + 1 : fl))!; if (!rb && (!S0 || !S0.n)) return null;
   const now = u > 0 ? t : fl, R = reader(s, n.id, e), V = (k: string) => R(k, now), tr = s.anim?.tracks[n.id], C = (k: string) => rgb(String((tr?.[EMK + k]?.length ? valueAt(tr[EMK + k], Math.max(0, now)) : undefined) ?? emVal(e, k)));
+  if (rb) {      // a flame ribbon: the line of where its stuff is now (left the emitter a moment ago, flew on, slowed, snaked), drawn by a shader
+    const N = 40, life = Math.max(0.05, V("life")), sp = V("speed"), dir = (V("dir") * Math.PI) / 180, slow = V("rslow"), lift = V("rlift"), wave = V("wave"), wavef = V("wavef"), seed = num(emVal(e, "seed")), M = camAff(cam, s.frame.w, s.frame.h, n.depth), pts = new Float32Array(N * 2), ts = now / fps;
+    let m = RSIM.get(s); if (!m) RSIM.set(s, (m = new Map())); let sim = m.get(n.id); if (!sim) m.set(n.id, (sim = { mats: new Map(), posed: new Map() } as unknown as Sim));
+    const dx = Math.cos(dir), dy = Math.sin(dir); let len = 0;
+    for (let i = 0; i < N; i++) {
+      const a = (i / (N - 1)) * life, f = now - a * fps, f0 = Math.floor(f), w = f - f0, A0 = matAt(s, sim, n, f0), A1 = w > 1e-6 ? matAt(s, sim, n, f0 + 1) : A0, p0 = affApply(A0, 0, 0), p1 = affApply(A1, 0, 0);
+      const d = slow > 0.001 ? (sp * (1 - Math.exp(-slow * a))) / slow : sp * a, sw = wave * Math.sin((ts - a) * wavef * 6.283 + seed) * (1 - Math.exp(-a * 4));
+      const x = p0[0] + (p1[0] - p0[0]) * w + dx * d - dy * sw, y = p0[1] + (p1[1] - p0[1]) * w + dy * d + dx * sw - 0.5 * lift * a * a;
+      pts[i * 2] = M[0] * x + M[4]; pts[i * 2 + 1] = M[3] * y + M[5]; if (i) len += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+    }
+    return { ribbon: { pts, n: N, hw: Math.max(1, V("size") * M[0]), len: Math.max(1, len), c: [C("c0"), C("c1"), C("c2"), C("c3"), C("rc4")], lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), fade: V("ageFade"), halo: V("halo"), flow: V("rflow"), warp: V("rwarp"), edge: V("redge"), head: V("rhead"), cool: V("rcool"), twos: !!emVal(e, "twos"), op: V("op") * op, seed },
+      clipY: null, n: 1, data: BUF, art: e.art, glow: 0, glowSize: 1, add: V("add"), shade: 0, lit: false };
+  }
   const A = ART[e.art] ?? ART.flake, own = e.pics?.length ? e.pics.length : 0, nv = own || A.variants, fr = own ? 1 : A.frames, seed = num(emVal(e, "seed")), land = String(emVal(e, "land")), splashAt = nv * fr;
   const s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), list = emVal(e, "cmode") === "random" ? String(emVal(e, "cols")).split(",").filter(Boolean).map(rgb) : null, cVar = V("cVar");
   const fin = V("fin"), fout = V("fout"), o0 = V("op") * op, tw = V("tw"), twf = V("twf"), tum = V("tum"), str = V("str"), align = !!emVal(e, "align"), deep = V("deep"), spl = V("spl"), base = V("size"), flat = V("flat"), mg = !!emVal(e, "merge"), cut = V("cut"), fw = s.frame.w, fh = s.frame.h, tsec = now / fps;
@@ -357,7 +383,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
     D[z] = M[0] * x + M[4]; D[z + 1] = M[3] * y + M[5]; D[z + 2] = c * sx * M[0]; D[z + 3] = si * sx * M[0]; D[z + 4] = -si * sy * M[0]; D[z + 5] = c * sy * M[0];
     D[z + 6] = layer; D[z + 7] = mg ? o / Math.max(0.01, o0) : o; D[z + 8] = mg ? cr : cr * j; D[z + 9] = mg ? cg : cg * j; D[z + 10] = cb * j; D[z + 11] = hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, hazeK * (1 - dep)) : 0;
   }
-  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), melt: !!emVal(e, "melt"), c3: C("c3"), deep: V("hot"), lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), ageFade: V("ageFade"), halo: V("halo"), clipY, soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), clipY, n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
+  return k ? { ...(mg ? { blob: { c0, c1, c2, core: V("core"), melt: !!emVal(e, "melt"), fuse: V("fuse"), c3: C("c3"), deep: V("hot"), lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), ageFade: V("ageFade"), halo: V("halo"), clipY, soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), clipY, n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
 }
 export const SPLASH_FRAMES = 6;
 export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;
