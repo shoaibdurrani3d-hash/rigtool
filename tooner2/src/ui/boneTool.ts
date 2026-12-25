@@ -53,7 +53,12 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
   const a = rigOf(before.nodes[charId]), b = rigOf(after.nodes[charId]); if (!b) return after;
   let out = after.anim ? after : { ...after, anim: { fps: 24, frames: 120, tracks: {} } };
   const cb = clipBase(out, charId, f);      // 3D-4: while a motion clip plays, a keyed pose is a fix on top of it (the difference from the clip)
-  const put = (p: string, v: number, v0: number | undefined) => { if (!(all || v0 === undefined || Math.abs(v - v0) > 1e-6)) return; out = cb && cb[p] !== undefined ? setKey(out, charId, FIX + p, f, Math.round((v - cb[p]) * 1e4) / 1e4) : setKey(out, charId, p, f, v); };
+  // (the first key of a value that CHANGED after frame 0 also keys frame 0 as it was - the app's rule for every first key: the pose changes
+  // FROM there, Cartoon Animator style, instead of reaching back over the frames before)
+  const put = (p: string, v: number, v0: number | undefined) => { if (!(all || v0 === undefined || Math.abs(v - v0) > 1e-6)) return;
+    if (cb && cb[p] !== undefined) { out = setKey(out, charId, FIX + p, f, Math.round((v - cb[p]) * 1e4) / 1e4); return; }
+    if (f > 0 && v0 !== undefined && Math.abs(v - v0) > 1e-6 && !out.anim?.tracks[charId]?.[p]?.length) out = setKey(out, charId, p, 0, v0);
+    out = setKey(out, charId, p, f, v); };
   for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined);
     const mb = b.mv?.[bn.id], ma = a?.mv?.[bn.id]; if (mb || ma || s0Has(after, charId, "rig.mx." + bn.id)) { put("rig.mx." + bn.id, mb?.[0] ?? 0, a ? ma?.[0] ?? 0 : undefined); put("rig.my." + bn.id, mb?.[1] ?? 0, a ? ma?.[1] ?? 0 : undefined); }      // 3D-6 E: the bone's own move
     if (b.ls?.[bn.id] !== undefined || a?.ls?.[bn.id] !== undefined || s0Has(after, charId, "rig.ls." + bn.id)) put("rig.ls." + bn.id, b.ls?.[bn.id] ?? 1, a ? a.ls?.[bn.id] ?? 1 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }      // 3D-6 stretch
@@ -110,7 +115,7 @@ export function fitJoint(sc: Scene, charId: Id, boneId: string, what: "head" | "
 export const lastPin = { t: 0 };
 export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
   return () => {
-    let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean; move?: [number, number]; ee?: boolean } | null = null, hover: string | null = null, last = 0;
+    let drag: { base: Scene; char: Id; bone: string; what: "tip" | "head" | "hips"; ik: boolean; at: [number, number]; move?: [number, number]; ee?: boolean } | null = null, hover: string | null = null, last = 0;
     let box: { x0: number; y0: number; x1: number; y1: number; add: boolean } | null = null;
     let fdrag: { base: Scene; char: Id; part: Id; finger: string; K: [number, number]; L: number; joint?: 1 | 2 | 3 } | null = null;      // 3D-5 a bone hand's fingertip (Show Bone on)
     const fit = mode === "fit";
@@ -152,7 +157,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         last = now;
         if (!fit && b.lock && h.what === "tip") { S().say(`${b.name} is locked (bone settings)`); return; }
         const lx = local(sc, h.char, p);
-        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, ik: !fit && !p.alt && ikOn(r) && isIkEnd(r, b), ...(!fit && mke.eHeld && h.what !== "hips" ? { move: lx } : {}), ...(!fit && ikOn(r) && r.ik?.eeRot && r.pins?.[b.id] && isIkEnd(r, b) && h.what === "tip" ? { ee: true } : {}) };      // 3D-6: Constraints off = FK only; E held = move the bone; End Effector Rotation on a locked end = it turns about its tip
+        drag = { base: sc, char: h.char, bone: h.bone, what: h.what, at: lx, ik: !fit && !p.alt && ikOn(r) && isIkEnd(r, b), ...(!fit && mke.eHeld && h.what !== "hips" ? { move: lx } : {}), ...(!fit && ikOn(r) && r.ik?.eeRot && r.pins?.[b.id] && isIkEnd(r, b) && h.what === "tip" ? { ee: true } : {}) };      // 3D-6: Constraints off = FK only; E held = move the bone; End Effector Rotation on a locked end = it turns about its tip
       },
       move(p) {
         if (fdrag) { if (!p.buttons) return; const f = fdrag, c = Math.max(0, Math.min(1, 1 - Math.hypot(p.wx - f.K[0], p.wy - f.K[1]) / Math.max(1e-6, f.L))) ** 0.7;
@@ -171,7 +176,13 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
             const M = poseBones(withPins(r, a), a), m = M.get(bid)!, L = restAt(b, a).len, tp = boneTip(m, L), dx = x - tp[0], dy = y - tp[1], dl = Math.hypot(dx, dy) || 1, ax = tp[0] + (dx / dl) * L, ay = tp[1] + (dy / dl) * L;
             let q = solveIK2({ ...r, pins: undefined }, c[0], c[1], ax, ay, a); const m2 = poseBones(q, a).get(bid)!; q = turnBone(q, bid, ((((Math.atan2(tp[1] - ay, tp[0] - ax) * 180) / Math.PI - (Math.atan2(m2[1], m2[0]) * 180) / Math.PI) % 360) + 540) % 360 - 180, a);
             return { ...q, pins: { ...r.pins, [bid]: { ...pinFrom(r, bid, ax, ay, a), r: (Math.atan2(tp[1] - ay, tp[0] - ax) * 180) / Math.PI } } }; } }
-          if (d.ik) { const c = ikChain(r, bid); if (c) { const pins = r.pins?.[bid] ? { ...r.pins, [bid]: { ...pinFrom(r, bid, x, y, a), ...(r.pins[bid].r !== undefined ? { r: r.pins[bid].r } : {}) } } : r.pins; return { ...solveIK2({ ...r, pins: undefined }, c[0], c[1], x, y, a), pins }; } }
+          if (d.ik) { const c = ikChain(r, bid); if (c) {
+            // the handle is at the hand's / foot's TIP, the arm / leg reaches with the wrist / ankle: the wrist is aimed so that the TIP stays under
+            // the pointer (the hand turns with the forearm, so a few passes: aim, see where the tip went, aim again)
+            const lo = r.bones.find((q) => q.id === c[1])!, free = { ...r, pins: undefined }, ends = (q: Rig) => { const M = poseBones(q, a); return [boneTip(M.get(c[1])!, restAt(lo, a).len), boneTip(M.get(bid)!, restAt(b, a).len)]; };
+            const [w0, t0] = ends(withPins(r, a)), gx = d.at[0] - t0[0], gy = d.at[1] - t0[1]; let hx = t0[0] - w0[0], hy = t0[1] - w0[1], tx = x - gx - hx, ty = y - gy - hy, q: Rig = free;
+            for (let i = 0; i < 6; i++) { tx = x - gx - hx; ty = y - gy - hy; q = solveIK2(free, c[0], c[1], tx, ty, a); const [w, t] = ends(q); if (Math.hypot(t[0] - w[0] - hx, t[1] - w[1] - hy) < 0.05) break; hx = t[0] - w[0]; hy = t[1] - w[1]; }
+            const pins = r.pins?.[bid] ? { ...r.pins, [bid]: { ...pinFrom(r, bid, tx, ty, a), ...(r.pins[bid].r !== undefined ? { r: r.pins[bid].r } : {}) } } : r.pins; return { ...q, pins }; } }
           const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
           return clampRig(turnBone(r, b.id, (((want - now) % 360) + 540) % 360 - 180, a));      // as seen: split into side turn / forward swing
         }));

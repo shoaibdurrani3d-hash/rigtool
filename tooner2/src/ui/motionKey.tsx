@@ -18,6 +18,8 @@ import { boneOps, fbMod, selectBone, targetOf, useBoneEd } from "./boneEditor";
 import { RigGuiView } from "./fbHumanUI";
 import { thumbOf } from "./layerManager";
 import { wm } from "./editorWindows";
+import { mkeChar } from "./rigKeyEditor";
+import { RigPoseCard } from "./poseAny";
 
 const S = () => useApp.getState(), BE = () => useBoneEd.getState();
 const MODK = "mod:", KS = ["r_", "s_", "x_", "y_"] as const;
@@ -38,6 +40,7 @@ export function MotionKeyPanel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), be = useBoneEd(), listRef = useRef<HTMLDivElement>(null), [drop, setDrop] = useState<number | null>(null);
   const target = targetOf(sc, sel[0]), m = fbMod(sc, target), def = m ? fbDef(m.p) : null;
   const head = (name?: string) => <h4><GuideButton id="fb-pose" />🤸 Motion Key Editor{name ? <span className="dim"> · {name}</span> : null}</h4>;
+  const rc = !m ? mkeChar(sc) : null; if (rc) return <RigPoseCard id={rc} />;      // a rigged character: its own bones (ui/poseAny)
   if (!target || !sc.nodes[target]) return <div className="bone-panel mk">{head()}<p className="dim">Click a character (or any object with bones) on the canvas. Bones are made in the 🦴 Bone Editor.</p></div>;
   const tn = sc.nodes[target], bones = def?.bones ?? [], selB = bones.find((b) => b.id === be.sel) ?? null, tr = sc.anim?.tracks[MODK + (m?.id ?? "")] ?? {};
   const keyedHere = (id: string) => KS.some((k) => tr["p." + k + id]?.some((q) => q.f === frame)), depth = (b: FBone) => { let d = 0, q: FBone | undefined = b; while (q?.par && d < 30) { d++; q = bones.find((x) => x.id === q!.par); } return d; };

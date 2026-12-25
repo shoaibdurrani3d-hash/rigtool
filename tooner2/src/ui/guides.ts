@@ -1081,6 +1081,20 @@ const G: Record<string, Guide> = {
     ],
     tips: ["How the head TURNS (what each part does at each angle) is step 4, 🔄 360 Turn.", "The keys are on the timeline rows Head, Face, Eye, Lips and Facial Clip: View › Timeline."],
   },
+  "an-posechar": {
+    title: "Pose a character in Animate mode (P)",
+    intro: "Cartoon Animator's way: pick the character, press P (🤸 Motion Key Editor) and drag its bones on the canvas. Every change is a key at the playhead, so moving the playhead and posing again makes the animation. It works on every rigged character: a builder character, a Cartoon Animator one, your own rigged art. An object with free bones (made in the 🦴 Bone Editor) keeps its own Motion Key Editor: the tool picks the right one by what you click.",
+    options: [
+      ["Drag a hand or a foot", "It pulls its arm or leg (IK): the elbow or knee bends to follow. Examples: ① a wave: playhead at 10, drag the hand up; at 20 drag it a little to the side; ② a step: drag a foot forward; ③ hands on the hips."],
+      ["Drag any other bone", "It turns, and the bones after it follow (FK). Examples: ① tilt the chest to lean; ② turn the head; ③ swing the upper arm and the forearm goes along."],
+      ["Drag the hips", "Moves the body. With the feet locked the legs bend. Examples: ① a squat: lock both feet, drag the hips down; ② a jump: hips up over three keys; ③ a lean to one side."],
+      ["Ctrl + click a hand / foot = lock", "The hand or foot stays on its spot while the rest moves (a red crossed circle). Click again to free it. Examples: ① feet planted while the body sways; ② a hand on a table; ③ free the foot before the next step."],
+      ["🤸 2D Motion Key Editor (Shift+K)", "The window with the joint picture: pick a bone by its dot, type exact values, Set Key for the whole body, Reset, Flip Hip, the lock options. It opens beside the canvas the first time."],
+      ["🖐 Sprite Editor · ✋ Hand Pose Editor", "Switch a hand or foot to another drawing at the playhead, or bend the fingers. Examples: ① a fist at frame 12; ② a pointing hand; ③ a flat foot to a tiptoe foot."],
+      ["⧉ Layer Editor (Alt+L)", "Which part is in front, as a key. Examples: ① the arm goes behind the body for a hand behind the back; ② a leg in front for a step across."],
+    ],
+    tips: ["Ready-made poses and animations are in Character › Pose: they land on the timeline as 🎥 Motion clips, and what you drag here is a fix on top.", "The keys are on the character's rows in the timeline (🤸 Pose keys, Bones, Sprites, Layer keys).", "The face has its own tools: 😀 Face Key Editor (Ctrl+K), 🎯 Head Turn (H), 👄 Voice & Lips."],
+  },
   "ch-this": {
     title: "This character",
     intro: "The character you picked on the canvas: change it, size it, save it. The card's name is the character's name.",

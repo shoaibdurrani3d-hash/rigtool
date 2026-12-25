@@ -493,7 +493,10 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
     }
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue;
     const setup = !rigAuto.on && !!charOf(after, id);      // Phase 0.5 Setup (base) on a character: a value that has keys moves ALL its keys by the change
-    for (const p in A.tracks[id]) { if (fixed(id, p)) continue; const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== vb) out = setup && va !== undefined ? shiftKeys(out, id, p, va, vb) : setKey(out, id, p, f, vb); }
+    // (a tool that wrote its own keys in this edit - Head turn, Face Key Editor, Face puppet - is left alone: shifting would add the change twice)
+    for (const p in A.tracks[id]) { if (fixed(id, p)) continue; const va = getProp(a, p), vb = getProp(b, p); if (vb === undefined || va === vb) continue;
+      const own = A0?.tracks[id]?.[p] !== after.anim?.tracks[id]?.[p];
+      if (setup && va !== undefined) { if (!own) out = shiftKeys(out, id, p, va, vb); } else out = setKey(out, id, p, f, vb); }
   }
   return out;
 }

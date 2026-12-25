@@ -1402,3 +1402,7 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .char-faceanim { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .char-faceanim .char-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 9px; text-align: left; font-weight: 600; }
 .char-faceanim .char-btn small { font-weight: 400; color: #9aa3b2; font-size: 11px; }
+
+/* Animate mode: the Motion Key Editor's card for a rigged character (ui/poseAny) */
+.rig-pose .col { display: flex; flex-direction: column; gap: 4px; }
+.rig-pose .col button { width: 100%; text-align: left; white-space: normal; }

@@ -8,6 +8,7 @@ const load = (): BoneDisp => { try { return { show: true, color: null, size: 40,
 export const mke = {
   eHeld: false,
   disp: load(),
-  open(): boolean { const m = useApp.getState().mode; try { return !!layoutOf(m).wins.mke?.open; } catch { return false; } },
+  // (Animate mode: the 🤸 Motion Key Editor tool (P) on a rigged character counts as open - every change is a key, ui/poseAny)
+  open(): boolean { const st = useApp.getState(), m = st.mode; try { return !!layoutOf(m).wins.mke?.open || (m === "animate" && st.tool === "fpose"); } catch { return false; } },
   setDisp(p: Partial<BoneDisp>) { mke.disp = { ...mke.disp, ...p }; try { localStorage.setItem(KEY, JSON.stringify(mke.disp)); } catch { /* */ } },
 };

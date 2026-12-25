@@ -7,7 +7,7 @@ import { Fb3dPanel } from "../ui/fbHumanUI";
 import { GuideButton } from "../ui/guideView";
 import { useApp } from "../ui/store";
 import { ffdTool, FfdPanel } from "../ui/ffdEditor";
-import { boneEditTool, bonePoseTool, BonePanel, BoneCanvasUI } from "../ui/boneEditor";
+import { boneEditTool, BonePanel, BoneCanvasUI } from "../ui/boneEditor";
 import { MotionKeyPanel } from "../ui/motionKey";
 import { springTool, SpringPanel } from "../ui/springEditor";
 import { AddImageDialog, layerMaskTool, LayerMaskPanel } from "../ui/layerMask";
@@ -28,6 +28,7 @@ import { MotionClipPanel } from "../ui/motionClipUI";
 import { LayerEditorPanel } from "../ui/layerEditor";
 import { SpriteEditorPanel, HandPosePanel } from "../ui/spriteEditor";
 import { RigKeyPanel } from "../ui/rigKeyEditor";
+import { poseAnyTool } from "../ui/poseAny";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -70,7 +71,7 @@ function Panel() {
     <div className="col anim-start">
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
       <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>
-      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - animate the bones (FK / IK keys, lock a bone, layer order keys)</button>
+      <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - pose a character or any bones (FK / IK keys, lock a hand / foot, layer order keys)</button>
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
       <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Mask Editor (Shift+M) - mask a picture layer (Duplicate Layer + Remove Background)</button>
     </div>
@@ -85,7 +86,7 @@ const mode: ModeModule = {
     ...deformTools(),
     { id: "ffd", icon: "▦", label: "FFD Editor", key: "F", group: "Deform", hint: "A lattice round the object: drag points (falloff bends round them), W / E / T move / rotate / scale, M mirror, R reset, A average, 1-6 presets; every edit is a key at the playhead", handler: ffdTool },
     { id: "fbones", label: "Bone Editor", key: "Shift+B", group: "Bones", hint: "Free bones (Cartoon Animator's Bone Editor): Add Bone click, click... = a chain; Add Pin holds an area; Connect, Insert, Reduce, Mirror, Duplicate; Preview tries FK / IK", handler: boneEditTool },
-    { id: "fpose", label: "Motion Key Editor", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; lock a bone, exact values and layer order keys in its window", handler: bonePoseTool },
+    { id: "fpose", label: "Motion Key Editor", key: "P", group: "Bones", hint: "Drag a bone to turn it (tip = IK), Alt = move, Shift = stretch; keys at the playhead; lock a bone, exact values and layer order keys in its window. A rigged character: drag a hand / foot (IK), any other bone, or the hips", handler: poseAnyTool },
     { id: "spring", label: "Spring Editor", key: "Shift+S", group: "Bones", hint: "Spring groups on the bones (presets, bounciness, speed, gravity, limits, stretch / squash), 14 templates, a Null to drag; Preview = drag it and see the springs live", handler: springTool },
     { id: "fke", icon: "😀", label: "Face Key Editor", key: "Ctrl+K", group: "Bones", hint: "Face Key Editor: pick features on the face dummy and drag in its pane, templates, detail sliders, head turn / tilt, Transform / Deform one feature - keys at the playhead", handler: faceKeyTool },
     { id: "hturn", icon: "🎯", label: "Head Turn", key: "H", group: "Bones", hint: "Head turn gizmo (360 heads): drag the blue dot = turn / look up-down, the orange handle = tilt; double-click = front; keys at the playhead", handler: headTurnTool },

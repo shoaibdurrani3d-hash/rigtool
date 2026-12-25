@@ -121,7 +121,7 @@ const EDITS_SEL = new Set(["direct", "xform"]);
 const snapRef: { scene: Scene | null; exclude: Set<string>; hit: SnapHit | null } = { scene: null, exclude: new Set(), hit: null };
 export default function Viewport() {
   const box = useRef<HTMLDivElement>(null), gl = useRef<HTMLCanvasElement>(null), ov = useRef<HTMLCanvasElement>(null), hintRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | null>(null), space = useRef(false), raf = useRef(0);
+  const drag = useRef<Drag | null>(null), space = useRef(false), spaceTap = useRef({ at: 0, used: true }), raf = useRef(0);
   // the active tool, always shown in the viewport corner (name + what it does)
   const toolId = useApp((s) => s.tool), ready = useApp((s) => s.modeReady);
   const toolDef = ready ? activeMode()?.tools.find((t) => t.id === toolId) ?? GLOBAL_TOOLS.find((t) => t.id === toolId) : undefined;
@@ -252,8 +252,14 @@ export default function Viewport() {
   }, [ctxGen]);
 
   useEffect(() => {
-    const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement)) { space.current = true; if (box.current) box.current.style.cursor = "grab"; } };
-    const ku = (e: KeyboardEvent) => { if (e.code === "Space") { space.current = false; if (box.current) box.current.style.cursor = ""; } };
+    // Space: HOLD + drag = pan the canvas; a short TAP = play / pause (Cartoon Animator; K does the same). Not while typing, not in the tools
+    // that use Space themselves (Face Puppet, Motion Pilot), not when the timeline has the focus (it plays on its own - it stops the key first)
+    const typing = (t: EventTarget | null) => { const el = t as HTMLElement | null; return !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable || (el.tagName === "INPUT" && !["checkbox", "radio", "range", "button"].includes((el as HTMLInputElement).type))); };
+    const kd = (e: KeyboardEvent) => { if (e.code === "Space" && !(e.target instanceof HTMLInputElement)) { if (!e.repeat) spaceTap.current = { at: performance.now(), used: e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || typing(e.target) || ["fpup", "pilot"].includes(useApp.getState().tool) || !!document.querySelector(".guide-bg, [data-fc-window], .cmp-win, .ced-win, dialog[open]") };
+      if (!spaceTap.current.used && (e.target as HTMLElement | null)?.tagName === "BUTTON") e.preventDefault();      // the tap plays; it does not press the button clicked last
+      space.current = true; if (box.current) box.current.style.cursor = "grab"; } };
+    const ku = (e: KeyboardEvent) => { if (e.code === "Space") { space.current = false; if (box.current) box.current.style.cursor = "";
+      const tp = spaceTap.current; spaceTap.current = { at: 0, used: true }; if (!tp.used && performance.now() - tp.at < 400 && !drag.current) { if ((e.target as HTMLElement | null)?.tagName === "BUTTON") e.preventDefault(); useApp.setState((q) => ({ playing: !q.playing })); } } };
     const esc = (e: KeyboardEvent) => {
       const h = toolRef.current?.h, t = e.target as HTMLElement;
       if (h && h.busy() && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) && h.key?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); redraw(); return; }
@@ -278,6 +284,7 @@ export default function Viewport() {
     tl.focus = false; if (tl.sel.length) tl.clear();      // keys / Delete act on the canvas again (the key selection is let go)
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (space.current) spaceTap.current.used = true;      // Space + a press = pan (or the tool's own Space drag), not a tap
     if (e.button === 0 && space.current) { const sh = handler(); if (sh?.spaceDown?.({ ...ptr(e), detail: 1 })) { drag.current = { kind: "tool" }; overlayOnly(); return; } }      // P3: Space + drag a bone = try it live (Bone Editor)
     if (e.button === 1 || (e.button === 0 && space.current)) { drag.current = { kind: "pan", x: e.clientX, y: e.clientY, cx: s.view.cx, cy: s.view.cy }; e.preventDefault(); return; }
     if (e.button === 2) { const fh = handler(); if (fh?.finish?.() || fh?.context?.({ ...ptr(e), detail: 1 }, e.clientX, e.clientY)) { e.preventDefault(); redraw(); overlayOnly(); } return; }      // P1: right-click = finish what is being drawn (pen path, bone chain...); P3: else the tool's menu (a bone)
