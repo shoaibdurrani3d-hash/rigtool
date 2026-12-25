@@ -347,13 +347,26 @@ export class Renderer {
     let best = -1; const U = stale ? this.pageExact : this.pageUsed;
     for (let p = 0; p < this.atlas.pages.length; p++) { if (stale && this.white?.page === p) continue; const u = U[p] ?? -1; if (u < this.frame - 1 && (best < 0 || u < (U[best] ?? -1))) best = p; }
     if (best < 0) return false;
-    this.atlas.clearPage(best);
+    this.dropPage(best); return true;
+  }
+  private dropped: number[] = [];      // pages emptied since the frame began (an allocation try that is taken back keeps them empty)
+  private tight = 0;                   // when a frame last needed more room than the atlas has (its pictures were made smaller)
+  private dropPage(best: number) {
+    this.atlas.clearPage(best); if (this.dropped.length > 64) this.dropped.length = 0; this.dropped.push(best);
     for (const [k, e] of this.entries) if (e.slot.page === best) this.entries.delete(k);
     this.byContent.clear();
     for (const k of this.entries.keys()) { const at = k.lastIndexOf("@"), c = k.slice(0, at), list = this.byContent.get(c) || []; list.push(+k.slice(at + 1)); this.byContent.set(c, list); }
     if (this.white?.page === best) this.white = null;
     this.prof.evictions = (this.prof.evictions ?? 0) + 1;
-    return true;
+  }
+  // a page nothing in THIS frame draws from (live = the pages this frame's shapes need): the pictures of an earlier pose. A head that turns
+  // changes ~90 shapes every frame; waiting two frames for their old pictures to leave filled all 8 pages, and a third of the new ones found
+  // no room (owner 2026-12-25: jagged low-quality stand-ins and holes while the head moved)
+  private evictFree(live: Set<number>): boolean {
+    let best = -1;
+    for (let p = 0; p < this.atlas.pages.length; p++) { if (live.has(p) || (this.pageUsed[p] ?? -1) === this.frame) continue; if (best < 0 || (this.pageExact[p] ?? -1) < (this.pageExact[best] ?? -1)) best = p; }
+    if (best < 0) return false;
+    this.dropPage(best); return true;
   }
   private held = new Map<string, number>();      // bitmaps that found no room: not asked for again for a while (key -> time)
   private retryT: ReturnType<typeof setTimeout> | null = null;
@@ -868,17 +881,63 @@ export class Renderer {
     // 2a) GPU vector raster: every changed shape it can draw (solid fills / strokes, any outline) goes into its atlas slot NOW, on the GPU
     let gpuN = 0, cpuJobs = jobs;      // (gradients, blur, masks and small shapes with thin lines: gpuSoft.ts)
     if (this.gpu && this.gpuOn && jobs.length) {
-      const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [], soft: GpuJob[] = [];
-      for (const j of jobs) {
+      const T = performance.now(), rest: RasterJob[] = [], list: GpuJob[] = [], soft: GpuJob[] = [], seen = new Set<string>();
+      // the pages this frame draws from (found only when room runs out): every other page may go at once
+      let live: Set<number> | null = null, quick = 0;
+      const liveNow = () => { if (live) return live; live = new Set<number>(); if (this.white) live.add(this.white.page);
+        for (const v of vis) { const e = this.entries.get(v.key) ?? this.nearest(v.c, v.k); if (e) live.add(e.slot.page); const u = v.under ? this.entries.get(v.under) : undefined; if (u) live.add(u.slot.page); const g = v.gk ? this.entries.get(v.gk) ?? this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k) : undefined; if (g) live.add(g.slot.page); }
+        for (const [k, e] of this.entries) if (k.charCodeAt(0) === 77 && k.charCodeAt(1) === 124) live.add(e.slot.page);      // "M|": object maps
+        return live; };
+      const cand: { j0: RasterJob; j: RasterJob; mq: ReturnType<typeof measure>; plain: boolean }[] = [], now = performance.now();
+      for (const j0 of jobs) {
+        if (seen.has(j0.key)) continue; seen.add(j0.key);      // (two shapes with the same picture ask once)
+        let j = j0;
         const plain = gpuCan(j); if ((!plain && !(this.soft && gpuSoftCan(j))) || performance.now() - T > 24) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest)
-        const mq = measure(j); if (!mq.ok || mq.pw > GPU_MAX || mq.ph > GPU_MAX) { rest.push(j); continue; }
-        let slot = this.atlas.alloc(mq.pw, mq.ph);
-        while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(mq.pw, mq.ph);
-        while (!slot && mq.pw + 2 <= this.atlas.size && mq.ph + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(mq.pw, mq.ph);
-        if (!slot) { rest.push(j); continue; }
-        this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;
-        (plain && !(this.soft && twice(j, mq.k, mq.pw, mq.ph)) ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
+        let mq = measure(j);
+        if (mq.ok && (mq.pw > GPU_MAX || mq.ph > GPU_MAX)) {
+          // too big for the GPU's scratch sheet: drawn a little smaller NOW, so this frame is complete; the sharp one comes from the workers
+          // when the shape is still asked for in a later frame (= it rests). It used to wait for the workers with a stand-in from another pose.
+          const at = j.key.lastIndexOf("@"), kq = +((mq.k * GPU_MAX * 0.995) / Math.max(mq.pw, mq.ph)).toPrecision(5), qk = j.key.slice(0, at) + "@" + kq;
+          if (this.entries.has(qk)) { if (now - this.tight > 2000) rest.push(j); continue; }
+          j = { ...j, key: qk, k: kq }; mq = measure(j); quick++;
+        }
+        if (!mq.ok || mq.pw > GPU_MAX || mq.ph > GPU_MAX) { rest.push(j0); continue; }
+        cand.push({ j0, j, mq, plain });
       }
+      // tall ones first: the atlas packs in shelves, and in scene order (big hair, a small brow, a big face ...) one turning head took 6 of
+      // the 8 pages for 2 pages' worth of pictures
+      if (cand.length > 8) cand.sort((a, b) => b.mq.ph - a.mq.ph);
+      const page = this.atlas.size * this.atlas.size, need = cand.reduce((a, c) => a + (c.mq.pw + 2) * (c.mq.ph + 2), 0);
+      if (need > page * 0.25) {      // a frame of new pictures (a head that turns): pages nothing draws from go first, so the new ones pack together
+        let empty = this.atlas.maxPages - this.atlas.pages.length + this.atlas.pages.filter((q) => !q.used).length;
+        for (const want = Math.min(this.atlas.maxPages, Math.ceil(need / (page * 0.6))); empty < want && this.evictFree(liveNow()); ) empty++;
+      }
+      // everything in this frame, or everything a little smaller: when the atlas cannot hold a frame's pictures at full size (a big head on
+      // a sharp screen needs 20-30 MP of them, the atlas has 33), all of them are made smaller by the same amount. No shape waits or shows an
+      // old pose's picture.
+      type Put = { j: RasterJob; plain: boolean; mq: ReturnType<typeof measure>; slot: Slot };
+      let put: Put[] = [];
+      const room = (w: number, h: number) => { const fits = w + 2 <= this.atlas.size && h + 2 <= this.atlas.size; let slot = this.atlas.alloc(w, h);
+        while (!slot && fits && this.evict()) slot = this.atlas.alloc(w, h);
+        while (!slot && fits && this.evict(true)) slot = this.atlas.alloc(w, h);
+        while (!slot && fits && this.evictFree(liveNow())) slot = this.atlas.alloc(w, h);
+        return slot; };
+      this.dropped.length = 0;
+      for (const f of cand.length ? [1, 0.8, 0.64, 0.5, 0.36, 0.25, 0] : []) {
+        const keep = this.atlas.pages.map((q) => ({ used: q.used, shelves: q.shelves.map((z) => ({ ...z })) })), u0 = this.pageUsed.slice(), e0 = this.pageExact.slice(), d0 = this.dropped.length;
+        let ok = true; put = [];
+        for (const c of cand) {
+          let j = c.j, mq = c.mq;
+          if (f < 1) { if (!f) { rest.push(c.j0); continue; } const at = c.j0.key.lastIndexOf("@"), kq = +(mq.k * f).toPrecision(5), qk = c.j0.key.slice(0, at) + "@" + kq; if (this.entries.has(qk)) continue; j = { ...c.j0, key: qk, k: kq }; mq = measure(j); if (!mq.ok) continue; }
+          const slot = room(mq.pw, mq.ph); if (!slot) { ok = false; break; }
+          this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame; put.push({ j, plain: c.plain, mq, slot });
+        }
+        if (ok) { if (f < 1) this.tight = now; break; }
+        const gone = new Set(this.dropped.slice(d0)); this.atlas.pages = keep.map((q, p) => (gone.has(p) ? { shelves: [], used: 0 } : q)); this.pageUsed = u0; this.pageExact = e0;      // take the try back
+      }
+      this.dropped.length = 0;
+      for (const { j, plain, mq, slot } of put) (plain && !(this.soft && twice(j, mq.k, mq.pw, mq.ph)) ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
+      if (quick) this.retrySoon();
       if (list.length + soft.length) {
         const all = [...list, ...soft]; this.ensureLayers(Math.max(...all.map((q) => q.page)) + 1);
         this.gpu.run(list, this.tex!); this.soft?.run(soft, this.tex!);
