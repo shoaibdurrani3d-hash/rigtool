@@ -62,21 +62,22 @@ float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); re
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * n(p); p = p * 2.03 + vec2(17., 9.); a *= .5; } return s / .9375; }
 void main() {
   float u = vU.x, y = vU.y, x = u * uAsp, t = uTime, uu = clamp(u, 0., 1.); vec2 sd = vec2(uSeed * 13.7, uSeed * 7.1);
-  float gx = x / 1.5, glow = uHalo * exp(-(gx * gx * (x < 0. ? 4. : .22) + y * y * 2.6));      // light round the head
+  float gx = (x - .7) * (x < .7 ? 1. : .42), gr = gx * gx + y * y, glow = uHalo * (exp(-gr / .6) + .13 * exp(-gr / 2.2));      // a tight light round the hot tip, a faint wider one, reaching back along the hot part      // light round the head
   float w1 = fbm(vec2(x * .2 - t * .55, y * .45) + sd) - .5, w2 = fbm(vec2(x * .5 - t * .9, y * .9) + sd + 31.) - .5;
   float yw = y + (w1 * 1.6 + w2 * .7) * uWarp * smoothstep(0., .07, uu) * (.22 + 1.2 * uu);      // the whole body curls, more toward the tail
   yw += (fbm(vec2(x * .8 - t * 2.6, 3.) + sd + 50.) - .5) * .75 * uWarp * smoothstep(0., .03, uu) * (1. - smoothstep(.15, .5, uu));      // the head flickers
-  float e = pow(smoothstep(0., .05, uu), .6) * mix(.27, 1., smoothstep(uHead * .3, max(uHead, .02), uu)) * mix(1., .85, uu), b = 1. - abs(yw) / max(e, .001);      // 1 in the middle, 0 on the edge
+  float hm = 1. - smoothstep(.1, .45, uu), e = pow(smoothstep(0., .035, uu), .55) * mix(.17, 1., pow(smoothstep(0., max(uHead, .02), uu), 1.25)) * mix(1., .85, uu) * (1. + (fbm(vec2(x * 1.1 - t * 3., 7.) + sd) - .5) * 1.1 * hm), b = 1. - abs(yw) / max(e, .001);      // 1 in the middle, 0 on the edge
   b += (fbm(vec2(x * .7 - t * 1.3, yw * 2.2) + sd + 5.) - .5) * uEdge * (.5 + 1.6 * uu);
   float tl = smoothstep(.68, 1., uu); b -= tl * tl * (.5 + 1.6 * fbm(vec2(x * .3 - t * .5, yw * 3.) + sd + 11.));      // the tail breaks into fingers
   if (u < 0.) b = -1.;
   float a = smoothstep(0., mix(.03, .7, uu * uu * uFade) + fwidth(b), b) * (1. - smoothstep(.5, 1., uu) * uFade * .7);
   float lk = fbm(vec2(x * .22 - t * 1.6, yw * 3.2 + w1 * 3.) + sd + 3.), lk2 = fbm(vec2(x * .9 - t * 2.2, yw * 4.5) + sd + 8.);      // long flowing tongues
-  float H = 1. - uu * uCool * 1.25 + (clamp(b, 0., 1.) - .5) * .3 + ((lk - .5) * 1.5 + (lk2 - .5) * .5) * uLick * (.4 + uu * .8) * (1. - smoothstep(.6, .95, uu) * .8), bw = mix(fwidth(H) * 1.2, .12, uBlend);
+  float H = 1. - pow(uu, .7) * uCool * 1.2 + (clamp(b, 0., 1.) - .55) * (.3 + .5 * hm) + ((lk - .5) * 1.5 + (lk2 - .5) * .5) * uLick * (.4 + uu * .8) * (1. - smoothstep(.6, .95, uu) * .8), bw = mix(fwidth(H) * 1.2, .12, uBlend);
   vec3 c = mix(uC4, uC3, smoothstep(.2 - bw, .2 + bw, H)); c = mix(c, uC2, smoothstep(.42 - bw, .42 + bw, H)); c = mix(c, uC1, smoothstep(.62 - bw, .62 + bw, H)); c = mix(c, uC0, smoothstep(.8 - bw, .8 + bw, H));
   float nb = fbm(vec2(x * .38 - t * .45, yw * 1.2) + sd + 23.); c = mix(c, uC4 * .6, smoothstep(.6, .63, nb) * (1. - smoothstep(.3, .5, H)) * uDark);      // dark pools in the cool part
   float rd = abs(fbm(vec2(x * .5 - t * .8, yw * 1.5 + w2 * 2.) + sd + 41.) - .5); c = mix(c, uC4 * .3, (1. - smoothstep(.012, .03, rd)) * uStrand * smoothstep(.05, .2, uu) * (1. - smoothstep(.6, .9, uu)));      // thin dark strands
-  a *= uOp; o = vec4(c * a + mix(uC1, uC0, .2) * glow * uOp * (1. - a * .8), a * (1. - uAddK));
+  c = mix(c, mix(uC0, vec3(1.), .55), exp(-((x - .9) * (x - .9) * .5 + yw * yw * 14.)) * .8);      // the hot point it comes from
+  a *= uOp; o = vec4(c * a + mix(uC1, uC2, .35) * glow * uOp * (1. - a * .7), a * (1. - uAddK));
 }`;
 const VSC = `#version 300 es
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
