@@ -3,7 +3,7 @@ import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
-import { closeFile, newFile, openDoc, saveDoc } from "./actions";
+import { closeFile, fitFrame, fitNodes, newFile, openDoc, saveDoc } from "./actions";
 import type React from "react";
 import { IMPORT_ACCEPT, importFiles } from "./importArt";
 import { live, useApp } from "./store";
@@ -55,6 +55,8 @@ export function TopBar() {
         <button className={"story-toggle" + (story ? " on" : "")} onClick={() => useApp.setState({ story: !story })}>{ck(story)}Story</button>
         <button className={"orbit-toggle" + (o3 ? " on" : "")} onClick={() => toggleOrbit()}>{ck(o3)}3D view (orbit)<span className="key">Alt+3</span></button>
         <button className={"depth-toggle" + (depth ? " on" : "")} onClick={() => useApp.setState({ depthView: !depth })}>{ck(depth)}Depth view<span className="key">Ctrl+Shift+D</span></button>
+        <hr /><button className="fit-frame" onClick={fitFrame}><span className="ck" />Fit the frame<span className="key">Home</span></button>
+        <button className="fit-sel" onClick={() => { if (!fitNodes()) useApp.getState().say("Pick something first"); }}><span className="ck" />Fit the selection<span className="key">Shift+Home</span></button>
         <hr /><div className="mh">Snapping</div>
         <button className={"snap-toggle keep" + (snapOpts.on ? " on" : "")} onClick={() => { setSnap({ on: !snapOpts.on }); re(); }}>{ck(snapOpts.on)}Snap<span className="key">Ctrl+;</span></button>
         {(["points", "edges", "centers", "guides", "grid"] as const).map((k) => <button key={k} className={"keep snap-" + k} onClick={() => { setSnap({ [k]: !snapOpts[k] }); re(); }}>{ck(snapOpts[k])}{{ points: "Anchor points", edges: "Edges", centers: "Shape centres", guides: "Alignment guides", grid: "Grid" }[k]}</button>)}

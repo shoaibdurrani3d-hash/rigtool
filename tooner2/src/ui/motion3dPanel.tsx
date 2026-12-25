@@ -378,7 +378,7 @@ export function Import3DPanel() {
     <div className="row m3-namebar"><span className="dim">Name</span><input className="m3-name" readOnly value={src ? sourceName(src) : ""} placeholder="drop a 3D motion on the character" />
       <button className="mini" data-m3b="file" title="Import a motion file (BVH; FBX with 3D-9)" onClick={() => file.current?.click()}>📂</button>
       <button className={"mini" + (info ? " on" : "")} data-m3b="info" title="About this motion" onClick={() => useM3.setState({ info: !info })}>ⓘ</button>
-      <button className="mini" data-m3b="more" title="More motions: Pose › Animation 3D" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
+      <button className="mini" data-m3b="more" title="More motions: step 6 · 3D Motion" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); localStorage.setItem("t2.charStep", "motion"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
       <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div>
     {info && src ? <p className="m3-info dim">{sourceName(src)} · {src.kind === "lib" ? src.anim.cat : "BVH file"} · {len} frames (24 fps){o.mIn || o.mOut ? ` · used ${o.mIn ?? 0} - ${o.mOut ?? len}` : ""}{sess ? ` · on the timeline ${range[0]} - ${range[1]}` : ""}</p> : null}
     {note ? <p className="m3-msg">{note}</p> : null}

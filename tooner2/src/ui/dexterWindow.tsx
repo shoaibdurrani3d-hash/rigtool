@@ -8,6 +8,7 @@ import { charOf, rigOf, setRig } from "../core/rig";
 import type { Id } from "../core/types";
 import { GuideButton } from "./guideView";
 import { useApp } from "./store";
+import { viewOnChars } from "./actions";
 
 const useDex = create<{ open: boolean; id: Id | null; spot: () => [number, number] }>(() => ({ open: false, id: null, spot: () => [0, 0] }));
 /** opens the builder; id = a Dexter character to change (else a new one, put at `spot`) */
@@ -26,7 +27,7 @@ function Win() {
   const put = (fresh: boolean) => { const b = tn(); if (!b || busy) return; setBusy(true); setMsg("Making the character…");
     setTimeout(() => { try { const D = b.get(), sc = S().doc.scene, same = !fresh && id && rigOf(sc.nodes[id]);
       if (same) { S().setScene(applyDexChar(sc, id, D), "Change the Dexter character"); S().select([id]); S().say("The character is changed: its place, poses and keys stayed"); }
-      else { const [x, y] = useDex.getState().spot(), r = addDexChar(sc, D, x, y); S().setScene(r.scene, "Add a Dexter character"); S().select([r.id]); S().say("The character is on the canvas: turn it in the Turn card, or with the head pad"); }
+      else { const [x, y] = useDex.getState().spot(), r = addDexChar(sc, D, x, y); S().setScene(r.scene, "Add a Dexter character"); S().select([r.id]); viewOnChars(); S().say("The character is on the canvas: turn it in the Turn card, or with the head pad"); }
       close(); } catch (e) { console.error(e); setBusy(false); setMsg("⚠ " + ((e as Error)?.message || String(e))); } }, 30); };
   const [sure, setSure] = useState(false), quit = () => { let ch = false; try { ch = !!tn()?.changed(); } catch { /* close anyway */ } if (ch && !sure) { setSure(true); setMsg("This character is not on the canvas yet: press ✕ again to close without it"); return; } close(); };
   return <div className="cmp-win dex-win" data-dexter="1">

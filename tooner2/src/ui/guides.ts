@@ -331,7 +331,7 @@ const G: Record<string, Guide> = {
     ],
   },
   "ch-turns": {
-    title: "Turn (body views)",
+    title: "Turn animations",
     intro: "A character drawn from several sides (front, 3/4, side, back - step ⑥ of the Character Editor) turns like a 3D model: the drawings in between are blended, the bones follow. The pictures are the stick person, which has every view drawn.",
     options: [
       ["Body turn", "0 = front, 90 = its right side, 180 = back, 270 = its left side (any angle; 400 = 40 after a full turn).", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
@@ -374,12 +374,12 @@ const G: Record<string, Guide> = {
   },
   "ch-look": { title: "Look", intro: "Colours of the selected character or part.", options: [["Fill / Line", "Fill and outline colour of every shape in it."], ["Opacity", "The whole character."], ["🖼 Picture into the shape…", "A picture fills the selected shapes, clipped to their outlines."]] },
   "ch-draw": { title: "Draw new art", intro: "Draw a new character on the canvas, then turn it into a rigged character.", options: [["Tools on the left", "Pens, brush, shapes."], ["＋ New character…", "Select the pieces, then Use art from the canvas in the Character Editor."]] },
-  "ch-turn": { title: "Turn", intro: "The picked character's turn.", options: [
-    ["Turn", "The body's view. Examples: 0 = front, 90 = its right side, 180 = back, 300 = turned 60° to its left.", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
+  "ch-turn": { title: "360 Turn", intro: "Step 4: how the picked character turns. Two makers - one for the head, one for the body - and the turn on the canvas.", options: [
+    ["🔄 Head 360…", "Opens the maker for the head's turn: fix any part of the face at any angle, preview, record (📖 in its window). Examples: ① the far ear hidden at Right; ② the nose a little further out at the profile."],
+    ["🔄 Body 360…", "Opens the maker for the body's turn: at each of the 8 angles move, turn, size, hide or reorder a part (📖 in its window). Examples: ① the far arm behind the torso at ¾; ② the torso 90 % wide at the Side."],
+    ["Turn", "The body's view on the canvas. Examples: 0 = front, 90 = its right side, 180 = back, 300 = turned 60° to its left.", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
     ["Turntable preview", "Once round in 3 s and back - nothing is recorded or changed. Example: check the hair from every side."],
-    ["🔄 360 Turn…", "Opens the maker for the head's turn: fix any part at any angle, preview, record (📖 in its window)."],
-    ["Head looks", "Builder characters: where the head looks while the body faces you."],
-    ["Size", "Scale of the whole character."]],
+    ["Head looks", "Builder characters: where the head looks while the body faces you."]],
     tips: ["A builder character has its own drawings for both sides: nothing flips when it turns through the front or the back.", "A turn, the Turntable, a pose drag or playback never counts as an edit - only the drawing tools do."] },
   "ch-props": { title: "Props in hands", intro: "Objects held by a hand (or any bone): they move with it.", options: [["Hold in", "Pick the hand / bone."], ["Attach", "Move the object to the hand first, then Attach: it keeps that place on the bone."], ["Detach / Delete", "Let go of it / remove it."]] },
   "ch-facecreator": {
@@ -1063,14 +1063,25 @@ const G: Record<string, Guide> = {
       ["＋ New character", "Opens the builder: face, hair, body and clothes with sliders, points, pen and FFD. ✔ Put into Tooner puts it on the canvas. Examples: ① a hero from scratch; ② a woman with a bun and a dress; ③ only a face - it gets a body by itself."],
       ["Style", "The style of the builder. Each style has its own builder, because each has its own sliders. Now: 🎭 Dexter cartoon."],
       ["🧩 Cartoon Animator mode", "The other way to make a character: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved as your own parts (📖 in its window). Examples: ① a new person from drawn parts; ② pick a character and swap only its shoes."],
-      ["✎ Change this character", "Opens the builder with the picked character. ✔ changes the same one: its place, poses, keys and your 360 changes stay. Examples: ① new hair in the middle of a finished scene; ② a jacket for scene 2 (➕ Add as new keeps the old one too)."],
       ["Ready-made", "13 people of the builder, a stick person and grey dummies. One click = on the canvas, ready. Examples: ① Max and Mia face each other for a talk; ② Zara as a start, then ✎ Change; ③ the stick person to block a scene fast."],
       ["🧍 3D Motion dummies", "Plain grey stick people at one of the 5 angles, or all 5 in a row. Pick a character with a 3D motion clip first and All 5 gives every dummy that clip at its own angle. Examples: ① check a walk from 5 sides; ② fix a kneel seen from the side."],
-      ["★ Save to My characters", "Keeps the picked character on this computer. My characters shows it in every project: click = add it; ⋯ = edit, rename, export, delete. Import… reads an exported one."],
+      ["My characters", "The characters you saved on this computer, in every project: click = add it; ⋯ = edit, rename, export, delete. Import… reads an exported one. Save one with ★ in the card of the picked character."],
       ["Rig your own art (SVG)…", "Your own drawing gets a skeleton, step by step, in the Character Editor. Examples: ① an SVG with groups named Head, Body, arm_L; ② shapes you drew on the canvas; ③ a dog with the animal skeleton."],
-      ["Size · Opacity · Remove skeleton", "For the picked character. Remove skeleton keeps the art as a plain group."],
     ],
-    tips: ["Alt+click picks the whole character, a click picks one part.", "A ready-made person takes a second or two: the builder draws all its angles for you."],
+    tips: ["Alt+click picks the whole character, a click picks one part.", "A ready-made person takes a second or two: the builder draws all its angles for you.", "The picked character has its own card under this one: change it, size, opacity, save."],
+  },
+  "ch-this": {
+    title: "This character",
+    intro: "The character you picked on the canvas: change it, size it, save it. The card's name is the character's name.",
+    options: [
+      ["✎ Change this character", "Opens the builder with this character. ✔ changes the same one: its place, poses, keys and your 360 changes stay. Examples: ① new hair in the middle of a finished scene; ② a jacket for scene 2 (➕ Add as new keeps the old one too)."],
+      ["Character Editor", "For a character made from your own art: its parts, skeleton and bends, step by step."],
+      ["Size", "Scale of the whole character. Examples: ① 70 % for a child next to Max; ② 130 % for a giant."],
+      ["Opacity", "How solid the whole character is. Examples: ① 50 % for a ghost; ② 0 to 100 keyed for a fade-in."],
+      ["★ Save to My characters", "Keeps this character on this computer. It is then in My characters, in every project."],
+      ["Remove skeleton (keep the art)", "Takes the bones off. The art stays as a plain group where it is."],
+    ],
+    tips: ["Its face is step 2, its body and clothes step 3, its turn step 4."],
   },
   "fb-pose": {
     title: "Motion Key Editor (P)",

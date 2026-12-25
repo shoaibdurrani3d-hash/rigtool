@@ -9,6 +9,7 @@ import { tl } from "./Timeline";
 import { easeKeys, keyFrames, removeKeys } from "../core/anim";
 import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
+import { worldBox } from "./hit";
 import { deletable } from "./createState";
 // the editor tools: Esc does not leave them (their own Esc only cancels what is in progress: a chain, a drag, a lasso)
 export const EDITOR_TOOLS = new Set(["ffd", "fbones", "fpose", "spring", "cmask"]);
@@ -18,6 +19,15 @@ export function fitFrame() {
   const s = S(), f = s.doc.scene.frame, z = Math.min((vp.w - 60) / f.w, (vp.h - 60) / f.h);
   s.setView({ cx: f.w / 2, cy: f.h / 2, zoom: Math.max(0.02, z) });
 }
+/** the view on these objects (the selection when none are given): they fill the canvas with a margin. false = nothing to fit */
+export function fitNodes(ids: string[] = S().selection, maxZoom = 3): boolean {
+  const s = S(), sc = s.doc.scene; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const walk = (id: string, d = 0) => { const n = sc.nodes[id]; if (!n || !n.visible || d > 40) return; if (n.kind === "shape") { const b = worldBox(sc, n); if (Number.isFinite(b.x0 + b.x1 + b.y0 + b.y1)) { x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } } else if (n.kind === "group") n.children.forEach((c) => walk(c, d + 1)); };
+  ids.forEach((q) => walk(q)); if (!(x1 > x0) || !(y1 > y0)) return false;
+  const z = Math.min((vp.w * 0.84) / (x1 - x0), (vp.h * 0.84) / (y1 - y0), maxZoom); s.setView({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, zoom: Math.max(0.02, z) }); return true;
+}
+/** a new character on a canvas that holds only characters: the view goes to them (it was a small figure in a big empty frame) */
+export function viewOnChars() { const sc = S().doc.scene, tops = sc.root.filter((q) => sc.nodes[q]); if (!tops.length || !tops.every((q) => !!(sc.nodes[q].extra as { rig?: unknown } | undefined)?.rig)) return; requestAnimationFrame(() => fitNodes(tops, 1.6)); }
 export function zoomBy(f: number) { const s = S(); s.setView({ zoom: Math.min(64, Math.max(0.02, s.view.zoom * f)) }); }
 
 // ---- files: several open at once (tabs); copy / paste works between them
@@ -125,6 +135,7 @@ export function registerGlobalActions() {
   g("deselect", "Deselect / select tool", ["Escape"], () => { const s = S(); if (EDITOR_TOOLS.has(s.tool)) return; s.select([]); s.setTool("select"); });      // owner 2026-12-09: Esc never closes an editor (FFD, Bone / Spring Editor, Pose bones, Character Mask) - close it yourself
   g("play", "Play / pause motion (wind, drift, twinkle)", ["K"], () => useApp.setState((s) => ({ playing: !s.playing })));
   g("frameAll", "Fit the frame in the view", ["Home"], fitFrame);
+  g("frameSel", "Fit the selection in the view", ["Shift+Home"], () => { if (!fitNodes()) S().say("Pick something first: Shift+Home fits the selection in the view"); });
   g("zoomIn", "Zoom in", ["=", "+"], () => zoomBy(1.25));
   g("zoomOut", "Zoom out", ["-"], () => zoomBy(0.8));
   g("shortcuts", "Keyboard shortcuts…", ["Shift+?", "F1"], () => useApp.setState({ dialog: "shortcuts" }));

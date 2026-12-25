@@ -5,7 +5,7 @@
 import { View3D, openView3D } from "../ui/view3d";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../ui/store";
-import { fitFrame } from "../ui/actions";
+import { fitFrame, viewOnChars } from "../ui/actions";
 import { Section } from "../ui/Section";
 import { GuideButton } from "../ui/guideView";
 import { boneTool, keyPoseNow, useBones } from "../ui/boneTool";
@@ -42,6 +42,7 @@ import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
 import { DexterTurn, DexterWindow, openDexter, pickedDexter } from "../ui/dexterWindow";
 import { openTurn, TurnWindow } from "../ui/turnWindow";
+import { stepNow, useStep } from "../ui/stepBar";
 import { keyTurnAnim, TURN_ANIMS, type TurnAnim } from "../core/turnAnims";
 import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
@@ -611,25 +612,39 @@ function ExamplesMenu({ all }: { all: boolean }) {
     <p className="ced-p">Each opens in a new tab and plays (Space = play / pause); a note on the canvas says what to watch.</p>
     <div className="col char-examples">{CHAR_EXAMPLES.map((ex) => <button key={ex.id} data-ex={ex.id} className="char-example" onClick={() => openExample(ex.id)}>{ex.title}</button>)}</div></details>;
 }
-// ⬚ Object: the whole character (no bones) - make / open it, size, opacity, turn, props
+// ① Create: make or open a character (one card), the picked character itself (size, opacity, save), what it holds
 function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; all: boolean }) {
   const name = useApp((s) => (id ? s.doc.scene.nodes[id]?.name : null));
+  useEffect(() => { if (!["char", "this", "props"].includes(useOpenCard.getState().id ?? "")) useOpenCard.setState({ id: "char" }); }, []);
   return <>
-    <ExamplesMenu all={all} />
-    <Card id="char" title={name ?? "Characters"} demo={["rig"]}>
+    <Card id="char" title="Characters" note="make · open" demo={["rig"]}>
       <div className="char-start"><button className="char-new" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>＋ New character</button>
         <div className="char-styles"><span>Style</span><button className="mini on" data-style="dexter" title="Each style has its own builder with its own sliders">🎭 Dexter cartoon</button></div>
-        {id && pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : null}
         <button className="char-cta" data-cmp-open="1" title="Cartoon Animator mode: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved. With a character picked you change that one." onClick={openComposer}>🧩 Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button>
-        <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button>{id && dexOf(sc0(), id) ? null : <OpenEditor ch={id} />}</div></div>
+        <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button></div></div>
       <CharLibrary />
-      {id ? <><button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button><SizeRow id={id} /><OpacityRow id={id} /><div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div></>
-        : <p className="ced-p">Pick a character on the canvas, click a ready-made one, or make your own with ＋ New character.</p>}
+      {id ? null : <p className="ced-p">Click a ready-made character, or make your own with ＋ New character.</p>}
     </Card>
-    {id && rig ? <>
-      <Card id="turn" title="Turn" demo={["views"]}><ViewBar id={id} rig={rig} /><div className="char-turn360-row"><button className="char-turn360" data-turn360="1" title="How the HEAD turns: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part of the face at any angle, preview with the mouse, record" onClick={() => openTurn(id, "head")}>🔄 Head 360…</button><button className="char-turn360" data-body360="1" title="How the BODY turns: at each of the 8 angles move, turn, size, hide or reorder any part, preview with the mouse, record" onClick={() => openTurn(id, "body")}>🔄 Body 360…</button></div><DexterTurn id={id} /></Card>
-      <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card>
-    </> : null}
+    {id ? <Card id="this" title={name ?? "This character"} note="change · size · save">
+      {pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : <div className="char-own"><OpenEditor ch={id} /></div>}
+      <SizeRow id={id} /><OpacityRow id={id} />
+      <button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button>
+      <div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div>
+    </Card> : null}
+    {id && rig ? <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card> : null}
+    <ExamplesMenu all={all} />
+  </>;
+}
+// ④ 360 Turn: the two makers (head, body), the turn on the canvas, turn animations
+function TurnCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
+  useEffect(() => { if (!["turn", "turns"].includes(useOpenCard.getState().id ?? "")) useOpenCard.setState({ id: "turn" }); }, []);
+  if (!id || !rig) return <Card id="turn" title="360 Turn"><p className="ced-p">Pick a character on the canvas (or make one in step 1): its head and its body turn here.</p></Card>;
+  return <>
+    <Card id="turn" title="360 Turn" note="head · body" demo={["views"]}>
+      <div className="char-turn360-row"><button className="char-turn360" data-turn360="1" title="How the HEAD turns: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part of the face at any angle, preview with the mouse, record" onClick={() => openTurn(id, "head")}>🔄 Head 360…</button><button className="char-turn360" data-body360="1" title="How the BODY turns: at each of the 8 angles move, turn, size, hide or reorder any part, preview with the mouse, record" onClick={() => openTurn(id, "body")}>🔄 Body 360…</button></div>
+      <ViewBar id={id} rig={rig} /><DexterTurn id={id} />
+    </Card>
+    <Card id="turns" title="Turn animations" note="presets" demo={["views"]}><TurnPresets id={id} /></Card>
   </>;
 }
 // K1: under ＋ New character…: the ready-made characters and My characters (saved from the editor's Finish step); click = onto the stage
@@ -640,7 +655,7 @@ async function saveMine(id: Id) {
 }
 export function addSaved(c: SavedChar, label = c.name): Id {
   const [x, y] = charSpot(), r = placeCharacter(S().doc.scene, c, x, y), n = r.scene.nodes[r.id];
-  S().setScene({ ...r.scene, nodes: { ...r.scene.nodes, [r.id]: { ...n, name: c.name, extra: { ...n.extra, myChar: c.id } } } }, "Add " + label); S().select([r.id]); return r.id;
+  S().setScene({ ...r.scene, nodes: { ...r.scene.nodes, [r.id]: { ...n, name: c.name, extra: { ...n.extra, myChar: c.id } } } }, "Add " + label); S().select([r.id]); viewOnChars(); return r.id;
 }
 // 3D-B 🧍 3D Motion dummies: a plain grey stick person at one of the 5 angles; "All 5" = a row of the 5 (each with the selected character's
 // 3D motion clip at its angle, if it has one)
@@ -666,7 +681,7 @@ export function addDummies(angles: [number, string][]): Id[] {
 // the ready-made people of the 🎭 Dexter builder: made by the builder itself (ui/dexReady.ts), so they are normal builder characters
 export async function addReady(i: number): Promise<Id> {
   S().say(`Making ${DEX_READY[i].n}…`); const { makeReady } = await import("../ui/dexReady"), D = await makeReady(i), [x, y] = charSpot(), r = addDexChar(S().doc.scene, D, x, y);
-  S().setScene(r.scene, "Add " + DEX_READY[i].n); S().select([r.id]); S().say(`${DEX_READY[i].n} is on the canvas: pose, turn, or ✎ Change this character`); return r.id;
+  S().setScene(r.scene, "Add " + DEX_READY[i].n); S().select([r.id]); viewOnChars(); S().say(`${DEX_READY[i].n} is on the canvas: pose, turn, or ✎ Change this character`); return r.id;
 }
 const svgUrl = (t: string) => "data:image/svg+xml;utf8," + encodeURIComponent(t);
 const STICK_PIC = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 80"><circle cx="30" cy="12" r="8" fill="none" stroke="#222" stroke-width="3"/><path d="M30 20 V46 M30 26 L16 42 M30 26 L44 42 M30 46 L20 74 M30 46 L40 74" stroke="#222" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
@@ -681,7 +696,7 @@ function CharLibrary() {
     <div className="char-lib-hd">Ready-made</div>
     <div className="char-lib-grid">
       {DEX_READY.map((q, i) => <button key={q.n} className="char-lib-item" data-ready={q.n.toLowerCase()} disabled={!!wait} title={`${q.n}: a ready character of the Dexter cartoon style, with bones, 360 turn, expressions, lip-sync and 14 hands. ✎ Change this character opens it in the builder.`} onClick={() => { setWait(q.n); void addReady(i).catch(err).finally(() => setWait("")); }}><img src={q.pic} alt="" /><span>{wait === q.n ? "Making…" : q.n}</span></button>)}
-      <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
+      <button className="char-lib-item" data-ready="stick" title="The stick person: every view drawn" onClick={() => { const [x, y] = charSpot(), r = addStickPerson(S().doc.scene, x, y); S().setScene(r.scene, "Add stick person"); S().select([r.id]); viewOnChars(); S().say("Stick person added"); }}><img src={svgUrl(STICK_PIC)} alt="" /><span>Stick person</span></button>
       <button className={"char-lib-item" + (dum ? " on" : "")} data-ready="dummy" title="🧍 3D Motion dummies (Cartoon Animator): plain grey dummies at the 5 angles, 1:1 bone scale - make or check a 3D motion on them, ★ save it, drop it on any character" onClick={() => setDum(!dum)}><img src={svgUrl(DUMMY_PIC)} alt="" /><span>3D Motion dummies</span></button>
       <button className="char-lib-item add" data-ready="svg" title="A complete SVG character (groups named Head, Body, arm_L…): into the Character Editor - skeleton, attach, bend, views" onClick={openNewCharacter}><b>＋</b><span>SVG…</span></button>
     </div>
@@ -709,13 +724,13 @@ function EditCards({ id }: { id: Id | null }) {
   const sc = useApp((s) => s.doc.scene), cm = useCharMode(), cid = cm.char && rigOf(sc.nodes[cm.char]) ? cm.char : id, r = cid ? rigOf(sc.nodes[cid]) : undefined;
   const part = cm.part && cid && sc.nodes[cm.part]?.parent === cid ? cm.part : null;
   return <>
-    {cid && r ? <Card id="parts" title="Part" note={sc.nodes[cid]?.name}>
+    {cid && r ? <Card id="parts" title="Parts" note={sc.nodes[cid]?.name}>
       <div className="char-chips">{partsOf(sc, cid).map((q) => <button key={q} data-part={sc.nodes[q]?.name} className={"char-part-chip" + (part === q ? " on" : "")} onClick={() => { S().select([q]); useCharMode.setState({ char: cid, part: q }); }}>{sc.nodes[q]?.name}</button>)}</div>
       <p className="ced-p">{part ? `Drawing now goes into ${sc.nodes[part]?.name} and moves with it (in this view). The other parts are faded.` : "Click a part on the canvas or here: the others fade, and what you draw goes into it."}</p>
     </Card> : <Card id="draw" title="Draw new art"><p className="ced-p">Draw with the tools on the left (pens, brush, shapes). Then select the pieces and press ＋ New character… › Use art from the canvas.</p><div className="ced-btns"><button className="char-new2" onClick={openNewCharacter}>＋ New character…</button></div></Card>}
     {cid && dexOf(sc, cid) ? <button className="char-again" data-dex-edit="body" title="Body type, clothes, hands and shoes in the builder; ✔ changes the same character" onClick={() => openDexter(charSpot, cid)}>✎ Change body and clothes</button> : null}
     <LookCard />
-    {cid && r ? <Card id="inview" title={part ? sc.nodes[part]?.name ?? "Part" : "Part"} note="bone · shapes" demo={["blink", "studio"]}>
+    {cid && r ? <Card id="inview" title={part ? sc.nodes[part]?.name ?? "This part" : "This part"} note="bone · shapes" demo={["blink", "studio"]}>
       <PartBox id={cid} rig={r} />
     </Card> : null}
   </>;
@@ -723,31 +738,29 @@ function EditCards({ id }: { id: Id | null }) {
 // 🦴 Pose: pose / key, the selected bone, turn presets, the library, the 3D stage
 // 3D-1: Pose has two tabs - Animation 2D (the pose / animation library, turns...) and Animation 3D (3D motions -> Import 3D Motion)
 const usePoseTab = create<{ t: "2d" | "3d" }>(() => ({ t: (() => { try { return localStorage.getItem("t2.poseTab") === "3d" ? "3d" : "2d"; } catch { return "2d"; } })() }));
-if (typeof window !== "undefined") window.addEventListener("t2-posetab", () => { try { usePoseTab.setState({ t: localStorage.getItem("t2.poseTab") === "3d" ? "3d" : "2d" }); } catch { /* */ } useCharMode.setState({ mode: "pose" }); });
+if (typeof window !== "undefined") window.addEventListener("t2-posetab", () => { try { const t = localStorage.getItem("t2.poseTab") === "3d" ? "3d" : "2d"; usePoseTab.setState({ t }); useStep.setState({ step: t === "3d" ? "motion" : "rig" }); } catch { /* */ } useCharMode.setState({ mode: "pose" }); });
 function PoseCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
-  const t = usePoseTab((q) => q.t), setT = (v: "2d" | "3d") => { usePoseTab.setState({ t: v }); try { localStorage.setItem("t2.poseTab", v); } catch { /* */ } };
-  if (!id || !rig) return <Card id="pose" title="Pose"><p className="ced-p">Select a character to pose it (or make one: ⬚ Object › ＋ New character…).</p></Card>;
-  const tabs = <div className="seg pose-tabs"><button data-ptab2="2d" className={t === "2d" ? "on" : ""} onClick={() => setT("2d")}>Animation 2D</button><button data-ptab2="3d" className={t === "3d" ? "on" : ""} onClick={() => setT("3d")}>Animation 3D</button></div>;
-  if (t === "3d") return <>{tabs}<Anim3DCards id={id} /></>;
-  return <>{tabs}
+  const tab = usePoseTab((q) => q.t), step = useStep((q) => q.step), t = step === "motion" ? "3d" : step === "rig" ? "2d" : tab;      // step 5 Rig = poses and keys in 2D, step 6 = 3D motions
+  if (!id || !rig) return <Card id="pose" title="Pose"><p className="ced-p">Pick a character to pose it (or make one in step 1 Create).</p></Card>;
+  if (t === "3d") return <><Anim3DCards id={id} /><Section id="ch-stage" title="🎬 3D stage and timing"><StageBox id={id} rig={rig} /></Section></>;
+  return <>
     <button className="pri mke-open" data-mkeopen="1" title="Open the 2D Motion Key Editor (Shift + K): bone picture, lock hands / feet (keyed), IK options, Reverse Joint, Flip Hip, Set Key / Reset" onClick={openMKE}>🤸 Motion Key Editor <span className="dim">Shift+K</span></button>
     <Card id="pose" title="Pose" demo={["pose", "keying"]}><PoseCard id={id} rig={rig} /></Card>
     <BoneCard id={id} rig={rig} />
     <HandsFeetCard id={id} rig={rig} />
-    <Card id="turns" title="Turn presets" demo={["views"]}><TurnPresets id={id} /></Card>
     <Card id="lib" title="Library" note="poses · animations" demo={["library"]}><LibraryBox id={id} rig={rig} /></Card>
-    <Section id="ch-stage" title="🎬 3D stage and timing"><StageBox id={id} rig={rig} /></Section>
   </>;
 }
 function Panel() {
   const sc = useApp((s) => s.doc.scene), sel0 = useApp((s) => s.selection), m3ids = useM3((q) => (q.open ? q.ids : null)), sel = sel0.length ? sel0 : m3ids ?? [], ch = charOf(sc, sel[0]), rig = rigOf(ch ?? undefined) ?? undefined, tool = useApp((s) => s.tool);
   const mode0 = useCharMode((q) => q.mode), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
-  const mode: CharMode = mode0;
+  const mode: CharMode = mode0, step = stepNow(useStep((q) => q.step), mode0);
   return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><TurnWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
-      {mode === "object" || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
+      {(mode === "object" && step !== "views") || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
+      {(mode === "object" && step === "views") || all ? <TurnCards id={id} rig={rig} /> : null}
       {mode === "edit" || all ? <EditCards id={id} /> : null}
       {mode === "pose" || all ? <PoseCards id={id} rig={rig} /> : null}
       {mode === "face" || all ? <>
@@ -781,7 +794,7 @@ function ToolOptions({ tool }: { tool: string }) {
 const mode: ModeModule = {
   id: "character",
   tools: [
-    { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Click = a part (hand, head...), Alt+click = the whole character, Ctrl+click = one shape, Tab / Shift+Tab = level up / down; double-click = the Character Editor" },
+    { id: "select", label: "Select", key: "V", group: "Select", sub: ["object", "face"], hint: "Click = a part (hand, head...), Alt+click = the whole character, Ctrl+click = one shape, Tab / Shift+Tab = level up / down; double-click = change the character" },
     { id: "bones", label: "Pose", key: "B", group: "Pose", sub: ["pose"], hint: "Drag a bone's end to turn it, a hand / foot handle to reach (IK; Alt = only that bone), the square hips handle to move the body; double-click a hand / foot = pin it", handler: boneTool("pose") },
     { id: "fas", label: "Face Setup", group: "Pose", sub: ["face"], hint: "Facial Animation Setup: pick an expression, then drag its 12-point box handles (Deform) or the layer (Transform)", handler: faceSetupTool },
     { id: "stage", label: "Stage", key: "Alt+G", group: "World", sub: ["object", "pose"], hint: "Characters in the 3D world: drag on the ground, Shift + drag to turn", handler: stageTool },
