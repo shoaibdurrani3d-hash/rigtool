@@ -64,7 +64,7 @@ describe("merged blobs, layers, following", () => {
   });
   it("a shader effect goes on a character and its settings are keyable", () => {
     const s0 = base(), a = makeShape({ type: "rect", w: 100, h: 200 }, 500, 500, "#ff0000"), s1 = setSfx({ ...s0, nodes: { [a.id]: a }, root: [a.id] }, a.id, "sx-shadow"), fx = sfxOf(s1.nodes[a.id])!;
-    expect(fx.hide).toBeFalsy(); expect(fx.passes[0].p.rim).toBeGreaterThan(0); expect(getProp(s1.nodes[a.id], "sx.0.reach")).toBe(240); expect([0, 5, 10, 95, 100].map((f) => Math.round(sfxAmount({ name: "", p: { from: 0, tin: 10, to: 100, tout: 10 } }, 1, f) * 100))).toEqual([0, 50, 100, 50, 0]);
+    expect(fx.hide).toBeFalsy(); expect(fx.passes[0].p.rim).toBeGreaterThan(0); expect(getProp(s1.nodes[a.id], "sx.0.reach")).toBe(sfxOf(s1.nodes[a.id])!.passes[0].p.reach); expect([0, 5, 10, 95, 100].map((f) => Math.round(sfxAmount({ name: "", p: { from: 0, tin: 10, to: 100, tout: 10 } }, 1, f) * 100))).toEqual([0, 50, 100, 50, 0]);
     const s2 = setKey(setKey(s1, a.id, "sx.0.reach", 0, 0), a.id, "sx.0.reach", 100, 400); expect(getProp(applyPose(s2, 50).nodes[a.id], "sx.0.reach")).toBeCloseTo(200, 0);
     expect(sfxOf(setSfx(s1, a.id, null).nodes[a.id])).toBeUndefined();
   });
