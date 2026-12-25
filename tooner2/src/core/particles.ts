@@ -343,7 +343,7 @@ export interface Ribbon { pts: Float32Array; n: number; hw: number; len: number;
 const RSIM = new WeakMap<Scene, Map<Id, Sim>>();
 export interface Shade { kind: string; k: number[]; c: number[][]; blend: number; halo: number; line: number; soft: number; twos: boolean; hold: boolean; join: boolean; sp: number }
 export interface Drawn { sh?: Shade; ribbon?: Ribbon; blob?: Blob; clipY: number | null; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
-let BUF = new Float32Array(INST * 1024);
+let BUF = new Float32Array(INST * 1024); const NONE = new Float32Array(0);
 // "Always there": a fixed set of particles standing on the emitter (a portal, a shield, a flame, a waterfall), no simulation
 function heldAt(s: Scene, n: ShapeNode, e: Emitter, t: number, fps: number): Snap | null {
   const start = num(emVal(e, "start")), stop = num(emVal(e, "stop")), pre = num(emVal(e, "pre")); if (t < start - pre * fps || (stop > 0 && t >= stop)) return null;
@@ -372,7 +372,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
       pts[i * 2] = M[0] * x + M[4]; pts[i * 2 + 1] = M[3] * y + M[5]; if (i) len += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
     }
     return { ribbon: { pts, n: N, hw: Math.max(1, V("size") * M[0]), len: Math.max(1, len), c: [C("c0"), C("c1"), C("c2"), C("c3"), C("rc4")], lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), fade: V("ageFade"), halo: V("halo"), flow: V("rflow"), warp: V("rwarp"), edge: V("redge"), head: V("rhead"), cool: V("rcool"), tail: V("rtail"), twos: !!emVal(e, "twos"), op: V("op") * op, seed },
-      clipY: null, n: 1, data: BUF, art: e.art, glow: 0, glowSize: 1, add: V("add"), shade: 0, lit: false };
+      clipY: null, n: 1, data: NONE, art: e.art, glow: 0, glowSize: 1, add: V("add"), shade: 0, lit: false };
   }
   const A = ART[e.art] ?? ART.flake, own = e.pics?.length ? e.pics.length : 0, nv = own || A.variants, fr = own ? 1 : A.frames, seed = num(emVal(e, "seed")), land = String(emVal(e, "land")), splashAt = nv * fr;
   const s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), list = emVal(e, "cmode") === "random" ? String(emVal(e, "cols")).split(",").filter(Boolean).map(rgb) : null, cVar = V("cVar");

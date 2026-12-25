@@ -12,12 +12,12 @@ import type { Scene, ShapeNode } from "../../src/core/types";
 const F = 20;
 const base = (): Scene => ({ ...emptyScene(), anim: { fps: 24, frames: 240, tracks: {} } });
 const one = (p: Record<string, EmitVal>, s0 = base()): { s: Scene; id: string } => { const r = addEmitter(s0, "smoke", [500, 500]); return { id: r.id, s: { ...r.scene, wind: { ...r.scene.wind, strength: 0 }, nodes: { ...r.scene.nodes, [r.id]: setEmit(r.scene.nodes[r.id], {}, { wan: 0, wind: 0, ...p }) } } }; };
-const pic = (s: Scene, id: string, t: number) => { const d = drawnAt(s, s.nodes[id] as ShapeNode, t, s.camera); return d ? Array.from(d.data.slice(0, d.n * INST)) : []; };
+const pic = (s: Scene, id: string, t: number) => { const d = drawnAt(s, s.nodes[id] as ShapeNode, t, s.camera); return !d ? [] : d.ribbon ? [...d.ribbon.pts, d.ribbon.hw, ...d.ribbon.c.flat()] : Array.from(d.data.slice(0, d.n * INST)); };
 beforeEach(resetParticles);
 
 describe("same frame = same picture", () => {
   for (const q of VFX_PRESETS) it(q.id + ": playing, jumping and scrubbing back agree", () => {
-    const r = addEmitter(base(), q.id), s = r.scene, g = s.nodes[r.id], ids = g.kind === "group" ? g.children : [r.id], FR = [97, 98, 109, 131];      // (an effect of several layers is a group)
+    const r = addEmitter(base(), q.id), s = r.scene, g = s.nodes[r.id], ids = g.kind === "group" ? g.children : [r.id], FR = [3, 16, 97, 98, 109, 131];      // (an effect of several layers is a group)
     const all = (f: number) => ids.flatMap((id) => pic(s, id, f / 24));
     const played: number[][] = []; for (let f = 0; f <= 150; f++) { const a = all(f); if (FR.includes(f)) played.push(a); }
     expect(played.flat().length).toBeGreaterThan(0);
