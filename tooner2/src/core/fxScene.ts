@@ -108,6 +108,6 @@ export async function fxDemo(): Promise<Scene> {
   const T = put("trail-fire", [w * 0.3, h * 0.55], { size: 0.8, start: 40, p: { stop: 57 } }).top;      // a trail that lies along its own flight
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.78], [168, h * 0.78]]) } } } };
   put("boom-fuel", [w * 0.8, h * 0.88], { start: 58, every: 0, size: 0.8 }); put("fire-ground", [w * 0.8, h * 0.9], { start: 74, size: 0.6 }); put("spark-fireworks", [w * 0.55, h * 0.27], { start: 112, every: 0, size: 0.6 });
-  put("cr-lava", [w * 0.47, h * 0.93], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.47, h * 0.92], { start: 212, every: 0, size: 0.72 });
+  put("cr-lava", [w * 0.47, h * 0.93], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.47, h * 0.92], { start: 212, every: 0, size: 0.72 }); put("sh-ground", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.6 }); put("de-stone", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.75 });
   return s;
 }

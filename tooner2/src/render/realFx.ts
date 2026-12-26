@@ -110,6 +110,68 @@ void main() {
   float w = A.b * A.b * .075 * uC.x, ed = exp(-far / (.0035 + w * .30)) * ar * rim * (1. - in1), l = dot(G, Ld), s1 = l * ed * .75; float v = mix(tilt, 0., smoothstep(.02, .0, .02)) * uC.z * pl * .8; float sh = s1 + v * (1. - in1); if (uToon > 0.) sh = mix(sh, sign(sh) * smoothstep(.10, .14, abs(sh)) * .32, uToon); float gr = (vn(p * 90.) - .5) * .25 * pl * uC.z; sh += gr * abs(tilt); float sa = min(abs(sh), .8) * (sh > 0. ? .55 : .9);
   vec3 sc = sh > 0. ? mix(st, vec3(1.), .55) * (.5 + .5 * uL.w) : st * .06; c = mix(sc * sa, c, al); al = max(al, sa * (1. - al) + al); em += heat(D.x * .55) * exp(-far / (.010 + w * .9)) * ar * rim * (1. - in1) * .09 * uC.w;
   float dk = ed * .30 * (1. - in1); c *= 1. - dk; al = max(al, dk); al *= o; c = mix(c * o * uK, uHaze * al, Ff.y); o0 = vec4(c, al); o1 = vec4(em * o, al); }`;
+// Debris: a solid piece = the space inside some flat cuts, every piece with its own cuts (no picture, sharp at any size). The ray of every pixel is cut with them.
+const VD = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; layout(location=3) in vec4 d; layout(location=4) in vec4 e; layout(location=5) in vec4 f; uniform vec3 uView; uniform vec2 uSize; uniform vec4 uS;
+out vec2 q; out float vY; flat out vec4 A, Cc, Ff; flat out vec4 M0, M1, M2; flat out float vPx;
+void main() { A = a; M0 = b; M1 = c; M2 = d; Cc = e; Ff = f; vPx = 1. / max(a.z * uView.x, .5); vec2 k = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.; float R = a.w > .5 ? 1. : max(1., uS.y) * 1.02 + vPx; q = k * (R + (a.w > .5 ? vec2(0.) : abs(f.xy) * .5)); vec2 p = a.xy + (a.w > .5 ? q * vec2(1., .30) : q) * a.z; vY = p.y; vec2 s = (p - uView.yz) * uView.x + uSize * .5; gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.); }`;
+const DS = `#version 300 es
+precision highp float;
+in vec2 q; in float vY; flat in vec4 A, Cc, Ff; flat in vec4 M0, M1, M2; flat in float vPx; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+uniform vec3 uF[3], uHaze; uniform vec4 uL, uS; uniform vec2 uSun; uniform float uKind, uToon, uK;      // uS = broken, long, shine, bend · uKind 0 stone 1 brick 2 wood 3 glass 4 metal
+vec3 lin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+float h1(float n) { return fract(sin(n * 91.345 + 13.7) * 47453.5453); }
+float hs(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hs(i), hs(i + vec3(1, 0, 0)), f.x), mix(hs(i + vec3(0, 1, 0)), hs(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hs(i + vec3(0, 0, 1)), hs(i + vec3(1, 0, 1)), f.x), mix(hs(i + vec3(0, 1, 1)), hs(i + 1.), f.x), f.y), f.z); }
+vec3 heat(float t) { vec3 c = mix(lin(uF[2]), lin(uF[1]), smoothstep(.04, .45, t)); c = mix(c, lin(uF[0]), smoothstep(.45, 1.1, t)); return c * 6. * pow(max(t, 0.), 1.5); }
+const int NP = 17; vec4 pl[NP]; int np;
+void cuts() {
+  float s = M0.w * 577.; np = 0; int K = int(uKind + .5);
+  if (K == 0) { for (int i = 0; i < 15; i++) { float z = 1. - 2. * (float(i) + .5) / 15., r = sqrt(1. - z * z), a = float(i) * 2.39996 + h1(s + float(i)) * 1.5; vec3 n = normalize(vec3(cos(a) * r, sin(a) * r, z + (h1(s + 40. + float(i)) - .5) * .5)); pl[np++] = vec4(n, .62 - uS.x * .34 * h1(s + 80. + float(i))); } }
+  else {
+    vec3 B = K == 1 ? vec3(.74, .36, .24) : K == 2 ? vec3(.88, .055 + .06 * h1(s + 1.), .03 + .035 * h1(s + 2.)) : vec3(.9, .9, K == 3 ? .022 : .03); if (K == 1) B.x *= 1. - uS.x * .75 * h1(s + 3.);
+    pl[np++] = vec4(0, 0, 1, B.z); pl[np++] = vec4(0, 0, -1, B.z);
+    if (K < 3) { pl[np++] = vec4(0, 1, 0, B.y); pl[np++] = vec4(0, -1, 0, B.y); float t = K == 2 ? 2.6 : uS.x * .8; pl[np++] = vec4(normalize(vec3(1., (h1(s + 4.) - .5) * t, (h1(s + 5.) - .5) * t)), B.x); pl[np++] = vec4(normalize(vec3(-1., (h1(s + 6.) - .5) * t, (h1(s + 7.) - .5) * t)), B.x * (.6 + .4 * h1(s + 8.)));
+      if (K == 1) for (int i = 0; i < 7; i++) { vec3 n = normalize(vec3(h1(s + 20. + float(i)) - .5, h1(s + 30. + float(i)) - .5, h1(s + 40. + float(i)) - .5) * vec3(1., 1.4, 1.6)); pl[np++] = vec4(n, dot(abs(n), B) * (1. - uS.x * .42 * h1(s + 50. + float(i))) - .015); } 
+      else for (int i = 0; i < 3; i++) { float a = (h1(s + 20. + float(i)) - .5) * .34; pl[np++] = vec4(normalize(vec3(a, i == 1 ? -1. : 1., 0.)), B.y * (.55 + .5 * h1(s + 30. + float(i)))); } }
+    else { int n = 5; for (int i = 0; i < 6; i++) { float a = (float(i) + (h1(s + float(i) + 10.) - .5) * .95) * 1.0472; pl[np++] = vec4(cos(a), sin(a), 0., (.34 + .42 * h1(s + 20. + float(i))) * (1. - uS.x * .25)); } }
+  }
+}
+bool hit(vec3 o, vec3 d, out float tn, out float tf, out int id, out float ed) { tn = -1e9; tf = 1e9; id = 0; float t2 = -1e9; for (int i = 0; i < np; i++) { float dn = dot(pl[i].xyz, d), h = pl[i].w - dot(pl[i].xyz, o); if (abs(dn) < 1e-5) { if (h < 0.) return false; continue; } float t = h / dn; if (dn < 0.) { if (t > tn) { t2 = tn; tn = t; id = i; } else t2 = max(t2, t); } else tf = min(tf, t); } ed = tn - t2; return tn < tf; }
+void main() {
+  o1 = vec4(0.); o2 = vec4(0.); if (A.w > .5) { float g = smoothstep(1., .25 - .25 * Ff.y * 0., length(q)); g = mix(g * g * (3. - 2. * g), g * g, Cc.z); float a = g * M2.w; if (a < .003) discard; o0 = vec4(uHaze * a * M1.w, a); o1 = vec4(0., 0., 0., a); return; }
+  if (vY > Ff.z) discard; cuts(); vec3 sc = vec3(uS.y, 1., 1.); mat3 M = mat3(vec3(M0.x, M1.x, M2.x), vec3(M0.y, M1.y, M2.y), vec3(M0.z, M1.z, M2.z)); int K = int(uKind + .5);      // picture (y up) -> piece
+  vec3 rd = M * vec3(0., 0., -1.) / sc, sumc = vec3(0.), sume = vec3(0.), L = normalize(vec3(uL.x, -uL.y, .62)); float cov = 0.; vec2 be = vec2(0.); float bl = length(Ff.xy); int N = bl > vPx * 2. ? 9 : 4; float sh = 0., gn = N > 4 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5 : 0.;
+  for (int i = 0; i < 9; i++) { if (i >= N) break; float u = (float(i) + .5 + gn) / float(N) - .5; vec2 j = vec2(fract(float(i) * .5 + .25) - .5, u) * vPx * 1.1, p = q - Ff.xy * u + j; float tn, tf, ed; int id; vec3 ro = M * vec3(p.x, -p.y, 2.) / sc; if (!hit(ro, rd, tn, tf, id, ed)) continue; cov += 1.;
+    if (N > 4 || i == 0 || cov == 1.) {
+      vec3 P = ro + rd * tn, n = pl[id].xyz, Q = P * 3.1 + M0.w * 57.; vec3 alb = lin(Cc.rgb); float rough = K == 0 ? .55 : K == 1 ? .38 : K == 2 ? .22 : K == 4 ? .16 : .04; vec3 g; float e = .06;
+      if (K == 2) { vec3 W = P * vec3(2.2, 26., 30.) + M0.w * 31.; float a0 = vn(W); g = vec3(0., vn(W + vec3(0., .4, 0.)) - a0, vn(W + vec3(0., 0., .4)) - a0) * 2.2; alb *= .62 + .62 * a0; }
+      else { float a0 = vn(Q * 1.6) + .5 * vn(Q * 4.3); g = (vec3(vn((Q + vec3(e, 0., 0.)) * 1.6) + .5 * vn((Q + vec3(e, 0., 0.)) * 4.3), vn((Q + vec3(0., e, 0.)) * 1.6) + .5 * vn((Q + vec3(0., e, 0.)) * 4.3), vn((Q + vec3(0., 0., e)) * 1.6) + .5 * vn((Q + vec3(0., 0., e)) * 4.3)) - a0) / e * .42; alb *= K == 0 ? .62 + .5 * a0 : K == 1 ? .72 + .36 * a0 : 1.; if (K == 1 && vn(Q * 9.) > .74) alb *= 1.35; }
+      g -= n * dot(g, n); n = normalize(n - g * rough * mix(1., .25, uToon)); vec3 nv = normalize((n / sc) * M);      // back to the picture: rows of M are the piece's axes
+      float rim = smoothstep(.05, .0, ed * length(rd * sc)), nl = max(dot(nv, L), 0.), up = nv.y * .5 + .5; alb = mix(alb, alb * 1.5 + .03, rim * (K < 2 ? .55 : .2)); if (uToon > 0.) nl = mix(nl, smoothstep(.28, .34, nl) * .55 + smoothstep(.68, .74, nl) * .45, uToon);
+      vec3 H = normalize(L + vec3(0., 0., 1.)), c; float sp = pow(max(dot(nv, H), 0.), K == 4 ? 46. : K == 3 ? 120. : 14.); 
+      if (K == 3) { float f = .05 + .8 * pow(1. - abs(nv.z), 3.); c = mix(alb * .5, vec3(.75, .9, 1.) * uSun.x, .5) * f + vec3(1.) * rim * .35; sume += vec3(1., .98, .94) * sp * 5. * uS.z * uL.w; sh += clamp(f + rim * .4 + .10, 0., .9); be += nv.xy * .8; }
+      else if (K == 4) { float sc2 = vn(vec3(P.x * 5., P.y * 70., M0.w * 40.)); alb *= .55 + .5 * sc2 + .35 * smoothstep(.62, .8, vn(Q * 2.)); vec3 R = reflect(vec3(0., 0., -1.), nv); float s2 = smoothstep(-.3, .7, R.y); c = alb * (.12 + .75 * nl * uL.w + .16 * up * uSun.x) + mix(alb * .15, vec3(.8, .9, 1.), s2 * s2) * (.10 + .22 * sc2) * uS.z * uSun.x; sume += vec3(1.) * sp * 2.2 * uS.z * uL.w; sh += 1.; }
+      else { c = alb * (nl * 1.25 * uL.w * vec3(1.04, 1., .95) + (.16 + .34 * up) * uSun.x * vec3(.92, .97, 1.08)) + sp * .10 * uS.z * uL.w; sh += 1.; }
+      if (Cc.w > .01) { float v = vn(Q * 2.2) * .65 + vn(Q * 6.) * .35, ht = Cc.w * smoothstep(.62, .30, v) + Cc.w * .28; sume += heat(ht); c *= .35; }
+      sumc += c; } else { sh += sh / max(cov - 1., 1.); sumc += sumc / max(cov - 1., 1.); sume += sume / max(cov - 1., 1.); be += be / max(cov - 1., 1.); } }
+  if (cov < .5) discard; float cv = cov / float(N), o = M2.w * cv; vec3 c = sumc / cov * uK, e = sume / cov; float al = sh / cov; c = mix(c, uHaze, M1.w); o0 = vec4(c * o * (K == 3 ? 1. : 1.), o * al); o1 = vec4(e * o, o * al); if (K == 3) o2 = vec4(be / cov * uS.w, 0., 1.) * o; else o2 = vec4(0., 0., 0., o); }`;
+// A shockwave: a thin front of pressed air. It bends what is behind it, the air right after it may turn white, and it can glow.
+const PS = `#version 300 es
+precision highp float;
+in vec2 q; in float vY, vG; flat in vec4 B, C, D, E, Ff; flat in vec2 rt; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; uniform vec3 uF[3], uHaze; uniform vec4 uP; uniform vec2 uSun; uniform vec4 uL; uniform float uToon, uK;      // uP = width, white air, bend
+vec3 lin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y); }
+vec3 heat(float t) { vec3 c = mix(lin(uF[2]), lin(uF[1]), smoothstep(.04, .45, t)); c = mix(c, lin(uF[0]), smoothstep(.45, 1.1, t)); return c * 6. * pow(max(t, 0.), 1.5); }
+void main() {
+  if (vY > Ff.z) discard; float l = length(q); vec2 d = q / max(l, 1e-4); float w = uP.x, sd = Ff.x * 90., n = vn(d * 2.6 + sd) * .6 + vn(d * 7. + sd) * .4, r0 = .93 + (n - .5) * mix(.055, .022, clamp(D.x, 0., 1.)) * (1. - uToon * .7), x = (r0 - l) / w; if (x < -.6 || l < .001) discard;
+  float px = fwidth(l) * 1.5 / w, front = smoothstep(-px - .03, px + .03, x), tail = exp(-max(x, 0.) * 3.2), body = front * tail, neg = front * exp(-pow((x - 1.35) / .55, 2.)) * .35, o = C.a * (Ff.z < 1e8 ? 1. - smoothstep(-.09, 0., vG) : 1.), str = .72 + .56 * vn(d * 3.4 + sd + 9.);
+  vec2 dv = vec2(d.x * rt.x - d.y * rt.y, d.x * rt.y + d.y * rt.x) * vec2(1., B.x > .8 ? 1. : B.x * 1.3); float b = (body - neg) * uP.z * str * smoothstep(0., .25, l);
+  vec2 qa = vec2(q.x, q.y * max(B.x, 1.)); float cl = vn(qa * 5. + sd) * .45 + vn(qa * 12. + sd) * .30 + vn(qa * 27. + sd) * .25; cl = smoothstep(.18, .85, cl); float air = front * exp(-pow((x - .35) / .42, 2.)) * uP.y * (.40 + .75 * cl) * (.6 + .4 * str); air = clamp(mix(air, smoothstep(.28, .34, air) * .7, uToon), 0., .92) * o;
+  float rm = exp(-pow((x - .05) / (.055 + px), 2.)) * (.88 + .16 * str); float st = vn(vec2(atan(q.y, q.x) * 26., l * 5. + sd)); vec3 c = lin(C.rgb) * (.55 * uSun.x + .45 * uL.w) * uK; c = mix(c, uHaze, Ff.y); float dk = body * .10 * min(uP.z, 1.) * o;
+  o0 = vec4(c * air, max(air, dk * (1. - air) + air)); o1 = vec4((heat(D.x * rm) + heat(D.x * .46 * body * (.45 + .9 * st))) * o, air); o2 = vec4(dv.x * b, -dv.y * b, 0., 1.) * min(1., (body + neg) * 3.) * o; }`;
 const ONE = new Set(["ring", "crack", "split", "glass", "dry"]);      // kinds with one picture per seed
 const FULL = `#version 300 es
 out vec2 uv; void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }`;
@@ -170,6 +232,10 @@ export class RealGL {
       if (r.kind === "bolt") {      // light only, the brighter one wins
         const z = this.prog(VB, BS, ["uView", "uSize", "uF", "uToon"]); prep(z); on = z; gl.drawBuffers(wet ? [gl.NONE, gl.COLOR_ATTACHMENT1, gl.NONE] : [gl.NONE, gl.COLOR_ATTACHMENT1]); gl.uniform3fv(z.L.uF, r.fire.flat()); gl.uniform1f(z.L.uToon, r.toon); gl.blendEquation(gl.MAX);
         gl.bufferData(gl.ARRAY_BUFFER, r.data.subarray(0, r.n * REAL), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n); gl.blendEquation(gl.FUNC_ADD); gl.drawBuffers(wet ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2] : [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); calls++; glow = Math.max(glow, r.glow); continue; }
+      if (r.solid || r.wave) {
+        const z = r.solid ? this.prog(VD, DS, ["uView", "uSize", "uF", "uHaze", "uL", "uS", "uSun", "uKind", "uToon", "uK"]) : this.prog(VS, PS, ["uView", "uSize", "uF", "uHaze", "uL", "uP", "uSun", "uToon", "uK"]), a = (r.ldir * Math.PI) / 180; prep(z); on = z; if (wet) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+        gl.uniform3fv(z.L.uF, r.fire.flat()); gl.uniform4f(z.L.uL, Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0.5, r.sun); gl.uniform2f(z.L.uSun, r.amb, r.firel); gl.uniform1f(z.L.uToon, r.toon); gl.uniform1f(z.L.uK, glob); if (r.solid) { gl.uniform4f(z.L.uS, r.solid.chip, r.solid.long, r.solid.shine, r.solid.bend); gl.uniform1f(z.L.uKind, ["rock", "brick", "wood", "shard", "metal"].indexOf(r.kind)); } else gl.uniform4f(z.L.uP, r.wave!.wide, r.wave!.air, r.wave!.bend, 0);
+        gl.bufferData(gl.ARRAY_BUFFER, r.data.subarray(0, r.n * REAL), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n); calls++; glow = Math.max(glow, r.glow); continue; }
       const ck = r.crack, wa = r.water, q = ck ? this.prog(VS, CS, ["uView", "uSize", "uA", "uF", "uHaze", "uL", "uW", "uC", "uSun", "uGlass", "uToon", "uK"]) : wa ? this.prog(VS, WS, ["uView", "uSize", "uA", "uB", "uHaze", "uL", "uSun", "uDot", "uRing", "uToon", "uK", "uW"]) : fire; if (on !== q) { prep(q); on = q; if (wet) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, wa ? gl.COLOR_ATTACHMENT2 : gl.NONE]); }
       const dot = r.kind === "dot" || r.kind === "drop", t = dot ? null : this.tex(r.kind); if (!dot && !t) continue; if (t) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.b); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.a); }
       const a = (r.ldir * Math.PI) / 180; gl.uniform4f(q.L.uL, Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0.5, r.sun); gl.uniform2f(q.L.uSun, r.amb, r.firel); gl.uniform1f(q.L.uDot, dot ? 1 : 0); if (wa) { gl.uniform4f(q.L.uW, wa.clear, wa.foam, wa.bend, wa.shine); gl.uniform1f(q.L.uRing, r.kind === "ring" ? 1 : 0); } if (ck) { gl.uniform4f(q.L.uC, ck.wide, ck.deep, ck.plate, 1); gl.uniform1f(q.L.uGlass, r.kind === "glass" ? 1 : 0); if (!wa) gl.uniform4f(q.L.uW, 0, 0, 0, 1); } if (!wa) gl.uniform1f(q.L.uLoop, r.kind === "flame" ? 1 : 0); gl.uniform1f(q.L.uToon, r.toon); gl.uniform1f(q.L.uK, glob); if (!wa) gl.uniform1f(q.L.uBody, r.kind === "boom" ? 0.8 : r.kind === "smoke" ? 0.45 : 0); if (!wa) gl.uniform3fv(q.L.uF, r.fire.flat());
