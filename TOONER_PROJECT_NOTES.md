@@ -3934,4 +3934,12 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Settings: Clear like water (1 water, 0.5 slime, 0 paint), Foam, Shine, Bends the background. Foam over 1 also whitens fast thick water: use 1.3 to 1.8 for jets, falls and fountains.
 - Every map picks its mip level by its size on screen (`vL`): without it small pieces glitter like noise.
 - Rules learned: streams = few long pieces (asp 0.4 to 0.6, along the flight), not many small ones; big splashes = columns of different height, only one with a jet at the end; keep the whole simulation inside the map, a cut top looks like a box.
-- Still to do from the old library: lightning, cracks, shockwaves, slashes, debris, nature, ice, signs.
+- Still to do from the old library: see the lightning and cracks section below.
+
+### VFX: lightning and cracks (2026-12-26)
+- Owner picked them as the next group. 14 lightning effects (group `zap`), 12 crack effects (group `crack`), Electrified on a character.
+- **Lightning = `core/bolts.ts`**: no map. A channel from A to B whose middle moves aside again and again, with branches that do the same; pure numbers from a seed. `boltsAt` in `core/particles.ts` turns every particle into one bolt (start = where it is born, direction = its flight, or `Emitter.to` = an object it strikes, followed when it moves). Drawn as line pieces with round ends, "the brighter one wins" blending (joints do not shine double), so it is sharp at any zoom. Its flash also lights the smoke of the same effect.
+- Bolt settings: Strikes (object), Length, Jagged, Branches, Bends (below 0 = either side), New shapes per second (0 = one bolt, 12 = arc), Flickers (strikes again), Shoots out in. Thickness 1.5 to 2.5 for arcs, 4 to 5 for a strike from the sky; fat ones look like paint.
+- **Cracks = one still picture per kind** (`crack`, `split`, `glass`, `dry`; `prototypes/vfx2/bake/crack.cpp`): tips run through a plate, kink, branch and stop at older cracks, so closed plates come loose. Channels: distance to the crack, moment it arrives, how wide it opens, tilt of the plate. Shader CS opens it over time, looks down into the gap (walks toward the far wall), lights edges and plates; Heat = glow from below; glass bends the background. Rock runs straight with sharp kinks (curves look like roots). `Lies flat` 0.6 = ground, 0 = wall or window; the random turn happens on the ground before it is flattened.
+- Still to do from the old library: shockwaves, slashes, debris, nature, ice, signs.
+

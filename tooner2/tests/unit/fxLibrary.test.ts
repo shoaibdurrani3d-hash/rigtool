@@ -2,10 +2,11 @@ import { guideFor } from "../../src/ui/guides";
 // F1: the effects library (real maps), the whole-effect controls, effects on a character, "always there" drawings, your own effects
 import { beforeEach, describe, expect, it } from "vitest";
 import { emptyScene, makeShape } from "../../src/core/doc";
+import { boltSegs } from "../../src/core/bolts";
 import { FX_CATS, FX_LIBRARY } from "../../src/core/fxLibrary";
 import { addForce, fxLayers, masterOf, packFx, setMaster, turnHue, unpackFx } from "../../src/core/fxScene";
 import { addEmitter, presetOf, VFX_PRESETS } from "../../src/core/particlePresets";
-import { EM_BY, REAL, type RealFx, drawnAt, emitOf, lightReal, resetParticles, setEmit, snapAt } from "../../src/core/particles";
+import { EM_BY, REAL, rnd, type RealFx, drawnAt, emitOf, lightReal, resetParticles, setEmit, snapAt } from "../../src/core/particles";
 import { ART } from "../../src/core/particleArt";
 import { SH_BY, SH_KINDS } from "../../src/core/shaderKinds";
 import { KINDS } from "../../src/render/shaderSprites";
@@ -61,9 +62,19 @@ describe("start frame and copies", () => {
 });
 describe("real maps", () => {
   const real = (id: string, f: number, w = base()) => { const r = addEmitter(w, id, [800, 700]), L = fxLayers(r.scene, r.id)!; return L.list.map((q) => at(r.scene, q, f)?.real).filter((q) => !!q) as RealFx[]; };
-  it("every map file is in the app, small enough", async () => { const { statSync } = (await import("node:fs" as string)) as { statSync: (p: string) => { size: number } }; for (const k of ["flame", "boom", "smoke", "wisp", "crown", "column", "splat", "gush", "ring"]) for (const n of [1, 2]) for (const ab of k === "ring" ? ["a"] : ["a", "b"]) { const z = statSync(`public/vfx/${k}${n}_${ab}.webp`).size; expect(z, k + n + ab).toBeGreaterThan(50000); expect(z, k + n + ab).toBeLessThan(1200000); } });
+  it("every map file is in the app, small enough", async () => { const { statSync } = (await import("node:fs" as string)) as { statSync: (p: string) => { size: number } }; for (const k of ["flame", "boom", "smoke", "wisp", "crown", "column", "splat", "gush", "ring", "crack", "split", "glass", "dry"]) for (const n of [1, 2]) for (const ab of ["ring", "crack", "split", "glass", "dry"].includes(k) ? ["a"] : ["a", "b"]) { const z = statSync(`public/vfx/${k}${n}_${ab}.webp`).size; expect(z, k + n + ab).toBeGreaterThan(50000); expect(z, k + n + ab).toBeLessThan(1200000); } });
   it("every effect gives whole numbers for the graphics card at any moment, light included", () => { for (const q of FX_LIBRARY) { let some = 0; for (const f of [4, 20, 60, 130]) { const L = real(q.id, f); lightReal(L); for (const d of L) { some += d.n; expect(d.data.subarray(0, d.n * REAL).every(Number.isFinite), `${q.id} ${f}`).toBe(true); } } expect(some, q.id).toBeGreaterThan(0); } });
   it("water stands on its spot, plays its simulation once and carries its own settings; it is never hot", () => { const a = real("wa-splash", 3), b = real("wa-splash", 20), c = (L: RealFx[]) => L.find((q) => q.kind === "crown")!; expect(c(a).water!.clear).toBeGreaterThan(0.5); expect(c(b).data[6]).toBeGreaterThan(c(a).data[6] + 10); expect(c(a).data[1]).toBeLessThan(700); expect(c(b).data[1]).toBeCloseTo(c(a).data[1], 0); for (const q of b.filter((w) => w.water)) for (let i = 0; i < q.n; i++) expect(q.data[i * REAL + 12]).toBe(0); expect(real("fire-camp", 40).every((q) => !q.water)).toBe(true); });
+  it("lightning runs unbroken from its start to its end, branches, and is the same bolt every time", () => {
+    const run = (grow: number, fork: number) => { const o: number[] = []; boltSegs(o, { ax: 100, ay: 0, bx: 160, by: 900, w: 4, I: 1, jag: 0.6, fork, bow: 0, grow, sway: 0, px: 1 }, (i, c) => rnd(7, i, c)); return o; }, a = run(1, 0), n = a.length / 8;
+    expect([a[0], a[1]]).toEqual([100, 0]); expect(a[(n - 1) * 8 + 2]).toBeCloseTo(160, 3); expect(a[(n - 1) * 8 + 3]).toBeCloseTo(900, 3); for (let i = 1; i < n; i++) { expect(a[i * 8]).toBe(a[i * 8 - 6]); expect(a[i * 8 + 1]).toBe(a[i * 8 - 5]); }
+    expect(run(1, 1).length).toBeGreaterThan(a.length * 1.5); expect(run(0.4, 0).length).toBeLessThan(a.length * 0.45); expect(run(1, 1)).toEqual(run(1, 1));
+  });
+  it("lightning strikes the object it is told to, also when that object moves", () => {
+    const box = makeShape({ type: "rect", w: 100, h: 100 }, 1500, 800, "#ff0000"), r = addEmitter({ ...base(), nodes: { [box.id]: box }, root: [box.id] } as Scene, "zap-arc", [300, 300]), id = fxLayers(r.scene, r.id)!.list[0], s = { ...r.scene, nodes: { ...r.scene.nodes, [id]: setEmit(r.scene.nodes[id], { to: box.id }, { bfork: 0, count: 1 }) } }, end = (q: Scene) => { const d = at(q, id, 30)!.real!; return [d.data[(d.n - 1) * REAL + 2], d.data[(d.n - 1) * REAL + 3]]; };
+    expect(end(s)[0]).toBeCloseTo(1500, 0); expect(end(s)[1]).toBeCloseTo(800, 0); expect(end({ ...s, nodes: { ...s.nodes, [box.id]: { ...box, t: { ...box.t, x: 900 } } } })[0]).toBeCloseTo(900, 0); const gone = { ...s, nodes: { ...s.nodes } }; delete gone.nodes[box.id]; expect(at(gone, id, 30)!.real!.n).toBeGreaterThan(3);
+  });
+  it("a crack runs out from the hit and then stays open", () => { const p = (f: number) => real("cr-ground", f).find((q) => q.kind === "crack")!.data[6]; expect(p(1)).toBeGreaterThan(0); expect(p(3)).toBeGreaterThan(p(1)); expect(p(20)).toBe(63); expect(p(60)).toBe(63); });
   it("a fire ball starts hot, cools, and turns from light into smoke", () => { const mean = (f: number, i: number) => { const d = real("boom-small", f)[0]; let m = 0; for (let k = 0; k < d.n; k++) m += d.data[k * REAL + i] / d.n; return m; }; expect(mean(3, 12)).toBeGreaterThan(mean(20, 12) * 1.3); expect(mean(1, 15)).toBeGreaterThan(mean(20, 15)); expect(mean(20, 18)).toBeGreaterThan(mean(3, 18)); });
   it("they are not copies: size, turn, map, colour and heat differ from one to the next", () => { const d = real("boom-fuel", 14).find((q) => q.kind === "boom")!; for (const i of [2, 3, 6, 8, 12, 18]) expect(new Set([...Array(d.n)].map((_, k) => d.data[k * REAL + i].toFixed(4))).size, "value " + i).toBeGreaterThan(d.n * 0.7); });
   it("smoke in front of the light throws shade on what is behind it", () => { const L = real("smoke-black", 60); lightReal(L); const d = L[0], v = [...Array(d.n)].map((_, k) => d.data[k * REAL + 13]); expect(Math.min(...v)).toBeLessThan(0.75); expect(Math.max(...v)).toBeGreaterThan(Math.min(...v) + 0.1); });

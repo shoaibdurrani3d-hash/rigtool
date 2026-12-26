@@ -80,7 +80,7 @@ export function setMaster(s: Scene, L: { top: Id; list: Id[] }, to: Partial<FxMa
 export interface FxPack { nodes: Record<Id, SceneNode>; top: Id; mods: Modifier[]; tracks: Record<string, Record<string, Key[]>>; at: [number, number] }
 export function packFx(s: Scene, top: Id): FxPack {
   const ids = subtree(s, top, []), nodes: FxPack["nodes"] = {}, set = new Set(ids), at = affApply(worldAff(s, s.nodes[top], false), 0, 0);
-  for (const id of ids) { const n = s.nodes[id], e = emitOf(n); nodes[id] = e ? setEmit(n, { src: undefined, pics: undefined }, ["shape", "cursor"].includes(String(e.p.zone)) ? { zone: "point" } : {}) : n; }      // (what it came from / your own drawings stay in their scene)
+  for (const id of ids) { const n = s.nodes[id], e = emitOf(n); nodes[id] = e ? setEmit(n, { src: undefined, to: undefined, pics: undefined }, ["shape", "cursor"].includes(String(e.p.zone)) ? { zone: "point" } : {}) : n; }      // (what it came from / your own drawings stay in their scene)
   nodes[top] = { ...nodes[top], parent: null, t: { ...nodes[top].t, x: 0, y: 0 } };
   const mods = (s.mods ?? []).filter((m) => m.type !== "path" && m.targets.length > 0 && m.targets.every((t) => set.has(t))), tracks: FxPack["tracks"] = {};
   for (const id of [...ids, ...mods.map((m) => MODK + m.id)]) { const tr = s.anim?.tracks[id]; if (!tr) continue; const keep = Object.fromEntries(Object.entries(tr).filter(([k]) => !(id === top && k.startsWith("t.")))); if (Object.keys(keep).length) tracks[id] = keep; }
@@ -97,16 +97,17 @@ export function unpackFx(s: Scene, q: FxPack, atXY?: [number, number], name?: st
 // ---- ▶ Demo: a wizard's evening - the effects together, one after the other on the timeline ----
 export async function fxDemo(): Promise<Scene> {
   const [{ quickScene }, { addBaseChar, loadBaseChar }] = await Promise.all([import("../gen/quick"), import("../modes/baseChars")]); let s: Scene = quickScene("mountains", "night", emptyScene()); const w = s.frame.w, h = s.frame.h;
-  s = { ...s, anim: { fps: 24, frames: 216, tracks: {} } };
+  s = { ...s, anim: { fps: 24, frames: 264, tracks: {} } };
   const put = (id: string, at?: [number, number], o: { p?: Record<string, EmitVal>; start?: number; every?: number; onto?: Id; size?: number } = {}) => { const r = addEmitter(s, id, at, undefined, o.onto); s = r.scene; const L = fxLayers(s, r.id)!; if (o.size || o.start !== undefined || o.every !== undefined) s = setMaster(s, L, { ...(o.size ? { size: o.size } : {}), ...(o.start !== undefined ? { start: o.start } : {}), ...(o.every !== undefined ? { every: o.every } : {}) }); if (o.p) for (const q of L.list) s = { ...s, nodes: { ...s.nodes, [q]: setEmit(s.nodes[q], {}, o.p) } }; return L; };
   const K = (list: [number, number][]): Key[] => list.map(([f, v]) => ({ f, v, i: "linear", o: "linear" }));
   // at the end a second fire ball falls into the lake (behind everything on the shore)
-  const Q = put("trail-fire", [w * 0.72, -h * 0.1], { size: 0.55, start: 134, p: { stop: 149 } }).top; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [Q]: { "t.x": K([[0, w * 0.72], [134, w * 0.72], [150, w * 0.6], [216, w * 0.6]]), "t.y": K([[0, -h * 0.1], [134, -h * 0.1], [150, h * 0.77], [216, h * 0.77]]) } } } };
+  const Q = put("trail-fire", [w * 0.72, -h * 0.1], { size: 0.55, start: 134, p: { stop: 149 } }).top; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [Q]: { "t.x": K([[0, w * 0.72], [134, w * 0.72], [150, w * 0.6], [264, w * 0.6]]), "t.y": K([[0, -h * 0.1], [134, -h * 0.1], [150, h * 0.77], [264, h * 0.77]]) } } } };
   put("wa-dive", [w * 0.6, h * 0.79], { start: 150, every: 0, size: 0.75 }); put("smoke-steam", [w * 0.6, h * 0.78], { start: 156, size: 0.9 });
   put("fog-ground", [w / 2, h * 0.9], { p: { op: 0.2, c0: "#a8b8e0", c1: "#a8b8e0", c2: "#a8b8e0" } }); put("magic-circle", [w * 0.24, h * 0.9], { size: 0.6 }); const c = addBaseChar(s, await loadBaseChar("max"), w * 0.24, h * 0.9); s = c.scene; put("bo-violet", undefined, { onto: c.id });
   put("fire-camp", [w * 0.5, h * 0.93], { size: 0.62 });
   const T = put("trail-fire", [w * 0.3, h * 0.55], { size: 0.8, start: 40, p: { stop: 57 } }).top;      // a trail that lies along its own flight
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.78], [168, h * 0.78]]) } } } };
   put("boom-fuel", [w * 0.8, h * 0.88], { start: 58, every: 0, size: 0.8 }); put("fire-ground", [w * 0.8, h * 0.9], { start: 74, size: 0.6 }); put("spark-fireworks", [w * 0.55, h * 0.27], { start: 112, every: 0, size: 0.6 });
+  put("cr-lava", [w * 0.47, h * 0.93], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.47, h * 0.92], { start: 212, every: 0, size: 0.72 });
   return s;
 }

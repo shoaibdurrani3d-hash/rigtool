@@ -4,7 +4,7 @@
 // then put into the scene together: soft edges, fire that adds light and turns into smoke, glow, a film-like curve for the brightest parts.
 import { REAL, type RealFx } from "../core/particles";
 
-const KINDS = ["flame", "boom", "smoke", "wisp", "crown", "column", "splat", "gush", "ring"], CELL = 192, ROW = 8;
+const KINDS = ["flame", "boom", "smoke", "wisp", "crown", "column", "splat", "gush", "ring", "crack", "split", "glass", "dry"];
 const VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; layout(location=3) in vec4 d; layout(location=4) in vec4 e; layout(location=5) in vec4 f;
@@ -21,7 +21,7 @@ vec3 heat(float t) { t = mix(t, st(t, 5.), uToon * .85); float s = Ff.x * .16; v
 vec2 cell(vec2 u, float f) { return (vec2(mod(f, 8.), floor(f / 8.)) + clamp(u, .004, .996)) / 8.; }
 void main() {
   float lod = E.w + vL;
-  if (uDot > .5) { float l = length(q), s = mix(1., .35, clamp(E.w, 0., 1.)); float g = exp(-l * l * 7. * s) + .30 * exp(-l * l * 2.4) - .05; if (l > 1. || g <= 0.) discard; g = mix(g, smoothstep(.75, .65, l), uToon); g = min(g, 1.) * C.a; if (vY > Ff.z) discard;
+  if (uDot > .5) { float l = length(q), s = mix(1., .35, clamp(E.w, 0., 1.)); float g = exp(-l * l * 7. * s) + .30 * exp(-l * l * 2.4) - .05; if (E.w > 2.) g = pow(max(0., 1. - l), 2.4) * .8; if (l > 1. || g <= 0.) discard; g = mix(g, smoothstep(.75, .65, l), uToon); g = min(g, 1.) * C.a; if (vY > Ff.z) discard;
     if (D.x > .001) { vec3 k = heat(D.x * mix(.42, 1., smoothstep(.0, .75, g))); o0 = vec4(0., 0., 0., g * (1. - D.w) * .7); o1 = vec4(k * g, g * (1. - D.w) * .7); } else { vec3 k = lin(C.rgb); if (D.w > 0.) { o0 = vec4(k * g * (1. - D.w), g * (1. - D.w)); o1 = vec4(k * g * D.w * 1.6, 0.); } else { o0 = vec4(mix(k, uHaze, Ff.y) * g * uK, g); o1 = vec4(0., 0., 0., g); } } return; }
   vec2 u = q * .5 + .5; if (B.w > .5) u.x = 1. - u.x; float f0 = min(floor(B.z), 63.), k = fract(B.z), f1 = uLoop > .5 ? mod(f0 + 1., 64.) : min(f0 + 1., 63.);
   vec4 A = mix(textureLod(uA, vec3(cell(u, f0), B.y), lod), textureLod(uA, vec3(cell(u, f1), B.y), lod), k), Z = mix(textureLod(uB, vec3(cell(u, f0), B.y), lod), textureLod(uB, vec3(cell(u, f1), B.y), lod), k);
@@ -67,6 +67,50 @@ void main() {
   float f = clamp((fo * 1.25 - .12) * uW.y + max(0., uW.y - 1.) * smoothstep(.25, 1.5, th) * (.35 + .5 * N.y + .4 * li), 0., 1.); f = mix(f, smoothstep(.35, .45, f), uToon); vec3 foam = mix(mix(body, vec3(1.), .86), vec3(1.), cl * .5) * (.36 * sky + .74 * li * sun);
   float al = clamp(mix(hide, 1., fr * .85), 0., 1.); vec3 c = inn * hide * (1. - fr) + env * fr; al = mix(al, .96, f); c = mix(c, foam, f) * uK; c = mix(c, uHaze * al, Ff.y); float a = cv * o; al *= a;
   o0 = vec4(c * a, al); o1 = vec4(vec3(1., .985, .95) * sp * (1. - f * .7) * a * uK, a * mix(.25, 1., hide)); o2 = vec4((n * .75 + m * .35) * uW.z * min(1., .35 + th * .14) * (1. - f), 0., 1.) * a; }`;
+// Lightning: line pieces with round ends; a white-hot core and a coloured skin. They are put together with "the brighter one wins", so joints do not shine double.
+const VB = `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 c; uniform vec3 uView; uniform vec2 uSize; out vec2 q; flat out vec4 W; flat out float vC; out float vY;
+void main() { float k = uView.x; vec2 A = (a.xy - uView.yz) * k, B = (a.zw - uView.yz) * k, d = B - A; float l = max(length(d), 1e-3), w = max(b.x, b.y) * k, R = max(w, .7) * 9. + 2.; d /= l; vec2 e = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.; q = vec2(e.x < 0. ? -R : l + R, e.y * R); W = vec4(b.xy * k, b.z, l); vC = c.x;
+  vec2 p = A + d * q.x + vec2(-d.y, d.x) * q.y; vY = p.y / k + uView.z; vec2 s = p + uSize * .5; gl_Position = vec4(s.x / uSize.x * 2. - 1., 1. - s.y / uSize.y * 2., 0., 1.); }`;
+const BS = `#version 300 es
+precision highp float;
+in vec2 q; flat in vec4 W; flat in float vC; in float vY; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform vec3 uF[3]; uniform float uToon;
+vec3 lin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+void main() { if (vY > vC) discard; float u = clamp(q.x / W.w, 0., 1.), d = length(vec2(q.x - u * W.w, q.y)), w0 = mix(W.x, W.y, u), w = max(w0, .62), I = W.z * min(1., w0 / w * 1.15 + .1);
+  float co = smoothstep(w + .75, max(w - .75, 0.), d), sk = exp(-max(d - w * .6, 0.) / (w * .85 + .6)), ha = exp(-d / (w * 2.8)) - .05; if (co + ha <= .001) discard;
+  vec3 c = lin(uF[0]) * co * 4.2 + lin(uF[1]) * sk * 3.4 + lin(uF[2]) * max(ha, 0.) * 1.5; if (uToon > 0.) c = mix(c, lin(uF[0]) * co * 3. + lin(uF[1]) * step(d, w * 2.4) * (1. - co) * 1.3, uToon);
+  o0 = vec4(0.); o1 = vec4(c * I, 0.); }`;
+// Cracks: one still picture per kind: distance to the crack, when it gets there, how wide it opens, how the loose plate tilts. The shader opens it, looks down
+// into the gap (the far wall is seen, dark or glowing from below), lights the broken edges and the plates.
+const CS = `#version 300 es
+precision highp float; precision highp sampler2DArray;
+in vec2 q; flat in vec4 B, C, D, E, Ff; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+uniform sampler2DArray uA; uniform vec3 uF[3], uHaze; uniform vec4 uL, uW, uC; uniform vec2 uSun; uniform float uGlass, uToon, uK;      // uC = opens, deep, plates, light from below on the ground
+vec3 lin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); }
+float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y); }
+vec3 heat(float t) { vec3 c = mix(lin(uF[2]), lin(uF[1]), smoothstep(.04, .45, t)); c = mix(c, lin(uF[0]), smoothstep(.45, 1.1, t)); return c * 6. * pow(max(t, 0.), 1.5); }
+vec4 T(vec2 p) { return textureLod(uA, vec3(clamp(p * .5 + .5, .002, .998), B.y), 0.); }
+float P;      // how far it has run
+float gap(vec4 a) { float op = smoothstep(a.g * .84, a.g * .84 + .16, P); return a.b * a.b * .075 * uC.x * op - a.r * a.r * .16 + (op > .01 && uC.x > 0. ? mix(.0010, .0004, uGlass) : -1.); }      // > 0 = inside
+void main() {
+  P = B.z / 63. * 1.001; vec2 m = B.w > .5 ? vec2(-1., 1.) : vec2(1.), r = E.xy, p = vec2(q.x * r.x + q.y * r.y, -q.x * r.y + q.y * r.x) * m; if (length(p) > 1.) discard; vec4 A = T(p); float g = gap(A), px = max(length(dFdx(p)), length(dFdy(p))) * .75 + 1e-5, in1 = smoothstep(-px, px, g), ar = smoothstep(A.g * .84, A.g * .84 + .12, P), o = C.a, rim = smoothstep(1., .93, length(p));
+  float e = .008; vec2 G = vec2(gap(T(p + vec2(e, 0.))) - gap(T(p - vec2(e, 0.))), gap(T(p + vec2(0., e))) - gap(T(p - vec2(0., e)))); G *= m; G = vec2(G.x * r.x - G.y * r.y, G.x * r.y + G.y * r.x); float gl = length(G); G /= max(gl, 1e-5);      // toward the gap, on the picture
+  vec2 Ld = normalize(uL.xy + 1e-4); float far = max(-g, 0.), tilt = (A.a - .502) * 2.05, pl = smoothstep(length(p) * .75, length(p) * .75 + .3, P) * step(.03, abs(tilt)) * rim;
+  if (uGlass > .5) {
+    float ln = smoothstep(px * 1.2, 0., max(-g, 0.)) * ar * rim, a1 = tilt * 9.; vec2 b = vec2(cos(a1), sin(a1)) * abs(tilt) * pl * uC.z; float sh = clamp(dot(b, Ld) * .9, -1., 1.), al = clamp(abs(sh) * .30 * uW.w + abs(tilt) * pl * .05, 0., .5); vec3 c = sh > 0. ? vec3(1.) : vec3(.05, .09, .12);
+    float ed = exp(-far / .010) * ar * rim; al = max(al, ed * .22); vec3 lc = mix(lin(C.rgb), vec3(1.), .5); c = mix(c, lc, ed * .6); float br = .30 + .70 * abs(dot(G, Ld)); br = mix(br, 1., smoothstep(.12, .02, length(p))); al = mix(al, .9 * br, ln * .85); c = mix(c, lc * (.45 + .6 * max(dot(G, -Ld), 0.) + .2 * br), ln); float a = al * o;
+    o0 = vec4(c * uK * a, a); o1 = vec4(lc * ln * pow(max(dot(G, -Ld), 0.), 6.) * 3. * uW.w * uL.w * o, 0.); o2 = vec4((b * 1.3 + G * ed * .5 * ar) * uW.z * vec2(1., -1.), 0., 1.) * max(pl, ed) * o; return; }
+  vec3 st = lin(C.rgb), c = vec3(0.), em = vec3(0.); float al = 0.;
+  // inside: walk from this place toward the far wall
+  if (in1 > 0.) { vec2 up = vec2(0., -1.); up = vec2(up.x * r.x + up.y * r.y, -up.x * r.y + up.y * r.x) * m; float H = .075 * uC.y, f = 1., g0 = g; for (int i = 1; i <= 16; i++) { float g1 = gap(T(p + up * H * float(i) / 16.)); if (g1 < 0.) { f = (float(i) - 1. + max(g0, 0.) / max(max(g0, 0.) - max(g1, -.02), 1e-5)) / 16.; break; } g0 = g1; }
+    float n = vn(p * 46. + f * 9.) * .5 + vn(p * 120.) * .3 + .2, wall = pow(1. - clamp(f, 0., 1.), 1.7); wall = mix(wall, floor(wall * 2.99) / 2.5, uToon); c = st * wall * (.35 + .55 * n) * (uSun.x * .5 + .5 * uL.w); float ht = D.x * smoothstep(.08, .95, f) * (.52 + .75 * vn(p * 13. + vec2(0., D.z * .25)) - .22 * vn(p * 40. - D.z * .4)); ht = mix(ht, floor(ht * 4.) / 4., uToon); em = heat(ht) * in1; al = in1; }
+  // the edge: the side toward the light shines, the other one is in shadow; loose plates the same
+  float w = A.b * A.b * .075 * uC.x, ed = exp(-far / (.0035 + w * .30)) * ar * rim * (1. - in1), l = dot(G, Ld), s1 = l * ed * .75; float v = mix(tilt, 0., smoothstep(.02, .0, .02)) * uC.z * pl * .8; float sh = s1 + v * (1. - in1); if (uToon > 0.) sh = mix(sh, sign(sh) * smoothstep(.10, .14, abs(sh)) * .32, uToon); float gr = (vn(p * 90.) - .5) * .25 * pl * uC.z; sh += gr * abs(tilt); float sa = min(abs(sh), .8) * (sh > 0. ? .55 : .9);
+  vec3 sc = sh > 0. ? mix(st, vec3(1.), .55) * (.5 + .5 * uL.w) : st * .06; c = mix(sc * sa, c, al); al = max(al, sa * (1. - al) + al); em += heat(D.x * .55) * exp(-far / (.010 + w * .9)) * ar * rim * (1. - in1) * .09 * uC.w;
+  float dk = ed * .30 * (1. - in1); c *= 1. - dk; al = max(al, dk); al *= o; c = mix(c * o * uK, uHaze * al, Ff.y); o0 = vec4(c, al); o1 = vec4(em * o, al); }`;
+const ONE = new Set(["ring", "crack", "split", "glass", "dry"]);      // kinds with one picture per seed
 const FULL = `#version 300 es
 out vec2 uv; void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }`;
 const FB = `#version 300 es
@@ -84,7 +128,7 @@ void main() { vec4 S = texture(s0, uv); vec3 E = texture(s1, uv).rgb, G = vec3(0
 interface Tex { a: WebGLTexture; b: WebGLTexture }
 interface Buf { fb: WebGLFramebuffer; s0: WebGLTexture; s1: WebGLTexture; s2: WebGLTexture | null; fw: WebGLFramebuffer | null; bg: WebGLTexture | null; hdr: boolean; gfb: WebGLFramebuffer; g: WebGLTexture; w: number; h: number }
 const IMG = new Map<string, Promise<ImageBitmap[]>>();      // the pictures are read once for the whole app
-const load = (kind: string) => { let p = IMG.get(kind); if (!p) IMG.set(kind, (p = Promise.all((kind === "ring" ? ["1_a", "2_a"] : ["1_a", "2_a", "1_b", "2_b"]).map(async (q) => { const r = await fetch(`./vfx/${kind}${q}.webp`); if (!r.ok) throw new Error("effect map " + kind + q); return createImageBitmap(await r.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" }); })))); return p; };
+const load = (kind: string) => { let p = IMG.get(kind); if (!p) IMG.set(kind, (p = Promise.all((ONE.has(kind) ? ["1_a", "2_a"] : ["1_a", "2_a", "1_b", "2_b"]).map(async (q) => { const r = await fetch(`./vfx/${kind}${q}.webp`); if (!r.ok) throw new Error("effect map " + kind + q); return createImageBitmap(await r.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" }); })))); return p; };
 export class RealGL {
   private P = new Map<string, { p: WebGLProgram; L: Record<string, WebGLUniformLocation | null> }>(); private T = new Map<string, Tex>(); private busy = new Map<string, Promise<void>>(); private buf: Buf | null = null; private vao: WebGLVertexArrayObject; private vb: WebGLBuffer; private none: WebGLVertexArrayObject; private dead = false;
   constructor(private gl: WebGL2RenderingContext, private ready: () => void) {
@@ -99,7 +143,7 @@ export class RealGL {
   // the maps of a kind; null = still loading (the picture is drawn again when they are there)
   private tex(kind: string): Tex | null {
     const t = this.T.get(kind); if (t) return t; if (!KINDS.includes(kind) || this.busy.has(kind)) return null;
-    this.busy.set(kind, load(kind).then((im) => { if (this.dead) return; const gl = this.gl, mk = (l: ImageBitmap[]) => { const x = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, x); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, CELL * ROW, CELL * ROW, l.length); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); l.forEach((b, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, CELL * ROW, CELL * ROW, 1, gl.RGBA, gl.UNSIGNED_BYTE, b)); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); return x; }; this.T.set(kind, { a: mk(im.slice(0, 2)), b: im.length > 2 ? mk(im.slice(2)) : mk(im.slice(0, 1)) }); })
+    this.busy.set(kind, load(kind).then((im) => { if (this.dead) return; const gl = this.gl, mk = (l: ImageBitmap[]) => { const x = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, x); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, l[0].width, l[0].height, l.length); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); l.forEach((b, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, b.width, b.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, b)); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); return x; }; this.T.set(kind, { a: mk(im.slice(0, 2)), b: im.length > 2 ? mk(im.slice(2)) : mk(im.slice(0, 1)) }); })
       .catch((e) => { console.error(e); IMG.delete(kind); }).finally(() => { this.busy.delete(kind); if (!this.dead) this.ready(); })); return null;
   }
   private target(w: number, h: number): Buf {
@@ -123,9 +167,12 @@ export class RealGL {
     const prep = (q: { p: WebGLProgram; L: Record<string, WebGLUniformLocation | null> }) => { gl.useProgram(q.p); gl.uniform3f(q.L.uView, view.k * sc, view.x, view.y); gl.uniform2f(q.L.uSize, w, h); gl.uniform1i(q.L.uA, 0); gl.uniform1i(q.L.uB, 1); gl.uniform3f(q.L.uHaze, haze[0] ** 2.2, haze[1] ** 2.2, haze[2] ** 2.2); };
     const fire = this.prog(VS, FS, ["uView", "uSize", "uA", "uB", "uF", "uHaze", "uL", "uSun", "uDot", "uLoop", "uToon", "uK", "uBody"]); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); let on: typeof fire | null = null;
     for (const { r, glob } of L) {
-      const wa = r.water, q = wa ? this.prog(VS, WS, ["uView", "uSize", "uA", "uB", "uHaze", "uL", "uSun", "uDot", "uRing", "uToon", "uK", "uW"]) : fire; if (on !== q) { prep(q); on = q; if (wet) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, wa ? gl.COLOR_ATTACHMENT2 : gl.NONE]); }
+      if (r.kind === "bolt") {      // light only, the brighter one wins
+        const z = this.prog(VB, BS, ["uView", "uSize", "uF", "uToon"]); prep(z); on = z; gl.drawBuffers(wet ? [gl.NONE, gl.COLOR_ATTACHMENT1, gl.NONE] : [gl.NONE, gl.COLOR_ATTACHMENT1]); gl.uniform3fv(z.L.uF, r.fire.flat()); gl.uniform1f(z.L.uToon, r.toon); gl.blendEquation(gl.MAX);
+        gl.bufferData(gl.ARRAY_BUFFER, r.data.subarray(0, r.n * REAL), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n); gl.blendEquation(gl.FUNC_ADD); gl.drawBuffers(wet ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2] : [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); calls++; glow = Math.max(glow, r.glow); continue; }
+      const ck = r.crack, wa = r.water, q = ck ? this.prog(VS, CS, ["uView", "uSize", "uA", "uF", "uHaze", "uL", "uW", "uC", "uSun", "uGlass", "uToon", "uK"]) : wa ? this.prog(VS, WS, ["uView", "uSize", "uA", "uB", "uHaze", "uL", "uSun", "uDot", "uRing", "uToon", "uK", "uW"]) : fire; if (on !== q) { prep(q); on = q; if (wet) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, wa ? gl.COLOR_ATTACHMENT2 : gl.NONE]); }
       const dot = r.kind === "dot" || r.kind === "drop", t = dot ? null : this.tex(r.kind); if (!dot && !t) continue; if (t) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.b); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.a); }
-      const a = (r.ldir * Math.PI) / 180; gl.uniform4f(q.L.uL, Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0.5, r.sun); gl.uniform2f(q.L.uSun, r.amb, r.firel); gl.uniform1f(q.L.uDot, dot ? 1 : 0); if (wa) { gl.uniform4f(q.L.uW, wa.clear, wa.foam, wa.bend, wa.shine); gl.uniform1f(q.L.uRing, r.kind === "ring" ? 1 : 0); } if (!wa) gl.uniform1f(q.L.uLoop, r.kind === "flame" ? 1 : 0); gl.uniform1f(q.L.uToon, r.toon); gl.uniform1f(q.L.uK, glob); if (!wa) gl.uniform1f(q.L.uBody, r.kind === "boom" ? 0.8 : r.kind === "smoke" ? 0.45 : 0); if (!wa) gl.uniform3fv(q.L.uF, r.fire.flat());
+      const a = (r.ldir * Math.PI) / 180; gl.uniform4f(q.L.uL, Math.cos(a) * 0.86, Math.sin(a) * 0.86, 0.5, r.sun); gl.uniform2f(q.L.uSun, r.amb, r.firel); gl.uniform1f(q.L.uDot, dot ? 1 : 0); if (wa) { gl.uniform4f(q.L.uW, wa.clear, wa.foam, wa.bend, wa.shine); gl.uniform1f(q.L.uRing, r.kind === "ring" ? 1 : 0); } if (ck) { gl.uniform4f(q.L.uC, ck.wide, ck.deep, ck.plate, 1); gl.uniform1f(q.L.uGlass, r.kind === "glass" ? 1 : 0); if (!wa) gl.uniform4f(q.L.uW, 0, 0, 0, 1); } if (!wa) gl.uniform1f(q.L.uLoop, r.kind === "flame" ? 1 : 0); gl.uniform1f(q.L.uToon, r.toon); gl.uniform1f(q.L.uK, glob); if (!wa) gl.uniform1f(q.L.uBody, r.kind === "boom" ? 0.8 : r.kind === "smoke" ? 0.45 : 0); if (!wa) gl.uniform3fv(q.L.uF, r.fire.flat());
       gl.bufferData(gl.ARRAY_BUFFER, r.data.subarray(0, r.n * REAL), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, r.n); calls++; glow = Math.max(glow, r.glow);
     }
     gl.bindVertexArray(this.none); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);

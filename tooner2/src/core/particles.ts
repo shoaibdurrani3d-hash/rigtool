@@ -3,6 +3,7 @@
 // Same frame = same picture: every particle's random numbers come from the seed + its number, and a particle only depends on its own
 // history. So frame F can be simulated from "F minus the longest life" and gives exactly what playing from the start gives (scrub, export).
 // Built to be extended (F2 ripples, F3 fire, F4 impacts): new art = particleArt.ts, new looks = particlePresets.ts, new forces = applyForces.
+import { boltSegs } from "./bolts";
 import type { Geom, Id, Scene, SceneNode, ShapeNode, Wind } from "./types";
 import { PHYS, effectOf, modIndex, type Modifier } from "./mods";
 import { MODK, applyPose, poseNode, valueAt } from "./anim";
@@ -12,7 +13,7 @@ import { noise1, windAt } from "./motion";
 import { ART } from "./particleArt";
 
 export type EmitVal = number | string | boolean;
-export interface Emitter { v: 1; preset?: string; art: string; pics?: Id[]; src?: Id; p: Record<string, EmitVal>; cur?: number[] }      // pics = own pictures (nodes used as particles); src = the shape it emits along; cur = a recorded cursor path [frame, x, y, on]...
+export interface Emitter { v: 1; preset?: string; art: string; pics?: Id[]; src?: Id; to?: Id; p: Record<string, EmitVal>; cur?: number[] }      // pics = own pictures (nodes used as particles); src = the shape it emits along; to = the object lightning strikes; cur = a recorded cursor path [frame, x, y, on]...
 export const emitOf = (n: SceneNode | undefined): Emitter | undefined => (n?.kind === "shape" ? (n.extra as { emit?: Emitter } | undefined)?.emit : undefined);
 export const EMK = "em.";      // track props of an emitter's settings: "em.rate", "em.c0"...
 
@@ -98,7 +99,17 @@ export const EM_PARAMS: EmParam[] = [
   { k: "rslow", label: "Slows down", g: "ribbon", def: 1, min: 0, max: 6, step: 0.01 },
   { k: "rlift", label: "Rises", g: "ribbon", def: 0, min: -2000, max: 2000, step: 1 },
   { k: "twos", label: "On twos (hand-drawn timing)", g: "ribbon", def: false, bool: true, nokey: true },
-  { k: "real", label: "Real map", g: "real", def: "", nokey: true, options: [["flame", "Flame"], ["boom", "Fire ball"], ["smoke", "Smoke"], ["wisp", "Thin smoke"], ["dot", "Light point"], ["crown", "Water crown"], ["column", "Water column"], ["splat", "Water burst"], ["gush", "Rolling water"], ["ring", "Rings on water"], ["drop", "Drop"]], tip: "Every particle plays a real 3D simulation: fire and smoke lit from all sides, or water that bends what is behind it" },
+  { k: "real", label: "Real map", g: "real", def: "", nokey: true, options: [["flame", "Flame"], ["boom", "Fire ball"], ["smoke", "Smoke"], ["wisp", "Thin smoke"], ["dot", "Light point"], ["crown", "Water crown"], ["column", "Water column"], ["splat", "Water burst"], ["gush", "Rolling water"], ["ring", "Rings on water"], ["drop", "Drop"], ["bolt", "Lightning"], ["crack", "Ground crack"], ["split", "The earth opens"], ["glass", "Broken glass"], ["dry", "Broken plates"]], tip: "Every particle plays a real 3D simulation: fire and smoke lit from all sides, or water that bends what is behind it" },
+  { k: "blen", label: "Length", g: "real", def: 600, min: 1, max: 4000, step: 1, tip: "How far the bolt reaches, when it does not strike an object" },
+  { k: "bjag", label: "Jagged", g: "real", def: 0.6, min: 0, max: 1.5, step: 0.01 },
+  { k: "bfork", label: "Branches", g: "real", def: 0.6, min: 0, max: 2, step: 0.01 },
+  { k: "bbow", label: "Bends", g: "real", def: 0, min: -1, max: 1, step: 0.01, tip: "Goes round in a curve. Below 0: some to one side, some to the other" },
+  { k: "bhz", label: "New shapes per second", g: "real", def: 0, min: 0, max: 30, step: 0.5, tip: "0 = the bolt keeps its shape, 12 = it jumps about like an electric arc" },
+  { k: "cgrow", label: "Runs out in (part of life)", g: "real", def: 0.15, min: 0, max: 1, step: 0.01, tip: "0 = there at once" },
+  { k: "bflick", label: "Flickers", g: "real", def: 0.6, min: 0, max: 1, step: 0.01, tip: "Strikes again two or three times and dies out in between, like real lightning" },
+  { k: "cwide", label: "How far it opens", g: "real", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "cdeep", label: "Deep", g: "real", def: 1, min: 0, max: 3, step: 0.01 },
+  { k: "cplate", label: "Loose plates", g: "real", def: 0.6, min: 0, max: 2, step: 0.01, tip: "The pieces between the cracks tilt and catch the light" },
   { k: "clear", label: "Clear like water", g: "real", def: 0.8, min: 0, max: 1, step: 0.01, tip: "1 = clear water, 0.5 = slime, 0 = paint, milk or mud: nothing shows through" },
   { k: "foamy", label: "Foam", g: "real", def: 0.6, min: 0, max: 2, step: 0.01, tip: "White water where it breaks up" },
   { k: "bend", label: "Bends the background", g: "real", def: 1, min: 0, max: 3, step: 0.01 },
@@ -397,7 +408,7 @@ const RSIM = new WeakMap<Scene, Map<Id, Sim>>();
 export interface Shade { kind: string; k: number[]; c: number[][]; blend: number; halo: number; line: number; soft: number; twos: boolean; hold: boolean; join: boolean; sp: number }
 // a layer of real maps: 24 numbers per particle (REAL): x, y, half width, turn | tall, which map, frame, mirrored | colour r g b, opacity | heat, shade, fire light, adds light | to the fire x y, eaten, blur | tint, haze, ground y, soft foot
 export const REAL = 24;
-export interface RealFx { kind: string; n: number; data: Float32Array; fire: number[][]; sun: number; ldir: number; amb: number; firel: number; toon: number; glow: number; heat: Float32Array; water?: { clear: number; foam: number; bend: number; shine: number } }      // heat = how much each one shines on the others
+export interface RealFx { kind: string; n: number; data: Float32Array; fire: number[][]; sun: number; ldir: number; amb: number; firel: number; toon: number; glow: number; heat: Float32Array; crack?: { wide: number; deep: number; plate: number }; water?: { clear: number; foam: number; bend: number; shine: number } }      // heat = how much each one shines on the others
 export interface Drawn { real?: RealFx; sh?: Shade; ribbon?: Ribbon; blob?: Blob; clipY: number | null; n: number; data: Float32Array; art: string; glow: number; glowSize: number; add: number; shade: number; lit: boolean }
 let BUF = new Float32Array(INST * 1024); const NONE = new Float32Array(0);
 // "Always there": a fixed set of particles standing on the emitter (a portal, a shield, a flame, a waterfall), no simulation
@@ -435,7 +446,7 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
   const fin = V("fin"), fout = V("fout"), o0 = V("op") * op, tw = V("tw"), twf = V("twf"), tum = V("tum"), str = V("str"), align = !!emVal(e, "align"), deep = V("deep"), spl = V("spl"), base = V("size"), flat = V("flat"), mg = !!emVal(e, "merge") && !emVal(e, "sh"), cut = V("cut"), fw = s.frame.w, fh = s.frame.h, tsec = now / fps;
   const clipY = emVal(e, "clip") ? affApply(affMul(camAff(cam, fw, fh, n.depth), worldAff(s, n, false)), 0, 0)[1] : null, dk = V("dk"), dkc = C("dkc");
   const ofx = V("ox"), ofy = V("oy"), kind = String(emVal(e, "sh")), rot0 = V("rot0"), rotV = V("rotVar"), spinV = V("spinVar"), spin = V("spin"), asp = Math.max(0.05, V("asp")), ax = Math.sqrt(asp), hs = num(emVal(e, "start")), he = num(emVal(e, "stop")), hf = Math.max(1, V("life") * fps * 0.5), ap = !hold ? 1 : ease(Math.max(0, Math.min(1, Math.min(num(emVal(e, "pre")) > 0 && hs <= 0 ? 1 : (now - hs + 0.5) / hf, he > 0 ? (he - now) / hf : 1))));
-  const real = String(emVal(e, "real")); if (real && !rb) return realAt(e, S0, { now, u, hold, fps, seed, op, hazeK, fw, fh, cam, depth: n.depth, V, C, ap, clipY });
+  const real = String(emVal(e, "real")); if (real && !rb) return realAt(e, S0, { now, u, hold, fps, seed, op, hazeK, fw, fh, cam, depth: n.depth, V, C, ap, clipY, to: real === "bolt" && e.to ? middleAt(s, e.to, t, cam) : null });
   if (BUF.length < S0.n * INST) BUF = new Float32Array(S0.n * INST * 2);
   const P = S0.s, D = BUF, prev = S0.f - 1; let k = 0;
   for (let i = 0; i < S0.n; i++) {
@@ -477,10 +488,12 @@ export function drawnAt(s: Scene, n: ShapeNode, time: number, cam: Scene["camera
   return k ? { ...(kind ? { sh: { kind, k: [1, 2, 3, 4, 5, 6].map((i) => V("k" + i)), c: [c0, c1, c2, C("c3"), C("rc4")], blend: V("blend"), halo: V("halo"), line: V("line"), soft: V("soft"), twos: !!emVal(e, "twos"), hold, join: !!emVal(e, "join"), sp: V("shv") } } : {}), ...(mg && !kind ? { blob: { c0, c1, c2, core: V("core"), melt: !!emVal(e, "melt"), fuse: V("fuse"), c3: C("c3"), deep: V("hot"), lick: V("lick"), dark: V("dark"), strand: V("strand"), blend: V("blend"), ageFade: V("ageFade"), halo: V("halo"), clipY, soft: V("soft"), wob: V("wob"), line: V("line"), seam: V("seam"), lc: C("lc"), px: base, op: o0 } } : {}), clipY, n: k, data: D, art: e.art, glow: V("glow"), glowSize: V("glowSize"), add: V("add"), shade: V("shade"), lit: !!emVal(e, "lit") } : null;
 }
 // the real maps: where every particle is in its own little simulation, how hot, how big, which colour
+export const CRACK = new Set(["crack", "split", "glass", "dry"]), FLAT = new Set(["dot", "drop", "ring", "bolt", ...CRACK]);      // FLAT = nothing for the smoke light to work on
 export const WATER = new Set(["crown", "column", "splat", "gush", "ring", "drop"]);
 const sm = (a: number, b: number, x: number) => ease(Math.max(0, Math.min(1, (x - a) / (b - a))));
-function realAt(e: Emitter, S0: Snap, q: { now: number; u: number; hold: boolean; fps: number; seed: number; op: number; hazeK: number; fw: number; fh: number; cam: Scene["camera"]; depth: number; V: (k: string) => number; C: (k: string) => [number, number, number]; ap: number; clipY: number | null }): Drawn | null {
-  const { V, C, now, seed, hold, fps } = q, kind = String(emVal(e, "real")), dot = kind === "dot" || kind === "drop", water = WATER.has(kind), flame = kind === "flame", P = S0.s, prev = S0.f - 1, s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), cVar = V("cVar");
+function realAt(e: Emitter, S0: Snap, q: { now: number; u: number; hold: boolean; fps: number; seed: number; op: number; hazeK: number; fw: number; fh: number; cam: Scene["camera"]; depth: number; V: (k: string) => number; C: (k: string) => [number, number, number]; ap: number; clipY: number | null; to: [number, number] | null }): Drawn | null {
+  if (emVal(e, "real") === "bolt") return boltsAt(e, S0, q);
+  const { V, C, now, seed, hold, fps } = q, kind = String(emVal(e, "real")), dot = kind === "dot" || kind === "drop", water = WATER.has(kind), crack = CRACK.has(kind), cgrow = V("cgrow"), flame = kind === "flame", P = S0.s, prev = S0.f - 1, s0 = V("s0"), s1 = V("s1"), s2 = V("s2"), mid = Math.max(0.01, Math.min(0.99, V("mid"))), c0 = C("c0"), c1 = C("c1"), c2 = C("c2"), cVar = V("cVar");
   const fin = V("fin"), fout = V("fout"), o0 = V("op") * q.op, heat = V("heat"), hv = V("heatVar"), cool = V("cool"), ero = V("ero"), pace = V("pace"), older = V("older"), rs = V("rsoft"), feet = V("feet"), anc = !!emVal(e, "anc"), align = !!emVal(e, "align"), str = V("str"), tw = V("tw"), twf = V("twf"), add = V("add"), addEnd = V("addEnd"), deep = V("deep"), asp = Math.max(0.05, V("asp")), av = V("rotVar"), rot0 = (V("rot0") * Math.PI) / 180, flat = V("flat"), ox = V("ox"), oy = V("oy"), sec = now / fps;
   const list = emVal(e, "cmode") === "random" ? String(emVal(e, "cols")).split(",").filter(Boolean).map(rgb) : null, land = String(emVal(e, "land")), D = new Float32Array(S0.n * REAL), H = new Float32Array(S0.n); let k = 0;
   const ord: number[] = []; for (let i = 0; i < S0.n; i++) ord.push(i); if (!dot && !hold) ord.sort((a, b) => P[a * F_N + 19] - P[b * F_N + 19] || a - b);
@@ -494,24 +507,45 @@ function realAt(e: Emitter, S0: Snap, q: { now: number; u: number; hold: boolean
     if (dot) { const sp = Math.hypot(ex, ey) * M[0], l = Math.max(hw, hw + sp * 0.012 * str); tall = hw / l; op = o * Math.min(1, Math.sqrt(tall) * 1.15); hw = l; ang = str || align ? Math.atan2(ey, ex) : 0; }
     else {
       if (align && kind !== "gush") ang += Math.PI / 2; if (anc) { const up = hw * tall * (water ? 0.82 : 0.93); y -= Math.cos(ang) * up; }
-      fr = flame ? (at * 40 * pace * (0.75 + 0.5 * r(91)) + r(92) * 64) % 64 : hold ? (() => { const v = (r(92) * 40 + sec * pace * 6) % 80; return 18 + (v < 40 ? v : 80 - v); })() : Math.min(63, (older * r(92) + age * pace) * 63); tall *= 1 - flat;
+      fr = crack ? (hold || cgrow <= 0 ? 63 : Math.min(63, (age / cgrow) * 63)) : flame ? (at * 40 * pace * (0.75 + 0.5 * r(91)) + r(92) * 64) % 64 : hold ? (() => { const v = (r(92) * 40 + sec * pace * 6) % 80; return 18 + (v < 40 ? v : 80 - v); })() : Math.min(63, (older * r(92) + age * pace) * 63); tall *= 1 - flat;
     }
     let col: number[]; if (list?.length) col = list[Math.floor(r(79) * list.length) % list.length]; else { const a = age < mid ? c0 : c1, b = age < mid ? c1 : c2, g = age < mid ? age / mid : (age - mid) / (1 - mid); col = [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * g); }
     const j = 1 + cVar * (r(80) - 0.5) * 1.1, wm = cVar * (r(93) - 0.5) * 0.06, t = k * REAL; D[t] = x; D[t + 1] = y; D[t + 2] = hw; D[t + 3] = ang; D[t + 4] = tall; D[t + 5] = Math.floor(r(72) * 2) % 2; D[t + 6] = fr; D[t + 7] = r(74) < 0.5 ? 1 : 0;
     D[t + 8] = Math.max(0, col[0] * j + wm); D[t + 9] = Math.max(0, col[1] * j); D[t + 10] = Math.max(0, col[2] * j - wm); D[t + 11] = op; D[t + 12] = h; D[t + 13] = 1; D[t + 14] = 0; D[t + 15] = add * (1 - sm(0, 0.6, hold ? 0 : age) * addEnd * (flame || dot ? 0 : 1));
     D[t + 18] = ero * Math.pow(hold ? 0 : age, 1.2 + 1.4 * r(94)); D[t + 19] = Math.min(4, rs * 4 + (deep ? Math.abs(dn - 0.6) * deep * 2.4 : 0)); D[t + 20] = r(95) - 0.5; D[t + 21] = q.hazeK > 0 && dep > 0 && dep < 1 ? Math.min(1, q.hazeK * (1 - dep)) : 0; D[t + 22] = q.clipY ?? 1e9; D[t + 23] = feet;
-    H[k] = dot ? 0 : h * op * hw * hw * tall * (flame ? 1 : Math.pow(1 - age, 2.2)); k++;
+    if (crack) { D[t + 3] = 0; D[t + 16] = Math.cos(ang); D[t + 17] = Math.sin(ang); D[t + 15] = 0; D[t + 14] = sec + r(96) * 50; }      // it turns lying on the ground, then the ground is seen from the side
+    H[k] = dot || crack ? 0 : h * op * hw * hw * tall * (flame ? 1 : Math.pow(1 - age, 2.2)); k++;
   }
-  return k ? { real: { kind, n: k, data: D, fire: [C("fc0"), C("fc1"), C("fc2")], sun: V("sunl"), ldir: V("ldir"), amb: V("amb"), firel: V("firel"), toon: V("toon"), glow: V("glow"), heat: H, ...(water ? { water: { clear: V("clear"), foam: V("foamy"), bend: V("bend"), shine: V("shine") } } : {}) }, clipY: q.clipY, n: k, data: NONE, art: e.art, glow: 0, glowSize: 1, add, shade: 0, lit: !!emVal(e, "lit") } : null;
+  return k ? { real: { kind, n: k, data: D, fire: [C("fc0"), C("fc1"), C("fc2")], sun: V("sunl"), ldir: V("ldir"), amb: V("amb"), firel: V("firel"), toon: V("toon"), glow: V("glow"), heat: H, ...(crack ? { crack: { wide: V("cwide"), deep: V("cdeep"), plate: V("cplate") } } : {}), ...(kind === "glass" ? { water: { clear: 1, foam: 0, bend: V("bend"), shine: V("shine") } } : {}), ...(water ? { water: { clear: V("clear"), foam: V("foamy"), bend: V("bend"), shine: V("shine") } } : {}) }, clipY: q.clipY, n: k, data: NONE, art: e.art, glow: 0, glowSize: 1, add, shade: 0, lit: !!emVal(e, "lit") } : null;
+}
+// the middle of the object lightning strikes, on the picture
+function middleAt(s: Scene, id: Id, t: number, cam: Scene["camera"]): [number, number] | null {
+  const n = s.nodes[id]; if (!n) return null; let m = HSIM.get(s); if (!m) HSIM.set(s, (m = new Map())); let sim = m.get(id) as (Sim & { box?: [number, number] }) | undefined; if (!sim) m.set(id, (sim = { mats: new Map(), posed: new Map() } as unknown as Sim));
+  sim.box ??= (() => { const b = zoneNode(s, n).box; return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as [number, number]; })(); const f0 = Math.floor(t), w = t - f0, A = matAt(s, sim, n, f0), B = w > 1e-6 ? matAt(s, sim, n, f0 + 1) : A, a = A.map((q, i) => q + (B[i] - q) * w), x = a[0] * sim.box[0] + a[2] * sim.box[1] + a[4], y = a[1] * sim.box[0] + a[3] * sim.box[1] + a[5], M = camAff(cam, s.frame.w, s.frame.h, n.depth); return [M[0] * x + M[4], M[3] * y + M[5]];
+}
+// lightning: every particle is one bolt from where it is born, in the direction it would fly (or to the object it strikes)
+function boltsAt(e: Emitter, S0: Snap, q: Parameters<typeof realAt>[2]): Drawn | null {
+  const { V, C, now, seed, hold, fps } = q, P = S0.s, len = V("blen"), jag = V("bjag"), fork = V("bfork"), bow = V("bbow"), hz = V("bhz"), cg = V("cgrow"), fk = V("bflick"), fin = V("fin"), fout = V("fout"), o0 = V("op") * q.op, dir = (V("dir") * Math.PI) / 180, sv = V("sizeVar"), sec = now / fps, out: number[] = [], M = camAff(q.cam, q.fw, q.fh, q.depth), heat = V("heat"), hv = V("heatVar");
+  for (let i = 0; i < S0.n; i++) {
+    const z = i * F_N, birth = P[z], life = P[z + 1]; if (birth > now) continue; const age = hold ? 0.4 : (now - birth) / life; if (age >= 1) continue; const id = P[z + 12], r = (c: number) => rnd(seed, id, c), at = hold ? sec : (now - birth) / fps, vx = P[z + 14], vy = P[z + 15], hk = hz > 0 ? Math.floor(at * hz + r(97)) : 0, a = hold ? Math.atan2(vy, vx) + (rnd(seed + hk * 17, id, 61) - 0.5) * (V("spread") * Math.PI) / 180 : Math.hypot(vx, vy) > 0.01 ? Math.atan2(vy, vx) : dir;
+    const x = M[0] * P[z + 2] + M[4], y = M[3] * P[z + 3] + M[5], l = len * (1 + (r(66) * 2 - 1) * sv * 0.7) * M[0], shape = hk, grow = hold || cg <= 0 ? 1 : Math.min(1, age / cg);
+    let I = o0 * (fin > 0 && age < fin ? age / fin : 1) * (fout > 0 ? 1 - sm(1 - fout, 1, age) : 1) * (hold ? q.ap : 1);
+    if (fk > 0) { const f = Math.floor(sec * 24); let v = grow < 1 ? 0.30 : 0; if (grow >= 1) { if (hold || hz > 0) v = 0.45 + 0.75 * rnd(seed + 7, id * 31 + f, 98); else for (let k = 0; k < 3; k++) { const b = k ? cg + (1 - cg) * (0.12 + 0.3 * k * (0.5 + r(98 + k))) : cg; if (age >= b) v = Math.max(v, (k ? 0.45 + 0.4 * r(101 + k) : 1.25) * Math.exp(-(age - b) * 9)); } } I *= 1 + (v - 1) * fk; }
+    I *= heat * (1 + (r(90) * 2 - 1) * hv); if (I < 0.01) continue; const s2 = Math.floor(seed * 131 + shape * 7919 + id * 13), B = q.to ?? [x + Math.cos(a) * l, y + Math.sin(a) * l], big = Math.hypot(B[0] - x, B[1] - y);
+    boltSegs(out, { ax: x, ay: y, bx: B[0], by: B[1], w: P[z + 11] * M[0], I, jag, fork, bow: Math.abs(bow) * (0.55 + 0.9 * r(99)) * (bow < 0 && r(100) < 0.5 ? -1 : 1), grow, sway: hz > 0 ? 0.6 + 0.4 * Math.sin(at * 9 + id) : 0, px: Math.max(0.35, big / 1400) }, (j, c) => rnd(s2, j, c));
+  }
+  const n = Math.min(5200, out.length >> 3); if (!n) return null; const D = new Float32Array(n * REAL), H = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i * REAL, o = i * 8; for (let j = 0; j < 8; j++) D[t + j] = out[o + j]; D[t + 8] = q.clipY ?? 1e9; H[i] = out[o + 6] * (out[o + 4] + out[o + 5]) * Math.hypot(out[o + 2] - out[o], out[o + 3] - out[o + 1]) * 2.2; }
+  return { real: { kind: "bolt", n, data: D, fire: [C("fc0"), C("fc1"), C("fc2")], sun: 1, ldir: 0, amb: 1, firel: 1, toon: V("toon"), glow: V("glow"), heat: H }, clipY: q.clipY, n: 1, data: NONE, art: e.art, glow: 0, glowSize: 1, add: 1, shade: 0, lit: false };
 }
 // the light inside a whole effect: smoke that lies toward the light throws shade on the rest, hot parts shine on what is near them
 export function lightReal(L: RealFx[]): void {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, hx = 0, hy = 0, hs = 0; for (const q of L) if (q.kind !== "dot" && q.kind !== "drop" && q.kind !== "ring") for (let i = 0; i < q.n; i++) { const o = i * REAL, x = q.data[o], y = q.data[o + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); const h = q.heat[i]; hx += x * h; hy += y * h; hs += h; } if (!(x1 >= x0)) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, hx = 0, hy = 0, hs = 0; for (const q of L) if (!FLAT.has(q.kind)) for (let i = 0; i < q.n; i++) { const o = i * REAL, x = q.data[o], y = q.data[o + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); const h = q.heat[i]; hx += x * h; hy += y * h; hs += h; } if (!(x1 >= x0)) return;
   const c = Math.max(8, Math.max(x1 - x0, y1 - y0) / 36), W = Math.ceil((x1 - x0) / c) + 9, G = Math.ceil((y1 - y0) / c) + 9, ax = x0 - 4 * c, ay = y0 - 4 * c, D = new Float32Array(W * G), F = new Float32Array(W * G); hx /= hs || 1; hy /= hs || 1;
-  for (const q of L) if (q.kind !== "dot" && q.kind !== "drop" && q.kind !== "ring") for (let i = 0; i < q.n; i++) { const o = i * REAL, d = q.data, k = ((d[o] - ax) / c | 0) + ((d[o + 1] - ay) / c | 0) * W, area = (d[o + 2] * d[o + 2] * d[o + 4]) / (c * c); D[k] += d[o + 11] * (1 - d[o + 15]) * area * 0.32; F[k] += (q.heat[i] / (c * c)) * 0.5; }
+  for (const q of L) if (!FLAT.has(q.kind)) for (let i = 0; i < q.n; i++) { const o = i * REAL, d = q.data, k = ((d[o] - ax) / c | 0) + ((d[o + 1] - ay) / c | 0) * W, area = (d[o + 2] * d[o + 2] * d[o + 4]) / (c * c); D[k] += d[o + 11] * (1 - d[o + 15]) * area * 0.32; F[k] += (q.heat[i] / (c * c)) * 0.5; }
+  for (const q of L) if (q.kind === "bolt") for (let i = 0; i < q.n; i++) { const o = i * REAL, x = ((q.data[o] - ax) / c) | 0, y = ((q.data[o + 1] - ay) / c) | 0; if (x > 0 && y > 0 && x < W && y < G) { const h = q.heat[i]; F[x + y * W] += (h / (c * c)) * 9; hx = (hx * hs + q.data[o] * h) / (hs + h || 1); hy = (hy * hs + q.data[o + 1] * h) / (hs + h || 1); hs += h; } }      // a flash lights the clouds it runs through
   const rr = 5; for (const A of [D, F]) for (let p = 0; p < rr; p++) { const B = A.slice(); for (let y = 1; y < G - 1; y++) for (let x = 1; x < W - 1; x++) { const k = x + y * W; A[k] = (B[k] * 4 + (B[k - 1] + B[k + 1] + B[k - W] + B[k + W]) * 2 + B[k - W - 1] + B[k - W + 1] + B[k + W - 1] + B[k + W + 1]) / 16; } }
   const S = (A: Float32Array, x: number, y: number) => { const i = Math.max(0, Math.min(W - 2, (x - ax) / c - 0.5)), j = Math.max(0, Math.min(G - 2, (y - ay) / c - 0.5)), a = i | 0, b = j | 0, f = i - a, g = j - b, k = a + b * W; return (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + W] * (1 - f) + A[k + W + 1] * f) * g; };
-  for (const q of L) if (q.kind !== "dot" && q.kind !== "drop" && q.kind !== "ring") { const a = (q.ldir * Math.PI) / 180, lx = Math.cos(a) * c * 1.1, ly = Math.sin(a) * c * 1.1; for (let i = 0; i < q.n; i++) { const o = i * REAL, d = q.data, x = d[o], y = d[o + 1]; let s = 0; for (let p = 1; p < 9; p++) s += S(D, x + lx * p, y + ly * p); d[o + 13] = Math.exp(-s * 0.10); d[o + 14] = hs ? Math.min(2.2, S(F, x, y) * 1.4) : 0; const dx = hx - x, dy = hy - y, l = Math.hypot(dx, dy) + c * 0.6; d[o + 16] = dx / l; d[o + 17] = dy / l; } }
+  for (const q of L) if (!FLAT.has(q.kind)) { const a = (q.ldir * Math.PI) / 180, lx = Math.cos(a) * c * 1.1, ly = Math.sin(a) * c * 1.1; for (let i = 0; i < q.n; i++) { const o = i * REAL, d = q.data, x = d[o], y = d[o + 1]; let s = 0; for (let p = 1; p < 9; p++) s += S(D, x + lx * p, y + ly * p); d[o + 13] = Math.exp(-s * 0.10); d[o + 14] = hs ? Math.min(2.2, S(F, x, y) * 1.4) : 0; const dx = hx - x, dy = hy - y, l = Math.hypot(dx, dy) + c * 0.6; d[o + 16] = dx / l; d[o + 17] = dy / l; } }
 }
 export const SPLASH_FRAMES = 6;
 export const aliveAt = (s: Scene, id: Id, f: number) => snapAt(s, id, f)?.n ?? 0;

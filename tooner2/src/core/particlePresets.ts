@@ -63,7 +63,7 @@ export function moodColors(s: Scene, e: Emitter): Emitter {
 const FORCE_NAME: Partial<Record<ModType, string>> = { gravity: "Gravity", collide: "Ground", drag: "Air resistance" };
 // add a preset to the scene: a new emitter object in front + its forces; at = the click (point-like effects go there)
 // make a layer bigger or smaller: its size, speeds and distances together
-const SCALE = ["turb", "turbs", "ox", "oy", "size", "speed", "wave", "wan", "grav", "strip", "spl", "rlift"];
+const SCALE = ["blen", "turb", "turbs", "ox", "oy", "size", "speed", "wave", "wan", "grav", "strip", "spl", "rlift"];
 export function scaleP(p: Record<string, EmitVal>, k: number): Record<string, EmitVal> { const o = { ...p }; for (const q of SCALE) if (typeof o[q] === "number") o[q] = Math.round((o[q] as number) * k * 100) / 100; if (typeof o.gnd === "number" && o.gnd >= 0) o.gnd = Math.round(o.gnd * k); if (typeof o.line === "number") o.line = Math.round(o.line * Math.sqrt(k) * 10) / 10; return o; }
 export function scaleGeom(g: Geom, k: number): Geom {
   if (g.type === "ellipse") return { ...g, rx: g.rx * k, ry: g.ry * k }; if (g.type === "rect") return { ...g, w: g.w * k, h: g.h * k };
