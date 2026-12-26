@@ -47,9 +47,8 @@ export const VFX_PRESETS: VfxPreset[] = [
   { id: "hit", label: "Hit", note: "An impact flash with sparks: punches, landings, things that collide", art: "burst", also: ["hitsparks"], p: { zone: "point", mode: "burst", count: 1, every: 36, life: 0.22, lifeVar: 0, size: 300, sizeVar: 0.1, s0: 0.5, s1: 1, s2: 1.1, mid: 0.3, c0: "#ffffff", c1: "#fff0a8", c2: "#ffb52e", shade: 0.9, fin: 0, fout: 0, add: 0.2, lit: false, speed: 0, spin: 0, wind: 0 }, geom: () => pt(3), at: (w, h) => [w / 2, h * 0.55], bg: ["#3b2a5e", "#6a3c6e"], view: 420 },
   { id: "hitsparks", part: true, label: "Hit sparks", note: "", art: "spark", p: { zone: "point", mode: "burst", count: 14, every: 36, life: 0.3, lifeVar: 0.4, size: 70, sizeVar: 0.5, s0: 1, s1: 0.8, s2: 0.1, c0: "#ffffff", c1: "#ffd75a", c2: "#ff8a2e", shade: 0.8, fin: 0, fout: 0.2, add: 0.25, lit: false, speed: 900, speedVar: 0.4, dir: 0, spread: 360, align: true, str: 0.6, wind: 0 }, geom: () => pt(3), at: (w, h) => [w / 2, h * 0.55], forces: () => [["drag", { linear: 4, angular: 0 }]], bg: ["#3b2a5e", "#6a3c6e"], view: 420 },
 ];
-// the older ones keep their place (files made with them open as before); old = a newer effect in the library does it better, no card
-const CAT_OF: Record<string, string> = { rain: "weather", storm: "weather", snow: "weather", blizzard: "weather", embers: "fire", comet: "trail", comet2: "trail", sparks: "zap", motes: "light", confetti: "fun" };
-for (const q of VFX_PRESETS) if (!q.part) { q.cat = CAT_OF[q.id]; if (!q.cat) q.old = true; }
+// the first ones have no card any more (the library replaced them): kept for files made with them
+for (const q of VFX_PRESETS) q.old = true;
 for (const q of FX_LIBRARY) { const L = q.layers[0]; VFX_PRESETS.push({ id: q.id, label: q.label, note: q.note, cat: q.cat, art: L.art, p: L.p, geom: () => L.geom, at: (w, h) => [w / 2, h * q.ay], bg: q.bg, view: q.view, layers: q.layers, c: [960 + q.cx, 1080 * q.ay + q.cy], on: q.on, behind: q.behind }); }
 export const presetOf = (id: string | undefined) => VFX_PRESETS.find((q) => q.id === id);
 // a preset that takes the scene's light (smoke, dust, snow...) gets the scene's own mood when added: at night it is dark blue-grey, not white
@@ -64,7 +63,7 @@ export function moodColors(s: Scene, e: Emitter): Emitter {
 const FORCE_NAME: Partial<Record<ModType, string>> = { gravity: "Gravity", collide: "Ground", drag: "Air resistance" };
 // add a preset to the scene: a new emitter object in front + its forces; at = the click (point-like effects go there)
 // make a layer bigger or smaller: its size, speeds and distances together
-const SCALE = ["ox", "oy", "size", "speed", "wave", "wan", "grav", "strip", "spl", "rlift"];
+const SCALE = ["turb", "turbs", "ox", "oy", "size", "speed", "wave", "wan", "grav", "strip", "spl", "rlift"];
 export function scaleP(p: Record<string, EmitVal>, k: number): Record<string, EmitVal> { const o = { ...p }; for (const q of SCALE) if (typeof o[q] === "number") o[q] = Math.round((o[q] as number) * k * 100) / 100; if (typeof o.gnd === "number" && o.gnd >= 0) o.gnd = Math.round(o.gnd * k); if (typeof o.line === "number") o.line = Math.round(o.line * Math.sqrt(k) * 10) / 10; return o; }
 export function scaleGeom(g: Geom, k: number): Geom {
   if (g.type === "ellipse") return { ...g, rx: g.rx * k, ry: g.ry * k }; if (g.type === "rect") return { ...g, w: g.w * k, h: g.h * k };
@@ -73,9 +72,9 @@ export function scaleGeom(g: Geom, k: number): Geom {
 function addLayers(s: Scene, q: VfxPreset, atXY?: [number, number], onto?: Id | null): { scene: Scene; id: Id } {
   let [x, y] = atXY ?? q.at(s.frame.w, s.frame.h), k = 1; const T = q.on && onto ? s.nodes[onto] : undefined;
   if (T) { const B = zoneNode(s, T).box, m = worldAff(s, T, false), a = affApply(m, B.x0, B.y0), b = affApply(m, B.x1, B.y1); x = (a[0] + b[0]) / 2; y = (a[1] + b[1]) / 2; k = Math.max(0.15, Math.min(4, Math.hypot(b[0] - a[0], b[1] - a[1]) / 520)); }      // on a character: as big as it is
-  const nodes = { ...s.nodes }, pair = uid("fxp");
+  const nodes = { ...s.nodes }, pair = uid("fxp"), twin = s.root.filter((id) => s.nodes[id]?.name === q.label).length;      // the second one of the same effect gets other shapes
   const group = (list: Layer[], name: string): Id => {
-    const gid = uid("fxg"), kids = list.map((l) => { const id = uid("fx"), e = moodColors(s, { v: 1, preset: q.id, art: l.art, ...(T && l.p.zone === "shape" ? { src: onto! } : {}), p: { ...scaleP(l.p, k) } }); if (!T && q.on && l.p.zone === "shape") { /* nothing under it: its own outline */ }
+    const gid = uid("fxg"), kids = list.map((l) => { const id = uid("fx"), e = moodColors(s, { v: 1, preset: q.id, art: l.art, ...(T && l.p.zone === "shape" ? { src: onto! } : {}), p: { ...scaleP(l.p, k), ...(twin ? { seed: (Number(l.p.seed ?? 1) + twin * 41) % 997 } : {}) } }); if (!T && q.on && l.p.zone === "shape") { /* nothing under it: its own outline */ }
       nodes[id] = { id, kind: "shape", name: l.name, parent: gid, visible: true, locked: false, opacity: 1, depth: 1, t: { x: l.x * k, y: l.y * k, rot: 0, sx: 1, sy: 1 }, geom: !T && q.on ? { type: "ellipse", rx: 110, ry: 230 } : scaleGeom(l.geom, k), fill: null, stroke: null, extra: { emit: e } } as ShapeNode; return id; });
     nodes[gid] = { id: gid, kind: "group", name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: kids, extra: { fxp: pair } } as Scene["nodes"][string]; return gid;
   };

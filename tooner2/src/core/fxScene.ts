@@ -4,7 +4,7 @@ import { emptyScene, subtree, uid } from "./doc";
 import { affApply, worldAff } from "./geom";
 import { newMod, type ModType, type Modifier } from "./mods";
 import { addEmitter, scaleGeom, scaleP } from "./particlePresets";
-import { emitOf, setEmit, type EmitVal } from "./particles";
+import { EM_BY, emitOf, setEmit, type EmitVal } from "./particles";
 import { sfxOf } from "./shaderFx";
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 
@@ -49,12 +49,12 @@ export function turnHue(c: string, deg: number): string {
   const sat = d / (1 - Math.abs(2 * l - 1)), h = ((mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + deg + 720) % 360, k = (1 - Math.abs(2 * l - 1)) * sat, x = k * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - k / 2;
   const q = h < 60 ? [k, x, 0] : h < 120 ? [x, k, 0] : h < 180 ? [0, k, x] : h < 240 ? [0, x, k] : h < 300 ? [x, 0, k] : [k, 0, x]; return "#" + q.map((w) => Math.round(Math.max(0, Math.min(1, w + m)) * 255).toString(16).padStart(2, "0")).join("");
 }
-const HUES = ["c0", "c1", "c2", "c3", "rc4", "dkc", "lc", "cols"], turnAll = (v: string, deg: number) => v.split(",").map((c) => turnHue(c, deg)).join(",");
+const HUES = ["c0", "c1", "c2", "c3", "rc4", "dkc", "lc", "cols", "fc0", "fc1", "fc2"], turnAll = (v: string, deg: number) => v.split(",").map((c) => turnHue(c, deg)).join(",");
 // one step of the clock for every layer: k = 2 plays it twice as fast
 function timeP(p: Record<string, EmitVal>, k: number, start: number): Record<string, EmitVal> {
   const o = { ...p }, mul = (q: string, w: number, r = 100) => { if (typeof o[q] === "number") o[q] = Math.round((o[q] as number) * w * r) / r; };
-  if (o.mode !== "hold") mul("life", 1 / k, 1000); mul("speed", k); mul("rate", k); mul("spin", k); mul("wan", k); mul("wanf", k); mul("wavef", k); mul("damp", k); mul("grav", k * k); mul("twf", k); mul("rflow", k); o.shv = Math.round(((o.shv as number | undefined) ?? 1) * (o.mode === "hold" ? k : k) * 100) / 100;
-  if (Number(o.every) > 0) o.every = Math.max(2, Math.round(Number(o.every) / k)); if (typeof o.start === "number") o.start = Math.round(start + (o.start - start) / k); return o;
+  if (o.mode !== "hold") mul("life", 1 / k, 1000); mul("over", 1 / k, 1000); mul("speed", k); mul("rate", k); mul("spin", k); mul("wan", k); mul("wanf", k); mul("wavef", k); mul("damp", k); mul("grav", k * k); mul("twf", k); mul("rflow", k); mul("cool", k); mul("turb", k); mul("turbf", k); if (o.real === "flame") o.pace = Math.round(((o.pace as number | undefined) ?? 1) * k * 100) / 100; o.shv = Math.round(((o.shv as number | undefined) ?? 1) * (o.mode === "hold" ? k : k) * 100) / 100;
+  if (Number(o.every) > 0) o.every = Math.max(2, Math.round(Number(o.every) / k)); if (typeof o.start === "number") o.start = Math.round(start + (o.start - start) / k); if (Number(o.stop) > 0) o.stop = Math.max(1, Math.round(start + (Number(o.stop) - start) / k)); return o;
 }
 export const startOf = (s: Scene, list: Id[]) => Math.min(...list.map((id) => Number(emitOf(s.nodes[id])?.p.start ?? 0)));
 export function setMaster(s: Scene, L: { top: Id; list: Id[] }, to: Partial<FxMaster> & { start?: number; every?: number }): Scene {
@@ -63,6 +63,7 @@ export function setMaster(s: Scene, L: { top: Id; list: Id[] }, to: Partial<FxMa
     let n = nodes[id] as ShapeNode; const e = emitOf(n); if (!e) continue; let p = e.p;
     if (ks !== 1) { p = scaleP(p, ks); n = { ...n, geom: scaleGeom(n.geom, ks), t: L.top === id ? n.t : { ...n.t, x: n.t.x * ks, y: n.t.y * ks } }; }
     if (kt !== 1) p = timeP(p, kt, s0);
+    if (to.hue !== undefined && p.real) p = { ...Object.fromEntries(["fc0", "fc1", "fc2"].map((q) => [q, EM_BY.get(q)!.def])), ...p } as typeof p;      // fire in its usual colours turns too
     if (to.hue !== undefined) {      // turned from the colours it had, so moving the slider back gives them back exactly
       const x = (n.extra as { fxb?: Record<string, string> } | undefined)?.fxb, now = Object.fromEntries(HUES.filter((q) => typeof p[q] === "string").map((q) => [q, String(p[q])])), same = x && Object.keys(now).every((q) => x[q] && turnAll(x[q], m.hue) === now[q]), base = same ? x : Object.fromEntries(Object.entries(now).map(([q, c]) => [q, turnAll(c, -m.hue)]));
       p = { ...p, ...Object.fromEntries(Object.entries(base).map(([q, c]) => [q, to.hue ? turnAll(c, to.hue) : c])) }; n = { ...n, extra: { ...(n.extra ?? {}), fxb: base } } as ShapeNode;
@@ -93,16 +94,15 @@ export function unpackFx(s: Scene, q: FxPack, atXY?: [number, number], name?: st
   return { scene: { ...s, nodes: N, root: [...s.root, of(q.top)], mods: [...(s.mods ?? []), ...mods], anim: { ...A, tracks } }, id: of(q.top) };
 }
 
-// ---- ▶ Demo: a wizard's evening - both systems together, one after the other on the timeline ----
+// ---- ▶ Demo: a wizard's evening - the effects together, one after the other on the timeline ----
 export async function fxDemo(): Promise<Scene> {
   const [{ quickScene }, { addBaseChar, loadBaseChar }] = await Promise.all([import("../gen/quick"), import("../modes/baseChars")]); let s: Scene = quickScene("mountains", "night", emptyScene()); const w = s.frame.w, h = s.frame.h;
   s = { ...s, anim: { fps: 24, frames: 168, tracks: {} } };
   const put = (id: string, at?: [number, number], o: { p?: Record<string, EmitVal>; start?: number; every?: number; onto?: Id; size?: number } = {}) => { const r = addEmitter(s, id, at, undefined, o.onto); s = r.scene; const L = fxLayers(s, r.id)!; if (o.size || o.start !== undefined || o.every !== undefined) s = setMaster(s, L, { ...(o.size ? { size: o.size } : {}), ...(o.start !== undefined ? { start: o.start } : {}), ...(o.every !== undefined ? { every: o.every } : {}) }); if (o.p) for (const q of L.list) s = { ...s, nodes: { ...s.nodes, [q]: setEmit(s.nodes[q], {}, o.p) } }; return L; };
-  put("fog-low", [w / 2, h * 0.86], { p: { op: 0.34, c0: "#c8d8ff", c1: "#8fa8e0", c2: "#5c74b8" } }); put("mag-circle", [w * 0.24, h * 0.9], { size: 0.75 }); const c = addBaseChar(s, await loadBaseChar("max"), w * 0.24, h * 0.9); s = c.scene; put("bo-power", undefined, { onto: c.id });
-  put("fire-camp", [w * 0.5, h * 0.93], { size: 0.8 });
-  const T = put("comet", [w * 0.3, h * 0.55], { p: { speed: 260, life: 0.7, size: 58, wave: 14 } }).top, K = (list: [number, number][]): Key[] => list.map(([f, v]) => ({ f, v, i: "linear", o: "linear" }));      // a trail that lies along its own flight
-  s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.6], [168, h * 0.6]]) } } } };
-  s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { ...s.anim!.tracks[T], ["em.op"]: K([[0, 0], [38, 0], [40, 1], [58, 1], [59, 0]]) } } } };
-  put("boom-classic", [w * 0.8, h * 0.6], { start: 58, every: 0 }); put("crack-lava", [w * 0.8, h * 0.9], { start: 60, every: 0, size: 0.8 }); put("zap-strike", [w * 0.62, h * 0.88], { start: 104, every: 0, size: 1.12 }); put("shock-dust", [w * 0.62, h * 0.88], { start: 107, every: 0, size: 0.6 });
+  put("fog-ground", [w / 2, h * 0.9], { p: { op: 0.2, c0: "#a8b8e0", c1: "#a8b8e0", c2: "#a8b8e0" } }); put("magic-circle", [w * 0.24, h * 0.9], { size: 0.6 }); const c = addBaseChar(s, await loadBaseChar("max"), w * 0.24, h * 0.9); s = c.scene; put("bo-violet", undefined, { onto: c.id });
+  put("fire-camp", [w * 0.5, h * 0.93], { size: 0.62 });
+  const T = put("trail-fire", [w * 0.3, h * 0.55], { size: 0.8, start: 40, p: { stop: 57 } }).top, K = (list: [number, number][]): Key[] => list.map(([f, v]) => ({ f, v, i: "linear", o: "linear" }));      // a trail that lies along its own flight
+  s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.78], [168, h * 0.78]]) } } } };
+  put("boom-fuel", [w * 0.8, h * 0.88], { start: 58, every: 0, size: 0.8 }); put("fire-ground", [w * 0.8, h * 0.9], { start: 74, size: 0.6 }); put("spark-fireworks", [w * 0.55, h * 0.27], { start: 112, every: 0, size: 0.6 });
   return s;
 }

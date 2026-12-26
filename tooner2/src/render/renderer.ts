@@ -31,7 +31,8 @@ import { flashShape, screenFx } from "../core/captions";
 import { appearOf, cardAnim, cardOf, meterAt, meterLabel } from "../core/cards";
 import { gridLines, warpBox, warpPoint, type Warp } from "../core/warp";
 import { layerSkin } from "../core/freeBones";
-import { drawnAt, emitOf } from "../core/particles";
+import { drawnAt, emitOf, lightReal, type RealFx } from "../core/particles";
+import { RealGL } from "./realFx";
 import { ParticleGL } from "./particlesGL";
 import { sfxAmount, sfxOf, sfxVal, SXK } from "../core/shaderFx";
 import { ShaderFxGL } from "./shaderFxGL";
@@ -1046,7 +1047,10 @@ export class Renderer {
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
     this.drawingHdr = usePost && this.post.hdr;
     let calls = 0, from = 0;
+    let run: { r: RealFx; glob: number }[] = [];      // the "Real" layers of one effect are painted together (they light each other)
+    const flush = () => { if (!run.length) return; lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb]); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
     for (const q of parts) {
+      const d0 = q.v.em !== undefined && !q.v.sx ? drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK) : null; if (q.at > from || !d0?.real) flush();
       calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
       if (q.v.sx) {
         const n0 = q.v.nd, fx = sfxOf(n0)!, tr = scene.anim?.tracks[n0.id], Mx = affMul(camAff(cam, fw, fh, n0.depth), q.v.m); this.sfx ??= new ShaderFxGL(gl);
@@ -1054,11 +1058,11 @@ export class Renderer {
           calls += this.sfx!.draw(scene, n0.id, ps, val, Mx, q.v.sx!.t, fpsA, q.v.o, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, this.globK); });
         gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue;
       }
-      const d = drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK); if (!d) continue;
+      const d = d0; if (!d) continue; if (d.real) { run.push({ r: d.real, glob: d.lit ? this.globK : 1 }); this.particles += d.n; continue; }
       this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n;
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0);
     }
-    calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    flush(); calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
     this.drawingHdr = false;
     if (usePost) {
       this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
@@ -1067,7 +1071,7 @@ export class Renderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
     }
     if (n > sceneN) calls += this.drawRange(sceneN, n, W, H, pxPerUnit, view, [hr, hg, hb], time);
-    this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued, pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost, gpu: gpuN };
+    this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued + (this.real?.waiting ?? 0), pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost, gpu: gpuN };
     return this.stats;
   }
 
@@ -1133,10 +1137,10 @@ export class Renderer {
     }
     return calls;
   }
-  async idle() { await this.pool.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
+  async idle() { await this.pool.idle(); await this.real?.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
   // ---- object maps (9d) ----
   private globK = 1;
-  private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
+  private real: RealGL | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
   particles = 0;      // VFX particles in the last frame
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
@@ -1173,5 +1177,5 @@ export class Renderer {
     if (this.mapQ.size) this.onDirty();
     return made;
   }
-  dispose() { this.pool.dispose(); }
+  dispose() { this.pool.dispose(); this.real?.dispose(); this.real = null; }
 }

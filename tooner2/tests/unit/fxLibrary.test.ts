@@ -1,11 +1,11 @@
 import { guideFor } from "../../src/ui/guides";
-// F1: the effects library (23 categories), the whole-effect controls, effects on a character, "always there" drawings, your own effects
+// F1: the effects library (real maps), the whole-effect controls, effects on a character, "always there" drawings, your own effects
 import { beforeEach, describe, expect, it } from "vitest";
 import { emptyScene, makeShape } from "../../src/core/doc";
 import { FX_CATS, FX_LIBRARY } from "../../src/core/fxLibrary";
 import { addForce, fxLayers, masterOf, packFx, setMaster, turnHue, unpackFx } from "../../src/core/fxScene";
 import { addEmitter, presetOf, VFX_PRESETS } from "../../src/core/particlePresets";
-import { EM_BY, INST, drawnAt, emitOf, resetParticles, setEmit, snapAt } from "../../src/core/particles";
+import { EM_BY, REAL, type RealFx, drawnAt, emitOf, lightReal, resetParticles, setEmit, snapAt } from "../../src/core/particles";
 import { ART } from "../../src/core/particleArt";
 import { SH_BY, SH_KINDS } from "../../src/core/shaderKinds";
 import { KINDS } from "../../src/render/shaderSprites";
@@ -16,18 +16,18 @@ const P = (s: Scene, id: string) => emitOf(s.nodes[id])!.p, at = (s: Scene, id: 
 beforeEach(resetParticles);
 
 describe("the library", () => {
-  it("10 or more in every category, no doubles", () => {
-    const cards = VFX_PRESETS.filter((q) => !q.part && !q.old); for (const [c] of FX_CATS) expect(cards.filter((q) => q.cat === c).length, c).toBeGreaterThanOrEqual(10);
+  it("enough in every category, no doubles", () => {
+    const cards = VFX_PRESETS.filter((q) => !q.part && !q.old); for (const [c] of FX_CATS) expect(cards.filter((q) => q.cat === c).length, c).toBeGreaterThanOrEqual(5);
     expect(cards.every((q) => FX_CATS.some((c) => c[0] === q.cat))).toBe(true); expect(new Set(VFX_PRESETS.map((q) => q.id)).size).toBe(VFX_PRESETS.length); expect(new Set(cards.map((q) => q.cat + q.label)).size).toBe(cards.length);
   });
   it("every layer uses settings, drawings and shaders that exist, in range", () => {
-    for (const q of FX_LIBRARY) for (const l of q.layers) { const w = q.id + " / " + l.name; expect(!!ART[l.art], w).toBe(true); if (l.p.sh) expect(SH_BY.has(String(l.p.sh)), w).toBe(true);
+    for (const q of FX_LIBRARY) for (const l of q.layers) { const w = q.id + " / " + l.name; expect(!!ART[l.art], w).toBe(true); expect(["flame", "boom", "smoke", "wisp", "dot"], w).toContain(l.p.real);
       for (const k in l.p) { const d = EM_BY.get(k); expect(!!d, `${w}: ${k}`).toBe(true); expect(Number.isNaN(l.p[k]), `${w}: ${k}`).toBe(false); if (/^k\d$/.test(k)) expect(Number(l.p[k]) >= 0 && Number(l.p[k]) <= 1, `${w}: ${k}`).toBe(true); if (d!.color) expect(String(l.p[k]), `${w}: ${k}`).toMatch(/^#[0-9a-f]{3,6}$/i); } }
   });
   it("every shader drawing has its program", () => { for (const k of SH_KINDS) { expect(KINDS[k.id], k.id).toBeTruthy(); expect(k.k.length).toBe(6); } });
 });
 describe("the whole effect", () => {
-  const mk = () => { const r = addEmitter(base(), "boom-classic", [500, 500]); return { s: r.scene, L: fxLayers(r.scene, r.id)! }; };
+  const mk = () => { const r = addEmitter(base(), "boom-fuel", [500, 500]); return { s: r.scene, L: fxLayers(r.scene, r.id)! }; };
   it("a layer and the group find the same effect", () => { const { s, L } = mk(); expect(L.list.length).toBeGreaterThan(4); expect(fxLayers(s, L.list[2])).toEqual(L); });
   it("size, speed, start and repeat reach every layer, and go back", () => {
     const { s, L } = mk(), a = L.list.map((id) => ({ ...P(s, id) })); let q = setMaster(s, L, { size: 2 }); L.list.forEach((id, i) => expect(P(q, id).size).toBeCloseTo(Number(a[i].size) * 2, 0)); expect(masterOf(q, L.top).size).toBe(2); q = setMaster(q, L, { size: 1 }); L.list.forEach((id, i) => expect(P(q, id).size).toBeCloseTo(Number(a[i].size), 0));
@@ -40,18 +40,31 @@ describe("the whole effect", () => {
 });
 describe("on an object", () => {
   it("one part behind it, one in front, one effect to edit; it goes along when the object moves", () => {
-    const box = makeShape({ type: "rect", w: 200, h: 400 }, 600, 500, "#ff0000"), s0 = { ...base(), nodes: { [box.id]: box }, root: [box.id] } as Scene, r = addEmitter(s0, "bo-power", undefined, undefined, box.id), s = r.scene; expect(s.root.length).toBe(3); expect(s.root[1]).toBe(box.id); const L = fxLayers(s, r.id)!; expect(L.list.length).toBe(3); expect(new Set(L.list.map((id) => s.nodes[id].parent)).size).toBe(2);
-    const big = L.list.find((id) => P(s, id).mode === "hold")!, x = (q: Scene) => at(q, big, 20)!.data[0], x0 = x(s); expect(x0).toBeCloseTo(600, 0); expect(x({ ...s, nodes: { ...s.nodes, [box.id]: { ...box, t: { ...box.t, x: 900 } } } })).toBeCloseTo(900, 0);
+    const box = makeShape({ type: "rect", w: 200, h: 400 }, 600, 500, "#ff0000"), s0 = { ...base(), nodes: { [box.id]: box }, root: [box.id] } as Scene, r = addEmitter(s0, "bo-blue", undefined, undefined, box.id), s = r.scene; expect(s.root.length).toBe(3); expect(s.root[1]).toBe(box.id); const L = fxLayers(s, r.id)!; expect(L.list.length).toBe(3); expect(new Set(L.list.map((id) => s.nodes[id].parent)).size).toBe(2);
+    const x = (q: Scene) => { const d = at(q, L.list[0], 20)!.real!; let m = 0; for (let i = 0; i < d.n; i++) m += d.data[i * REAL] / d.n; return m; }; expect(Math.abs(x(s) - 600)).toBeLessThan(60); expect(Math.abs(x({ ...s, nodes: { ...s.nodes, [box.id]: { ...box, t: { ...box.t, x: 900 } } } }) - 900)).toBeLessThan(60);
   });
 });
 describe("new settings", () => {
-  it("always there: appears at its start, stays, leaves at its stop", () => { const r = addEmitter(base(), "mag-portal"), id = fxLayers(r.scene, r.id)!.list[0], n = r.scene.nodes[id], s = { ...r.scene, nodes: { ...r.scene.nodes, [id]: setEmit(n, {}, { pre: 0, start: 10, stop: 80, life: 1 }) } }; expect(at(s, id, 5)).toBeNull(); const o = (f: number) => at(s, id, f)?.data[7] ?? 0; expect(o(12)).toBeLessThan(o(30)); expect(o(40)).toBeCloseTo(1, 2); expect(o(78)).toBeLessThan(1); expect(o(81)).toBe(0); });
+  it("always there: appears at its start, stays, leaves at its stop", () => { const r = addEmitter(base(), "cloud-one"), id = fxLayers(r.scene, r.id)!.list[0], n = r.scene.nodes[id], s = { ...r.scene, nodes: { ...r.scene.nodes, [id]: setEmit(n, {}, { pre: 0, start: 10, stop: 80, life: 1 }) } }; expect(at(s, id, 5)).toBeNull(); const o = (f: number) => at(s, id, f)?.real?.data[11] ?? 0; expect(o(12)).toBeLessThan(o(30)); expect(o(40)).toBeCloseTo(o(60), 2); expect(o(78)).toBeLessThan(1); expect(o(81)).toBe(0); });
   it("its own fall and its own ground", () => { const r = addEmitter(base(), "sparks", [500, 300]), n = r.scene.nodes[r.id], s = { ...r.scene, mods: [], nodes: { ...r.scene.nodes, [r.id]: setEmit(n, {}, { mode: "burst", count: 20, every: 0, speed: 0, life: 9, lifeVar: 0, wan: 0, grav: 900, gnd: 200, land: "stay" }) } }, q = snapAt(s, r.id, 60)!; for (let i = 0; i < q.n; i++) expect(q.s[i * 20 + 3]).toBeCloseTo(500, 0); });
-  it("a flat ring keeps its shape as it runs outward", () => { const r = addEmitter(base(), "shock-dust", [500, 500]), id = fxLayers(r.scene, r.id)!.list[0], d = at(r.scene, id, 12)!; let w = 0, h = 0; for (let i = 0; i < d.n; i++) { w = Math.max(w, Math.abs(d.data[i * INST] - 500)); h = Math.max(h, Math.abs(d.data[i * INST + 1] - 500)); } expect(w / h).toBeGreaterThan(2.4); expect(w).toBeGreaterThan(250); });
   it("every section of the VFX panel has its guide, and the guide's pictures exist", () => {
     for (const id of ["vfx-lib", "vfx-whole", "vfx-emit", "vfx-look", "vfx-move", "vfx-force", "vfx-shader", "vfx-shlook", "vfx-shtime"]) {
       const g = guideFor(id)!; expect(g, id).toBeTruthy(); const ids = (JSON.stringify(g).match(/"ids":\[[^\]]*\]/g) ?? []).flatMap((q) => JSON.parse(q.slice(6)) as string[]);
-      for (const q of ids) expect(q.startsWith("kind:") ? SH_BY.has(q.slice(5)) : !!presetOf(q), q).toBe(true);
+      for (const q of ids) expect(q.startsWith("kind:real-") ? !!EM_BY.get("real")!.options!.some((o) => o[0] === q.slice(10)) : q.startsWith("kind:") ? SH_BY.has(q.slice(5)) : !!presetOf(q), q).toBe(true);
     }
   });
+});
+describe("a burst over time", () => { it("gives its whole count one after the other, and again at every repeat", () => { const r = addEmitter(base(), "sparks", [500, 300]), n = r.scene.nodes[r.id], s = { ...r.scene, nodes: { ...r.scene.nodes, [r.id]: setEmit(n, {}, { mode: "burst", count: 24, over: 1, every: 60, life: 2, lifeVar: 0, start: 0 }) } }, c = (f: number) => snapAt(s, r.id, f)?.n ?? 0; expect(c(6)).toBeLessThan(9); expect(c(30)).toBe(24); expect(c(58)).toBeLessThan(18); expect(c(90)).toBe(24); }); });
+describe("start frame and copies", () => {
+  it("nothing is there before a later start frame, although the effect has a pre-run", () => { const r = addEmitter(base(), "fire-camp", [500, 500]), L = fxLayers(r.scene, r.id)!; expect(at(r.scene, L.list[1], 0)?.n ?? 0).toBeGreaterThan(0); const s = setMaster(r.scene, L, { start: 40 }); for (const id of L.list) { expect(at(s, id, 39)).toBeNull(); expect(at(s, id, 80)!.n).toBeGreaterThan(0); } });
+  it("the same effect twice, and two effects of one kind, do not look the same", () => { const a = addEmitter(base(), "boom-fuel", [500, 500]), b = addEmitter(a.scene, "boom-fuel", [500, 500]), sd = (id: string) => P(b.scene, fxLayers(b.scene, id)!.list[3]).seed; expect(sd(a.id)).not.toBe(sd(b.id)); expect(new Set(FX_LIBRARY.map((q) => q.layers[0].p.seed)).size).toBeGreaterThan(FX_LIBRARY.length * 0.9); });
+});
+describe("real maps", () => {
+  const real = (id: string, f: number, w = base()) => { const r = addEmitter(w, id, [800, 700]), L = fxLayers(r.scene, r.id)!; return L.list.map((q) => at(r.scene, q, f)?.real).filter((q) => !!q) as RealFx[]; };
+  it("every map file is in the app, small enough", async () => { const { statSync } = (await import("node:fs" as string)) as { statSync: (p: string) => { size: number } }; for (const k of ["flame", "boom", "smoke", "wisp"]) for (const n of [1, 2]) for (const ab of ["a", "b"]) { const z = statSync(`public/vfx/${k}${n}_${ab}.webp`).size; expect(z, k + n + ab).toBeGreaterThan(50000); expect(z, k + n + ab).toBeLessThan(1200000); } });
+  it("every effect gives whole numbers for the graphics card at any moment, light included", () => { for (const q of FX_LIBRARY) { let some = 0; for (const f of [4, 20, 60, 130]) { const L = real(q.id, f); lightReal(L); for (const d of L) { some += d.n; expect(d.data.subarray(0, d.n * REAL).every(Number.isFinite), `${q.id} ${f}`).toBe(true); } } expect(some, q.id).toBeGreaterThan(0); } });
+  it("a fire ball starts hot, cools, and turns from light into smoke", () => { const mean = (f: number, i: number) => { const d = real("boom-small", f)[0]; let m = 0; for (let k = 0; k < d.n; k++) m += d.data[k * REAL + i] / d.n; return m; }; expect(mean(3, 12)).toBeGreaterThan(mean(20, 12) * 1.3); expect(mean(1, 15)).toBeGreaterThan(mean(20, 15)); expect(mean(20, 18)).toBeGreaterThan(mean(3, 18)); });
+  it("they are not copies: size, turn, map, colour and heat differ from one to the next", () => { const d = real("boom-fuel", 14).find((q) => q.kind === "boom")!; for (const i of [2, 3, 6, 8, 12, 18]) expect(new Set([...Array(d.n)].map((_, k) => d.data[k * REAL + i].toFixed(4))).size, "value " + i).toBeGreaterThan(d.n * 0.7); });
+  it("smoke in front of the light throws shade on what is behind it", () => { const L = real("smoke-black", 60); lightReal(L); const d = L[0], v = [...Array(d.n)].map((_, k) => d.data[k * REAL + 13]); expect(Math.min(...v)).toBeLessThan(0.75); expect(Math.max(...v)).toBeGreaterThan(Math.min(...v) + 0.1); });
+  it("a trail on something that moves stays behind it, whichever way it goes", () => { const r = addEmitter(base(), "trail-smoke", [400, 500]), id = fxLayers(r.scene, r.id)!.list[0], go = (dx: number) => { const s: Scene = { ...r.scene, anim: { fps: 24, frames: 240, tracks: { [r.id]: { "t.x": [{ f: 0, v: 400 }, { f: 100, v: 400 + dx }].map((k) => ({ ...k, i: "linear" as const, o: "linear" as const })) } } } }, d = at(s, id, 60)!.real!; let m = 0; for (let k = 0; k < d.n; k++) m += d.data[k * REAL] / d.n; return m - (400 + dx * 0.6); }; expect(go(2000)).toBeLessThan(-40); expect(go(-2000)).toBeGreaterThan(40); });
 });

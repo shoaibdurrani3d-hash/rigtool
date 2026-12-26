@@ -18,7 +18,7 @@ import type { Ptr, ToolHandler } from "./tools";
 
 const S = () => useApp.getState();
 // pick = the card chosen in the library ("mine:<id>" = one of your own); stick = placed effects follow the object they were put on
-export const useVfx = create<{ pick: string; stick: boolean; once: boolean; cat: string; layer: Id | null }>(() => ({ pick: "boom-classic", stick: false, once: false, cat: "fire", layer: null }));
+export const useVfx = create<{ pick: string; stick: boolean; once: boolean; cat: string; layer: Id | null }>(() => ({ pick: "boom-fuel", stick: false, once: false, cat: "fire", layer: null }));
 export const pickName = (id: string) => id.startsWith("mine:") ? presetsOf("vfx").find((p) => p.id === id.slice(5))?.name ?? "effect" : presetOf(id)?.label ?? sfxPreset(id)?.label ?? id;
 const rootOf = (s: Scene, id: Id) => { let q = id; while (s.nodes[q]?.parent) q = s.nodes[q].parent!; return q; };
 
