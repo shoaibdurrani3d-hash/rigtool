@@ -397,11 +397,14 @@ function fixOrder(get: (id: Id) => SceneNode | undefined, h: Head360, now: Id[],
   const at = new Map(was.map((n, i) => [n, i])), seq = names.filter((n) => at.has(n)), best: number[] = [], prev: number[] = [];
   seq.forEach((n, i) => { best[i] = 1; prev[i] = -1; for (let j = 0; j < i; j++) if (at.get(seq[j])! < at.get(n)! && best[j] + 1 > best[i]) { best[i] = best[j] + 1; prev[i] = j; } });
   let e = best.reduce((a, b, i) => (b > (best[a] ?? 0) ? i : a), 0); const stay = new Set<string>(); while (e >= 0 && seq.length) { stay.add(seq[e]); e = prev[e]; }
-  let out = [...now]; const top = (n: string) => topLayer(get, out, own, n);
+  let out = [...now]; const top = (n: string) => topLayer(get, out, own, n), moved = seq.filter((n) => !stay.has(n));
   for (let i = 0; i < seq.length; i++) { const n = seq[i]; if (stay.has(n)) continue; const t = top(n); if (!t) continue; const nm = (get(t)?.name ?? "") + "_line", mine = out.filter((q) => q === t || (own.get(q) === n && get(q)?.name === nm)); if (mine[mine.length - 1] !== t) mine.push(...mine.splice(mine.indexOf(t), 1));
     const rest = out.filter((q) => !mine.includes(q)); let p = i - 1; while (p >= 0 && !top(seq[p])) p--;
     const under = p >= 0 ? topLayer(get, rest, own, seq[p]) : null, over = seq.slice(i + 1).map((q) => rest.find((c) => own.get(c) === q)).find((q) => !!q);
     const k = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : 0; out = [...rest.slice(0, k), ...mine, ...rest.slice(k)]; stay.add(n); }
+  // an order saved before the iris had its own name (it was part of "Eye L / R"): a moved eye takes its iris along, right in front of it
+  for (const [n, ids] of Object.entries(h.sets ?? {})) { const p = withName(n); if (!p || at.has(n) || !moved.includes(p)) continue; const eye = top(p), mine = out.filter((q) => ids.includes(q)); if (!eye || !mine.length) continue;
+    const rest = out.filter((q) => !mine.includes(q)), k = rest.indexOf(eye) + 1; out = [...rest.slice(0, k), ...mine, ...rest.slice(k)]; }
   return out;
 }
 /** the frontmost shown layer of a name in this list (else its frontmost one): what "Nose" or "Ear L" is at this angle */
@@ -429,15 +432,26 @@ export function headBoxes(s: { nodes: Record<Id, SceneNode> }, charId: Id, h: He
   const out: ReturnType<typeof headBoxes> = {}; for (const [n, ids] of Object.entries(h.sets ?? {})) { const b = setBox(get, ids, (q) => up(q.parent), bt); if (b) out[n] = b; } return out;
 }
 headBoxes.space = (s: { nodes: Record<Id, SceneNode> }, h: Head360): Aff => affOf(s.nodes[h.frame]!.t);
+/** the name whose changes a name also takes: an iris goes with its eye (Iris L -> Eye L); null = it stands alone */
+export const withName = (n: string): string | null => (/^Iris( [LR])?$/.test(n) ? "Eye" + n.slice(4) : null);
 export interface FixAt { M: Map<Id, { M: Aff; hide: boolean }>; B: Map<Id, BendD>; order: string[] | null; was?: string[] }
 function fixOf(get: (id: Id) => SceneNode | undefined, _charId: Id, h: Head360, hx: number, hy: number, frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): FixAt {
   const f = h.fix!, H: Head360 = { layout: f.layout, frame: h.frame, pts: f.pts, grid: f.grid }, [x, y] = fixPlace(f, hx, hy), W = h.fw ?? 1, out: FixAt = { M: new Map(), B: new Map(), order: null };
   const xf = new Set(xfLayers(H)), dv = new Set(dvLayers(H));
-  for (const n of new Set([...xf, ...dv])) {
-    const ids = (h.sets?.[n] ?? []).filter((q) => get(q)); if (!ids.length) continue; const o0 = xf.has(n) ? xfAt(H, n, x, y) : ZERO, o = { ...o0, x: o0.x * W, y: o0.y * W }, D = dv.has(n) ? dvAt(H, n, x, y) : [], bent = D.some((q) => Math.abs(q) > 1e-9);
-    if (isZero(o) && !bent) continue; const b = setBox(get, ids, frameOf, baseT); if (!b) continue;
-    if (!isZero(o)) { const M = xfAff(o, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); for (const id of ids) out.M.set(id, { M, hide: o.h >= 0.5 }); }
-    if (bent) for (const id of ids) out.B.set(id, { t: "lat", x0: b.x0, y0: b.y0, bw: b.x1 - b.x0 || 1, bh: b.y1 - b.y0 || 1, g: gridOf(H, n), D: [...D] });
+  // one name's own change at this turn (null = it has none here)
+  type One = { ids: Id[]; M: Aff | null; hide: boolean; B: BendD | null };
+  const memo = new Map<string, One | null>(), one = (n: string): One | null => { if (memo.has(n)) return memo.get(n)!;
+    const ids = (h.sets?.[n] ?? []).filter((q) => get(q)); let r: One | null = null;
+    if (ids.length) { const o0 = xf.has(n) ? xfAt(H, n, x, y) : ZERO, o = { ...o0, x: o0.x * W, y: o0.y * W }, D = dv.has(n) ? dvAt(H, n, x, y) : [], bent = D.some((q) => Math.abs(q) > 1e-9), b = !isZero(o) || bent ? setBox(get, ids, frameOf, baseT) : null;
+      r = { ids, M: b && !isZero(o) ? xfAff(o, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : null, hide: !!b && !isZero(o) && o.h >= 0.5, B: b && bent ? { t: "lat", x0: b.x0, y0: b.y0, bw: b.x1 - b.x0 || 1, bh: b.y1 - b.y0 || 1, g: gridOf(H, n), D: [...D] } : null }; }
+    memo.set(n, r); return r; };
+  // an iris goes with its eye (the eye's move / turn / size / bend / hide), its own change on top
+  const names = new Set([...xf, ...dv]); for (const n of Object.keys(h.sets ?? {})) { const p = withName(n); if (p && (xf.has(p) || dv.has(p))) names.add(n); }
+  for (const n of names) {
+    const a = one(n); if (!a) continue; const p = withName(n), e = p ? one(p) : null;
+    const M = a.M && e?.M ? affMul(e.M, a.M) : a.M ?? e?.M ?? null, hide = a.hide || !!e?.hide, B = a.B ?? e?.B ?? null;
+    if (M) for (const id of a.ids) out.M.set(id, { M, hide });
+    if (B) for (const id of a.ids) out.B.set(id, B);
   }
   // the order: the nearest point of the grid, if you changed it there
   if (Object.values(f.pts).some((p) => p.order?.head)) { let k = "", d = Infinity; for (const [a, b] of padPoints(f.layout)) { const q = Math.hypot(a - x, b - y); if (q < d - 1e-6) { d = q; k = pkey(a, b); } } out.order = f.pts[k]?.order?.head ?? null; out.was = f.pts[k]?.order?.was; }

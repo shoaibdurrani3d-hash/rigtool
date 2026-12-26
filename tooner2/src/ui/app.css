@@ -1406,3 +1406,6 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 /* Animate mode: the Motion Key Editor's card for a rigged character (ui/poseAny) */
 .rig-pose .col { display: flex; flex-direction: column; gap: 4px; }
 .rig-pose .col button { width: 100%; text-align: left; white-space: normal; }
+
+/* the build label beside the logo (which build is open) */
+.t2-top .t2-build { font-size: 10px; color: var(--mut, #8a90a0); margin-right: 10px; white-space: nowrap; user-select: text; }

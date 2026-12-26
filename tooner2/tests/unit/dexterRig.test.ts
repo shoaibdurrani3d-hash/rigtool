@@ -83,4 +83,18 @@ describe("Dexter characters in Tooner", () => {
     const p = (d: string, x0 = 0, sig = "#111111") => ({ d, fill: { type: "solid" as const, color: sig }, stroke: null, op: 1, blur: 0, clip: [], tag: "", ...(x0 ? {} : {}) });
     const box0 = { ...p("M 0 0 L 100 0 L 100 100 L 0 100 Z", 0, "#eeeeee"), main: true }, m = lineUp({ 0: [box0, p("M 10 10 L 20 10 L 20 12 Z")], 45: [box0, p("M 80 90 L 90 90 L 90 92 Z")] }, [0, 45]); expect(m).toHaveLength(3);      // two lines at opposite corners are not the same line
   });
+  it("360 Turn names: the iris is apart from its eye - it goes with the eye, and moves on its own inside it", () => {
+    const h = rigOf(M.scene.nodes[M.id])!.h360!, names = Object.keys(h.sets ?? {});
+    for (const n of ["Eye L", "Eye R", "Iris L", "Iris R"]) expect(names).toContain(n);
+    expect(h.sets!["Eye L"].some((q) => /^iris/.test(M.scene.nodes[q].name))).toBe(false); expect(h.sets!["Iris L"].every((q) => /^iris/.test(M.scene.nodes[q].name))).toBe(true);
+    const fx = (xf: Record<string, { x?: number; y?: number }>) => setFix(M.scene, M.id, { ...fixOnRig(M.scene, M.id), pts: { "1:0": { xf } } }), T = (s: Scene, n: string) => headAt(s, M.id, 0.5, 0).T[n] ?? [1, 0, 0, 1, 0, 0];
+    const eye = fx({ "Eye L": { y: -0.1 } }), iris = fx({ "Iris L": { x: 0.05 } }), both = fx({ "Eye L": { y: -0.1 }, "Iris L": { x: 0.05 } });
+    expect(T(eye, "Eye L")[5]).toBeLessThan(-1); expect(T(eye, "Iris L")[5]).toBeCloseTo(T(eye, "Eye L")[5], 6); expect(T(eye, "Iris R")[5]).toBeCloseTo(0, 6);      // the eye takes its iris along
+    expect(T(iris, "Iris L")[4]).toBeGreaterThan(0.5); expect(T(iris, "Eye L")[4]).toBeCloseTo(0, 6);      // the iris alone
+    expect(T(both, "Iris L")[4]).toBeCloseTo(T(iris, "Iris L")[4], 6); expect(T(both, "Iris L")[5]).toBeCloseTo(T(eye, "Eye L")[5], 6);      // both: its own move on top of the eye's
+    // drawn: the iris LAYER really moves with its eye (and the other eye's iris stays)
+    const ty = (s: Scene, nm: string) => s.nodes[named(s, M.id, nm)].t.y, a0 = at(M.scene, M.id, { view: 0, hl: 0, hx: 0.5 }), a1 = at(eye, M.id, { view: 0, hl: 0, hx: 0.5 });
+    const dI = [ty(a1, "iris_r") - ty(a0, "iris_r"), ty(a1, "iris_l") - ty(a0, "iris_l")].map(Math.abs), dE = [ty(a1, "eye_r") - ty(a0, "eye_r"), ty(a1, "eye_l") - ty(a0, "eye_l")].map(Math.abs);
+    expect(Math.max(...dI)).toBeGreaterThan(1); expect(Math.min(...dI)).toBeLessThan(0.01); expect(Math.max(...dI)).toBeCloseTo(Math.max(...dE), 3); expect(dI.indexOf(Math.max(...dI))).toBe(dE.indexOf(Math.max(...dE)));
+  });
 });

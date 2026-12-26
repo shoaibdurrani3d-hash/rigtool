@@ -2,7 +2,7 @@
 // any angle, and your changes at the points (rig.h360.fix, see TurnFix in head360.ts). The drawn or generated turn stays as it is under them,
 // so ↺ always goes back to it, and a character changed in its builder keeps them.
 import { affApply, affInv, affMul, type Aff } from "./geom";
-import { dvAt, fixPlace, headBoxes, nameOrder, padToTurn, QUICK_DEFAULT, padPoints, pkey, xfAff, xfAt, isZero, xfLayers, type Head360, type HLayout, type TurnFix } from "./head360";
+import { dvAt, fixPlace, headBoxes, nameOrder, padToTurn, QUICK_DEFAULT, padPoints, pkey, xfAff, xfAt, isZero, xfLayers, withName, type Head360, type HLayout, type TurnFix } from "./head360";
 import { applyRigs, rigOf, setRig } from "./rig";
 import type { Id, Scene, SceneNode } from "./types";
 
@@ -10,7 +10,8 @@ type G = SceneNode & { children: Id[] };
 /** a layer's plain name (the same ones as in the Face Creator's 360 Turn); eye_r is the one on the picture's left */
 export function plainName(n: string): string | null {
   const q = n.toLowerCase().replace(/_line$/, ""), S = /[_ ]r$/.test(q) ? " L" : /[_ ]l$/.test(q) ? " R" : "", b = q.replace(/[_ ][lr]$/, "");
-  if (/^(eye|iris|pupil|white|lid)s?$/.test(b)) return "Eye" + S; if (/^(eye)?brows?$/.test(b)) return "Brow" + S; if (/^ears?$/.test(b)) return "Ear" + S;
+  if (/^(iris|pupil)s?$/.test(b)) return "Iris" + S;      // its own name (owner 2026-12-26: the iris apart from the eye's white): it goes with its eye and can be moved inside it
+  if (/^(eye|white|lid)s?$/.test(b)) return "Eye" + S; if (/^(eye)?brows?$/.test(b)) return "Brow" + S; if (/^ears?$/.test(b)) return "Ear" + S;
   if (/^nose/.test(b)) return "Nose"; if (/^(mouth|lips?)$/.test(b)) return "Mouth"; if (b === "face" || b === "skull" || b === "skin") return "Face"; if (/^blush/.test(b)) return "Blush" + S;
   if (/^hair_(front|far)$/.test(b) || b === "hair front") return "Hair front"; if (b === "hair_cap") return "Hair cap"; if (b === "hair_back" || b === "back hair" || b === "hair back") return "Hair back"; if (b === "hair_style" || b === "hat") return "Hat, styling";
   return null;
@@ -25,7 +26,8 @@ export function headSets(s: Scene, id: Id): Record<string, Id[]> {
 }
 /** ready for the window: the names and the head's width on it (nothing else changes) */
 export function readyTurn(s: Scene, id: Id): Scene {
-  const h = rigOf(s.nodes[id])?.h360; if (!h) return s; if (h.sets && h.fw) return s; const sets = headSets(s, id), t = applyRigs(setRig(s, id, (r) => ({ ...r, view: 0, hx: 0, hy: 0, hl: 0 }))), b = headBoxes(t, id, { ...h, sets }).Face;
+  const h = rigOf(s.nodes[id])?.h360; if (!h) return s; const sets = headSets(s, id); if (h.sets && h.fw && JSON.stringify(h.sets) === JSON.stringify(sets)) return s;      // (names made by an older version are made again: Iris L / R were inside Eye L / R)
+  const t = applyRigs(setRig(s, id, (r) => ({ ...r, view: 0, hx: 0, hy: 0, hl: 0 }))), b = headBoxes(t, id, { ...h, sets }).Face;
   return setRig(s, id, (r) => ({ ...r, h360: { ...r.h360!, sets, fw: b ? b.x1 - b.x0 : 60 } }));
 }
 export const newFix = (layout: HLayout = "9"): TurnFix => ({ layout, quick: { ...QUICK_DEFAULT }, pts: {} });
@@ -65,6 +67,7 @@ export function headAt(s: Scene, id: Id, hx: number, hy: number): HeadAt {
   const r = rigOf(s.nodes[id])!, h = r.h360!, B = headBoxes(s, id, h), f = h.fix, W = h.fw ?? 1, A = headBoxes.space(s, h), Ai = affInv(A), out: HeadAt = { box: {}, T: {}, order: [], hide: {} };
   for (const [n, b] of Object.entries(B)) { const P = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => affApply(A, x, y)), X = P.map((p) => p[0]), Y = P.map((p) => p[1]); out.box[n] = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; out.T[n] = null; }
   if (f) { const [x, y] = fixPlace(f, hx, hy), H = { layout: f.layout, frame: h.frame, pts: f.pts, grid: f.grid } as Head360; for (const n of xfLayers(H)) { const b = B[n]; if (!b) continue; const o0 = xfAt(H, n, x, y), o = { ...o0, x: o0.x * W, y: o0.y * W }; out.hide[n] = o.h >= 0.5; if (!isZero(o)) out.T[n] = affMul(affMul(A, xfAff(o, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)), Ai); } }
+  for (const n of Object.keys(B)) { const p = withName(n); if (!p || !B[p]) continue; const e = out.T[p]; if (e) out.T[n] = out.T[n] ? affMul(e, out.T[n]!) : e; if (out.hide[p]) out.hide[n] = true; }      // an iris goes with its eye
   const g = s.nodes[h.frame] as G | undefined; out.order = nameOrder((q) => s.nodes[q], h, g?.children ?? []).filter((n) => B[n]);
   return out;
 }
