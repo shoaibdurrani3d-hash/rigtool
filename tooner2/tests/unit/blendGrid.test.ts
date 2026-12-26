@@ -60,6 +60,7 @@ const results: { char: string; cell: string; ok: boolean; why: string }[] = [];
 describe("Phase 0.6 blend grid", () => {
   for (const ch of ["max", "mia", "stick"] as const) it(`blend grid on ${ch}`, async () => {
     for (const cell of CELLS) {
+      await new Promise((r) => setTimeout(r, 0));      // a breath between the cases: a slow machine works more than a minute here, and the runner gives up on a test that never answers
       const bad: string[] = [];
       try {
         const { s, id } = await makeChar(ch);
