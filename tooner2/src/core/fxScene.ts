@@ -97,7 +97,7 @@ export function unpackFx(s: Scene, q: FxPack, atXY?: [number, number], name?: st
 // ---- ▶ Demo: a wizard's evening - the effects together, one after the other on the timeline ----
 export async function fxDemo(): Promise<Scene> {
   const [{ quickScene }, { addBaseChar, loadBaseChar }] = await Promise.all([import("../gen/quick"), import("../modes/baseChars")]); let s: Scene = quickScene("mountains", "night", emptyScene()); const w = s.frame.w, h = s.frame.h;
-  s = { ...s, anim: { fps: 24, frames: 264, tracks: {} } };
+  s = { ...s, anim: { fps: 24, frames: 316, tracks: {} } };
   const put = (id: string, at?: [number, number], o: { p?: Record<string, EmitVal>; start?: number; every?: number; onto?: Id; size?: number } = {}) => { const r = addEmitter(s, id, at, undefined, o.onto); s = r.scene; const L = fxLayers(s, r.id)!; if (o.size || o.start !== undefined || o.every !== undefined) s = setMaster(s, L, { ...(o.size ? { size: o.size } : {}), ...(o.start !== undefined ? { start: o.start } : {}), ...(o.every !== undefined ? { every: o.every } : {}) }); if (o.p) for (const q of L.list) s = { ...s, nodes: { ...s.nodes, [q]: setEmit(s.nodes[q], {}, o.p) } }; return L; };
   const K = (list: [number, number][]): Key[] => list.map(([f, v]) => ({ f, v, i: "linear", o: "linear" }));
   // at the end a second fire ball falls into the lake (behind everything on the shore)
@@ -109,5 +109,8 @@ export async function fxDemo(): Promise<Scene> {
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.78], [168, h * 0.78]]) } } } };
   put("boom-fuel", [w * 0.8, h * 0.88], { start: 58, every: 0, size: 0.8 }); put("fire-ground", [w * 0.8, h * 0.9], { start: 74, size: 0.6 }); put("spark-fireworks", [w * 0.55, h * 0.27], { start: 112, every: 0, size: 0.6 });
   put("cr-lava", [w * 0.47, h * 0.93], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.47, h * 0.92], { start: 212, every: 0, size: 0.72 }); put("sh-ground", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.6 }); put("de-stone", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.75 });
+  // Max sends a blade of light over the fire; the hot crack freezes; flowers and fireflies all evening
+  put("na-flowers", [w * 0.68, h * 0.985], { start: 88, every: 0, size: 0.6, p: { sunl: 0.4, amb: 0.5 } }); put("na-fireflies", [w * 0.5, h * 0.6], { size: 0.9 });
+  put("sl-flying", [w * 0.27, h * 0.7], { start: 186, every: 0, size: 0.62 }); put("ic-nova", [w * 0.47, h * 0.93], { start: 262, every: 0, size: 0.75 });
   return s;
 }

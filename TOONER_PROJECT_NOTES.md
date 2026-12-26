@@ -3941,7 +3941,6 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Lightning = `core/bolts.ts`**: no map. A channel from A to B whose middle moves aside again and again, with branches that do the same; pure numbers from a seed. `boltsAt` in `core/particles.ts` turns every particle into one bolt (start = where it is born, direction = its flight, or `Emitter.to` = an object it strikes, followed when it moves). Drawn as line pieces with round ends, "the brighter one wins" blending (joints do not shine double), so it is sharp at any zoom. Its flash also lights the smoke of the same effect.
 - Bolt settings: Strikes (object), Length, Jagged, Branches, Bends (below 0 = either side), New shapes per second (0 = one bolt, 12 = arc), Flickers (strikes again), Shoots out in. Thickness 1.5 to 2.5 for arcs, 4 to 5 for a strike from the sky; fat ones look like paint.
 - **Cracks = one still picture per kind** (`crack`, `split`, `glass`, `dry`; `prototypes/vfx2/bake/crack.cpp`): tips run through a plate, kink, branch and stop at older cracks, so closed plates come loose. Channels: distance to the crack, moment it arrives, how wide it opens, tilt of the plate. Shader CS opens it over time, looks down into the gap (walks toward the far wall), lights edges and plates; Heat = glow from below; glass bends the background. Rock runs straight with sharp kinks (curves look like roots). `Lies flat` 0.6 = ground, 0 = wall or window; the random turn happens on the ground before it is flattened.
-- Still to do from the old library: slashes, nature, ice, signs.
 
 ### VFX: debris and shockwaves (2026-12-26)
 - Owner picked them as the next group. 12 debris effects (group `debris`), 13 shockwaves (group `wave`); Ground cracks and Fist into the ground got real stones.
@@ -3950,4 +3949,16 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Shockwave = kind `wave`** (shader PS): bends the background, white air behind the front, ring of light with Heat; grows fast then slow (age ^ 0.48), birth size over middle size = runs inward.
 - `same: true` in the library = the layer uses the seed of the layer before it, so a fire tail flies with its stone. New groups go at the END of `fxLibrary.ts`: the seed comes from the place in the list, an insert in the middle changes the shapes of all later effects.
 - `newMod` ids now have a counter (two made in the same millisecond could be equal; an object then fell through the floor). `blendGrid.test.ts` pauses between its cases: the build machine gave up on it.
-- Still to do from the old library: slashes, nature, ice, signs.
+
+## VFX: slashes, nature, ice and frost (F1)
+
+- Library now 228 effects in 20 groups. New: Slashes (20, ids `sl-`), Nature (18, `na-`), Ice and frost (15, `ic-`), and `bo-ice`, `bo-leaves` for a character. All at the END of `fxLibrary.ts`.
+- New kinds in `core/particles.ts`, shaders in `render/realFx2.ts` (drawn by `RealGL` in `realFx.ts`):
+  - `slash` (XS): the light of a blade. An arc (`sarc`, 0 = straight, 360 = full circle, below 0 = other way); the head runs first, then the tail follows and tears into threads. It is turned inside its own ellipse (`rot0`), so `flat` keeps it lying on the ground. `add` 0.35 = its body covers a little, needed on bright scenes.
+  - `leaf maple petal feather seed bfly flake` (`SHEET`, LS): bent sheets in space, the ray meets them once or twice, outlines are formulas; both sides, light shines through. They use `solidsAt`, the same turn and shadow as debris. Wing beats = slot 23.
+  - `plant` (PP, `core/plants.ts`): stems, leaves, flowers, thorns, branches; grass, flowers, vines, roots and trees are one kind with other sliders. Stops at 9000 pieces per layer.
+  - `ice spike iceb` (`ICE`): more cuts in the debris shader; the back faces shine through the front ones, white edges, frost inside, bends the background. A `spike` with `anc` stands on its spot, comes out of the ground and is cut off there (direction 90 = icicle).
+  - `frost` (RS) and `flake`: maps in `public/vfx`, made by `prototypes/vfx2/bake/frost.cpp` (ice feathers) and `flake.cpp` (Gravner-Griffeath snow crystal model, 32 flakes from `flakes.txt`), packed by `packi.py`.
+- New movement setting `orb` (Goes round°/s): circles round the middle of the effect, in front and behind.
+- `along(layer, arc, radius, turn)` in the library puts particles on the way of the blade.
+- Still to do from the old library: signs.

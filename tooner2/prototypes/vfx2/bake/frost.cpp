@@ -1,0 +1,22 @@
+// Frost on a surface: ice feathers. A spine runs out in a soft curve, needles leave it on both sides at 60 degrees, smaller ones leave those, and every
+// needle stops where it meets older ice - so the feathers fill the surface without crossing, like frost on a window.
+// out, R x R x 4 bytes: height of the ice, moment it arrives, near the ice (1 = on it), which feather (for the glitter)
+// g++ -O3 -march=native -fopenmp frost.cpp -o frost ; ./frost <seed> <out.raw> [R=768]
+#include <bits/stdc++.h>
+using namespace std; typedef float f;
+static unsigned RS; static f rnd(){ RS=RS*1664525u+1013904223u; unsigned h=RS; h^=h>>15; h*=0x2c1b3c6d; h^=h>>12; return (h&0xffffff)/16777216.f; } static f gau(){ return (rnd()+rnd()+rnd()+rnd()-2)*1.73f; }
+struct Tip{ f x,y,a,om,sp,acc,left,len,next; int g,id,own,fam; f t0; }; struct Seg{ f x0,y0,x1,y1,w0,w1,t; int fam; };
+int main(int c,char**v){ int sd=atoi(v[1]),R=c>3?atoi(v[3]):768; RS=sd*7919u+13; const f ds=.0020f; int G=1600; vector<int> oc(G*G,-1); auto cell=[&](f x,f y){ int i=(x*.5f+.5f)*G,j=(y*.5f+.5f)*G; return i<0||j<0||i>=G||j>=G?-1:j*G+i; };
+ vector<Tip> Q; vector<Seg> S; int ids=0,fam=0; auto spine=[&](f x,f y,f a,f t,f l){ Q.push_back({x,y,a,gau()*.9f,1.f*(.8f+.4f*rnd()),0,l,l,.02f,0,ids++,-1,fam++,t}); };
+ f ph[4]; for(f&p:ph) p=rnd()*6.283f; auto rim=[&](f x,f y){ f a=atan2f(y,x); return .80f+.075f*sinf(a*2+ph[0])+.055f*sinf(a*5+ph[1])+.035f*sinf(a*11+ph[2])+.02f*sinf(a*23+ph[3]); };      // no round edge
+ int n=8+rnd()*3; f a0=rnd()*6.283f; for(int i=0;i<n;i++){ f a=a0+6.283f*(i+.7f*(rnd()-.5f))/n; spine(cosf(a)*.01f,sinf(a)*.01f,a,rnd()*.02f,.55f+.75f*rnd()); }
+ for(int i=0;i<26;i++){ f r=.16f+.72f*sqrtf(rnd()),a=rnd()*6.283f; spine(cosf(a)*r,sinf(a)*r,a+gau()*.8f,r*.92f+.05f*rnd(),.9f); }      // later ones start in the gaps
+ const f W[4]={.0050f,.0030f,.0019f,.0012f},SP[4]={1.f,.62f,.42f,.3f},EV[4]={.021f,.0105f,.008f,1}; f t=0; const f dt=.0020f; int guard=0;
+ while(!Q.empty()&&guard++<6000){ t+=dt; vector<Tip> N; for(auto&q:Q){ if(t<q.t0){ N.push_back(q); continue; } q.acc+=dt*q.sp*(q.g?1:1); bool dead=false; while(q.acc>=ds&&!dead){ q.acc-=ds; f ox=q.x,oy=q.y; if(!q.g){ q.om=q.om*.995f+gau()*.07f; q.a+=q.om*ds*1.6f; f r=hypotf(q.x,q.y); if(r>.2f) q.a+=remainderf(atan2f(q.y,q.x)-q.a,6.2832f)*.0025f; } else q.a+=q.om*ds; q.x+=cosf(q.a)*ds; q.y+=sinf(q.a)*ds; q.left-=ds; f fr=1-q.left/q.len; int k=cell(q.x,q.y); if(k<0||q.left<=0||hypotf(q.x,q.y)>rim(q.x,q.y)){ dead=true; break; }
+     f gone=q.len-q.left; for(int j=-1;j<=1&&!dead;j++) for(int i=-1;i<=1;i++){ int m=k+i+j*G; if(m<0||m>=G*G) continue; int o=oc[m]; if(o>=0&&o!=q.id&&!(o==q.own&&gone<.010f)){ dead=true; break; } } 
+     f w=W[q.g]*(1-.55f*fr); S.push_back({ox,oy,q.x,q.y,w,dead?w*.6f:w,t,q.fam}); oc[k]=q.id; if(dead) break;
+     if(q.g<3&&gone>q.next){ q.next=gone+EV[q.g]*(.8f+.4f*rnd()); for(int s=-1;s<=1;s+=2){ if(rnd()<.06f) continue; f l=(q.g==0?.24f*(.5f+.8f*rnd()):q.g==1?.075f*(.5f+.8f*rnd()):.022f*(.5f+.7f*rnd())); N.push_back({q.x,q.y,q.a+s*(1.047f+gau()*.05f),-s*(q.g?0:1.1f),SP[q.g+1]*(.85f+.3f*rnd()),0,l,l,EV[min(3,q.g+1)]*1.1f,q.g+1,ids++,q.id,q.fam,t}); } } }
+   if(!dead) N.push_back(q); } Q=N; }
+ int M=R*2; vector<f> H(M*M,0),T(M*M,9),NE(M*M,0); vector<short> F(M*M,0); f tm=0; for(auto&s:S) tm=max(tm,s.t); for(auto&s:S){ f w=max(s.w0,s.w1),rr=.022f; int x0=((min(s.x0,s.x1)-rr)*.5f+.5f)*M,x1=((max(s.x0,s.x1)+rr)*.5f+.5f)*M,y0=((min(s.y0,s.y1)-rr)*.5f+.5f)*M,y1=((max(s.y0,s.y1)+rr)*.5f+.5f)*M; f dx=s.x1-s.x0,dy=s.y1-s.y0,L=dx*dx+dy*dy; for(int j=max(0,y0);j<=min(M-1,y1);j++) for(int i=max(0,x0);i<=min(M-1,x1);i++){ f X=(i+.5f)/M*2-1,Y=(j+.5f)/M*2-1,u=max(0.f,min(1.f,((X-s.x0)*dx+(Y-s.y0)*dy)/L)),d=hypotf(X-s.x0-dx*u,Y-s.y0-dy*u); int k=j*M+i; if(d<w){ f h=sqrtf(1-d/w)*(.35f+.65f*w/W[0]); if(h>H[k]) H[k]=h; } f ne=1-d/rr; if(ne>NE[k]){ NE[k]=ne; T[k]=s.t/tm; F[k]=s.fam; } } }
+ vector<unsigned char> o(R*R*4); for(int j=0;j<R;j++) for(int i=0;i<R;i++){ f h=0,n2=0,tt=9; int k0=j*2*M+i*2; for(int y=0;y<2;y++) for(int x=0;x<2;x++){ int k=k0+y*M+x; h+=H[k]/4; n2+=NE[k]/4; tt=min(tt,T[k]); } int k=j*R+i; o[k*4]=min(1.f,h)*255+.5f; o[k*4+1]=min(1.f,tt)*255; o[k*4+2]=max(0.f,n2)*255; unsigned q=F[k0]*2654435761u; o[k*4+3]=60+((q>>16)&127)+((q>>8)&63); }
+ FILE*fp=fopen(v[2],"wb"); fwrite(o.data(),1,o.size(),fp); fclose(fp); fprintf(stderr,"frost %d: %zu pieces, %d needles, time %.2f\n",sd,S.size(),ids,tm); }
