@@ -21,10 +21,10 @@ export class Sys{ constructor(asp,types,o){ this.air=new Air(asp,o.n||88); this.
  step(dt){ const A=this.air,o=this.o; o.feed(this,this.t,dt); A.step(dt,o); this.t+=dt; const g=o.gnd??-9;
   for(const p of this.P){ const T=this.T[p.ty]; p.age+=dt; const k=1-Math.exp(-p.drag*dt); p.vx+=(A.at(A.u,p.x,p.y)-p.vx)*k; p.vy+=(A.at(A.v,p.x,p.y)-p.vy)*k-p.g*dt; if(T.jit){ const a=p.age*6+p.s; p.vx+=Math.sin(a*1.7)*T.jit*dt; p.vy+=Math.cos(a*2.3)*T.jit*dt; } p.x+=p.vx*dt; p.y+=p.vy*dt; p.rot+=(p.spin+(T.roll??.35)*-A.at(A.w,p.x,p.y)*.5)*dt; p.heat*=Math.exp(-p.cool*dt);
    if(p.y<g+(T.rad??0)*p.s1){ p.y=g+(T.rad??0)*p.s1; if(p.vy<0) p.vy*=-(T.bounce??0); p.vx*=.72; p.spin*=.8; if(T.die&&Math.abs(p.vy)<.05) p.age+=dt*2; }
-   if(T.trail&&p.age/p.life<.75) this.emit(T.trail,rnd(p.s,(this.t*60)|0)<T.trate*dt?1:0,()=>({x:p.x,y:p.y,vx:p.vx*.15,vy:p.vy*.15,z:p.z,k:.45+p.k*.4})); }
+   if(T.trail&&p.age/p.life<.75) this.emit(T.trail,Math.floor(T.trate*dt+rnd(p.s,(this.t*60)|0)),(s)=>({x:p.x-p.vx*dt*rnd(s,61),y:p.y-p.vy*dt*rnd(s,61),vx:p.vx*.15,vy:p.vy*.15,z:p.z,k:.45+p.k*.4})); }
   this.P=this.P.filter(p=>p.age<p.life&&p.x>-.4&&p.x<A.asp+.4&&p.y<1.5); }
  // light: shadow of the smoke above / beside, and glow of hot neighbours
- light(L){ const G=40,W=Math.round(G*this.air.asp),D=new Float32Array(W*G),H=new Float32Array(W*G); for(const p of this.P){ const i=p.x*G|0,j=p.y*G|0; if(i<0||j<0||i>=W||j>=G) continue; const T=this.T[p.ty],a=1-p.age/p.life,sz=p.s0+(p.s1-p.s0)*Math.pow(p.age/p.life,p.grow); D[i+j*W]+=(T.dens??1)*a*sz*sz*60; H[i+j*W]+=p.heat*sz*sz*90*(T.glow??1); }
+ light(L){ const G=40,W=Math.round(G*this.air.asp),D=new Float32Array(W*G),H=new Float32Array(W*G); for(const p of this.P){ const i=p.x*G|0,j=p.y*G|0; if(i<0||j<0||i>=W||j>=G) continue; const T=this.T[p.ty],a=1-p.age/p.life,sz=p.s0+(p.s1-p.s0)*Math.pow(p.age/p.life,p.grow); D[i+j*W]+=(T.dens??1)*a*sz*sz*60; H[i+j*W]+=p.heat*sz*sz*90*(T.glow??1)*Math.pow(a,T.sheet?2.2:0); }
   for(let q=0;q<5;q++){ for(const F of [D,H]){ const c=F.slice(); for(let j=1;j<G-1;j++) for(let i=1;i<W-1;i++){ const k=i+j*W; F[k]=(c[k]*4+(c[k-1]+c[k+1]+c[k-W]+c[k+W])*2+c[k-W-1]+c[k-W+1]+c[k+W-1]+c[k+W+1])/16; } } }
   const S=(F,x,y)=>{ const i=Math.max(0,Math.min(W-2,x*G-.5)),j=Math.max(0,Math.min(G-2,y*G-.5)),a=i|0,b=j|0,f=i-a,e=j-b,k=a+b*W; return (F[k]*(1-f)+F[k+1]*f)*(1-e)+(F[k+W]*(1-f)+F[k+W+1]*f)*e; };
   for(const p of this.P){ let s=0; for(let q=1;q<9;q++) s+=S(D,p.x+L[0]*q*.028,p.y+L[1]*q*.028); p.sh=Math.exp(-s*.16); p.gl=S(H,p.x,p.y); } }

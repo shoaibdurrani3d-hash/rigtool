@@ -1,0 +1,5 @@
+<canvas id=c></canvas><script type=module>
+import * as P from "./vfx3.js?1"; const c=document.getElementById("c"); let S,sys,fx; const im=async(u)=>{ const b=await (await fetch(u)).blob(); return createImageBitmap(b,{premultiplyAlpha:"none",colorSpaceConversion:"none"}); };
+window.init=async(n,H,skip)=>{ const imgs=[]; for(const s of P.SHEETS) imgs.push([await im("/sheet/"+s+"_a.png"),await im("/sheet/"+s+"_b.png")]); fx=P.FX[n]; S=new P.Scene(c,Math.round(H*fx.asp/2)*2,H,imgs); sys=fx.make(); const N=Math.round((fx.pre||0)*48)+(skip||0)*2; for(let i=0;i<N;i++) sys.step(1/48); return [c.width,c.height,fx.frames]; };
+window.next=(n,sub,step)=>{ const o=[]; for(let i=0;i<n;i++){ for(let j=0;j<(step||1)*2;j++) sys.step(1/48); S.frame(sys,fx,sub); o.push(c.toDataURL("image/jpeg",.96)); } return [o,sys.P.length]; }; window.ok=1;
+</script>
