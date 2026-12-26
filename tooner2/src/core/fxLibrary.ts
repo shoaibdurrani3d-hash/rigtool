@@ -38,7 +38,8 @@ const kick = (n: number, size: number, speed: number, o: Opt = {}) => [cloudB(n,
 
 const FX: LibFx[] = []; let CAT = "", BG: [string, string] = ["#1a1c26", "#262834"];
 const cat = (id: string, bg: [string, string]) => { CAT = id; BG = bg; };
-const fx = (id: string, label: string, note: string, layers: Layer[], o: { w?: number; loop?: number; ay?: number; cy?: number; cx?: number; bg?: [string, string]; on?: boolean; behind?: number } = {}) => { layers.forEach((l, i) => { l.p.seed = (Number(l.p.seed ?? 1) * 13 + (FX.length + 1) * 29 + i * 5) % 997; if (l.p.mode === "burst") l.p.every = o.loop ?? 72; });      // no two effects throw the same shapes
+const fx = (id: string, label: string, note: string, layers: Layer[], o: { w?: number; loop?: number; ay?: number; cy?: number; cx?: number; bg?: [string, string]; on?: boolean; behind?: number } = {}) => { layers.forEach((l, i) => { if (["crack", "split", "glass", "dry"].includes(String(l.p.real)) || l.name === "Hole") l.geom = { type: "ellipse", rx: 0.5, ry: 0.5 };      // exactly on its spot
+    l.p.seed = (Number(l.p.seed ?? 1) * 13 + (FX.length + 1) * 29 + i * 5) % 997; if (l.p.mode === "burst") l.p.every = o.loop ?? 72; });      // no two effects throw the same shapes
   FX.push({ id, label, note, cat: CAT, layers, view: o.w ?? 1100, bg: o.bg ?? BG, ay: o.ay ?? 0.8, cy: o.cy ?? 0, cx: o.cx ?? 0, ...(o.on ? { on: true, behind: o.behind ?? 0 } : {}) }); };
 
 // ================= FIRE =================
