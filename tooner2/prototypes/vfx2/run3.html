@@ -1,0 +1,5 @@
+<canvas id=c></canvas><script type=module>
+import * as P from "./part.js?1"; const c=document.getElementById("c"); window.strip=(W,H)=>{ const S=new P.Scene(c,W,H); P.strip(S); return c.toDataURL(); };
+let S,sys,fx,f=0; window.init=(n,H)=>{ fx=P.FXS[n]; S=new P.Scene(c,Math.round(H*fx.asp/2)*2,H); sys=fx.make(); f=0; for(let i=0;i<(fx.pre||0)*48;i++) sys.step(1/48); return [c.width,c.height,fx.frames,sys.P.length]; };
+window.next=(n)=>{ const o=[]; let ms=0; for(let i=0;i<n;i++){ const a=performance.now(); sys.step(1/48); sys.step(1/48); ms+=performance.now()-a; S.frame(sys,fx,sys.t); o.push(c.toDataURL("image/jpeg",.95)); f++; } return [o,ms/n,sys.P.length]; }; window.ok=1;
+</script>
