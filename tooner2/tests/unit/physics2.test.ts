@@ -10,6 +10,7 @@ const setup = (nodes: ReturnType<typeof makeShape>[], exact = true, floor = 900)
   const s = addNodes(emptyScene(), nodes), ids = nodes.map((n) => n.id);
   return { ...s, anim: { ...newAnim(), frames: 240 }, mods: [newMod("gravity", ids), { ...newMod("collide", ids), p: { floor, angle: 0, px: 960, walls: true, bodies: true, bounce: 0.2, friction: 0.6, exact } }] };
 };
+it("modifiers made in the same moment never share an id", () => { const ids = Array.from({ length: 5000 }, () => newMod("gravity", []).id); expect(new Set(ids).size).toBe(5000); });
 describe("exact collisions", () => {
   it("a flat box lands on its bottom (not floating like a circle) and stays upright", () => {
     const b = makeShape({ type: "rect", w: 300, h: 60 }, 960, 300, "#f00", "Plank"); const s = setup([b]); resetPhysics();

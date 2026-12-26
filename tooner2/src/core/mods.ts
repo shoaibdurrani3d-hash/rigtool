@@ -195,7 +195,8 @@ export function effectOf(s: Scene, id: Id, list: { m: Modifier; i: number }[], t
   }
   return e;
 }
-export const newMod = (type: ModType, targets: Id[] = []): Modifier => ({ id: "m" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), type, name: modMeta(type).label, on: true, targets, p: { ...modMeta(type).defaults } });
+let modSeq = 0;      // two modifiers made in the same moment must never share an id (one of them would be lost)
+export const newMod = (type: ModType, targets: Id[] = []): Modifier => ({ id: "m" + Date.now().toString(36) + (modSeq++).toString(36) + Math.floor(Math.random() * 1296).toString(36), type, name: modMeta(type).label, on: true, targets, p: { ...modMeta(type).defaults } });
 // Time freeze: the time an object lives at (seconds). Before "at - ramp" it is the real time; during the ramp the clock slows to a stop;
 // then it holds for "length" frames (0 = forever); afterwards it continues from the frozen pose (or jumps back to the real time)
 export function freezeTime(t: number, p: Modifier["p"], fps: number): number {
