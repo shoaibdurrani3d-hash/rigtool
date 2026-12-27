@@ -56,7 +56,7 @@ export const fxKey = (s: Scene, n: SceneNode): Id => { const g = n.parent ? s.no
 export interface FxEnv { key: V3; sky: V3; gnd: V3; L: { x: number; y: number; r: number; I: number; col: V3 }[]; paint: number }
 export const PLAIN: FxEnv = { key: [1, 1, 1], sky: [1, 1, 1], gnd: [1, 1, 1], L: [], paint: 0 };
 // how far each kind is painted: what is drawn with few details already needs less
-const SOFT: Record<string, number> = { dot: 0, bolt: 0.5, frost: 0.4, flake: 0.3, plant: 0.45, wave: 0.6, wisp: 0.2 };
+const SOFT: Record<string, number> = { dot: 0, bolt: 0.5, frost: 0.15, flake: 0.3, plant: 0.45, wave: 0.6, wisp: 0.2 };
 // thin fog and haze stay soft: only what is dense gets clean edges
 const dense = (q: RealFx) => (q.kind === "smoke" || q.kind === "wisp" ? 0.15 + 0.85 * sm(0.45, 0.8, q.op ?? 1) : 1);
 export function envFor(m: FxMatch, own: FxOwn, S: SceneLight, L: RealFx[], M: Aff, lamps: FxEnv["L"]): FxEnv {

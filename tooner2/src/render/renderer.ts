@@ -84,7 +84,7 @@ precision mediump float; precision mediump sampler2DArray;
 in vec2 vUV; in vec4 vTint; flat in float vLayer; flat in float vHaze; in vec2 vW; flat in vec4 vWa; flat in vec4 vFx; flat in highp vec4 vNm; flat in highp vec4 vNp; flat in vec4 vNq; flat in vec4 vSc; flat in vec4 vM; uniform int uMapView; uniform sampler2DArray uTex; uniform vec3 uHaze; uniform highp float uTime; out vec4 o;
 // object maps (9d): vNm, vNp.xy = world -> map uv (2 x 3), vNp.z = its atlas page, vNp.w = offset to the mask half; vNq = (form depth, sharp, rim, inner rim)
 // uKey = toward the key light (x, y, z) + shade amount; uKeyR = rim colour + strength; uAmb = shadow tint
-// uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), -, light height above the art (0 = no normals))
+// uLB[i] = (blend 0 add / 1 multiply / 2 subtract, rim strength (negative = rim only), 1 = light of an effect, light height above the art (0 = no normals))
 uniform vec4 uKey; uniform vec4 uKeyR; uniform vec4 uAmb; uniform vec4 uLB[8]; uniform float uGlob;
 // real shadows (9f): uPol = per light (row), per direction (column) the distance to the first blocker (r), its id (g) and to the next other
 // blocker (b), all / radius; uOcP[i] = light centre + radius in device px; uOc[i] = (strength, light size / softness, on); vSc.x = this object's caster id
@@ -129,7 +129,7 @@ void main() {
   if (vNq.x != 0. && c.a > 0.) c.rgb *= uGlob;
   int m = int(vWa.w + .5);
   if (m > 0 && c.a > 0.) {      // point / spot lights light the objects near them (warm pools on benches, trees, walls)
-    vec3 add = vec3(0.), mul = vec3(1.), sub = vec3(0.), rimA = vec3(0.);
+    vec3 add = vec3(0.), mul = vec3(1.), sub = vec3(0.), rimA = vec3(0.), fxa = vec3(0.);
     for (int i = 0; i < 8; i++) {
       if (i >= uNL) break;
       if (((m >> i) & 1) == 0) continue;
@@ -156,13 +156,15 @@ void main() {
       if (sf && B.w > 0.) {      // with the object's map: the side facing the lamp gets its light, the far side little; rim on edges facing it
         vec3 Lp = normalize(vec3(uLP[i].xy - vW, B.w));
         lit = mix(.08, 1.2, smoothstep(-rw, rw, dot(N.xy, normalize(Lp.xy + 1e-6)) + Lp.z * .55));
-        if (rimM > 0. && length(Lp.xy) > 1e-3) rimA += uLC[i] * min(1.2, I * 2.2) * rimM * abs(B.y) * smoothstep(.1, .45, dot(nxy * min(1., nlen * 2.), normalize(Lp.xy)));
+        if (rimM > 0. && length(Lp.xy) > 1e-3) rimA += uLC[i] * min(B.z > .5 ? .5 : 1.2, I * 2.2) * rimM * abs(B.y) * smoothstep(.1, .45, dot(nxy * min(1., nlen * 2.), normalize(Lp.xy)));
       }
       if (B.y < 0.) continue;      // a rim-only light
       if (B.x > 1.5) sub += uLC[i] * I * lit;
       else if (B.x > .5) mul *= mix(vec3(1.), uLC[i], clamp(I * lit, 0., 1.));      // negative light: darkens toward its colour (black = shadow)
+      else if (B.z > .5) fxa += uLC[i] * I * lit;
       else add += uLC[i] * I * lit;
     }
+    { vec3 x = fxa * (alb * 1.5 + c.a * .07); float m = max(x.r, max(x.g, x.b)), room = max(.03, (c.a - max(c.r, max(c.g, c.b))) * .68); if (m > 1e-4) c.rgb += x * room * (1. - exp(-m / room)) / m; }      // light of an effect: strong on dark ground, on bright skin only as far as there is room, so nobody inside a fire burns out to white
     c.rgb += add * (alb * .75 + c.a * .06); c.rgb *= mul; c.rgb = max(c.rgb - sub * c.a * .6, 0.); c.rgb += rimA * c.a;
   }
   c.rgb = mix(c.rgb, uHaze * c.a, vHaze); o = c; if (vSc.y > .5) o.a = 0.;
@@ -888,7 +890,7 @@ export class Renderer {
     const LU = this.lightU, nl = Math.min(8, LT.length);
     LU.n = nl; this.lightsUsed = LT.slice(0, nl).map((q) => ({ x: q.x, y: q.y, r: q.r, color: "#" + q.col.map((c0) => Math.round(c0 * 255).toString(16).padStart(2, "0")).join(""), auto: !q.light }));
     for (let i = 0; i < nl; i++) {      // per light, how it lights surfaces (9b)
-      const Lq = LT[i].light, su = Lq?.surf, grp = -1, rimS = su?.rim ?? 1;
+      const Lq = LT[i].light, su = Lq?.surf, grp = LT[i].fx ? 1 : -1, rimS = su?.rim ?? 1;
       LU.B.set([su?.blend === "multiply" ? 1 : su?.blend === "subtract" ? 2 : 0, su?.rimOnly ? -Math.max(0.01, rimS) : rimS, grp, su?.normals === false ? 0 : Math.max(10, (Lq ? su?.height ?? Lq.shadow?.height ?? 400 : LT[i].r * 0.3) * (Lq ? camS : 1))], i * 4);
     }
     {      // the key light for object maps: toward the sun (Sun & time) / key light / top-left, raised by its height; shadow tint
