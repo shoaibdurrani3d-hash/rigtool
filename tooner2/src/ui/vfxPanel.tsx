@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MODK } from "../core/anim";
 import { newDoc } from "../core/doc";
 import { FX_CATS } from "../core/fxLibrary";
+import { MATCH_DEF, matchOf, ownOf, setOwn, type FxMatch, type FxOwn } from "../core/fxMatch";
 import { FORCES, addForce, fxDemo, fxLayers, masterOf, packFx, setMaster, startOf, zoneGeom, type FxPack } from "../core/fxScene";
 import { SH_BY, SH_KINDS } from "../core/shaderKinds";
 import { PHYS, modMeta, type Modifier } from "../core/mods";
@@ -79,6 +80,16 @@ function Library({ top }: { top: Id | null }) {
     <p className="dim always">Click an effect to add it, or drag it onto the canvas.</p>
   </Section>;
 }
+// ---- Match scene: every effect takes the light, the colours and the drawn style of the environment ----
+function Match({ scene }: { scene: Scene }) {
+  const m = matchOf(scene), set = (o: Partial<FxMatch>, label: string) => { const sc = S().doc.scene; S().setScene({ ...sc, fxMatch: { ...(sc.fxMatch ?? {}), ...o } }, "Match scene: " + label, "fxmatch:" + label); };
+  const row = (k: "paint" | "light" | "cast" | "color", label: string, max: number, tip: string) => <Row q={{ k: "match-" + k, label, min: 0, max, step: 0.01, nokey: true, tip }} v={m[k]} on={(v) => set({ [k]: Math.max(0, Math.min(max, Number(v))) }, label)} />;
+  return <Section id="vfx-match" title="Match scene" defaultOpen note={m.on ? "on" : "off"}>
+    <label className="prop chk" title="All effects in this scene take its light, colours and drawn style. Off = every effect as it was made"><input type="checkbox" data-fx="match-on" checked={m.on} onChange={(e) => set({ on: e.target.checked }, "on / off")} /><span>Effects belong to this scene</span></label>
+    {m.on ? <>{row("paint", "Painted look", 1, "0 = real, 1 = simple shapes with a few clean tones, like the drawn environment")}{row("light", "Lit by scene", 1, "The sun, the moon, the hour of the day, lamps and other fires light the smoke, water, stones and ice")}{row("cast", "Lights scene", 2, "Fire, explosions, lightning and magic light the ground, trees and characters near them")}{row("color", "Scene colours", 1, "Light sides take the colour of the sun or moon, shadow sides the colour of the sky. Fire keeps its own colours")}
+      <button className="mini" onClick={() => { const { on: _o, ...d } = MATCH_DEF; set(d, "back to standard"); }}>Back to standard</button></> : null}
+  </Section>;
+}
 // ---- the whole effect: every layer together ----
 function Whole({ L, scene, cur }: { L: { top: Id; list: Id[] }; scene: Scene; cur: Id | null }) {
   const ems = L.list.filter((id) => emitOf(scene.nodes[id])); if (!ems.length) return null; const m = masterOf(scene, L.top), top = scene.nodes[L.top], M = { top: L.top, list: L.list }, bursts = ems.filter((id) => emitOf(scene.nodes[id])!.p.mode === "burst"), every = bursts.length ? Number(emitOf(scene.nodes[bursts[0]])!.p.every ?? 0) : 0;
@@ -90,6 +101,10 @@ function Whole({ L, scene, cur }: { L: { top: Id; list: Id[] }; scene: Scene; cu
     <Row q={{ k: "m-hue", label: "Turn all colours°", min: -180, max: 180, step: 1, nokey: true }} v={m.hue} on={(v) => go({ hue: Number(v) }, "colours")} />
     <Row q={{ k: "m-start", label: "Starts at frame", min: 0, max: Math.max(120, scene.anim?.frames ?? 120), step: 1, nokey: true }} v={startOf(scene, ems)} on={(v) => go({ start: Math.round(Number(v)) }, "start")} />
     {bursts.length ? <Row q={{ k: "m-every", label: "Comes again after", min: 0, max: 240, step: 1, nokey: true, tip: "Frames; 0 = it plays once" }} v={every} on={(v) => go({ every: Math.round(Number(v)) }, "repeat")} /> : null}
+    {matchOf(scene).on && ems.some((id) => emVal(emitOf(scene.nodes[id])!, "real")) ? (() => { const holder = (id: Id) => scene.nodes[id].parent ?? id, own = ownOf(scene.nodes[holder(ems[0])]), sm = matchOf(scene);
+      const put = (o: FxOwn, label: string) => { const sc = S().doc.scene, nodes = { ...sc.nodes }; for (const h of new Set(ems.map(holder))) nodes[h] = setOwn(nodes[h], o); S().setScene({ ...sc, nodes }, `${top.name}: ${label}`, "fxq:" + L.top + label); };
+      return <><h6>In this scene</h6><label className="prop chk" title="Off = this effect keeps its own look, whatever the scene does"><input type="checkbox" data-fx="own-on" checked={!own.off} onChange={(e) => put({ off: !e.target.checked }, "match scene")} /><span>Matches the scene</span></label>
+        {own.off ? null : <><Row q={{ k: "own-paint", label: "Painted look", min: 0, max: 1, step: 0.01, nokey: true, tip: "Only for this effect" }} v={own.paint ?? sm.paint} on={(v) => put({ paint: Math.max(0, Math.min(1, Number(v))) }, "painted look")} /><Row q={{ k: "own-cast", label: "Lights scene", min: 0, max: 3, step: 0.01, nokey: true, tip: "Only for this effect: 0 = it gives no light" }} v={own.cast ?? sm.cast} on={(v) => put({ cast: Math.max(0, Number(v)) }, "lights the scene")} />{own.paint !== undefined || own.cast !== undefined ? <button className="mini" onClick={() => put({ paint: undefined, cast: undefined }, "as the scene")}>As the scene</button> : null}</>}</>; })() : null}
     <h6>Layers (the last one is in front)</h6>
     <div className="fx-layers">{L.list.map((id) => { const n = scene.nodes[id]; return <div key={id} className={"fx-layer" + (id === cur ? " on" : "")} data-layer={id} onClick={() => useVfx.setState({ layer: id })}><button title={n.visible ? "Hide this layer" : "Show it"} onClick={(e) => { e.stopPropagation(); editNode(id, (q) => ({ ...q, visible: !q.visible }), "Show / hide layer"); }}>{n.visible ? "◉" : "○"}</button><span>{n.name}</span>{L.list.length > 1 ? <><button title="Further back" onClick={(e) => { e.stopPropagation(); move(id, -1); }}>▲</button><button title="Further in front" onClick={(e) => { e.stopPropagation(); move(id, 1); }}>▼</button></> : null}</div>; })}</div>
   </Section>;
@@ -222,7 +237,8 @@ export function VfxPanel() {
   const cur = L ? (layer && L.list.includes(layer) ? layer : L.list.includes(sel[0]) ? sel[0] : L.list[L.list.length - 1]) : null, n = cur ? scene.nodes[cur] : undefined;
   return <div className="fxp">
     <Library top={L?.top ?? null} />
-{L ? <Whole L={L} scene={scene} cur={cur} /> : null}
+    <Match scene={scene} />
+    {L ? <Whole L={L} scene={scene} cur={cur} /> : null}
     {n && emitOf(n) ? <EmitterUI key={n.id} id={n.id} top={L!.top} scene={scene} /> : n && sfxOf(n) ? <ShaderUI key={n.id} id={n.id} top={L!.top} scene={scene} /> : <p className="dim always">Select an effect (click its ✦ mark on the canvas) to change its settings.</p>}
   </div>;
 }

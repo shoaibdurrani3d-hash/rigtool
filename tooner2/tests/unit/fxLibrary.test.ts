@@ -1,8 +1,10 @@
 import { guideFor } from "../../src/ui/guides";
 // F1: the effects library (real maps), the whole-effect controls, effects on a character, "always there" drawings, your own effects
 import { beforeEach, describe, expect, it } from "vitest";
-import { emptyScene, makeShape } from "../../src/core/doc";
+import { emptyScene, makeShape, newDoc } from "../../src/core/doc";
 import { boltSegs } from "../../src/core/bolts";
+import { effectLight, envFor, keyDir, MATCH_DEF, matchOf, ownOf, PLAIN, sceneLight, setOwn } from "../../src/core/fxMatch";
+import { fromJSON, toJSON } from "../../src/core/serialize";
 import { plantSegs } from "../../src/core/plants";
 import { FX_CATS, FX_LIBRARY } from "../../src/core/fxLibrary";
 import { addForce, fxLayers, masterOf, packFx, setMaster, turnHue, unpackFx } from "../../src/core/fxScene";
@@ -56,7 +58,7 @@ describe("new settings", () => {
   it("always there: appears at its start, stays, leaves at its stop", () => { const r = addEmitter(base(), "cloud-one"), id = fxLayers(r.scene, r.id)!.list[0], n = r.scene.nodes[id], s = { ...r.scene, nodes: { ...r.scene.nodes, [id]: setEmit(n, {}, { pre: 0, start: 10, stop: 80, life: 1 }) } }; expect(at(s, id, 5)).toBeNull(); const o = (f: number) => at(s, id, f)?.real?.data[11] ?? 0; expect(o(12)).toBeLessThan(o(30)); expect(o(40)).toBeCloseTo(o(60), 2); expect(o(78)).toBeLessThan(1); expect(o(81)).toBe(0); });
   it("its own fall and its own ground", () => { const r = addEmitter(base(), "sparks", [500, 300]), n = r.scene.nodes[r.id], s = { ...r.scene, mods: [], nodes: { ...r.scene.nodes, [r.id]: setEmit(n, {}, { mode: "burst", count: 20, every: 0, speed: 0, life: 9, lifeVar: 0, wan: 0, grav: 900, gnd: 200, land: "stay" }) } }, q = snapAt(s, r.id, 60)!; for (let i = 0; i < q.n; i++) expect(q.s[i * 20 + 3]).toBeCloseTo(500, 0); });
   it("every section of the VFX panel has its guide, and the guide's pictures exist", () => {
-    for (const id of ["vfx-lib", "vfx-whole", "vfx-emit", "vfx-look", "vfx-move", "vfx-force", "vfx-shader", "vfx-shlook", "vfx-shtime"]) {
+    for (const id of ["vfx-lib", "vfx-match", "vfx-whole", "vfx-emit", "vfx-look", "vfx-move", "vfx-force", "vfx-shader", "vfx-shlook", "vfx-shtime"]) {
       const g = guideFor(id)!; expect(g, id).toBeTruthy(); const ids = (JSON.stringify(g).match(/"ids":\[[^\]]*\]/g) ?? []).flatMap((q) => JSON.parse(q.slice(6)) as string[]);
       for (const q of ids) expect(q.startsWith("kind:real-") ? !!EM_BY.get("real")!.options!.some((o) => o[0] === q.slice(10)) : q.startsWith("kind:") ? SH_BY.has(q.slice(5)) : !!presetOf(q), q).toBe(true);
     }
@@ -105,4 +107,29 @@ describe("real maps", () => {
   it("they are not copies: size, turn, map, colour and heat differ from one to the next", () => { const d = real("boom-fuel", 14).find((q) => q.kind === "boom")!; for (const i of [2, 3, 6, 8, 12, 18]) expect(new Set([...Array(d.n)].map((_, k) => d.data[k * REAL + i].toFixed(4))).size, "value " + i).toBeGreaterThan(d.n * 0.7); });
   it("smoke in front of the light throws shade on what is behind it", () => { const L = real("smoke-black", 60); lightReal(L); const d = L[0], v = [...Array(d.n)].map((_, k) => d.data[k * REAL + 13]); expect(Math.min(...v)).toBeLessThan(0.75); expect(Math.max(...v)).toBeGreaterThan(Math.min(...v) + 0.1); });
   it("a trail on something that moves stays behind it, whichever way it goes", () => { const r = addEmitter(base(), "trail-smoke", [400, 500]), id = fxLayers(r.scene, r.id)!.list[0], go = (dx: number) => { const s: Scene = { ...r.scene, anim: { fps: 24, frames: 240, tracks: { [r.id]: { "t.x": [{ f: 0, v: 400 }, { f: 100, v: 400 + dx }].map((k) => ({ ...k, i: "linear" as const, o: "linear" as const })) } } } }, d = at(s, id, 60)!.real!; let m = 0; for (let k = 0; k < d.n; k++) m += d.data[k * REAL] / d.n; return m - (400 + dx * 0.6); }; expect(go(2000)).toBeLessThan(-40); expect(go(-2000)).toBeGreaterThan(40); });
+});
+describe("Match scene", () => {
+  const gen = (asset: string, colors: string[], x: number, y: number, opts = {}) => ({ id: asset, kind: "group", name: asset, parent: null, visible: true, locked: false, opacity: 1, depth: 0.04, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [asset + "1"], gen: { asset, colors, opts }, _c: { ...makeShape({ type: "ellipse", rx: 50, ry: 50 }, x, y, colors[0]), id: asset + "1", parent: asset } }) as unknown as Scene["nodes"][string] & { _c: ShapeNode };
+  const world = (sky: string[], moon: Scene["nodes"][string] & { _c: ShapeNode }): Scene => { const k = gen("sky", sky, 0, 0); return { ...base(), nodes: { sky: k, sky1: k._c, moon, moon1: moon._c }, root: ["sky", "moon"] }; };
+  const day = world(["#2f6fd0", "#78b0ea", "#d4ebf8"], gen("moon", ["#fffbea", "#ffe2a0", "#ffeeb0"], 1600, 200, { sun: true })), night = world(["#0b1430", "#14244f", "#1f3a73"], gen("moon", ["#e8eefc", "#c0cce8", "#dfe8ff"], 300, 150));
+  const layers = (s: Scene, id: string, f: number) => { const r = addEmitter(s, id, [960, 800]), L = fxLayers(r.scene, r.id)!; return L.list.map((q) => at(r.scene, q, f)?.real).filter((q) => !!q) as RealFx[]; };
+  it("the light comes from where the sun or moon stands; night is darker and bluer than day", () => {
+    const D = sceneLight(day, null), N = sceneLight(night, null); expect(keyDir(D, 960, 800)![0]).toBeGreaterThan(0.5); expect(keyDir(N, 960, 800)![0]).toBeLessThan(-0.5); expect(keyDir(D, 960, 800)![1]).toBeLessThan(0); expect(N.keyK).toBeLessThan(D.keyK * 0.7); expect(N.skyK).toBeLessThan(D.skyK); expect(N.key[2]).toBeGreaterThan(N.key[0]); expect(D.day).toBeGreaterThan(0.8); expect(N.day).toBeLessThan(0.2);
+    const k = sceneLight({ ...day, lights: [{ id: "k", type: "sun", on: true, angle: 180, color: "#ff8040", intensity: 1 }] as unknown as Scene["lights"] }, null); expect(keyDir(k, 0, 0)![0]).toBeCloseTo(-1, 5); expect(k.key[0]).toBeGreaterThan(k.key[2] * 2); expect(keyDir(sceneLight(base(), null), 5, 5)).toBeNull();
+  });
+  it("fire gives light where it burns, in its own colour; smoke and water give none", () => {
+    const L = effectLight(layers(day, "fire-camp", 60), 2.5, 1)!; expect(Math.abs(L.x - 960)).toBeLessThan(90); expect(L.y).toBeGreaterThan(550); expect(L.y).toBeLessThan(830); expect(L.r).toBeGreaterThan(250); expect(L.col[0]).toBeGreaterThan(L.col[2] * 1.8); const b = effectLight(layers(day, "fire-blue", 60), 2.5, 1)!; expect(b.col[2]).toBeGreaterThan(b.col[0]); for (const q of ["smoke-chimney", "wa-splash", "na-flowers"]) expect(effectLight(layers(day, q, 20), 1, 1), q).toBeNull(); expect(effectLight(layers(day, "fire-camp", 60), 2.5, 1)).toEqual(L);
+  });
+  it("on: painted and lit by the scene; off for the scene or for one effect: exactly as it was made", () => {
+    const I: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0], N = sceneLight(night, null), a = layers(night, "smoke-chimney", 60), was = a.map((q) => [q.toon, q.ldir]), e = envFor(matchOf(night), {}, N, a, I, []); expect(e.paint).toBe(MATCH_DEF.paint); expect(a[0].toon).toBeCloseTo(MATCH_DEF.paint, 5); expect(Math.cos((a[0].ldir * Math.PI) / 180)).toBeLessThan(-0.4); expect(e.key[0]).toBeLessThan(0.9);
+    for (const [m, own] of [[{ ...matchOf(night), on: false }, {}], [matchOf(night), { off: true }]] as const) { const b = layers(night, "smoke-chimney", 60); expect(envFor(m, own, N, b, I, [])).toEqual(PLAIN); expect(b.map((q) => [q.toon, q.ldir])).toEqual(was); }
+    const c = layers(night, "smoke-chimney", 60); expect(envFor(matchOf(night), { paint: 0.2 }, N, c, I, []).paint).toBe(0.2);
+  });
+  it("a sunset sun is warm, a noon sun nearly white; thin fog stays soft, thick smoke is painted", () => {
+    const low = world(["#3d5fae", "#e98f6c", "#ffcf8c"], gen("moon", ["#fff4cc", "#ffc867", "#ffd890"], 1600, 300, { sun: true })), D = sceneLight(day, null), W = sceneLight(low, null); expect(D.key[2]).toBeGreaterThan(0.85); expect(W.key[2]).toBeLessThan(0.75); expect(W.key[0]).toBeGreaterThan(W.key[2] * 1.3); expect(W.day).toBeLessThan(D.day);
+    const toon = (id: string) => { const L = layers(day, id, 60); envFor(matchOf(day), {}, D, L, [1, 0, 0, 1, 0, 0], []); return L[0].toon; }; expect(toon("fog-ground")).toBeLessThan(0.1); expect(toon("fog-thick")).toBeLessThan(0.3); expect(toon("smoke-black")).toBeCloseTo(MATCH_DEF.paint, 5);
+  });
+  it("is kept in the file, for the scene and for one effect", () => {
+    const r = addEmitter({ ...base(), fxMatch: { paint: 0.3 } }, "fire-camp", [500, 500]), top = fxLayers(r.scene, r.id)!.top, s = { ...r.scene, nodes: { ...r.scene.nodes, [top]: setOwn(r.scene.nodes[top], { cast: 2 }) } }, d = fromJSON(toJSON({ ...newDoc("x"), scene: s })).doc.scene; expect(matchOf(d)).toEqual({ ...MATCH_DEF, paint: 0.3 }); expect(ownOf(d.nodes[top]).cast).toBe(2); expect(ownOf(setOwn(s.nodes[top], { cast: undefined }))).toEqual({});
+  });
 });

@@ -54,7 +54,7 @@ export const presetOf = (id: string | undefined) => VFX_PRESETS.find((q) => q.id
 // a preset that takes the scene's light (smoke, dust, snow...) gets the scene's own mood when added: at night it is dark blue-grey, not white
 const lum = (c: string) => { const v = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return ((v >> 16 & 255) * 0.3 + (v >> 8 & 255) * 0.59 + (v & 255) * 0.11) / 255; };
 export function moodColors(s: Scene, e: Emitter): Emitter {
-  if (e.p.lit === false || e.p.cmode === "random") return e;
+  if (e.p.lit === false || e.p.cmode === "random" || e.p.real) return e;      // (the real maps get the light and colours of the scene every frame: core/fxMatch.ts)
   const hz = s.look?.haze, base = (hz?.strength ?? 0) > 0 ? hz!.color : s.frame.bg, l = lum(base); if (l > 0.42) return e;
   const v = parseInt(base.replace("#", "").slice(0, 6), 16) || 0, ch = [v >> 16 & 255, v >> 8 & 255, v & 255], mx = Math.max(...ch, 1), k = Math.min(1, (0.42 - l) / 0.3), dim = 1 - 0.42 * k;
   const f = (c: string) => { const q = parseInt(c.replace("#", "").slice(0, 6), 16) || 0; return "#" + [q >> 16 & 255, q >> 8 & 255, q & 255].map((x, i) => Math.round(x * dim * (1 - 0.45 * k + (0.45 * k * ch[i]) / mx)).toString(16).padStart(2, "0")).join(""); };
