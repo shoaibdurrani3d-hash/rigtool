@@ -9,7 +9,7 @@ import { canUseLibrary, capturePose, libMissing, libPoseRig, myPoseRig, type Mot
 import { applyMotion3D, M3_DEFAULT } from "../../src/core/motion3d";
 import { toLib3D } from "../../src/core/lib3d";
 import { fullBodySkeleton, stickmanSkeleton } from "../../src/core/skelVariants";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
 
 const lib = LIB as unknown as MotionLib, lib3 = toLib3D(lib);

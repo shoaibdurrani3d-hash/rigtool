@@ -6,7 +6,7 @@ import { applyPose, getProp, newAnim, setKey } from "../../src/core/anim";
 import { applyRigs, boneAngle, boneTip, effView, pinTarget, poseBones, restAt, reverseJoint, rigOf, setRig, viewSide, withPins, type Rig } from "../../src/core/rig";
 import { flipHip, keyLocks, poseKeys, resetBones, toggleLock } from "../../src/core/rigKeys";
 import { keyRigChanges } from "../../src/ui/boneTool";
-import { addLayeredCharacter, CHAR_EXAMPLES } from "../../src/modes/charExamples";
+import { addLayeredCharacter, CHAR_EXAMPLES } from "../fixtures/charExamples";
 import type { Scene } from "../../src/core/types";
 
 const ben = (v = 90) => { const r = addLayeredCharacter({ ...emptyScene(), anim: newAnim() }); return { s: setRig(applyRigs(r.scene), r.id, (q) => ({ ...q, view: v })), id: r.id }; };
@@ -45,7 +45,7 @@ describe("3D-6 Motion Key Editor core", () => {
   });
   it("E: a bone moved on its own carries its children; keyed and played back", () => {
     const b = ben(0), before = b.s, after = setRig(before, b.id, (r) => ({ ...r, mv: { shR: [12, -30] } })), keyed = keyRigChanges(before, after, b.id, 10, false);
-    expect(keyed.anim!.tracks[b.id]["rig.my.shR"][0].v).toBe(-30);
+    expect(keyed.anim!.tracks[b.id]["rig.my.shR"].map((k) => [k.f, k.v])).toEqual([[0, 0], [10, -30]]);      // the first key also keeps frame 0 as it was
     const M0 = poseBones(rigAt(before, b.id), 0), M1 = poseBones(rigAt(applyPose(keyed, 10), b.id), 0);
     expect(M1.get("ftR")![5] - M0.get("ftR")![5]).toBeCloseTo(-30, 3); expect(M1.get("thR")![5]).toBeCloseTo(M0.get("thR")![5], 3);
   });

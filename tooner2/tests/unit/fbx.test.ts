@@ -6,7 +6,7 @@ import { emptyScene } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
 import { applyMotion3D, bvhToClip, fingerOf, M3_DEFAULT, parsedToClip } from "../../src/core/motion3d";
 import { euler, fbxToParsed, parseFbx, toZYX } from "../../src/core/fbx";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import { setBoneHand } from "../../src/core/spriteEls";
 import { rigOf } from "../../src/core/rig";
 import { boneMap } from "../../src/core/boneMap";

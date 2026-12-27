@@ -1,9 +1,9 @@
 // 🕹 Motion Pilot window (Cartoon Animator 5.2's Motion Pilot; MP-1 2026-12-17, MP-2 2026-12-18: owner "Build MP-2", the panel control
-// for control as in his CTA videos - mockup tests/browser/mockups-mp2.html): puppet the selected character or object with the mouse.
+// for control as in his CTA videos - mockup docs/mockups/mockups-mp2.html): puppet the selected character or object with the mouse.
 // Sections Transform / Wave / Motion / Flock Settings add up; ⚙ = the Puppet Settings popup; 👁 Preview / ● Record arm it, Space starts
 // and stops, Esc / right-click cancels. A recorded take = transform KEYS on the object's own rows + ONE "🕹 Puppet Clip" for the blended
 // motion (core/pilot.ts + core/pilotRun.ts). Path Properties show here once the take's keys were converted to a path (core/takePath.ts).
-// E6 (2026-12-19, owner "Build E6", mockup tests/browser/mockups-e6.html): the 🎭 Object | 🌿 Scene switch. 🌿 Scene = the mouse drives the
+// E6 (2026-12-19, owner "Build E6", mockup docs/mockups/mockups-e6.html): the 🎭 Object | 🌿 Scene switch. 🌿 Scene = the mouse drives the
 // scenery (wind gusts, shakes, lights, clouds, physics - core/scenePilot.ts); nothing needs to be selected. Same footer, Space and Esc.
 import { create } from "zustand";
 import { useEffect, useState } from "react";

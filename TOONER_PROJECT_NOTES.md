@@ -11,7 +11,12 @@
 - Every installer sent to the owner comes WITH a build-notes PDF (owner 2026-12-12): what this build changed, how to test it, what was
   not tested, before / after pictures on the real demo character. Make it with `node tooner2/scripts/build-notes-pdf.cjs notes.json out.pdf`.
 - Demos, tests and pictures use real art, never circle / rectangle placeholders. **NEVER use Ben** (= the layered base character / "Base character" /
-  hoodie guy, ▶ Examples 18) for tests, demos or pictures (owner, told many times, again 2026-12-24). Use Max / Mia bodies.
+  hoodie guy) for tests, demos or pictures (owner, told many times, again 2026-12-24). He is out of the app since 2026-12-25 (only `tests/fixtures`).
+  Use the builder's ready people (Max, Mia, Dex, Zara...).
+- **Two character modes, one 360 maker** (owner 2026-12-25): 🎭 the builder (style by style) and 🧩 **Cartoon Animator mode** (drawn parts; the owner's
+  plan: built out NEXT as its own separate mode - it is NOT an old system, never remove it). One 360 maker (🔄 360 Turn). Dead systems (slider bodies,
+  classic slider window, old 360 windows, old face rig, Ben) stay out. MY MISS 2026-12-25: I removed Cartoon Animator mode with them, on my own reading
+  of "remove all the previous unused system"; before deleting anything, list it to the owner and wait for the answer.
 - **Faces come from the Face Creator** (owner 2026-12-24), never from another character's head.
 
 Repo: `shoaibdurrani3d-hash/rigtool`. `main` only holds the old **StickRig** After Effects script.
@@ -1395,7 +1400,7 @@ G3 library in 3D (owner 2026-12-07, after the base-character audit): plan + mock
   NEXT: G3b review pass - sheets of each category on the base character in 5 views (0/45/90/135/180), start with Standing; the owner
   marks wrong ones, fixes go in LIB3D_FIXES + checked.
 K plan (owner 2026-12-08: character creation from start to saved, tools everywhere, presets, settings, Blender keys): plan in
-  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup tests/browser/mockups-k-create.html -> m15; APPROVED 2026-12-08 (R + X / Y =
+  TOONER2_FEATURE_PLAN.md "K plan" (K1-K6), mockup docs/mockups/mockups-k-create.html -> m15; APPROVED 2026-12-08 (R + X / Y =
   turn up-down / sideways on characters + 3D objects; saved characters in the app data folder + Export JSON). G3b still open.
 K1 DONE 2026-12-08: core/myChars.ts packCharacter (the character's nodes as data + the textures / lib / fonts it uses + its box around
   the origin + charThumb = 100 x 100 front-view SVG; motion bands / pins dropped) / placeCharacter (every id renewed, keys and values -
@@ -1993,7 +1998,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
     ffdback, ffdsets + units ffd / freeBones pass.
 
 ## P6 2026-12-11 (approved CTA plan P6: "Motion Key Editor (bone tree, IK constraints, lock selected bone, reset / reset all) + layer order
-## keys"; owner: "build P6 create mockups and continue"; mockup tests/browser/mockups-p6-motionkey.html -> scratchpad p6mock/p6_mock.png)
+## keys"; owner: "build P6 create mockups and continue"; mockup docs/mockups/mockups-p6-motionkey.html -> scratchpad p6mock/p6_mock.png)
   - The Pose bones tool (fpose, P) is the 🤸 Motion Key Editor now (modes/animate.tsx: title / label / hint; panel ui/motionKey.tsx
     MotionKeyPanel - BonePanel's old pose branch is no longer mounted). BE state: mkTab, dragKind, ikChain (4), ikStretch, ikKeep, locks.
   - Pose tab: FK / IK; Drag = Turn / Move / Stretch (bonePoseTool: Alt / Shift still switch for one drag); bone tree (.mk-bone: click =
@@ -2499,10 +2504,10 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   pen capture on a bending part in CPU-bend mode (it would capture the bent outline), Draw adoption.
 - Next (owner's order): Ben's setup round - generate, pose check, fix every red cell, before / after sheets.
 
-### MP-1 MOTION PILOT 2026-12-17 (owner: "Build MP-1", mockup tests/browser/mockups-mp1.html; plan TOONER2_FEATURE_PLAN.md E1, E2, E4 part, E5 flock, E7 part)
+### MP-1 MOTION PILOT 2026-12-17 (owner: "Build MP-1", mockup docs/mockups/mockups-mp1.html; plan TOONER2_FEATURE_PLAN.md E1, E2, E4 part, E5 flock, E7 part)
 - Owner feedback in the same session (IMPORTANT for every next step): the character / face / motion work is not organised - too many
   loose icons and windows, doubles in both modes, against the 28 Nov instruction (Blender-like: main feature icon + its children, one panel,
-  hide on deselect). ORG-1 mockup made and pushed (tests/browser/mockups-org1.html: Character = build: Build / Bones / Angles / Face
+  hide on deselect). ORG-1 mockup made and pushed (docs/mockups/mockups-org1.html: Character = build: Build / Bones / Angles / Face
   setup / Springs; Animate = move: Pose / Motion / Face / Deform / Stage; one docked panel; the map of every feature). The owner: "it's a
   lot of mess ... can't fix it in 1 or 2 builds, I will come back to it later" -> do NOT start ORG-1 until asked. New features meanwhile:
   no extra loose windows; check each one by CLICKING in the app (real mouse / keys) before sending a build, with pictures.
@@ -2560,7 +2565,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   WHAT I DID WRONG: MP-1's Rotate ("follow direction"), Scale ("by speed"), Turn (body through the front), one-take-clip result and
   8 templates were my own; the first MP-2 mockup's "Mouse drives" rows, "Click actions" table, head look-at / hand reach and path
   scrub are NOT in CTA (CTA does all of that through the Blend Motion clip + 2 triggers, and paths through Convert to Path).
-  NEW MOCKUP tests/browser/mockups-mp2.html (replaces the first; own drawing only): sheet 1 = the panel control for control with
+  NEW MOCKUP docs/mockups/mockups-mp2.html (replaces the first; own drawing only): sheet 1 = the panel control for control with
   CHANGED / NEW badges, sheet 2 = record result, Convert to Path, Puppet Profiles, samples, what is taken out, sheet 3 = the table to
   tick + build order (1 Transform / Face / Wave, 2 keys + Puppet Clip + Flock rest, 3 Blend Motion kinds, 4 Convert to Path,
   5 Profiles + examples + guide, 6 click every control, ONE final build). Old MP-1 takes must keep playing.
@@ -2601,7 +2606,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   "Electron suite" = tooner-studio (the old app; Tooner 2 is Tauri) - not touched, not run. One run of clickC logged a React duplicate
   key warning from the Timeline; not seen again in 2 more runs - not found.
 
-### E6 SCENERY BY THE MOUSE 2026-12-19 (owner: "Start E6 mockup" -> mockup tests/browser/mockups-e6.html -> "Build E6")
+### E6 SCENERY BY THE MOUSE 2026-12-19 (owner: "Start E6 mockup" -> mockup docs/mockups/mockups-e6.html -> "Build E6")
 - Motion Pilot window: a 🎭 Object | 🌿 Scene switch at the top (no new window). 🌿 Scene = Wind / Shake / Light / Sky / Physics
   sections that add up, Rain · Ripples greyed (need F1 / F2), Scene Profile list + 💾 (preset kind "scenepilot") + 📚 tiles; same
   footer, Space starts / stops, Esc cancels, one undo step. Cartoon Animator has NO scenery mode: this is Tooner's own (owner's brief).
@@ -2653,7 +2658,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   Environment "Time of day" goes back to Random when the tab is left; a "Motion Pilot" tool tooltip shows ~2 s over the canvas.
 
 ### MAX AND MIA BUILT (owner 2026-12-19 "Build Max and Mia") - Ready-made tiles Max / Mia
-- Files: tests/browser/mockchars/gen.py (`python3 -I gen.py src/data/chars app` = the app's data, ~4 s) -> src/data/chars/max.json,
+- Files: docs/mockups/mockchars/gen.py (`python3 -I gen.py src/data/chars app` = the app's data, ~4 s) -> src/data/chars/max.json,
   mia.json (per view 0 / 45 / 90 / 135 / 180: every part's colour shapes, part order, joints; the head's shell + hair per angle; each
   face feature drawn once from the front + its box at every angle). src/modes/baseChars.ts = addBaseChar(scene, data, x, y) builds the
   rig; modes/character.tsx addBaseChar("max" | "mia") + the two tiles; guide ch-char; tests/unit/baseChars.test.ts (12 tests).
@@ -2737,7 +2742,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - MY FAULTS (say them first next time): built too fast, checked with my own scripts on my own demo scenes, matched CTA's control names
   not its quality, sent results I had not watched. RULE FROM NOW: no new features until the character pipeline is solid; every result
   is watched in the app (video) on real files before it is sent; Ben's bad poses were MY rigging, not his art - do not blame the art.
-- Mockup: tests/browser/mockchars/new-base-characters.png (gen.py = the generator, sheet.cjs = the sheet). Max and Mia: each ONE 3D
+- Mockup: docs/mockups/mockchars/new-base-characters.png (gen.py = the generator, sheet.cjs = the sheet). Max and Mia: each ONE 3D
   model (lofts of ellipsoids per part: head, body, arm / hand / leg / foot L+R, Mia + hair_back), drawn from 0 / 45 / 90 / 135 / 180
   by a z-buffer per part with a colour-region id per pixel (the face is painted on the head surface: eyes, brows, lashes, mouth, blush)
   and traced to smooth vector paths = the 5 view slots' art, all matching; the joints are projected from the same model = exact bones
@@ -2765,7 +2770,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   tripod and stops at 72; 96 frames) + bones/springs on the vest (Slow, bounce 70, speed 22, limit 20) and each arm (forearm + hand,
   Slow, bounce 60, speed 20, limit 70). Video = the same shot without / with springs side by side, normal + half speed.
 
-### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup tests/browser/mockups-mp2.html; ONE build)
+### MP-2 MOTION PILOT = CARTOON ANIMATOR'S 2026-12-18 (owner: "Build MP-2"; mockup docs/mockups/mockups-mp2.html; ONE build)
 - core/pilot.ts REWRITTEN (PilotOpts v2, upOpts / upSet open MP-1 settings): Transform = move + mx / my / mz STRENGTHS, mzAx (mouse
   direction X / -X / Y / -Y, CTA: Y = up), space world / local; rot + rr + rAx (R 1 = 60 deg per frame height); scale + sw / sh + axes
   + uni (W 1 = x2 per frame height); faceOn + face flip / turn + fwd (0 up, 90 right...) + smooth. Wave = wm (wx / wy / wz from..to,
@@ -2832,7 +2837,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Tests: faceClips (+1), spriteEls (+1), new importArt.test.ts; head360 / head360b / angle360 / fbHuman pass (41 tests). The Angle Creator
   speed, the head pictures, the link, the dummies checked in the app (headless). Not tested: the fixes on the owner's PC.
 
-### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup tests/browser/mockups-3db.html)
+### 3D-B 2026-12-17: 3D motion on free-bone characters + 3D Motion dummies (owner: "Start 3D-B, show me the mockup first" -> "Build 3D-B"; mockup docs/mockups/mockups-3db.html)
 - 3D-B = the plan's unbuilt CTA Stage A items 5 (End Effectors, map to the 3D skeleton, Custom Rig GUI, 3D motion on free-bone / G3
   characters) and 2 (3D Motion dummies).
 - core/fbHuman.ts: 16 slots (HSLOTS: hips chest neck head, ua/fa/ha L/R, th/sh/ft L/R). humanBones(s, charId): layer name -> kind +
@@ -2866,7 +2871,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Known limits: a free-bone character is one flat drawing (from the side / back only the bones move); no bone hands on free bones;
   a front walk mostly steps in place (true to the projection).
 
-### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup tests/browser/mockups-3d9.html, built in its order)
+### 3D-9 2026-12-17: Save + retarget, multi-angle, 3D View, FBX import (owner: "Start 3D-9, show me the mockup first" -> "Build 3D-9"; mockup docs/mockups/mockups-3d9.html, built in its order)
 - ★ My 3D motions (core/myMotions.ts): a clip -> a preset of the new kind "m3" (User Created, a JSON file per motion; Export / Import as
   other presets). Saved = the clip collected alone (fixes, trims, loops, speed, joins baked in: myMotionOf in ui/motionClipUI.tsx runs
   collectMClips on a copy) and written WITHOUT the character's ids: a bone = "@<slot>" (3D-L boneMap) or "#<bone name>", a part =
@@ -2907,7 +2912,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   the kid, Multi-angle copies -> Ben -45° / Ben 45°, FBX file -> 40 finger props on Ben (example 32), 3D View drag moves Ground Z.
   Not tested: a real Mixamo / ActorCore / Unreal FBX file (built test files only), the desktop app's preset folder, the wheel in the 3D View.
 
-### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup tests/browser/mockups-3da-finish.html -> "Build 3D-A finish")
+### 3D-A finish round 2026-12-16 (owner: "Start 3D-A 360 Angle Creator, show me the mockup first" - 3D-A was already built on 12-14; MY MISS: I asked the owner to choose instead of carrying on with what was left of it - owner: "aren't you making all the features I send you from cartoon animator?" -> I follow the plan and only ask what is really theirs; mockup docs/mockups/mockups-3da-finish.html -> "Build 3D-A finish")
 - Pose check today (7 poses x 5 views): open problems left were Arms up 90 (arm over the face) and Sit 180 (white gaps at the thigh tops);
   #11 walk contact 135, #13 arms up 135 / 180 and the Sit 135 far elbow already looked right.
 - Rule (core/rig.ts raisedArms, after layer360, before the 360 head order and the 3D-8 layer keys): views 40..140 (mirrored the same),
@@ -2922,7 +2927,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   (the Weight-0.25 point switching in) - known, left as is.
 - Tests: angle360 (14, one new). Not tested: in the app by hand.
 
-### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup tests/browser/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
+### 3D-5 2026-12-16: Bone hands - 22-bone hands with finger keys (owner: "Start 3D-5 Bone hands, show me the mockup first" -> "ok build 3D-5 as shown"; mockup docs/mockups/mockups-3d5-bonehands.html; the 4 questions not answered -> my proposals: Ben keeps sprite hands by default (bone hand = a switch per hand), the hand look as shown, one type per hand (no key switching), one ✋ Fingers row per hand)
 - Model: rig.bh[part] = { size?, col?: [skin, crease, cuff] } marks a bone hand; rig.fc["<part>.<k>"] = finger curls 0..100 for k in
   thumb / index / middle / ring / pinky / spread / tu (thumb raised: thumbs up; set by the gesture only). Props "rig.fc.<part>.<k>" are
   ordinary BLENDING keys (rigKeyProps lists them for bone hands). Hands Facing (rig.hf) gains 6 = Front, 7 = Front Flip (HF_NAMES; hfFace /
@@ -2960,7 +2965,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
   custom finger art; no bone feet; the
   54 library hands keyed on a bone hand are not mapped to gestures (only drawings with a name like Fist / Point).
 
-### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup tests/browser/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
+### 3D-8 2026-12-15: Layer Editor - layer keys on rigged characters (owner: "Start 3D-8 Layer Editor, show me the mockup first" -> "ok build 3D-8 as shown"; mockup docs/mockups/mockups-3d8-layers.html; questions not answered -> my proposals: Alt+L, Move the whole limb on)
 - Model: rig.lay = the layer keys' value, a hold key "rig.lay" (anim.ts getProp / setProp + holdProp): entries "ids+ids|op" joined by ";"
   (op top / bottom / above=<part> / below=<part>; the ids move together keeping their own order). rig.ts parseLay / fmtLay / applyLay;
   applied LAST in applyRigs (after the view order, depthOrder, layer360, the 360 head order). The order before the layer keys is kept on
@@ -2979,7 +2984,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Honest note kept from the mockup: at 45 deg the auto order already draws arms crossing the body right; layer keys are for what auto
   cannot know (front / behind in a 2D pose) and wrong cases in scenes. Not done: per-view layer keys.
 
-### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup tests/browser/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
+### 3D-7 2026-12-15: Sprite Editor + Hand tab + Hand Pose Editor for sprite hands (owner: "Start 3D-7 Sprite Editor, show me the mockup first" -> "ok build 3D-7 as shown"; mockup docs/mockups/mockups-3d7-sprites.html; the 3 questions not answered -> my proposals: Alt+S / Alt+H, Auto Hand Flip on, my gesture sorting)
 - Model: a hand / foot's "elements" = its point-only drawings named by element (Ben's sheet shapes <part>_sheet_<tag>_<i>, or extra.el
   made in the editor; sprites.elOfShape / elTag) + the part's sprite list (library / SVG / own; new ref kind { sheet: name } = one of its
   element drawings). A sprite key = the existing hold key rig.p.<part> (0 = Auto = the 360 Angle Creator's table, n = list entry n).
@@ -3006,7 +3011,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Not done / known: Auto Hand Flip is a rule (no wrist twist in our motion data / BVH directions); library hands are another style;
   Edit drawing only in Character mode; picture sequences per element (CTA 5.3) not done; bone hands = 3D-5.
 
-### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup tests/browser/mockups-3d6-motionkey.html)
+### 3D-6 2026-12-15: 2D Motion Key Editor for rigged characters (owner: "Start 3D-6 Motion Key Editor, show me the mockup first" -> "ok build 3D-6 as shown"; mockup docs/mockups/mockups-3d6-motionkey.html)
 - CTA's 2D Motion Key Editor for Ben-type rigs (the older P6 "Motion Key Editor (P)" in ui/motionKey.tsx is for Bone Editor bones; unchanged).
 - Core (core/rig.ts): locks = pins made keyable. Pin {x, y, z?, r?} in character space (r = the end bone's angle); rig.pins = active
   locks, rig.pinv = their keyed points. Props: "rig.lock" (string, hold key: sorted lock ids), "rig.pin.<end>.x/y/z/r", "rig.mx./rig.my."
@@ -3032,7 +3037,7 @@ OWNER ROUND 2026-12-10 (two videos + CTA pages "Smoothing with Subdivisions" / "
 - Not done / known: no browser test file; tiptoe is a drag (eeRot), not in example 29; locks are per character space (moving the whole
   character carries them).
 
-### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup tests/browser/mockups-3d4-clips.html)
+### 3D-4 2026-12-15: Motion clips (owner: "Start 3D-4 Motion clips, show me the mockup first" -> "ok build 3D-4 as shown"; mockup docs/mockups/mockups-3d4-clips.html)
 - CTA's motion clip track for 3D motions. Apply to Timeline (Import 3D Motion) now puts down ONE clip (anim.mclips) instead of keys + a
   band; nothing is written to the bone tracks.
 - Core: core/motionClips.ts (model + live playback, imported by anim.ts) and core/motionClipOps.ts (edits that need posing).
@@ -3768,9 +3773,9 @@ CHARACTER SYSTEM (Cartoon Animator workflow) MOCKUP 2026-12-23 (owner: "Show me 
   base from a reference sheet; 360 Creator for parts; morph sliders; Composer; the other bases + Save / Open. Waiting for the OK.
 
 CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + first base from a reference sheet.
-  - The base format ALREADY EXISTED (Max / Mia, modes/baseChars.ts + tests/browser/mockchars/gen.py: one 3D model -> every view rendered
+  - The base format ALREADY EXISTED (Max / Mia, modes/baseChars.ts + docs/mockups/mockchars/gen.py: one 3D model -> every view rendered
     and traced with the same points per region -> src/data/chars/<id>.json -> a rigged biped with a 360 head). Step 1 uses it.
-  - New base "Tall man" (id tall): tests/browser/mockchars/gen_tall.py, measured from the owner's family sheet (the tall bearded man; the
+  - New base "Tall man" (id tall): docs/mockups/mockchars/gen_tall.py, measured from the owner's family sheet (the tall bearded man; the
     sheet is third-party: only numbers are used, it is NOT in the repo): 567 px soles..hair = model 0..177; per-row outline centres read by
     script (legs 14 px flaring to 17, cuffs 25 px at y 542-563, torso x 425-479, sleeves with rolled cuffs at y 305-320, hands wrist y 372 ..
     tips y 442). Front overlay on the reference matches the body. Max's head scaled (sx 1.12, sy 1.5) for the 360 head + face features;
@@ -3902,6 +3907,107 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - STATUS: mockup sent for approval. The generator draws front to 3/4; still to do after his OK: side, 3/4 back and back views, the panels in both windows, the rig, the style's 360 extras, guide entries.
 
 
+## 2026-12-24 (evening) Dexter style: the head construction starts over; other phases run in their own sessions
+- Owner compared ten generated portraits with his 25-portrait sheet: none match. Cause = construction, not sliders: round doll eyes on a mask facing front. `core/faceCreator/dexArt.ts` (heads, hair, sliders, FFD cage) still draws those; its FACE is rejected.
+- The sheet's construction, measured on its cells (640 x 860 each): head = half the picture, leans a little; features sit high and to the front; eyes = thin almonds with a straight slanted lid and pointed corners, no eyelid ball; man's nose = one line from the brow to a point in front + a short underside, no outline on the far side; cheek bump, step at the mouth, long EMPTY chin block, flat bottom; the jaw's back line fades out before the ear and has no line against the neck (only shadow); neck as wide as half the head, straight down from the back of the head. Women: round forehead and cheek, short pointed chin set to the front, nose = a small shadow without a line, thick lips in a skin-near colour, neck a quarter of the head, shoulders narrower than the head. Hair = one slab with a straight cut top and uneven clumps; thin dark-brown lines; light from the upper left, shadow only right / below.
+- `docs/prototypes/dexter/` (`node page.cjs m2 w1` in that folder -> page.png): m2 = the man drawn that way, sent to the owner for his verdict; w1 = the woman, NOT good enough yet. After his OK: more heads this way, then their points become the sliders.
+- Body stance in `core/bodyCreator/dexBody.ts` (front, feet splayed, shoulder and arm one line) is new and not shown to the owner yet.
+- Owner: go on with the other Tooner 2 phases in separate sessions. Started from this branch, each on its own branch, mockup first: `claude/tooner2-vfx` (F1 particles), `claude/tooner2-camera` (Camera mode), `claude/tooner2-webcam-face` (D3b). They get merged here after his OK. Queue after them: F2 ripples, F3 fire, F4 impact FX, H1 AI views, C4 acting track, C8 creature pack.
+- Owner: "why are your shapes not properly smooth and sharp when needed". Cause: outlines were straight pieces with rounded-off corners (`rp`), so curves had flat spots and bumps and points were blunt. Rule from now on: outlines = points marked smooth or sharp, `cv` in `docs/prototypes/dexter/curve.cjs` (Hobby's spline between the sharp points), mitred line ends, ink lines with smooth sides. `m3.cjs` = the man redrawn with it. NOT DONE: `dexArt.ts` and `dexBody.ts` still use `rp`; move them to `cv` when the style is built into the app.
+- Owner on the redrawn man: "this one a bit better, create the builder on html ... so I can test it first". Built: `docs/prototypes/dexter/face-builder.html` (one file, no libraries). Every part = points with a softness (0 sharp, 1 smooth, up to 2 rounder; `handles()` blends the split and the smooth Hobby solutions so it goes continuously). Tools: Move, Curvature (press on an outline and drag = new point), Smooth / Sharp (click = switch, drag = how much), Points + handles, Smooth brush (Shift = sharpen), Pen, FFD cage (2-8 points each way, whole head / everything / one part, passes through its points, Apply writes it into the points). Panel: Smooth bumps, Soften corners, Fewer / More points, 41 feature sliders, 6 face shapes + 4 each of eyes, brows, noses, mouths, colours, flat / 3D. Undo, hold to see before, Save / Open (.json), SVG, PNG. Point order: sliders -> cages -> lean; drags are solved backwards through all three.
+- Checked in Chromium with real mouse actions on every tool, 449 random actions (no errors, no broken shapes). NOT DONE: women, more hair, bodies, other views, not in the app. Next: the owner tests it; what he saves (my-face.json) can become presets.
+
+## 2026-12-24 (night) Dexter Character Builder v2 (HTML test tool): women, hair layers, bodies, fills, shades
+- Owner asked: women, more hair, bodies; FFD on the picked part only and on every part; gradient + free gradient on all parts; shades by sliders (as separate parts) or own shapes with masks, on every part; NO body in the face page, an option "create / attach body" opens a body creator where the style is picked and has its own sliders; eyes as iris only or whole, with all the features of Tooner 2's eyes; bevel / sharp points for brows and lips; hair in 3 layers (2 by default, the 3rd = styling, opened by the user).
+- Built: `docs/prototypes/dexter/builder/` (core.js curves + line with ends, data-face.js drawings, data-body.js body spaces + clothes, draw.js maps + painting, app.js page) -> `node build.cjs` -> `docs/prototypes/dexter/character-builder.html`.
+- One system for every part: points -> sliders (`mapOf`) -> its own cage (`S.cage[id]`) -> lean; drags are solved backwards (`solve`). Body parts store points in limb space (along / across), so sliders and clothes lengths reshape them and edits stay. Fill: flat / linear / radial / free (`field`, a small colour field image). Shades = parts with `mask` + `of` (kind edge = follows the outline by angle and width; kind shape = drawn). Eyes: `E0` per eye (F far, N near), iris is its own part. Hair: `HB` / `HF` / `HS`, locks = a line with a width (tip pointed / round / blunt / bevel / split / curl, wave).
+- Content: 13 characters (6 men, 7 women), 12 face shapes, 16 fronts, 13 backs, 9 styling pieces, 12 mouths, 8 noses, 9 brows, 8 eyes + 4 eye types; body: 12 types, 8 tops, 4 bottoms, 5 shoes, 5 poses, 4 hands, 12 outfits; random face / body from these drawings only.
+- Checked in Chromium: cage by mouse, 3 gradients and 8 shades on every visible part of 2 faces and 2 bodies; 960 clothes combinations; 1848 eye / feature / hair / random states; body sliders at both ends; save / open (also files of the first face builder); 812 random actions: no errors.
+- NOT DONE: front view + 3/4 face only (no side / back), no rig, not in the Tooner app; only the Dexter style (the style picker has one style; the owner sends the next); Tooner 2's old "classic" lash system left out.
+
+## 2026-12-24 (late) Dexter Character Builder v3 (HTML test tool): blending, 360, hands and feet
+- Owner asked: side + back views with the 360 creator we have; blend settings per part ("select parts and set the SDF", optional, not automatic); hands and feet by a drawing box or a sheet slider like the Blender addon, with morphing and other change styles. New files in `docs/prototypes/dexter/builder/`: `blend.js` + `ui-blend.js`, `views.js` + `ui-view.js`, `sheets.js` + `ui-sheet.js`; build with `node build.cjs`.
+- **Blending** (`blend.js`): signed-distance grid + smooth minimum per group (`S.blend`: r = reach, s = smoothness, keep, grow, mix, inner, touch, m per part, on). Where nothing melts the parts' own exact outline is kept. `cornerK`: a crossing where the lines run straight on (wrist) gets no filling, only real inner corners do. Parts never join by themselves unless the user turns that on.
+- **360** (`views.js`): key angles 0 / 45 / 90 / 135 / 180, the other side is the mirror; `S.va` body, `S.ha` head, `S.fol` head follows. Edits at an angle: `q.v[angle]`, `p.mk[angle]`, `p.vh`, `p.oz`, cage `id@angle`. Turn animations = the list of `core/turnAnims.ts`.
+- **Hands and feet** (`sheets.js`): a sheet = list of drawings, each finger values (`q`), a foot pose (`f`: ang at the ankle, toe at the ball; the leg gets shorter so the toes stay on the ground), own shapes (`sh`) or a picture (`img`). Slider `B.pp[handL..]`; ways to change: morph, switch, crossfade, squash, flip, pop. `matchMorph` pairs two different outlines finger to finger. Drawing box = `S.mode 'box'`. Own sheets: SVG (one group = one drawing) or a picture in a grid. Closed shoes hide the foot under them.
+- Points: `movePt` always lands under the mouse; `localHandles` keeps the curve next to a moved point as it was.
+- Tests: `builder/tests/*.cjs` (Playwright, run one with node; `ct.cjs 0..5` = all parts and controls, 3 at a time; `mk2` random actions; `ptt` drags every point; `spike.cjs m|f` outline spikes; `uh` hands / feet / box / sheets; `uv` 360; `sv` save and open; `mc` morph steps).
+- NOT DONE: no rig, not in the Tooner app yet; not tried in Firefox by us; other styles come later.
+
+## 2026-12-24 (night) Dexter style inside Tooner 2 (owner: "first bring that into tooner ... the 360 head turn tooner had is working much better but i need to check first")
+- Where: Character › Characters › 🎭 Dexter style (`src/ui/dexterWindow.tsx`): the builder page (`docs/prototypes/dexter/character-builder.html`, loaded with `?raw` into an iframe). It talks through `window.__tn` (`get()` = the hand-over data + the builder's file, `set(file)`; in builder/boot.js). ✔ Put into Tooner / ✔ Change this character (place, pose, keys, turn stay) / ➕ Add as new. The builder's file stays on the character in `extra.dexter`.
+- After a change in `builder/*.js` run `node build.cjs` there: the app uses the built HTML.
+- Hand-over: `builder/export.js` `tnExport(S)`: plain shapes at 0 / 45 / 90 / 135 / 180 turned to the right, joints, groups that show one outline, side-shade colours, the 14 hands, 12 speech mouths. Converter: `src/core/dexter/toRig.ts` (`addDexChar`, `applyDexChar`, `dexOf`, `dexTurn` / `setDexTurn`).
+- How the head turns: face, skull, ears and hair run point by point between the angles (each has a drawing at EVERY angle; where the builder shows none it lies hidden behind the face or hair, `hidden()`), eyes / brows / nose / mouth turn on Tooner's 360 ball (a "Head ball" mask shape = the head without hair, sets the ball's size). Outlines are the shape's own outline drawn behind its whole group (`rounds`), never a drawing of their own. Turn card: Head turn = Tooner 360 / Drawing to drawing; Head looks = left / front / right (`rig.hl`).
+- Engine, new or fixed (all characters): `extra.seen` = shown only near these angles; `rig.hl`; a bend from an expression is no longer taken for a hand edit at an exact angle (it used to be saved as the drawing); edits on a head turned left go back the right way round, also after a file was opened; hidden pieces no longer count in a feature's box; exactly half way between two angles = still the angle before (drawings and layer order agree).
+- Renderer: `src/render/gpuSoft.ts` draws gradients, blur, clip masks and the soft inner shade on the graphics card in the same frame (before: background workers, so fills were missing while a shaded character moved). Against the CPU path ~0.1 % of the pixels differ visibly (edges). A shape's shade no longer stands in for the shape. Switch off for a check: localStorage `t2.gpuRaster` = "off". Thin lines and small shapes are drawn twice as big and averaged (4 samples made lines under a pixel dotted). The one-pixel copy at the end of `sheet()` must stay: without it whole sheets came out empty when several canvases drew at once.
+- Known, not done: hips have a faint band where trousers start; a small skin patch at the far shoulder of V-neck tops between 50 and 85 degrees (the builder has skin there at 90); front lock of long hair has a small step at 90; blink squashes the eye (no lid of its own yet). Library Walk and Run looked at from the side and 3/4: fine. Speed on a real graphics card, the Windows app and video export not checked.
+- Test: `tests/unit/dexterRig.test.ts` (runs the builder's own code in node).
+
+## 2026-12-25 One character system, one 360 maker, faster start
+- Owner: "the current 360 version is not good and have so many issues. and app has loading issues, fix the loading issues and use the better 360 view maker with simple to 360 grid view generator and it needs to work perfectl" + "REMOVE ALL THE PREVIOUS UNUSED SYSTEM ... LEFT ONLY NEW ONE".
+- **Removed from the app** (in git before 5723a0f): slider body creator (`core/bodyCreator`, `ui/bodyStudio`), Composer / Cartoon Animator mode (`ui/composerWindow`; `core/composer.ts` now only puts a Face Creator face on a character), classic slider window (`ui/characterCreator*`), 360 Head Creator + 360 Angle Creator windows (`ui/head360.tsx`, `ui/angle360.tsx`), the old face rig UI (Face types, drawing sets, Build), old Max / Mia (`modes/baseChars.ts`), Ben (`benSetup`, `layeredCharacter`), their examples and guides. Engines stay where old projects need them to draw (`core/angle360.ts`, `core/face.ts`, `core/head360.ts`). Fixtures for tests: `tests/fixtures/` (charExamples, baseChars, quickFace, benSetup, angle360Edit...).
+- **Create step**: ＋ New character (builder), Style row (one style now), ✎ Change this character, Rig your own art, Ready-made = the builder's 13 people (`ui/dexReady.ts` runs the builder out of sight; pictures `data/dexReady.json` from `scripts/dex-ready-pics.cjs`), stick person, grey stick dummies, ★ Save to My characters. Face / Body steps of a builder character open the builder.
+- **🔄 360 Turn** (step 4, Turn card; `ui/turnWindow.tsx`): the Face Creator's maker (`ui/faceTurnUI.ts` `mountTurn(root, {src})`) on any character with a layered head. `src` = `rigSource`: draws with an own Renderer. Your changes = `rig.h360.fix` (TurnFix: by layer NAME, moves in head widths, on their own layout), on top of the drawn / generated turn, kept by `applyDexChar`. `core/turnRig.ts`: headSets (names), readyTurn, setFix, withWas (an order change remembers the order before it, so only the moved part moves: `fixOrder`), regrid, setPitch, headAt. Keys G / R / S (X / Y, Shift), arrows, Page Up / Down, H. Record writes rig.hx / rig.hy keys. Guide `ch-turn360`. The builder's own 360 tab is hidden inside Tooner.
+- **The turn itself** (builder `turn2.js`, `views.js`; `toRig.ts`): the head has its own drawings for both sides (`viewsL`, `noMirror`, `rig.h360.two`); in a body turned left (drawn mirrored) the head part is put on the right way round and body colour runs are turned (`extra.lm`), so face, parting and light never flip. Late order changes, spans and fades hide every switch. Jump meter (how much one step changes against its neighbours): was up to x27 at the front, now heads max x1.8, bodies max x1.8 on all 13 people.
+- **Loading**: start picture in `index.html` (says the reason if the app cannot start), dark Tauri window, "Loading…" in a mode's panel; the builder window no longer makes a full export when it opens or closes (`__tn.state()`), small pictures are drawn after the page works; toRig reads each path once and applies the rig once; hair lines have 4 points per curve for Tooner (`brushLine`, `curSt.tn`): a character is ~2.7 MB instead of ~5.6 MB. Production build, normal / 6x slowed CPU: first picture 0.1 / 1.4 s (was 1.1 / 2+ s white), builder ready 0.3 / 1.3 s (was 0.9 / 6.9 s).
+- Checked with real clicks (scratch scripts, headless Chromium): 29 checks of the 360 window, the whole flow (new - 360 fix - change hair - fix kept), Face Creator face on the stick person. NOT checked: on Windows, with a real graphics card, a body 360 editor per part (body turn is drawn; per-angle part moves only in the Body step).
+
+## 2026-12-25 (later) Cartoon Animator mode back; a builder character never opens the Character Editor
+- Owner: "why have you removed the Cartoon animator version that we plan to build next after this one separate model?" + a screenshot of the Character Editor's "360 views" step open on Max (a builder character), a mess of green outlines.
+- Back from git (06e5fc8), as it was: `ui/composerWindow.tsx` (title "🧩 Cartoon Animator mode", the Slider-mode switch in its header is gone), `ui/myPartStore.ts`, `core/composer.ts` (whole), `modes/baseChars.ts` + `data/chars/*.json` (the two drawn base bodies its parts come from), guide `ch-composer`, its styles, `tests/unit/composer.test.ts`. Its mouths are now read from `data/lipMouths.json` (baked from the old file; same characters, checked shape by shape), so the layered character stays in `tests/fixtures` only.
+- Create card: 🧩 Cartoon Animator mode button under the builder's. Its characters have Face Creator faces, so 🔄 360 Turn works on them.
+- Builder characters: `setEditorGuard` (ui/charEditor.tsx) - a double-click or any "Character Editor" button opens the builder instead; the Character Editor button, "Its views…" and "Bone setup" are not shown for them. The Character Editor (with its "360 views" step) is unchanged for your own art: ASK the owner before touching it.
+- Builder ✕: asks only after a real change (`__tn.changed()`, the builder's own undo history).
+
+## 2026-12-25 (evening) 360 Turn window drew broken pictures while the head moved; Face Creator slider keys
+- Owner (video of the 360 Turn window on Max, Preview): big shapes (hair, face, neck) blurry, jagged or missing while the head moved; "face creator 360 is also not working correctly"; "app is loading like a hell with even just a charactor".
+- Cause (reproduced here: window 1824 x 1080, Preview, mouse moving): a turning builder head needs ~90 new pictures every frame (8.6 MP at that size). The atlas (8 pages) kept the last two frames' pages, and packed in scene order (one frame took 6 pages for 2 pages of content). About 30 % of the shapes found no room, went to the CPU workers and were drawn from a stand-in (a card's small picture of another pose) or not at all. The workers then rasterised stale poses all the time (the "loading").
+- Fix (render/renderer.ts, the GPU step): (1) `evictFree(live)`: a page nothing in THIS frame draws from may go at once; (2) a frame's new pictures are sorted tall-first and old pages are dropped before packing; (3) if a frame's pictures still do not fit, ALL of them are made a little smaller (x0.8, x0.64 ...) and kept, never a stand-in; (4) a shape over 1000 px is drawn smaller on the GPU in the same frame, the sharp one follows from the workers when it rests; (5) the same picture asked twice in a frame is made once. Same test after: 0 shapes without room, 0 holes. Engine pictures (51) unchanged.
+- Face Creator 360: its data and pictures were unchanged from before (22 steps compared with commit 06e5fc8). The one thing broken: arrow keys on a focused slider nudged the picked part. Now a slider or list with focus keeps its arrow / Page keys (ui/faceTurnUI.ts `key`).
+- MY MISS: I read the black dot eyes in the owner's video as a drawing fault. They are the builder's own setting (Eyes > Show > Dot). Check the builder's options before calling a look a fault.
+- Not known: how it runs on the owner's graphics card (only software GL here). JS time per step with one builder character (dev build): head turn 21 ms, body turn 29 ms, drag 20 ms; adding a ready-made person ~0.8 s.
+
+## 2026-12-25 (night) Overnight run: body 360, organized Character mode, clean-up, tests (owner asleep: "do not ask me anything ... work like a smart AI")
+- Owner: "it's still full of errors, make it light weight, make 360 degree face view of characters, make 360 turn view for body and test the whole app and clean all the clutter ... when done with it start working on cartoon animator model for animation with exactly [how] they are working, do your research"; then: "organize the app, make the features properly with each section places"; "find some more ways if SDF is causing any issue and replace it with good one, same for all the features".
+- **🔄 360 Turn has two tabs: 🙂 Head and 🧍 Body** (`ui/turnWindow.tsx`; one UI `ui/faceTurnUI.ts` with a `src` object: `fcSource` (Face Creator), `rigSource` (a character's head), `bodySource` (its body)). Body: 8 turns on the pad (`core/turnBody.ts`). A move / turn / size belongs to the part's BONE (`rig.bfix.vt["turn:0"][boneId]`); what hangs on the bone follows and stays on its joint, a size is not passed on (`bodyMats`); hide and order are per part NAME (`bfix.hide`, `bfix.order[slot]`). A change belongs to its angle: unset angles are "as drawn", Catmull-Rom round the 8 turns (`boneOffset`). Mirror = to the twin bone on the mirror turn. `applyDexChar` keeps `rig.bfix`. `views.ts` VOff got `sy` (height on its own). Guide `ch-body360`. Tests: `tests/unit/turnBody.test.ts`, `tests/browser/x3turnbody.cjs`.
+- **Character mode organized**: ① Create = the picked character's card on top, always open (✎ Change, Size, Opacity, ★ Save, Remove skeleton), then "Characters" (＋ New, 🧩 Cartoon Animator mode, own art, ready-made, My characters), Props in hands, Examples. ④ 360 Turn has its own panel (`TurnCards`: Head 360 / Body 360, the turn on the canvas, Head looks, Turn animations) - these were in Create and Rig. ⑤ Rig = 2D pose cards, ⑥ 3D Motion = 3D motions + 3D stage (the second "Animation 2D / 3D" switch is gone; `usePoseTab` follows the step). Body: cards "Parts" and "This part". A character added to a canvas that holds only characters gets the view (`viewOnChars`); View › Fit the frame (Home) / Fit the selection (Shift+Home, `fitNodes`).
+- **Clean-up** (nothing of the app's features removed; Cartoon Animator mode and the Character Editor stay): `docs/prototypes/` now holds only the Dexter builder (anatomy, body3d, bodyGenerator, characterCreator, charSystem, clothesEditor and the old dexter/*.cjs experiments are gone: in git before 41c6c27); 58 functions / constants nothing called (knip + tsc, `scratch prune.py`); mockups moved to `docs/mockups/`; `p6motion-out` (test output) out.
+- **Browser tests**: the old suite had rotted (23 of 135 scripts still ran; the rest wait for screens that were changed phases ago, e.g. `.ced-stick`, `R = Rectangle`). Those 114 are in `tests/browser/stale/` (not run, README there). Current ones: `x1smoke` (every tool of every mode picked and dragged, every fold, undo: fails on any page / console error), `x2turnhead` (29 checks), `x3turnbody` (20), `x4ctamode`, `x5flow`; `bash tests/browser/run.sh` runs all against a dev server. NOTE for scripts: use `window.__t2.useApp`, not `import('/src/ui/store.ts')` (after a hot reload that import is a second, empty store).
+- **Lighter**: the guide texts (270 KB) load after the app shows (`loadGuides` in `ui/guideView.tsx`); main bundle 2.76 -> 2.51 MB. Measured (production build, this server): app usable ~1.1 s, idle = 0 frames drawn and ~1 ms of script a second, mouse move ~1 ms.
+- Renderer (earlier the same day): `evictFree`, tall-first packing, "all a little smaller" when a frame's pictures do not fit - see the section above.
+- Checked: unit suite 751 pass (run it alone: with browser tests beside it vitest's worker times out on `editGrid`); the 5 new browser tests pass; smoke = 85 tool / fold actions, 0 errors.
+- **Cartoon Animator, animation side - research** (official manual 5.33, saved in the session only; key facts): body animation = Motion clips + per-bone "motion layer" keys that are OFFSETS on top of the clip until a Reset key; Remove Motion makes a part absolute; Sample / Flatten convert clip <-> keys. Track tree of a G3 character: Collect Clip, Transform, Flip, Visible, Link, Opacity, Motion (Layer, Body Transform with <Bone>_T tracks, Body Sprite with <Part>_S tracks, Flip Hip), Face (Voice Clip: Voice + Lips; Facial Clip: Head, Face, Eye; Face Motion for sprite heads), Spring, FFD, Path. Sprite / Layer track keys beat the clip, a Release key hands back. Clip ops: Break Ctrl+B, Loop and Speed by dragging the right edge, a blend-in area at the clip's start, Transition Curve per key (15 profiles), Time Warp, Align (root / head / hand / leg), Replace = Alt + drag. 2D Motion Key Editor (K): one Constraints switch, drag = IK, rotate = FK, 8 end effectors with locks kept in the key, options on keys 1-5. Sprite Editor (S), Layer Editor (L), Face Key Editor (Ctrl+K: Morph / Template / Transform / Deform), Face Puppet (Ctrl+U), Lips Editor (J). A G3 body has ONE facing; turning = Flip / Flip Hip / another character (angle keys are G2).
+  Tooner 2 already has most of this from earlier phases (Timeline: 🎥 Motion row with Break / Loop / Speed / Flatten / Align / Collect, clip window with Blend in + curve, body-part masks, Motion layer keys on top; Motion Key Editor, Sprite Editor, Layer Editor, Face keys, Face Puppet, Lips). What is NOT like Cartoon Animator yet is listed in the next section.
+
+## 2026-12-25 (late night) Overnight run, part 2: animating a builder character the Cartoon Animator way; fixes found by testing
+- **Animate mode can pose a rigged character now** (it could not: P there was only for free bones, so a builder character's body could only be posed in Character › Rig). `ui/poseAny.tsx`: Animate's 🤸 Motion Key Editor tool (P) decides on every press - a rigged character (builder / Cartoon Animator mode / own rigged art) is posed with its own bones (`boneTool("pose")`: hand / foot = IK, other bones turn, hips move, Ctrl + click = lock), an object with free bones keeps `bonePoseTool`. With the tool on, every change is a key at the playhead (`mkeState.open()` is true in Animate with tool `fpose`). The left panel shows `RigPoseCard` (what a drag does + buttons for the 2D Motion Key Editor, Sprite Editor, Hand Pose Editor, Layer Editor, Motion clip); the 2D Motion Key Editor window and the timeline open the first time. Guide `an-posechar`.
+- **A dragged hand / foot stays under the pointer.** The round handle is at the hand's TIP but the arm reached with the WRIST, so the hand landed one hand-length away from the mouse. `boneTool` now aims the wrist so the tip stays under the pointer (a few passes: aim, see where the tip went, aim again). Measured on Max: asked (60, -120) px, got (60, -119).
+- **First key rule for bone drags**: `keyRigChanges` - the first key of a bone value that CHANGED after frame 0 also keys frame 0 as it was (the app's rule for every first key; before, a pose made at frame 20 also showed at frame 0). Not for fixes on top of a clip.
+- **Setup (base) + tools that write their own keys**: `autoKey` shifted ALL keys of a value by the change on commit, on top of the key the tool had just written - the Head Turn gizmo's key was doubled on mouse-up (drag to 0.5, key 1.0), same risk for the Face Key Editor and Face Puppet. A track the edit itself changed is left alone now (`own` in `anim.ts`). Unit test in `faceKeys.test.ts`.
+- **Keys like Cartoon Animator where they were free**: Space (a short TAP) = play / pause from the canvas (hold + drag still pans; not while typing, not in Face Puppet / Motion Pilot which use Space themselves; K still plays), F3 = timeline (Shift+T too), Ctrl+B = break the picked motion clip at the playhead, Ctrl+U = Face Puppet (the reload guard in `App.tsx` lets Ctrl+U through to the shortcuts). NOT changed (they are other things in Tooner): K (play), S (scale), L, J, V (select), A, R, Tab (Character mode: object / edit), arrows.
+- **Face step card "Animate the face"** (Face Key Editor, Head turn, Voice & Lips, Face Puppet - each opens in Animate mode on the picked character; guide `ch-faceanim`). **Blink / Happy showed the iris above the closed eye**: a shape in a masked group inside another masked group was cut by the inner mask only; the renderer applies both now (`mask.also`).
+- **Builder: joined outlines (SDF blend)**: when the joined outline comes out wrong (biggest loop much smaller than the biggest part, or bigger than all parts together - seen on Max's top + far sleeve at 65-75°: a hole and a smear) the group is drawn as plain parts (`blend.js` `melts()` `R.ok`). All 13 people × every 5°: 3 bad pictures before, 0 after.
+- **Checked on a builder character (Max), all fine**: library walk (side view, travels, loops), hand drag IK, head FK, Reset All, Sprite Editor (drawing key + 54-hand library), Layer Editor, Face Key Editor templates, Lips from text (23 keys), Voice & Lips window, Face Puppet preview + record (a Facial Clip of 49 frames), Head Turn gizmo, playback.
+- **What is NOT like Cartoon Animator yet** (from `tooner2/docs/cartoon-animator-animation.md`; nothing here is broken, it is just different or missing):
+  1. ~~Time Warp on a clip~~ - built the same night: `MClip.tw` / `tws`, `ownAt` runs the clip's own time on the curve (first and last frame stay), Motion clip window › Time Warp + Warp strength, Flatten keeps it, Break takes it off both halves (a warp runs over the whole clip). The 10 curves of the clip blend are offered (CTA has 15).
+  2. Transition Curve names per key: Tooner keys have Linear / Ease in / Ease out / Easy ease / Hold, the presets Overshoot / Elastic / Bounce / Anticipate / Smooth and free Bezier handles; CTA's 15 named profiles (Pause and Move, Stutter, Damping...) exist only for a clip's blend (`curveAt` in `motionClips.ts`).
+  3. Replace a clip by Alt + dragging a template onto the character - missing (a library click adds a clip at the playhead).
+  4. Shortcut letters K / S / L / J / V / A / R and Tab mean other things in Tooner (see above); they can be remapped in Edit › Keyboard shortcuts, there is no ready "Cartoon Animator" key set.
+  5. Body angles: CTA G3 has ONE facing per character (turning = Flip / Flip Hip); Tooner turns the body through 5 drawn angles with in-betweens. The in-betweens of a builder character's T-shirt collar are a little off near 65-80° (point blend between the 45° and 90° drawings); the drawn angles are right.
+  6. Timeline row names differ (Tooner: 🎥 Motion, 🤸 Pose keys, Bones, Sprites, Layer keys, Head, Face, Eye, Lips, Facial Clip); no "Object-related Track" button - the rows of the picked character are shown.
+- **Known, not fixed**: the builder head's "Up" drawing looks boxy; the floating "Body turn" pad doubles the panel's pad; nothing was tested on Windows or with a real graphics card (all tests ran in headless Chromium with software WebGL).
+- **Installer sent**: Tooner2-Setup-2026-12-25-overnight.exe (3,500,007 bytes, commit fcb2dbf) with its build-notes PDF. Tests at that commit: unit 752 / 752 in the full run + the new Time Warp test (8 motion clip files, 73 tests) after it; browser 29 / 29 (`bash tests/browser/run.sh`; do not edit files while it runs - the dev server reloads the page under a test).
+- **Mistake to know about**: commit 3a4664b added 49 MB of browser-test pictures (`tooner2/ffd-proof`, `*-out`) by `git add -A`; 8c4a87a removed them and `.gitignore` now lists `*-out` and `ffd-proof`. They are still in the branch history (no force-push was done). Before `git add -A` after browser tests: look at `git status` first.
+
+## 2026-12-26 Owner ran an OLDER build; iris apart from the eye in Head 360; a build label in the app
+- **What happened**: the owner's screenshot of the 360 Turn window had no Head | Body switch on top - that is a build from before the overnight work (the window's header has had `[data-what=head|body]` since 4b26f09). Nothing in the app said which build was open (the version is always 0.0.1), so there was no way to tell. Lesson: every installer must be checkable from inside the app.
+- **Build label**: `vite.config.ts` defines `__T2_BUILD__` = "the day it was built · the commit" (GITHUB_SHA in the Windows build, `git rev-parse` locally); `Chrome.tsx` shows it beside the "Tooner 2" logo (`.t2-build`). The build notes PDF names the same label. When the owner reports something, first compare this label.
+- **Iris apart from the eye's white (owner: "why face 360 eyes still not separated by iris and white shape")**: the character's head already had separate layers (`eye_*` = white + lids, `iris_*`), but the 360 Turn window put both under one name. `turnRig.plainName`: iris / pupil -> "Iris L / R" (eye / white / lid stay "Eye L / R"); `readyTurn` makes the names again when they differ from the stored ones (old files). Rule (`head360.withName`, used in `fixOf`, `headAt`, `fixOrder`): an iris GOES WITH its eye (the eye's move / turn / size / bend / hide), its own change on top (eye ∘ iris), so changes saved before the split look the same. An order saved before the split: a moved eye takes its iris along. Mask button on an Iris row = its inner group cut by the Face. Guide: `ch-turn360` "Eye and Iris are two rows". Tests: `dexterRig.test.ts` (names, T, the drawn layers), browser `x7iris.cjs` (11 checks).
+- **Not done**: the Face Creator's OWN faces (the realistic face generator) still have the eye as one piece in their 360 (the generator draws white, iris, lids and lashes into one `data-part="eyes"` group; the iris sits inside the eye's clip group, with the lid shade and lashes above it). Splitting it there needs the generator to hand out three pieces (white / iris / lids on top) - not started.
+- **Where things are** (asked again): Body 360 = Character mode, step 4 "360 Turn" -> button "Body 360…" in the left panel, or the Head | Body switch on top of the 360 Turn window.
+- **Installer sent**: Tooner2-Setup-2026-12-26-iris-build-label.exe (3,500,053 bytes, commit 377ddbe; its label in the app: "2026-12-26 · 377ddbe") with its build-notes PDF. Unit 754 / 754; browser: x7iris, x2turnhead, x3turnbody, x5flow pass (the whole browser list was not run again for this small change).
+
 ## 2026-12-25 Tooner 2 F1: VFX mode (branch `claude/tooner2-vfx`)
 - Two systems, one emitter: **particles** (`core/particles.ts`, seeded and deterministic: any frame can be drawn on its own) and **shader drawings** (`core/shaderKinds.ts` 30 kinds + sliders, `render/shaderSprites.ts` their GLSL, one program per kind, compiled when first used). A layer is drawn as Particles / Shader / One shape (melt) / Ribbon (trail).
 - **Library**: `core/fxLibrary.ts`, 23 groups, ~300 effects, written as a few layers each: B = burst, F = flow, H = always there, R = ribbon (header of the file explains it). Add an effect = one `fx(...)` line. `core/particlePresets.ts` turns them into presets and puts them in the scene as a group; effects "on a character" (`on: true`) make two groups, behind and in front.
@@ -3962,3 +4068,11 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - New movement setting `orb` (Goes round°/s): circles round the middle of the effect, in front and behind.
 - `along(layer, arc, radius, turn)` in the library puts particles on the way of the blade.
 - Still to do from the old library: signs.
+
+## 2026-12-27 VFX moved onto the newest build (owner: "move all the VFX work on that so we can have new version")
+
+- `claude/tooner-studio-phase14q` (Dexter characters, 360 Turn, Cartoon Animator mode, iris layer, build label) and `claude/tooner2-vfx` (all VFX) are one app now; both branches are at the same commit. Continue from there; `git pull` first.
+- Not in it: the branches `claude/tooner2-camera` and `claude/tooner2-webcam-face` (one unfinished commit each, waiting for the owner's OK on their mockups).
+- Effects on a character use only its outer line (`silhouette` in `core/particles.ts`): a Dexter head has about 200 small shapes and pulled nearly all particles to itself.
+- The VFX demo and the cards of "On a character" show the ready-made Max of the Character mode (`withMax` in `ui/fxThumbs.ts`).
+- `contentKey` is back in `core/geom.ts`: the VFX renderers use it.

@@ -1,5 +1,5 @@
 // Max and Mia, the base characters (owner 2026-12-19: "make a character with body, hands, leg and face and make it workable with all the
-// features from 2d to 3d motion"). Their art is made by tests/browser/mockchars/gen.py from ONE 3D model per character, so every view
+// features from 2d to 3d motion"). Their art is made by docs/mockups/mockchars/gen.py from ONE 3D model per character, so every view
 // matches: src/data/chars/max.json / mia.json hold, per view (0, 45, 90, 135, 180), every part's colour shapes, the part order and the
 // joints. Built here into a biped rig the app already knows:
 //  - the skeleton's joints are the model's own joints in every view (no fitting, no guessing);
@@ -10,9 +10,9 @@
 //    moved / squeezed / hidden per angle exactly where the model has them; expressions (core/faceSetup.ts) made on them (blink, look,
 //    brows, mouth shapes - the lip-sync mouths are Ben's set, fitted to the mouth).
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { addNodes, emptyScene, subtree, uid } from "../core/doc";
-import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
-import { geomToPaths, parseD, toD } from "../core/paths";
+import { addNodes, uid } from "../core/doc";
+import { affApply, affInv, affMul, geomBox, type Aff } from "../core/geom";
+import { parseD, toD } from "../core/paths";
 import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setPartSkin, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../core/rig";
 import type { HPoint, HXf, Head360 } from "../core/head360";
 import { bendPreset } from "../core/bend";
@@ -20,8 +20,7 @@ import { ensureFx } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
 import { setBoneHand, setBoneHandOpts } from "../core/spriteEls";
 import { addToeBones } from "../core/toes";
-import { importCharacter } from "./character";
-import { LAYERED_CHARACTER_SVG } from "../data/layeredCharacter";
+import LIP_MOUTHS from "../data/lipMouths.json";
 
 interface Sh { n: string; d: string; f: string; s: string | null; r: number }
 // a colour region in every view: the same number of points in each (it morphs as the character turns); null = not seen from there
@@ -82,22 +81,9 @@ function bonesOf(D: BaseCharData): Bone[] {
   });
 }
 
-// Ben's mouth drawings (Smile + the 12 lip-sync mouths), each as shapes about its own middle, 1 unit = the Smile's width
+// the mouth drawings (Smile + the 12 lip-sync mouths), each as shapes about its own middle, 1 unit = the Smile's width (data/lipMouths.json)
 interface MouthEl { name: string; shapes: { d: string; fill: ShapeNode["fill"]; stroke: ShapeNode["stroke"] }[] }
-let MOUTHS: MouthEl[] | null = null;
-function benMouths(): MouthEl[] {
-  if (MOUTHS) return MOUTHS;
-  const r = importCharacter(emptyScene(), LAYERED_CHARACTER_SVG, "biped"), s = r.scene, out: MouthEl[] = [];
-  const mouth = r.id ? subtree(s, r.id).map((q) => s.nodes[q]).find((n) => n?.kind === "group" && n.name === "mouth") : undefined;
-  if (mouth && mouth.kind === "group") {
-    const world = (el: Id) => subtree(s, el).map((q) => s.nodes[q]).filter((n): n is ShapeNode => n?.kind === "shape").map((n) => ({ n, d: xfD(toD(geomToPaths(n.geom)), worldAff(s, n)) }));
-    const first = world(mouth.children[0]); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const q of first) { const b = geomBox({ type: "path", d: q.d }); x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); y0 = Math.min(y0, b.y0); y1 = Math.max(y1, b.y1); }
-    const k = 1 / Math.max(1e-6, x1 - x0), M: Aff = [k, 0, 0, k, (-(x0 + x1) / 2) * k, (-(y0 + y1) / 2) * k];
-    for (const c of mouth.children) out.push({ name: s.nodes[c].name, shapes: world(c).map((q) => ({ d: xfD(q.d, M), fill: q.n.fill, stroke: q.n.stroke ? { ...q.n.stroke, width: q.n.stroke.width * k } : null })) });
-  }
-  return (MOUTHS = out);
-}
+const benMouths = (): MouthEl[] => LIP_MOUTHS as unknown as MouthEl[];
 
 export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { scene: Scene; id: Id } {
   const bones = bonesOf(D), cid = uid("ch");

@@ -9,7 +9,7 @@ import { addToeBones, missingToes } from "../../src/core/toes";
 import { applyMotion3D, M3_DEFAULT } from "../../src/core/motion3d";
 import { toLib3D } from "../../src/core/lib3d";
 import type { MotionLib } from "../../src/core/motionLib";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
 
 const lib3 = toLib3D(LIB as unknown as MotionLib), walk = lib3.anims.find((a) => a.id === "walk")!;

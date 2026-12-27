@@ -1,4 +1,4 @@
-// 3D-4 Motion clips (mockup tests/browser/mockups-3d4-clips.html; Cartoon Animator's motion clip track): the 🎥 Motion row on a
+// 3D-4 Motion clips (mockup docs/mockups/mockups-3d4-clips.html; Cartoon Animator's motion clip track): the 🎥 Motion row on a
 // character's timeline (one bar per clip: drag = move, right edge = loop or speed - the ↻ Loop / ⏩ Speed switch, Ctrl = the other one -,
 // left edge = trim the start, gold dot = Blend in, double-click = Import 3D Motion, right-click = the clip menu), the ✎ Fixes row (keys
 // made while a clip plays ride on top of it), the timeline's clip bar (Break, Loop / Speed, Flatten, Align, Mark in / out, Collect) and
@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt } from "../core/anim";
 import type { Id, Scene } from "../core/types";
+import { register } from "./shortcuts";
 import { baked, breakMClip, clipWeight, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, mfadeOut, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
 import { allMask, MASK_PRESETS, partBones, presetMask, presetOfMask, remakeLibClip } from "../core/libClips";
 import { editBand as _eb, loadLib, rebakeClip as _rb } from "./motion3dPanel";
@@ -35,8 +36,10 @@ export const editClip = (c: MClip, p: Partial<MClip>, label: string) => commitCl
 export function breakClip(c: MClip | null = pickedClip(), f = S().frame) {
   if (!c) { S().say("Pick a motion clip on the 🎥 Motion row first"); return; }
   if (f <= c.at || f >= mend(c)) { S().say(`Put the playhead inside "${c.name}" (frames ${c.at} - ${mend(c) - 1}) to break it there`); return; }
-  commitClips(breakMClip(S().doc.scene, c.id, f), c.char, `Break "${c.name}" at ${f}`); S().say(`"${c.name}" is two clips now (frame ${f}): delete one half to trim, or drag an edge back out - nothing is lost`);
+  commitClips(breakMClip(S().doc.scene, c.id, f), c.char, `Break "${c.name}" at ${f}`); S().say(`"${c.name}" is two clips now (frame ${f}): delete one half to trim, or drag an edge back out - nothing is lost` + (c.tw && c.tw !== "linear" ? ". Its Time Warp was taken off: set it again on each half" : ""));
 }
+// Cartoon Animator: Ctrl+B = Break (also B while the clip strip has the focus)
+for (const m of ["character", "animate"]) register({ id: "mclip.break." + m, label: "Break the picked motion clip at the playhead", scope: m, defaults: ["Ctrl+B"], run: () => breakClip() });
 export function flattenClip(c: MClip | null = pickedClip()) { if (!c) return; S().setScene(applyPose(flattenMClip(S().doc.scene, c.id), S().frame), `Flatten "${c.name}"`, null, true); useMC.setState({ sel: null }); S().say(`"${c.name}" is plain keys on the bone rows now (one undo brings the clip back)`); }
 export function removeClip(c: MClip | null = pickedClip()) { if (!c) return; S().setScene(applyPose(dropMClip(S().doc.scene, c.id), S().frame), `Remove "${c.name}"`, null, true); useMC.setState({ sel: null }); }
 export function collectClips(char?: Id) {
@@ -234,6 +237,8 @@ export function MotionClipPanel() {
     <div className="ced-row"><span>Trim in / out</span><Num cls="mc-tin" v={c.off} min={0} max={c.off + c.len - 1} set={(v) => { const a = Math.max(0, Math.min(c.off + c.len - 1, Math.round(v))); ed({ off: a, len: c.off + c.len - a }, "trim in"); }} /><Num cls="mc-tout" v={c.off + c.len} min={c.off + 1} max={c.full} set={(v) => ed({ len: Math.max(1, Math.min(c.full, Math.round(v)) - c.off) }, "trim out")} /><span className="dim">of {c.full}</span></div>
     <div className="ced-row"><span>Speed %</span><input type="range" className="mc-speed" min={10} max={400} value={Math.round((c.speed ?? 1) * 100)} onChange={(e) => ed({ speed: +e.target.value / 100 }, "speed")} /><Num cls="mc-speedn" v={Math.round((c.speed ?? 1) * 100)} min={10} max={1000} set={(v) => ed({ speed: Math.max(0.1, v / 100) }, "speed")} /></div>
     <div className="ced-row"><button className="mini" data-mcw="rspeed" onClick={() => ed({ speed: 1 }, "reset speed")}>Reset Speed</button><span>Loops</span><Num cls="mc-loops" v={c.loop ?? 1} min={0.05} step={0.25} set={(v) => ed({ loop: Math.max(1 / Math.max(1, c.len), v) }, "loops")} /></div>
+    <div className="ced-row" title="Time Warp (Cartoon Animator): the clip's own time runs on this curve - it starts and ends on the same frames, the middle goes faster or slower"><span>Time Warp</span><select className="mc-tw" value={c.tw ?? "linear"} onChange={(e) => ed({ tw: e.target.value === "linear" ? undefined : (e.target.value as MCurve) }, "time warp")}>{MCURVES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+    {["smooth", "accelerate", "decelerate", "pausemove"].includes(c.tw ?? "linear") ? <div className="ced-row"><span>Warp strength</span><input type="range" className="mc-tws" min={0} max={100} value={Math.round((c.tws ?? 0.5) * 100)} onChange={(e) => ed({ tws: +e.target.value / 100 }, "time warp strength")} /></div> : null}
     <h4 className="mc-h">Join with the clip before</h4>
     <div className="ced-row"><span>Blend in</span><input type="range" className="mc-blend" min={0} max={Math.min(48, mdur(c))} value={c.blendIn ?? 0} onChange={(e) => ed({ blendIn: +e.target.value || undefined }, "blend in")} /><span className="dim">{c.blendIn ?? 0} f</span></div>
     <div className="ced-row"><span>Curve</span><select className="mc-curve" value={c.curve ?? "smooth"} onChange={(e) => ed({ curve: e.target.value as MCurve }, "curve")}>{MCURVES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>

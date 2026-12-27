@@ -2,19 +2,25 @@
 // animation ideas, tips; "Save as PDF" prints just the guide; the list on the left opens any other guide.
 import { create } from "zustand";
 import { useEffect } from "react";
-import { guideFor, guideIds } from "./guides";
 import { ExView, releaseGuideRenderer, tryEx } from "./guideEx";
 import { useApp } from "./store";
 
 export const useGuide = create<{ id: string | null }>(() => ({ id: null }));
-export const openGuide = (id: string) => useGuide.setState({ id });
+// the guide texts (270 KB of them) come in right after the app shows, not before it: the 📖 buttons appear when they are in
+type GuidesMod = typeof import("./guides");
+let GM: GuidesMod | null = null;
+const useGuides = create<{ ok: boolean }>(() => ({ ok: false }));
+export const loadGuides = (): Promise<GuidesMod> => (GM ? Promise.resolve(GM) : import("./guides").then((m) => { GM = m; useGuides.setState({ ok: true }); return m; }));
+if (typeof window !== "undefined") { const go = () => void loadGuides(), ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback; if (ric) ric(go, { timeout: 1500 }); else setTimeout(go, 400); }
+const guideFor = (id: string) => GM?.guideFor(id), guideIds = () => GM?.guideIds() ?? [];
+export const openGuide = (id: string) => { void loadGuides().then(() => useGuide.setState({ id })); };
 export function GuideButton({ id }: { id: string }) {
-  if (!guideFor(id)) return null;
+  useGuides((q) => q.ok); if (!guideFor(id)) return null;
   return <span role="button" tabIndex={0} className="guide-btn" data-guide={id} title="Guide: what each option does, looks and animations you can make" onClick={(e) => { e.stopPropagation(); e.preventDefault(); openGuide(id); }} onPointerDown={(e) => e.stopPropagation()}>📖</span>;
 }
 const Try = ({ ex }: { ex: Parameters<typeof tryEx>[0] }) => <button className="guide-try guide-noprint" title="Put these settings on the current brush / the selected object" onClick={() => { const m = tryEx(ex); useApp.getState().say(m); if (!/^Select/.test(m)) useGuide.setState({ id: null }); }}>▶ Try it</button>;
 export function GuideHost() {
-  const id = useGuide((q) => q.id);
+  const id = useGuide((q) => q.id); useGuides((q) => q.ok);
   useEffect(() => { if (!id) releaseGuideRenderer(); }, [id]);
   if (!id) return null;
   const g = guideFor(id); if (!g) return null;

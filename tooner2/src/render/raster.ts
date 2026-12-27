@@ -9,7 +9,7 @@ import { paintBrushStroke } from "../core/brushEngine";
 // mask (phase 4): other shapes (in this shape's local space via rel) cut it - alpha or brightness, or inverted; bump: a height map (noise,
 // a texture fill or other shapes' brightness) shades its surface from a light angle
 export interface MaskItem { geom: Geom; fill: Paint | null; rel: Aff; blur?: number; clip?: { x: number; y: number; r: number; soft?: number }; alpha?: number; grow?: number; shrink?: number }      // blur = feather (local units): soft inner shade; clip = only inside this circle (item units: merged outlines at joints; soft = where the fade to the rim starts, 0..1 of r); alpha = how strongly the items count; shrink = this much smaller (a part hidden inside another stays solid over that one's smoothed edge: no background seam); grow = the items made this much bigger (a layer under another one is cut a little wider, so the smoothed edge of the cut never shows it through the layer above)
-export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean }
+export interface RasterMask { items: MaskItem[]; mode: "alpha" | "luma"; invert: boolean; also?: MaskItem[] }      // also = kept only inside these too (a shape with a mask of its own in a masked group)
 export interface RasterBump { src: "noise" | "texture" | "shapes"; scale: number; strength: number; angle: number; tex?: Paint; items?: MaskItem[] }
 export interface RasterJob { key: string; geom: Geom; fill: Paint | null; stroke: Stroke | null; k: number; glow?: { color: string; size: number }; blur?: number; mask?: RasterMask; bump?: RasterBump; crop?: { x0: number; y0: number; x1: number; y1: number } }      // crop = only this part (local units): a huge shape, mostly off screen      // surf = draw the shape's surface map instead (round 9a)
 export interface RasterItem { key: string; x0: number; y0: number; w: number; h: number; px: number; py: number; pw: number; ph: number }      // local box (units) + its place in the batch bitmap (px)
@@ -97,6 +97,7 @@ function applyMask(ctx: OffscreenCanvasRenderingContext2D, it: It, M: RasterMask
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.rect(it.px, it.py, it.pw, it.ph); ctx.clip();
   ctx.globalCompositeOperation = M.invert ? "destination-out" : "destination-in"; ctx.drawImage(c, it.px, it.py);
+  if (M.also?.length) { ctx.globalCompositeOperation = "destination-in"; ctx.drawImage(itemsCanvas(it, M.also, true), it.px, it.py); }
   ctx.restore();
 }
 const hash2 = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };

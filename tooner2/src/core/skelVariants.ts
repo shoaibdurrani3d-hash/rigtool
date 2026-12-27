@@ -37,5 +37,4 @@ export function fullBodySkeleton(s: Scene, id: Id): Scene {
     return rename(r1, { hips: "Hips", chest: "Spine", spine1: "Spine1", spine2: "Spine2", neck: "Neck", head: "Head", clR: "RightShoulder", clL: "LeftShoulder", uaR: "RightArm", faR: "RightForeArm", haR: "RightHand", uaL: "LeftArm", faL: "LeftForeArm", haL: "LeftHand", thR: "RightUpLeg", shR: "RightLeg", ftR: "RightFoot", toeR: "RightToeBase", thL: "LeftUpLeg", shL: "LeftLeg", ftL: "LeftFoot", toeL: "LeftToeBase" }, true);
   });
 }
-export const skeletonKind = (r: Rig | null) => (!r ? "" : r.bones.some((b) => b.id === "hips") ? "person" : r.bones.length <= 11 ? "stickman" : "full body");
 void rigOf;

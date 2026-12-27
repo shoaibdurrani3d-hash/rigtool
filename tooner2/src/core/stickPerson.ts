@@ -6,7 +6,7 @@ import { addNodes, uid } from "./doc";
 import type { SubPath } from "./paths";
 import { toD } from "./paths";
 import { affInv, affMul, type Aff } from "./geom";
-import { SLOTS, applyRigs, bipedBones, bipedOrder, poseBones, type Rig, type Slot, type Views } from "./rig";
+import { applyRigs, bipedBones, bipedOrder, poseBones, type Rig, type Views } from "./rig";
 
 const K = 0.5523;
 // an ellipse as 4 bezier nodes (clockwise from the right); w0 / w1 = width at the top / bottom (an egg when they differ)
@@ -68,4 +68,3 @@ export function addStickPerson(s: Scene, x: number, y: number, H = 300, name = "
   sc = addNodes(sc, parts, cid);
   return { scene: applyRigs(sc), id: cid };
 }
-export const VIEW_SLOTS = SLOTS as readonly Slot[];

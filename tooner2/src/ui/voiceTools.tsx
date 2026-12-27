@@ -16,7 +16,7 @@ import { isDesktop, ttsSpeak, ttsVoices, type SysVoice } from "../platform";
 
 const S = () => useApp.getState(), say = (m: string) => S().say(m);
 interface VT { rec: "" | "rec" | "busy"; level: number; secs: number; playTl: boolean; trim: boolean; text: string; voice: string; speed: number; vol: number; sys: SysVoice[] | null; tts: "" | "busy" | "play"; set: (p: Partial<VT>) => void }
-export const useVT = create<VT>((set) => ({ rec: "", level: 0, secs: 0, playTl: false, trim: true, text: "Hi! I'm Ben. Do you want to play a game?", voice: "", speed: 0, vol: 90, sys: null, tts: "", set: (p) => set(p) }));
+export const useVT = create<VT>((set) => ({ rec: "", level: 0, secs: 0, playTl: false, trim: true, text: "Hi! Do you want to play a game?", voice: "", speed: 0, vol: 90, sys: null, tts: "", set: (p) => set(p) }));
 const U = () => useVT.getState();
 
 // the voice clip + its lips at frame `at`, one undo step

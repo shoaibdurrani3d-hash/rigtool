@@ -7,9 +7,9 @@
 //            pieces of a see-through stroke never darken twice;
 //   edges  = 4-8 x MSAA in one atlas-sized multisample buffer, resolved into the slot (blit), premultiplied like the CPU bitmaps.
 // The compositing, lights, sway, maps etc. are untouched: a GPU-drawn slot is just another atlas entry. Shapes it can't draw (gradients,
-// textures, text, blur, glow, masks, bump, dashes) stay on the CPU path.
+// blur and masks) go to gpuSoft.ts; textures, text, glow, bump, dashes stay on the CPU path.
 import type { Geom, Paint, Stroke } from "../core/types";
-import { geomToPaths, type SubPath } from "../core/paths";
+import { pathsOfGeom, type SubPath } from "../core/paths";
 import type { RasterJob } from "./raster";
 
 const VS = `#version 300 es
@@ -47,7 +47,7 @@ export function gpuCan(j: RasterJob): boolean {
 
 // a cubic / line outline flattened to points in PIXELS (tolerance ~0.25 px)
 type Pt = [number, number];
-function flatten(sp: SubPath[], X: (x: number, y: number) => Pt): { pts: Pt[]; closed: boolean }[] {
+export function flatten(sp: SubPath[], X: (x: number, y: number) => Pt): { pts: Pt[]; closed: boolean }[] {
   const out: { pts: Pt[]; closed: boolean }[] = [];
   for (const s of sp) {
     const N = s.nodes; if (!N.length) continue;
@@ -67,11 +67,11 @@ function flatten(sp: SubPath[], X: (x: number, y: number) => Pt): { pts: Pt[]; c
   return out;
 }
 // fill: triangle fans from each contour's first point (stencil counts the winding)
-function fanTris(cs: { pts: Pt[] }[], out: number[]) {
+export function fanTris(cs: { pts: Pt[] }[], out: number[]) {
   for (const c of cs) { const P = c.pts; for (let i = 1; i + 1 < P.length; i++) out.push(P[0][0], P[0][1], P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]); }
 }
 // stroke: a quad per segment, a round fan where the line turns (and at open ends)
-function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: number[]) {
+export function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: number[]) {
   const disc = (x: number, y: number) => { const n = Math.max(8, Math.min(32, Math.ceil(half * 1.6))); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2; out.push(x, y, x + Math.cos(a) * half, y + Math.sin(a) * half, x + Math.cos(b) * half, y + Math.sin(b) * half); } };
   for (const c of cs) {
     const P = c.pts, n = P.length; if (!n) continue;
@@ -92,13 +92,13 @@ function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: num
 }
 export interface GpuJob { job: RasterJob; page: number; x: number; y: number; pw: number; ph: number; x0: number; y0: number; k: number }
 export const GPU_MAX = 1000;      // bigger shapes stay on the CPU path (the scratch buffer is 1024 px)
-const SCR = 1024;
+export const SCR = 1024;
 type Draw = { first: number; count: number; rule: "nonzero" | "evenodd" | "stroke"; col: [number, number, number, number]; cover: number };
 // jobs are drawn into a small 4 x multisample SCRATCH buffer (packed in shelves), resolved, then copied into their atlas slots: ~36 MB of
 // GPU memory instead of an atlas-sized multisample buffer
 export class GpuRaster {
   private prog: WebGLProgram; private vao: WebGLVertexArrayObject; private vbo: WebGLBuffer; private uS: WebGLUniformLocation | null; private uC: WebGLUniformLocation | null;
-  private msFb: WebGLFramebuffer; private resFb: WebGLFramebuffer; private resTex: WebGLTexture; readonly samples: number;
+  readonly msFb: WebGLFramebuffer; private resFb: WebGLFramebuffer; private resTex: WebGLTexture; readonly samples: number;
   drawn = 0;
   constructor(private gl: WebGL2RenderingContext) {
     const sh = (t: number, s: string) => { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x) || "gpu raster shader"); return x; };
@@ -161,7 +161,7 @@ export class GpuRaster {
     const cover = verts.length / 2; verts.push(sx, sy, sx + q.pw, sy, sx + q.pw, sy + q.ph, sx, sy, sx + q.pw, sy + q.ph, sx, sy + q.ph);
     const parts: Geom[] = j.geom.type === "multi" ? j.geom.parts : [j.geom], fill = solidOf(j.fill);
     for (const g of parts) {
-      const cs = flatten(geomToPaths(g), X);
+      const cs = flatten(pathsOfGeom(g), X);
       if (fill && fill[3] > 0 && (g.type !== "bezier" || g.closed)) { const t: number[] = []; fanTris(cs, t); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: g.type === "path" && g.evenodd ? "evenodd" : "nonzero", col: fill, cover }); for (const v of t) verts.push(v); } }
       if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * q.k) / 2, t); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: "stroke", col: sc, cover }); for (const v of t) verts.push(v); } } }
     }

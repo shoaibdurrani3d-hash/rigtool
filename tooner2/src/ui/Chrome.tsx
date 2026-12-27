@@ -3,7 +3,7 @@ import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
 import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
-import { closeFile, newFile, openDoc, saveDoc } from "./actions";
+import { closeFile, fitFrame, fitNodes, newFile, openDoc, saveDoc } from "./actions";
 import type React from "react";
 import { IMPORT_ACCEPT, importFiles } from "./importArt";
 import { live, useApp } from "./store";
@@ -33,7 +33,7 @@ export function TopBar() {
   const ck = (on: boolean) => <span className="ck">{on ? "✓" : ""}</span>;
   return (
     <div className="t2-top">
-      <span className="logo">Tooner 2</span>
+      <span className="logo">Tooner 2</span><span className="t2-build" data-build={__T2_BUILD__} title={"The build that is open: the day it was built and its commit (" + __T2_BUILD__ + "). The newest installer shows the same label in its build notes."}>{__T2_BUILD__}</span>
       <Menu label="File" cls="m-file">
         <button className="file-new" onClick={newFile}><span className="ck" />New<span className="key">Ctrl+N</span></button>
         <button className="file-open" onClick={() => void openDoc()}><span className="ck" />Open…<span className="key">Ctrl+O</span></button>
@@ -55,6 +55,8 @@ export function TopBar() {
         <button className={"story-toggle" + (story ? " on" : "")} onClick={() => useApp.setState({ story: !story })}>{ck(story)}Story</button>
         <button className={"orbit-toggle" + (o3 ? " on" : "")} onClick={() => toggleOrbit()}>{ck(o3)}3D view (orbit)<span className="key">Alt+3</span></button>
         <button className={"depth-toggle" + (depth ? " on" : "")} onClick={() => useApp.setState({ depthView: !depth })}>{ck(depth)}Depth view<span className="key">Ctrl+Shift+D</span></button>
+        <hr /><button className="fit-frame" onClick={fitFrame}><span className="ck" />Fit the frame<span className="key">Home</span></button>
+        <button className="fit-sel" onClick={() => { if (!fitNodes()) useApp.getState().say("Pick something first"); }}><span className="ck" />Fit the selection<span className="key">Shift+Home</span></button>
         <hr /><div className="mh">Snapping</div>
         <button className={"snap-toggle keep" + (snapOpts.on ? " on" : "")} onClick={() => { setSnap({ on: !snapOpts.on }); re(); }}>{ck(snapOpts.on)}Snap<span className="key">Ctrl+;</span></button>
         {(["points", "edges", "centers", "guides", "grid"] as const).map((k) => <button key={k} className={"keep snap-" + k} onClick={() => { setSnap({ [k]: !snapOpts[k] }); re(); }}>{ck(snapOpts[k])}{{ points: "Anchor points", edges: "Edges", centers: "Shape centres", guides: "Alignment guides", grid: "Grid" }[k]}</button>)}
@@ -112,22 +114,6 @@ export function AskDialog() {
   );
 }
 
-// Snap on / off + what to snap to (points, edges, centres, guides, grid, distance)
-export function SnapControl() {
-  const [, tick] = useState(0), [open, setOpen] = useState(false);
-  useEffect(() => onSnapChange(() => tick((v) => v + 1)), []);
-  const chk = (k: "points" | "edges" | "centers" | "guides" | "grid", l: string) => <label className="prop chk"><input type="checkbox" className={"snap-" + k} checked={snapOpts[k]} onChange={(e) => setSnap({ [k]: e.target.checked })} /><span>{l}</span></label>;
-  return <span className="snapctl">
-    <button className={"snap-toggle" + (snapOpts.on ? " on" : "")} title="Snapping on / off (Ctrl+;): the pointer jumps to points, edges, centres and alignment guides" onClick={() => setSnap({ on: !snapOpts.on })}>🧲 Snap</button>
-    <button className="snap-more" title="What to snap to" onClick={() => setOpen(!open)}>▾</button>
-    {open ? <div className="snap-pop" onMouseLeave={() => setOpen(false)}>
-      {chk("points", "Anchor points")}{chk("edges", "Edges (outlines)")}{chk("centers", "Shape centres")}{chk("guides", "Alignment guides")}{chk("grid", "Grid")}
-      {snapOpts.grid ? <label className="prop"><span>Grid size</span><input type="number" min={2} max={1000} value={snapOpts.gridSize} onChange={(e) => setSnap({ gridSize: Math.max(2, +e.target.value || 50) })} /></label> : null}
-      <label className="prop slider"><span>Distance</span><input type="range" min={2} max={30} value={snapOpts.dist} onChange={(e) => setSnap({ dist: +e.target.value })} /><code>{snapOpts.dist}px</code></label>
-      <p className="dim">Works with the pens, shapes, Edit points, add / delete point, Path scatter, Free transform and moving with Select. Locked layers are snap targets too.</p>
-    </div> : null}
-  </span>;
-}
 
 // ▶ / ⏸ for the motion preview (K); the time label updates while playing
 function PlayButton() {
@@ -147,7 +133,7 @@ const GROUP_LABEL: Record<string, string> = { Generate: "Generate", "Symbol tool
 // (or right-click) opens the list of its tools.
 const FAM_OF: Record<string, string> = { rect: "Shapes", ellipse: "Shapes", direct: "Pen", pen: "Pen", curve: "Pen", freehand: "Pen", width: "Pen", addpt: "Pen", delpt: "Pen",
   paintbrush: "Paint", eraser: "Paint", gradient: "Paint", xform: "Deform", liquify: "Deform", cage: "Deform", modhandles: "Deform", viewffd: "Deform",
-  fas: "Face", h360: "Face", fke: "Face", hturn: "Face", fpup: "Face", bones: "Character", a360: "Character", stage: "Character",
+  fas: "Face", fke: "Face", hturn: "Face", fpup: "Face", bones: "Character", stage: "Character",
   ffd: "Animate", fbones: "Animate", fpose: "Animate", spring: "Animate", pilot: "Animate", cmask: "Animate" };
 const FAM_ICON: Record<string, string> = { Shapes: "▭", Pen: "✒", Paint: "🖌", Deform: "⌇", Face: "🙂", Character: "🦴", Animate: "⏺" };
 export const famOf = (t: { id: string; group?: string }) => FAM_OF[t.id] ?? t.group ?? "Tools";
@@ -196,7 +182,7 @@ export function PanelHead() {
 export function ModePanel() {
   const ready = useApp((s) => s.modeReady), mode = useApp((s) => s.mode);
   const m = ready ? activeMode() : null;
-  return <div className="t2-modepanel" data-mode={mode}>{m ? <m.Panel /> : null}</div>;
+  return <div className="t2-modepanel" data-mode={mode}>{m ? <m.Panel /> : <div className="t2-loading"><i />Loading…</div>}</div>;
 }
 
 // UI3: a quiet status bar - the tool's hint and the zoom (+ the last message); the drawing numbers only with View > Performance numbers

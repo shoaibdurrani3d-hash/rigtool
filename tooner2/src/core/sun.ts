@@ -7,7 +7,6 @@ import type { Aff } from "./geom";
 import type { Light, Scene } from "./types";
 
 export interface SunTime { on: boolean; time: number; warmth: number; cloud: number; strength: number; horizon: number; dir: 1 | -1; sky: boolean; shadows: boolean }
-export const SUNK = "sun:";
 export const defaultSun = (): SunTime => ({ on: true, time: 12, warmth: 0, cloud: 0, strength: 1, horizon: 0.62, dir: 1, sky: true, shadows: true });
 export const SUN_PROPS: { id: keyof SunTime; label: string; min: number; max: number; step: number }[] = [
   { id: "time", label: "Time of day (h)", min: 0, max: 24, step: 0.05 }, { id: "warmth", label: "Warmth (K shift)", min: -3000, max: 3000, step: 50 },

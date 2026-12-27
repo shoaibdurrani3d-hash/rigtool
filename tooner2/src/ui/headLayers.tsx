@@ -8,9 +8,6 @@ import type { Id } from "../core/types";
 import { useApp } from "./store";
 import { autoMask, bindToHead, faceLayer, FEATURE_LABEL, headBone, headLayers, maskState, orderHead, setMasked, type HeadLayer } from "../core/headLayers";
 import { Name, thumbOf, useLM } from "./layerManager";
-import { ptName, useH360 } from "./head360";
-import { h360Of, setPointOrder } from "../core/head360Edit";
-import { pkey } from "../core/head360";
 
 const S = () => useApp.getState();
 const PX = { s: 22, m: 34, l: 52 } as const;
@@ -22,7 +19,7 @@ function setNodes(ids: Id[], f: (id: Id) => Record<string, unknown> | null, labe
 const tagOf = (q: HeadLayer, face: Id | null) => (q.id === face ? "Face · mask shape" : q.feature && !q.kids ? FEATURE_LABEL[q.feature] + (q.side ? " " + q.side : "") : q.kids ? q.kids + " layers" : "");
 
 export function HeadLayersPanel({ charId }: { charId: Id }) {
-  const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), size = useLM((q) => q.size), ptNow = useH360((q) => q.pt), [menu, setMenu] = useState(false), listRef = useRef<HTMLDivElement>(null);
+  const sc = useApp((s) => s.doc.scene), selection = useApp((s) => s.selection), size = useLM((q) => q.size), [menu, setMenu] = useState(false), listRef = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState<{ id: Id; after: boolean } | null>(null);
   useEffect(() => { if (!menu) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".hl-menu, .lm-menubtn")) setMenu(false); }; window.addEventListener("pointerdown", c); return () => window.removeEventListener("pointerdown", c); }, [menu]);
   const rows = headLayers(sc, charId), face = faceLayer(sc, charId, rows), px = PX[size], hb = headBone(sc, charId);
@@ -47,16 +44,12 @@ export function HeadLayersPanel({ charId }: { charId: Id }) {
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setDrop(null);
       if (!dragging) { S().select([q.id], add ? "toggle" : undefined); return; }
       if (!at || at.id === q.id) return; const ids = sib.map((r) => r.id).filter((x) => x !== q.id), i = ids.indexOf(at.id); ids.splice(at.after ? i + 1 : i, 0, q.id);
-      const pt = useH360.getState().pt, h = h360Of(S().doc.scene, charId);
-      if (h && pt && pt !== pkey(0, 0)) { S().setScene(setPointOrder(S().doc.scene, charId, pt, container(q), [...ids].reverse()), "Head layer order at a point"); return; }      // F2: a 360 point picked = this point's order
       const s2 = orderHead(S().doc.scene, charId, container(q), ids); if (s2 !== S().doc.scene) S().setScene(s2, "Head layer order"); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
   const mask = (q: HeadLayer) => { const st = maskState(sc, charId, q.id, face), ids = sel.includes(q.id) ? sel : [q.id]; S().setScene(setMasked(S().doc.scene, charId, ids, st !== "on", face), st === "on" ? "Unmask layer" : "Mask layer by the Face"); };
-  const pt3 = h360Of(sc, charId) ? ptNow : null;
   return <div className="lm hl" data-hl-char={charId}>
     {head}
-    {pt3 && pt3 !== pkey(0, 0) ? <p className="hl-pt" data-hl-pt={pt3}>🔄 Order at the 360 point <b>{ptName(pt3)}</b>: dragging rows sets this point's order.</p> : null}
     {menu ? <div className="lm-menu hl-menu" role="menu">
       <button data-hlm="showall" onClick={act(() => setNodes(rows.map((q) => q.id), (id) => (sc.nodes[id]?.visible === false ? { visible: true } : null), "Show all head layers"))}>Show All</button>
       <button data-hlm="hideothers" disabled={!sel.length} onClick={act(() => setNodes(rows.filter((q) => !keep.has(q.id)).map((q) => q.id), () => ({ visible: false }), "Hide other head layers"))}>Hide Others</button>

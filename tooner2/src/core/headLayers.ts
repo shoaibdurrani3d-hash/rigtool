@@ -102,4 +102,3 @@ export function orderHead(s: Scene, charId: Id, container: Id, frontFirst: Id[])
   const kids = refill(ch.children, back), out: Scene = { ...s, nodes: { ...s.nodes, [charId]: { ...ch, children: kids } } };
   return setRig(out, charId, (r) => (r.order ? { ...r, order: Object.fromEntries(Object.entries(r.order).map(([k, v]) => [k, refill(v ?? [], back)])) } : r));
 }
-export const headPartIds = (s: Scene, charId: Id) => headLayers(s, charId).filter((q) => q.depth === 0).map((q) => q.id);

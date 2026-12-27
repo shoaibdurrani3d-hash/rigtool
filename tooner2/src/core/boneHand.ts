@@ -1,4 +1,4 @@
-// 3D-5 Bone hands (Cartoon Animator's 22-bone hands; mockup tests/browser/mockups-3d5-bonehands.html): a hand drawn by Tooner from
+// 3D-5 Bone hands (Cartoon Animator's 22-bone hands; mockup docs/mockups/mockups-3d5-bonehands.html): a hand drawn by Tooner from
 // 22 bones - 2 in the hand (wrist -> knuckles) + 4 in each finger and the thumb (the knuckle joint + 3 segments) - so fingers bend joint by
 // joint and a hand closes smoothly. Three templates like CTA: Palm Front (palm toward the camera; "back" = the back of the hand), Palm Up
 // and Palm Down (the hand from its edge, the palm on the up / down side). Finger curls are keys "rig.fc.<part>.<finger>" (0 straight ..

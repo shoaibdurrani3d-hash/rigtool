@@ -287,7 +287,7 @@ export function hashStr(s: string): string {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
   return h.toString(36);
 }
-export const contentKey = (g: Geom, fill: Paint | null, stroke: Stroke | null) => hashStr(JSON.stringify([g, fill, stroke]));
+export const contentKey = (g: Geom, fill: Paint | null, stroke: Stroke | null) => hashStr(JSON.stringify([g, fill, stroke]));      // (VFX: a drawing used as a particle, the outline of an object with a shader effect)
 
 // move a bezier path so its box is centred on the node origin; returns the offset to add to the node position
 export function recentre(nodes: BNode[], closed: boolean): { nodes: BNode[]; cx: number; cy: number } {

@@ -10,7 +10,7 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "Tooner 2", "width": 1600, "height": 900, "minWidth": 1000, "minHeight": 640, "dragDropEnabled": false }],
+    "windows": [{ "label": "main", "title": "Tooner 2", "width": 1600, "height": 900, "minWidth": 1000, "minHeight": 640, "dragDropEnabled": false, "backgroundColor": "#1d1d22" }],
     "security": { "csp": null }
   },
   "bundle": {

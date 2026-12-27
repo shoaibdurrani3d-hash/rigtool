@@ -11,7 +11,7 @@ import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { rigOf } from "../core/rig";
 import { emptyHead, latticeFrame, xfAff, ZERO } from "../core/head360";
 import { clearExp, ensureFx, expList, featureLayer, FEAT_LABEL, FEATS, flipExp, fxOf, getExp, mirrorExp, modeKey, partnerOf, putExp, REST12, resetExp, setArea, setExpLayer, setMode, showExp, strength, targetsOf, type FFeat } from "../core/faceSetup";
-import { charNow } from "./head360";
+import { charNow } from "./charMode";
 import { thumbOf } from "./layerManager";
 import type { ToolHandler } from "./tools";
 

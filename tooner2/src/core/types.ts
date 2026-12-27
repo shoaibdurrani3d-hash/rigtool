@@ -152,4 +152,3 @@ export interface Scene { frame: Frame; nodes: Record<Id, SceneNode>; root: Id[];
 export interface LookBase { look: Look; bg: string; lights: Light[]; autoLights?: boolean; palette: string[]; gens: Record<Id, string[]> }      // anim = timeline + keyframes (A1)      // autoLights = lamps / fires light their surroundings; depthSort = generated items of neighbouring generators are drawn by distance      // lib = the user assets this scene uses (files stay self-contained)
 export interface Doc { format: typeof FORMAT; version: number; meta: { name: string; app: string }; scene: Scene }
 
-export const IDENTITY: Transform = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };

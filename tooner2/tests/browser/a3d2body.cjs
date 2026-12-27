@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a), wait = (ms) => p.waitForTimeout(ms), W = '[data-editor="m3d"]';
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  await S(async () => { const m = await import("/src/modes/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "m3body"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); });
+  await S(async () => { const m = await import("/tests/fixtures/charExamples.ts"), ex = m.CHAR_EXAMPLES.find((q) => q.id === "m3body"), r = m.exampleDoc(ex), a = window.__t2.useApp.getState(); a.newTab(r.doc); a.select([r.select]); });
   await wait(600);
   const chars = await S(() => { const sc = window.__t2.useApp.getState().doc.scene; return Object.values(sc.nodes).filter((n) => n.extra && n.extra.rig).map((n) => ({ id: n.id, name: n.name, toes: n.extra.rig.bones.filter((b) => /^toe/.test(b.id)).length, bands: (n.extra.rig.m3 && n.extra.rig.m3.bands || []).map((q) => [q.name, q.o.hDeg ?? 0, q.o.zAmount, q.o.zOn]) })); });
   ok(chars.length === 3 && chars.every((c) => c.toes === 2) && chars[1].bands[0][1] === 4 && chars[2].bands[0][2] === 600, `(1) example 26: ${chars.map((c) => c.name + " (" + c.toes + " toes)").join(", ")}; uphill hip ${chars[1].bands[0][1]}°, Z ${chars[2].bands[0][2]}`);
@@ -35,7 +35,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   const gt = await p.textContent('[data-guide-open="m3-body"]'); ok(/Motion Offset/.test(gt) && /Toe Roll/.test(gt), "(7) 📖 opens the Body tab guide: " + gt.slice(0, 40)); await S(async () => (await import("/src/ui/guideView.tsx")).useGuide.setState({ id: null })); await wait(200);
   await p.click(`${W} .m3-cancel`); await wait(300);
   // (8) a character without toes: Body says so, Bones › ＋ Add toe bones adds them (one undo)
-  const nid = await S(async () => { const m = await import("/src/modes/charExamples.ts"), a = window.__t2.useApp.getState(), r = m.addLayeredCharacter(a.doc.scene); a.setScene(r.scene, "add"); a.select([r.id]); (await import("/src/ui/motion3dPanel.tsx")).open3DMotion([r.id]); return r.id; });
+  const nid = await S(async () => { const m = await import("/tests/fixtures/charExamples.ts"), a = window.__t2.useApp.getState(), r = m.addLayeredCharacter(a.doc.scene); a.setScene(r.scene, "add"); a.select([r.id]); (await import("/src/ui/motion3dPanel.tsx")).open3DMotion([r.id]); return r.id; });
   await wait(400); await p.click(`${W} .m3-tabs3 [data-tab="body"]`); await wait(200);
   ok(/no toe bones/.test(await p.textContent(`${W} .m3-body`)) && (await p.$eval(`${W} .m3-toeroll`, (e) => e.disabled)), "(8) no toes: the Body tab says so, Toe Roll greyed");
   await p.click(`${W} .m3-tabs3 [data-tab="bones"]`); await wait(200); const h0 = await S(() => window.__t2.useApp.getState().history.past.length);

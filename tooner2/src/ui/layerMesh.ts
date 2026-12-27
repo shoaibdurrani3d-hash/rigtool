@@ -45,8 +45,6 @@ export function drawLayerWire(x: CanvasRenderingContext2D, px: number, sc: Scene
     x.restore();
   }
 }
-// for a test / the guide: how many edge points a layer's mesh has with these settings
-export const edgePoints = (sc: Scene, layer: Id, expand: number, align: number) => layerEdge(sc, layer, expand, align).reduce((a, l) => a + l.length, 0);
 
 // ---------------- P3 Auto Active Bone (CTA Layer Manager ▾ menu, on by default) ----------------
 // a bone that is not on its layer's image map (no point along it lands on the picture / drawing) is made inactive (◉ off): it no longer
@@ -64,3 +62,5 @@ export function autoActive(sc: Scene, target: Id, bones: FBone[]): FBone[] {
   let changed = false; const out = bones.map((b) => { const on = onArt(b); if (on === null || !on === !!b.ia) return b; changed = true; const n = { ...b }; if (on) delete n.ia; else n.ia = true; return n; });
   return changed ? out : bones;
 }
+// how many edge points a layer's mesh has with these Expand / Alignment values (used by tests/browser/r2mesh.cjs)
+export const edgePoints = (sc: Scene, layer: Id, expand: number, align: number) => layerEdge(sc, layer, expand, align).reduce((a, l) => a + l.length, 0);

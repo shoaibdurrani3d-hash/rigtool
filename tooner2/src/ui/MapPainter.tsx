@@ -166,5 +166,3 @@ function PainterWin({ id, mode }: { id: Id; mode: PaintMode }) {
   </div>;
 }
 
-// (used by tests) the centre of the painter canvas in client px
-export const painterPoint = (u: number, v: number) => { const c = document.querySelector(".mp-canvas") as HTMLCanvasElement | null; if (!c) return null; const r = c.getBoundingClientRect(); return [r.left + u * r.width, r.top + v * r.height]; };

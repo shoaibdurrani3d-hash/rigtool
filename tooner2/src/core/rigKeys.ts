@@ -1,4 +1,4 @@
-// 3D-6 (Cartoon Animator's 2D Motion Key Editor for rigged characters; mockup tests/browser/mockups-3d6-motionkey.html): the keys the
+// 3D-6 (Cartoon Animator's 2D Motion Key Editor for rigged characters; mockup docs/mockups/mockups-3d6-motionkey.html): the keys the
 // editor makes besides the bone turns (ui/boneTool keyRigChanges) - locks + their points (straight paths between keys), Set Key Full Body /
 // Selected Part, Reset / Reset All, Flip Hip - and what the timeline's 🤸 Pose keys row shows (red = every hand / foot locked there).
 import type { Id, Scene } from "./types";

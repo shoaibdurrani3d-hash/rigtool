@@ -33,6 +33,5 @@ export function loadUserFont(set: FaceSet, family: string, dataUrl: string): Pro
   return fetch(dataUrl).then((r) => r.arrayBuffer()).then((buf) => new FontFace(family, buf).load()).then((ff) => set.add(ff)).catch(() => undefined);
 }
 let epoch = 0; const subs = new Set<() => void>();
-export const fontEpoch = () => epoch;      // bumps when fonts finish loading (text measures are redone)
 export const onFontsChanged = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export function fontsChanged() { epoch++; subs.forEach((f) => f()); }

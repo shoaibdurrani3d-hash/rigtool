@@ -56,7 +56,6 @@ export function finishDraft(rig: (s: Scene, ids: Id[], template: string) => { sc
   const r = draftToParts(s, st.draft), c = rig(r.scene, r.parts, "biped"); if (!c.id) return null;
   endCreate(); S().setScene({ ...c.scene, nodes: { ...c.scene.nodes, [c.id]: { ...c.scene.nodes[c.id], name: s.nodes[st.draft].name === "New character" ? "Character" : s.nodes[st.draft].name } } }, "New character: rigged"); S().select([c.id]); return c.id;
 }
-export function dropDraft() { const st = useCreate.getState(); if (st.draft && S().doc.scene.nodes[st.draft]) S().preview(deleteNodes(S().doc.scene, [st.draft])); endCreate(); }
 
 // ---- the stage: the drawing tools + the real canvas ----
 const TOOLS: [string, string, string][] = [["select", "➤", "Select / move (Alt+drag = a copy)"], ["direct", "◇", "Edit points"], ["pen", "✒", "Pen: click = corner, drag = curve"], ["curve", "∿", "Curvature pen: click = smooth points (Alt = corner); on a shape: drag a point = move it, drag an edge = a new point, double-click a point = corner / smooth"], ["freehand", "✎", "Freehand (Smooth on the right)"], ["rect", "▭", "Rectangle"], ["ellipse", "◯", "Ellipse"],

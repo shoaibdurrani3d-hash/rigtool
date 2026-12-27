@@ -58,7 +58,6 @@ const collapse = (X: number, Y: number, k: number, cx = 0, cy = 0): V2 => [(cx -
 const wave = (X: number, Y: number, amp: number, phase: number, a = 1): V2 => { const u = up(Y, a); return [amp * u * Math.sin(2 * PI * (u * 0.9 - phase)), 0]; };
 // a dent pushed in from one side (s = +1 from the right, -1 from the left), the far side bulges out
 const dent = (X: number, Y: number, k: number, s: number, cy = 0): V2 => { const near = Math.exp(-((X - s) ** 2) / 0.6 - ((Y - cy) ** 2) / 0.7); return [-s * k * (near * 0.55 + 0.18 * (1 - X * X) * 0.5), k * 0.1 * near * Y]; };
-export const SHAPE_TOOLS = { squash, splat, lean, taper, puff, rot, twist, wings, melt, collapse, wave, dent };
 
 // ---------------- the clips (first batch: 14 across the tabs; L / R pairs made by mirroring) ----------------
 const DEFS: ClipDef[] = [

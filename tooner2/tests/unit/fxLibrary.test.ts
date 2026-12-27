@@ -7,7 +7,7 @@ import { plantSegs } from "../../src/core/plants";
 import { FX_CATS, FX_LIBRARY } from "../../src/core/fxLibrary";
 import { addForce, fxLayers, masterOf, packFx, setMaster, turnHue, unpackFx } from "../../src/core/fxScene";
 import { addEmitter, presetOf, VFX_PRESETS } from "../../src/core/particlePresets";
-import { EM_BY, REAL, rnd, type RealFx, drawnAt, emitOf, lightReal, resetParticles, setEmit, snapAt } from "../../src/core/particles";
+import { EM_BY, REAL, rnd, type RealFx, drawnAt, emitOf, lightReal, resetParticles, setEmit, snapAt, zoneNode } from "../../src/core/particles";
 import { ART } from "../../src/core/particleArt";
 import { SH_BY, SH_KINDS } from "../../src/core/shaderKinds";
 import { KINDS } from "../../src/render/shaderSprites";
@@ -44,6 +44,12 @@ describe("on an object", () => {
   it("one part behind it, one in front, one effect to edit; it goes along when the object moves", () => {
     const box = makeShape({ type: "rect", w: 200, h: 400 }, 600, 500, "#ff0000"), s0 = { ...base(), nodes: { [box.id]: box }, root: [box.id] } as Scene, r = addEmitter(s0, "bo-blue", undefined, undefined, box.id), s = r.scene; expect(s.root.length).toBe(3); expect(s.root[1]).toBe(box.id); const L = fxLayers(s, r.id)!; expect(L.list.length).toBe(3); expect(new Set(L.list.map((id) => s.nodes[id].parent)).size).toBe(2);
     const x = (q: Scene) => { const d = at(q, L.list[0], 20)!.real!; let m = 0; for (let i = 0; i < d.n; i++) m += d.data[i * REAL] / d.n; return m; }; expect(Math.abs(x(s) - 600)).toBeLessThan(60); expect(Math.abs(x({ ...s, nodes: { ...s.nodes, [box.id]: { ...box, t: { ...box.t, x: 900 } } } }) - 900)).toBeLessThan(60);
+  });
+});
+describe("a drawing of many shapes", () => {
+  it("only its outer line gives particles, not the small shapes inside it", () => {
+    const body = makeShape({ type: "rect", w: 200, h: 400 }, 0, 0, "#ff0000"), eyes = [...Array(30)].map((_, i) => makeShape({ type: "ellipse", rx: 9, ry: 9 }, -70 + (i % 6) * 28, -170 + Math.floor(i / 6) * 22, "#ffffff")), z = zoneNode({ nodes: Object.fromEntries([body, ...eyes].map((q) => [q.id, q])) } as unknown as Scene, { id: "g", kind: "group", children: [body, ...eyes].map((q) => q.id), visible: true, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } as unknown as Parameters<typeof zoneNode>[1]);
+    expect(z.cum[z.cum.length - 1]).toBeCloseTo(1200, 0); expect(z.loops.length).toBe(31);
   });
 });
 describe("new settings", () => {

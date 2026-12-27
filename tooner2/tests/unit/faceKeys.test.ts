@@ -2,7 +2,7 @@
 // (presets, mouse -> values, blend) on a head made from named layers
 import { describe, expect, it } from "vitest";
 import { emptyScene } from "../../src/core/doc";
-import { applyPose, newAnim } from "../../src/core/anim";
+import { applyPose, autoKey, newAnim, rigAuto } from "../../src/core/anim";
 import { applyRigs, rigKeyProps, rigOf } from "../../src/core/rig";
 import { autoAttachByNames } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
@@ -72,5 +72,14 @@ describe("F4 face keys", () => {
     expect(v["rig.e.browR.Raise"]).toBeCloseTo(0.3); expect(v["rig.e.mouth.Open"]).toBeGreaterThan(0.5); expect(v["rig.e.mouth.Smile"]).toBeCloseTo(0.25);
     const still = puppetVals(s, id, talk.feats, talk.w ?? {}, talk.base, { x: 0, y: 0, speed: 0, t: 1 }); expect(still["rig.e.mouth.Open"]).toBe(0);
     const s1 = keyMany(s, id, 3, { "rig.hx": 0.5 }); expect(blendVals(s1, id, 3, { "rig.hx": 0.7, "rig.e.mouth.Open": 0.4 })).toEqual({ "rig.hx": 1, "rig.e.mouth.Open": 0.4 });
+  });
+  it("a tool that writes its own keys (Head turn, Face Key Editor) is not shifted again when the edit is committed in Setup", () => {
+    const { s, id } = make(), was = rigAuto.on;
+    try { rigAuto.on = false;
+      const a = keyMany(s, id, 30, { "rig.hx": 0.5 }), done = autoKey(s, a, 30);
+      expect(tr(done, id, "rig.hx").find((k) => k.f === 30)?.v).toBeCloseTo(0.5);
+      const b = keyMany(done, id, 30, { "rig.hx": 0.8 }), done2 = autoKey(done, b, 30);      // the same key dragged again
+      expect(tr(done2, id, "rig.hx").find((k) => k.f === 30)?.v).toBeCloseTo(0.8);
+    } finally { rigAuto.on = was; }
   });
 });

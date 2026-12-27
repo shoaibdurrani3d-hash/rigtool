@@ -15,7 +15,7 @@ import { newAnim } from "../../src/core/anim";
 import { applyRigs, rigOf, setRig } from "../../src/core/rig";
 import { addBaseChar, loadBaseChar } from "../../src/modes/baseChars";
 import { addStickPerson } from "../../src/core/stickPerson";
-import { addQuickFaceChar } from "../../src/modes/quickFace";
+import { addQuickFaceChar } from "../fixtures/quickFace";
 import { addFace, addFaceTo, faceOfChar, setFace } from "../../src/core/face";
 import { affApply, worldAff } from "../../src/core/geom";
 import { warpPoint } from "../../src/core/warp";

@@ -11,7 +11,7 @@ import { addStickPerson } from "../../src/core/stickPerson";
 import { importCharacter, rigSelection } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
 import { SAMPLE_CHARACTER_SVG } from "../../src/data/sampleCharacter";
-import { BASE_CHARACTER_SVG } from "../../src/data/baseCharacter";
+import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
 import { applyLibAnim, type LibAnim, type MotionLib } from "../../src/core/motionLib";
 import { affApply, geomBox, worldAff } from "../../src/core/geom";
 import { addProp } from "../../src/core/props";

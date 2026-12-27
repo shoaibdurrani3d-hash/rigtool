@@ -1,4 +1,4 @@
-// 3D-8 Layer Editor (Cartoon Animator's Layer Editor (L); mockup tests/browser/mockups-3d8-layers.html): layer keys on rigged characters.
+// 3D-8 Layer Editor (Cartoon Animator's Layer Editor (L); mockup docs/mockups/mockups-3d8-layers.html): layer keys on rigged characters.
 // The auto draw order (the view's own order, limbs in front of / behind the body, 360 points, the 360 head) stays; a layer key ("rig.lay",
 // a hold key, rig.ts parseLay / applyLay) moves parts on top of it from its frame until the next key: Send to Front / Back (one step past
 // the part next to it), Move to Top / Bottom, Release (back to auto), Release All, or an exact place (a row dragged in the list).

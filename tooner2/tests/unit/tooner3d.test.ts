@@ -10,7 +10,7 @@ import { applyMotion3D, M3_DEFAULT } from "../../src/core/motion3d";
 import { toLib3D } from "../../src/core/lib3d";
 import { TOONER3D } from "../../src/data/tooner3d";
 import { fullBodySkeleton, stickmanSkeleton } from "../../src/core/skelVariants";
-import { addLayeredCharacter } from "../../src/modes/charExamples";
+import { addLayeredCharacter } from "../fixtures/charExamples";
 import LIB from "../../src/data/stickrigLib.json";
 
 const lib3 = toLib3D(LIB as unknown as MotionLib), own = lib3.anims.filter((a) => a.own);

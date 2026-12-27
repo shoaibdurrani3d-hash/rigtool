@@ -12,7 +12,7 @@ const ids = (m: Parameters<typeof toolsFor>[1]) => toolsFor(mode.tools, m).map((
 describe("V2 character canvas modes", () => {
   it("each mode shows only its own tools; Fit joints / Add bones are gone (Character Editor)", () => {
     expect(ids("object")).toEqual(["select", "stage", "xform"]);
-    expect(ids("pose")).toEqual(["bones", "a360", "stage"]);      // 3D-A: the 360 Angle Creator tool
+    expect(ids("pose")).toEqual(["bones", "stage"]);
     const e = ids("edit");
     for (const t of ["direct", "pen", "curve", "freehand", "paintbrush", "rect", "ellipse", "addpt", "delpt", "liquify", "gradient", "xform"]) expect(e).toContain(t);
     expect(e).not.toContain("bones"); expect(e).not.toContain("select");

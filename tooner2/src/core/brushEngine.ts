@@ -51,7 +51,7 @@ export const TEX0: TexSec = { on: false, grain: "canvas", invert: false, scale: 
 export const DUAL0: DualSec = { on: false, mode: "multiply", tip: "spatter", size: 1, spacing: 0.25, scatter: 0, both: false, count: 1, flip: false };
 export const COLOR0: ColorSec = { on: false, perTip: true, fgbgJ: 0, fgbgC: "off", hueJ: 0, satJ: 0, briJ: 0, purity: 0 };
 export const POSE0: PoseSec = { on: false, tilt: 0, tiltOn: false, rot: 0, rotOn: false, pressure: 1, prOn: false };
-export const RECIPE0: DabRecipe = { tip: "round", hardness: 1, spacing: 0.1, angle: 0, roundness: 1, flipX: false, flipY: false, flow: 1, fade: 25, taper: 0, dyn: { ...DYN0, on: true }, scat: { ...SCAT0 }, xfer: { ...XFER0 },
+const RECIPE0: DabRecipe = { tip: "round", hardness: 1, spacing: 0.1, angle: 0, roundness: 1, flipX: false, flipY: false, flow: 1, fade: 25, taper: 0, dyn: { ...DYN0, on: true }, scat: { ...SCAT0 }, xfer: { ...XFER0 },
   tex: { ...TEX0 }, dual: { ...DUAL0 }, color: { ...COLOR0 }, pose: { ...POSE0 }, bg: "#ffffff", noise: false, wet: false, build: false, protect: false };
 // a recipe from older / partial data (presets saved before a section existed)
 export const fullRecipe = (r: Partial<DabRecipe> | undefined): DabRecipe => ({ ...RECIPE0, ...r, dyn: { ...DYN0, ...RECIPE0.dyn, ...r?.dyn }, scat: { ...SCAT0, ...r?.scat }, xfer: { ...XFER0, ...r?.xfer },

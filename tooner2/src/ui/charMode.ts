@@ -13,11 +13,6 @@ import { faded, useStudio } from "./viewStudio";
 import type { Id, Scene } from "../core/types";
 
 export type CharMode = "object" | "edit" | "pose" | "face";
-export const CHAR_MODES: [CharMode, string, string, string][] = [
-  ["object", "⬚", "Object", "Object mode (Tab): the whole character - move, size, turn, props. No bones."],
-  ["edit", "✎", "Edit", "Edit mode (Tab): one part at a time - its points, colours, details drawn on it. The other parts fade."],
-  ["pose", "🦴", "Pose", "Pose mode (Ctrl+Tab): bones, IK handles, keys, the pose & animation library, the 3D stage."],
-];
 export const MAIN_TOOL: Record<CharMode, string> = { object: "select", edit: "direct", pose: "bones", face: "select" };
 const LS = "t2.charMode";
 const load = (): CharMode => { try { const v = localStorage.getItem(LS); return v === "edit" || v === "pose" || v === "face" ? v : "object"; } catch { return "object"; } };
@@ -91,3 +86,6 @@ export function wireCharMode() {
     setCharMode(e.ctrlKey || e.metaKey ? (m === "pose" ? "object" : "pose") : m === "edit" ? "object" : "edit");
   });
 }
+
+/** the character of the first picked thing */
+export const charNow = (sc: Scene): Id | null => charOf(sc, useApp.getState().selection[0])?.id ?? null;

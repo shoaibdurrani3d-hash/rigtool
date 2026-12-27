@@ -23,10 +23,6 @@ export interface MapSpec {
   normalTex?: string; maskTex?: string; flipG?: boolean;      // imported maps (scene.textures); flipG = DirectX normal map (green down)
 }
 export const MAP_DEF: MapSpec = { on: true, depth: 1, detail: 0, sharp: 0.5, rimW: 0.02, rim: 1, inner: 0 };      // detail (seam grooves) off: on flat vector art they outline every painted shape (emboss)
-export const mapsOf = (n: { extra?: Record<string, unknown> } | undefined): MapSpec | null => {
-  const m = n?.extra?.maps as Partial<MapSpec> | undefined;
-  return m && m.on !== false ? { ...MAP_DEF, ...m } : null;
-};
 // the scene's key light for maps (the article's Global light): shade = how dark the side away from it gets, tint = the colour of that
 // side, rim = rim from the key light, elev = its height (deg)
 export interface MapLight { shade: number; tint: string; rim: number; elev: number; auto?: boolean }      // auto = every generator / library object gets maps by its kind

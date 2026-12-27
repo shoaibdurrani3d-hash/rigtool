@@ -52,7 +52,6 @@ export function showVals(s: Scene, charId: Id, vals: Record<string, number>): Sc
 // ---------------- Morph tab: the face dummy + drag in the pane ----------------
 // picks on the dummy: a feature, both eyes' looking (Eyes) or their size (Eye Scale); head buttons: Head Orientation / Head Tilting
 export type MorphPick = FFeat | "look" | "scale";
-export const MORPH_PICKS: MorphPick[] = ["browL", "browR", "eyeL", "eyeR", "look", "scale", "nose", "mouth"];
 export const PICK_LABEL: Partial<Record<MorphPick, string>> = { browL: "Brow L", browR: "Brow R", eyeL: "Eye L", eyeR: "Eye R", look: "Eyes (look)", scale: "Eye scale", nose: "Nose", mouth: "Mouth" };
 // what a drag does: y = [up, down], x = [left / outward, right / inward] (inward: toward the nose - the two sides mirror)
 type Axes = { x?: [string, string]; xIn?: boolean; y?: [string, string] };

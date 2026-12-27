@@ -33,8 +33,8 @@ export function headTurnTool(): ToolHandler {
   let d: { base: Scene; charId: Id; mode: "turn" | "tilt"; f: number; g: NonNullable<ReturnType<typeof ringOf>> } | null = null, last = 0;
   return {
     down(p) {
-      const sc = S().doc.scene, charId = faceChar(sc); if (!charId) { S().say("Select a character made with the 🔄 360 Head Creator"); return; }
-      const g = ringOf(sc, charId); if (!g) { S().say("This character has no 360 head yet: Character › Face › 🔄 360 Head Creator › Quick setup"); return; }
+      const sc = S().doc.scene, charId = faceChar(sc); if (!charId) { S().say("Pick a character with a 360 head"); return; }
+      const g = ringOf(sc, charId); if (!g) { S().say("This character has no 360 head yet: Character › step 4 🔄 360 Turn makes one"); return; }
       const tol = 10 / (p.zoom || 1), [tx, ty] = tiltAt(g), now = performance.now(), dist = Math.hypot(p.wx - g.cx, p.wy - g.cy);
       if (g.hb && Math.hypot(p.wx - tx, p.wy - ty) < tol * 1.4) { d = { base: sc, charId, mode: "tilt", f: S().frame, g }; return; }
       if (dist > g.R + tol) return;
@@ -77,8 +77,8 @@ function Num({ label, v, set, suffix, data }: { label: string; v: number; set: (
 export function HeadTurnPanel() {
   const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), tool = useApp((s) => s.tool), charId = faceChar(sc), g = charId ? ringOf(sc, charId) : null;
   useEffect(() => { (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); }, [tool, sc, f]);      // the ring shows at once (not only after the mouse moves)
-  if (!charId) return <div className="fk"><p className="dim">Select a character made with the 🔄 360 Head Creator (▶ Examples › 18 / 19).</p></div>;
-  if (!g) return <div className="fk"><p className="ced-p">This character has no 360 head yet: Character › Face › 🔄 360 Head Creator › ⚡ Quick Head Turn Setup.</p></div>;
+  if (!charId) return <div className="fk"><p className="dim">Pick a character with a 360 head (every builder character has one).</p></div>;
+  if (!g) return <div className="fk"><p className="ced-p">This character has no 360 head yet: Character › step 4 🔄 360 Turn makes one.</p></div>;
   const key = (vals: Record<string, number>, label: string) => S().setScene(keyMany(S().doc.scene, charId, f, vals), label);
   return <div className="fk" data-ht-char={charId}>
     <div className="fk-frame dim">Keys at frame <b>{f}</b></div>

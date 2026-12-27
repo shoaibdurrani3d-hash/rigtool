@@ -12,7 +12,7 @@ import { rigOf } from "../core/rig";
 import { emptyHead, latticeFrame, xfAff, ZERO } from "../core/head360";
 import { ensureFx, exprOut, FEAT_LABEL, fxOf, mergeFrameKeys, REST12, type FFeat } from "../core/faceSetup";
 import { applyTemplate, defaultKey, FPICKS, fpickLayer, frameDv, frameXf, headBoneOf, headVals, keyFrameDv, keyFrameXf, keyMany, mirrorFrame, morphVals, PICK_LABEL, resetAll, resetSliders, resetSprite, sliders, TEMPLATE_STYLES, valNow, type FPick, type FXf, type MorphPick } from "../core/faceKeys";
-import { charNow } from "./head360";
+import { charNow } from "./charMode";
 import type { ToolHandler } from "./tools";
 
 type Tab = "morph" | "template" | "transform" | "deform";
@@ -58,7 +58,7 @@ function Dummy({ charId }: { charId: Id }) {
       {ui.picks.map((p) => { const q = DUMMY.find((d) => d.p === p); return q ? <text key={p} x={q.label[0]} y={q.label[1]} className="fk-lbl">{PICK_LABEL[p]}</text> : null; })}
     </svg>
     <div className="fk-headbtns">
-      <button className={"mini" + (ui.head === "turn" ? " on" : "")} data-fkb="turn" disabled={!rigOf(sc.nodes[charId])?.h360} title={rigOf(sc.nodes[charId])?.h360 ? "Head Orientation: drag in the pane = the head turns (left / right, up / down) - a head key" : "Make the 360 head first (Character › Face › 🔄 360 Head Creator)"} onClick={() => U().set({ head: ui.head === "turn" ? null : "turn", picks: [] })}>⟲ Head Orientation</button>
+      <button className={"mini" + (ui.head === "turn" ? " on" : "")} data-fkb="turn" disabled={!rigOf(sc.nodes[charId])?.h360} title={rigOf(sc.nodes[charId])?.h360 ? "Head Orientation: drag in the pane = the head turns (left / right, up / down) - a head key" : "Make the 360 head first: Character › step 4 🔄 360 Turn makes one"} onClick={() => U().set({ head: ui.head === "turn" ? null : "turn", picks: [] })}>⟲ Head Orientation</button>
       <button className={"mini" + (ui.head === "tilt" ? " on" : "")} data-fkb="tilt" disabled={!headBoneOf(sc, charId)} title="Head Tilting: drag left / right in the pane = the head tilts - a head key" onClick={() => U().set({ head: ui.head === "tilt" ? null : "tilt", picks: [] })}>↻ Head Tilting</button>
       <button className="mini" data-fkb="gizmo" disabled={!rigOf(sc.nodes[charId])?.h360} title="The head-turn gizmo on the canvas (H): drag the blue dot = turn, the orange handle = tilt" onClick={() => S().setTool("hturn")}>🎯 On the canvas</button>
       <button className={"mini" + (ui.picks.includes("scale") ? " on" : "")} data-fk="scale" title="Eye Scale: drag up = bigger irises, down = smaller (Eye track)" onClick={() => toggle("scale")}>◉ Eye Scale</button>

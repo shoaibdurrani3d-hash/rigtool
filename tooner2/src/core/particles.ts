@@ -221,7 +221,15 @@ function zoneOf(g: Geom): Zone {
   const n = seg.length / 4, cum = new Float32Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + Math.hypot(seg[i * 4 + 2] - seg[i * 4], seg[i * 4 + 3] - seg[i * 4 + 1]);
   z = { edge: new Float32Array(seg), cum, box: geomBox(g), loops, ring: loops.length > 0 }; ZONES.set(g, z); return z;
 }
-// a whole object or character: the outlines of all its shapes, in its own space
+// only the outer line stays: a piece of outline with drawing on both sides (an eye, a fold, a seam) is taken out. A face with 200 small shapes
+// would else pull nearly all the particles to the head.
+function silhouette(seg: number[], loops: number[][], e: number): void {
+  const bx = loops.map((L) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i < L.length; i += 2) { a = Math.min(a, L[i]); c = Math.max(c, L[i]); b = Math.min(b, L[i + 1]); d = Math.max(d, L[i + 1]); } return [a, b, c, d]; });
+  const inside = (x: number, y: number) => loops.some((L, i) => x > bx[i][0] && x < bx[i][2] && y > bx[i][1] && y < bx[i][3] && inLoops([L], x, y)), out: number[] = [];
+  for (let i = 0; i < seg.length; i += 4) { const dx = seg[i + 2] - seg[i], dy = seg[i + 3] - seg[i + 1], l = Math.hypot(dx, dy); if (l < 1e-6) continue; const x = (seg[i] + seg[i + 2]) / 2, y = (seg[i + 1] + seg[i + 3]) / 2, nx = (-dy / l) * e, ny = (dx / l) * e; if (!inside(x + nx, y + ny) || !inside(x - nx, y - ny)) out.push(seg[i], seg[i + 1], seg[i + 2], seg[i + 3]); }
+  if (out.length) { seg.length = 0; for (const v of out) seg.push(v); }
+}
+// a whole object or character: the outer line of all its shapes together, in its own space
 const NZ = new WeakMap<object, Zone>();
 export function zoneNode(s: Scene, n: SceneNode): Zone {
   if (n.kind === "shape") return zoneOf(n.geom); let z = NZ.get(n); if (z) return z;
@@ -229,7 +237,7 @@ export function zoneNode(s: Scene, n: SceneNode): Zone {
   const eat = (q: SceneNode, m: Aff) => { if (!q.visible) return; if (q.kind === "group") { q.children.forEach((c) => s.nodes[c] && eat(s.nodes[c], affMul(m, affOf(s.nodes[c].t)))); return; } if (emitOf(q) || !q.fill) return; const zz = zoneOf(q.geom), E = zz.edge;
     for (let i = 0; i < E.length; i += 2) { const x = m[0] * E[i] + m[2] * E[i + 1] + m[4], y = m[1] * E[i] + m[3] * E[i + 1] + m[5]; seg.push(x, y); B.x0 = Math.min(B.x0, x); B.x1 = Math.max(B.x1, x); B.y0 = Math.min(B.y0, y); B.y1 = Math.max(B.y1, y); }
     for (const L of zz.loops) { const o: number[] = []; for (let i = 0; i < L.length; i += 2) o.push(m[0] * L[i] + m[2] * L[i + 1] + m[4], m[1] * L[i] + m[3] * L[i + 1] + m[5]); loops.push(o); } };
-  eat(n, [1, 0, 0, 1, 0, 0]);
+  eat(n, [1, 0, 0, 1, 0, 0]); silhouette(seg, loops, Math.max(0.5, Math.hypot(B.x1 - B.x0, B.y1 - B.y0) * 0.004));
   const k = seg.length / 4, cum = new Float32Array(k + 1); for (let i = 0; i < k; i++) cum[i + 1] = cum[i] + Math.hypot(seg[i * 4 + 2] - seg[i * 4], seg[i * 4 + 3] - seg[i * 4 + 1]);
   z = { edge: new Float32Array(seg), cum, box: k ? B : { x0: -10, y0: -10, x1: 10, y1: 10 }, loops, ring: true }; NZ.set(n, z); return z;
 }

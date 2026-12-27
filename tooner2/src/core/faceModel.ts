@@ -16,9 +16,7 @@ import { boxIn, centreIn, ensure360, h360Of } from "./head360Edit";
 import { faceOfChar } from "./face";
 
 export type FaceSource = "views" | "face" | "layers";
-export const SOURCE_LABEL: Record<FaceSource, string> = { views: "Drawn views (3D model)", face: "Face step", layers: "Layers / PSD" };
 export function faceSource(s: Scene, charId: Id): FaceSource { const r = rigOf(s.nodes[charId]); if (r?.headViews) return "views"; if (faceOfChar(s, charId)) return "face"; return "layers"; }
-export const ROLE_LABEL: Record<string, string> = { face: "Head shape", eye: "Eye", iris: "Iris", brow: "Brow", nose: "Nose", mouth: "Mouth", ear: "Ear", hairF: "Front hair", hairB: "Back hair", neck: "Neck", blush: "Blush", extra: "Extra" };
 // a layer's role from its name (headLayers' names + blush / cheeks); Max / Mia's hair cap is back hair, their head shell the head shape
 export function roleOf(name: string): string {
   const n = name.toLowerCase(); if (/blush|cheek/.test(n)) return "blush"; if (/hair.?cap|cap$/.test(n)) return "hairB"; if (/shell|skull/.test(n)) return "face";
@@ -56,11 +54,8 @@ export function setAuto(s: Scene, charId: Id, on: boolean): Scene {
   if (on && src !== "views" && face) out = autoMask(out, charId).scene;
   return out;
 }
-export const autoOn = (s: Scene, charId: Id): boolean => { const r = rigOf(s.nodes[charId]), h = r?.h360; return h ? (h.auto ?? !!r?.headViews) : false; };
 export const setSmooth = (s: Scene, charId: Id, deg: number): Scene => { const e = ensure360(s, charId); return e.ok ? put(e.scene, charId, (h) => ({ ...h, smooth: Math.max(0, Math.min(30, Math.round(deg))) })) : s; };
 export { smoothDeg };
-// a pad point the Auto turn makes (nothing set there, Auto on)
-export const isAutoPoint = (h: Head360, key: string, on: boolean): boolean => on && key !== "0:0" && !(h.pts[key] && Object.keys(h.pts[key]).length);
 // the elements the Auto turn moves as a whole (not the head shape / neck / back hair, not the front hair - it bends round the head - and not
 // the ones you set at a point)
 export function autoElements(s: Scene, charId: Id): Id[] {

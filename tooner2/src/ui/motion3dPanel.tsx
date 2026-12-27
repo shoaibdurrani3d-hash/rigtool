@@ -91,7 +91,6 @@ export function open3DMotion(ids: Id[], src?: LibAnim | M3Source) {
   if (S().mode === "character") wm.open("m3d");
   void loadLib().then(() => { if (src) pickSource("kind" in src ? src : { kind: "lib", anim: src }); });
 }
-export function close3DMotion() { stopPlay(); stopRecord(); if (useM3.getState().sess) cancelSession(); useM3.setState({ open: false }); if (S().mode === "character") wm.close("m3d"); }
 function startSession(band: string | null) {
   const st = useM3.getState(); if (st.sess) return;
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
@@ -378,7 +377,7 @@ export function Import3DPanel() {
     <div className="row m3-namebar"><span className="dim">Name</span><input className="m3-name" readOnly value={src ? sourceName(src) : ""} placeholder="drop a 3D motion on the character" />
       <button className="mini" data-m3b="file" title="Import a motion file (BVH; FBX with 3D-9)" onClick={() => file.current?.click()}>📂</button>
       <button className={"mini" + (info ? " on" : "")} data-m3b="info" title="About this motion" onClick={() => useM3.setState({ info: !info })}>ⓘ</button>
-      <button className="mini" data-m3b="more" title="More motions: Pose › Animation 3D" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
+      <button className="mini" data-m3b="more" title="More motions: step 6 · 3D Motion" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); localStorage.setItem("t2.charStep", "motion"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
       <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div>
     {info && src ? <p className="m3-info dim">{sourceName(src)} · {src.kind === "lib" ? src.anim.cat : "BVH file"} · {len} frames (24 fps){o.mIn || o.mOut ? ` · used ${o.mIn ?? 0} - ${o.mOut ?? len}` : ""}{sess ? ` · on the timeline ${range[0]} - ${range[1]}` : ""}</p> : null}
     {note ? <p className="m3-msg">{note}</p> : null}
@@ -548,7 +547,7 @@ export function Anim3DCards({ id }: { id: Id }) {
         <div className="row"><button className="mini m3-myimport" onClick={() => void importPresets("m3").then((n) => S().say(n ? `${n} motion(s) added to My 3D motions` : "No 3D motion files in what you picked"))}>⬆ Import file…</button><span className="dim">Click = a clip on {S().doc.scene.nodes[id]?.name} at the playhead · drag onto any character</span></div></>
       : <div className="m3-grid">{mine.length ? mine.map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.from === "fbx" ? "FBX" : "BVH"} · ${c.n} f${c.fc ? " · fingers" : ""}`, undefined, () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id,
           <button className="m3-del" title="Remove" onClick={(e) => { e.stopPropagation(); const l = mine.filter((m) => m.id !== c.id); setMine(l); saveMine(l); }}>✕</button>, c.from === "fbx" ? "FBX" : "BVH")) : <p className="ced-p">No motion files yet: 📂 FBX / BVH file below (Mixamo, CMU, Truebones, Blender, Cascadeur…).</p>}</div>}
-      <div className="row wrap m3-impbtns"><button className="pri m3-open" onClick={() => open3DMotion([id])}>🎥 Import 3D Motion…</button><button className="m3-import" onClick={() => file.current?.click()}>📂 FBX / BVH file</button><button className="m3-a360" data-m3b="a360" title="🔄 360 Angle Creator: every part's drawing at each angle (Sprite swap or Smooth path morph with the pen + FFD), so 3D motion shows the right drawing for where each part points" onClick={() => { S().select([id]); S().setTool("a360"); }}>🔄 360 Angle Creator</button>
+      <div className="row wrap m3-impbtns"><button className="pri m3-open" onClick={() => open3DMotion([id])}>🎥 Import 3D Motion…</button><button className="m3-import" onClick={() => file.current?.click()}>📂 FBX / BVH file</button>
         <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file2" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div></div>
     <div className="ced-card"><h4><GuideButton id="m3-lib" />On the timeline <span className="ced-h-note">click = change it</span></h4><Bands id={id} /></div>
     <div className="ced-card"><h4><GuideButton id="m3" />Pose with the 3D view<Q t="In the Import 3D Motion window, pick ✋ Pose (Link off) and drag a joint: IK = a hand / foot pulls its arm / leg, FK = the bone turns." /></h4>

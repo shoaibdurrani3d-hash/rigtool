@@ -1,4 +1,5 @@
-// 🧩 Composer window (Character › Characters › 🧩 Composer), the Cartoon Animator way made short: ① a face from the Face Creator, ② the
+// 🧩 Cartoon Animator mode (Character › Create › 🧩 Cartoon Animator mode; a separate mode beside the builder, to be built out next - owner
+// 2026-12-25): the Cartoon Animator way made short: ① a face from the Face Creator, ② the
 // clothes, hands and shoes from drawn characters, ③ colours. The character turns on the left, drawn by the app's own renderer. Works on a
 // copy; ✔ Apply puts it back on the same character (its place, poses, keys and motions stay), ➕ New character makes another one.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { GuideButton } from "./guideView";
 import { loadMyChars, readMyChar } from "./myCharStore";
 import { deleteMyPart, exportMyPart, importMyPart, loadMyParts, readMyPart, saveMyPart, useMyParts } from "./myPartStore";
 import { useApp } from "./store";
+import { viewOnChars } from "./actions";
 
 const useComposer = create<{ open: boolean }>(() => ({ open: false }));
 export const openComposer = () => useComposer.setState({ open: true });
@@ -85,10 +87,10 @@ function Composer() {
   const save = () => { const c = cur.current; if (!c) return; const p = packPart(c.scene, c.id, T.slots, `${name} ${lo}`); if (p) void saveMyPart({ ...p, tab }).then(() => setMsg(`★ "${p.name}" is in My ${lo}`)).catch(fail); };
   const apply = () => { if (!w || !start.current) return; S().setScene(applyPose(w.scene, S().frame), "Composer: " + name); S().select([w.id]); S().say(`Composer: ${name} is changed`); close(); };
   const fresh = () => { if (!w) return; try { const nm = start.current ? name + " 2" : name, c = packCharacter(atRest(w.scene, w.id), w.id, nm); if (!c) return; const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, p = placeCharacter(s0, c, s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85);
-    S().setScene(applyPose({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...p.scene.nodes[p.id], name: nm } } }, S().frame), "Composer: new character"); S().select([p.id]); S().say("New character from the Composer"); close(); } catch (e) { fail(e); } };
+    S().setScene(applyPose({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...p.scene.nodes[p.id], name: nm } } }, S().frame), "Composer: new character"); S().select([p.id]); viewOnChars(); S().say("New character from the Composer"); close(); } catch (e) { fail(e); } };
   const main = colors[0], stick = !!w && isStick(w.scene, w.id), paper = stick ? "#3a4a68" : undefined;      // a stick person is white lines: dark paper
   return <div className="cmp-win" data-composer="1">
-    <header><GuideButton id="ch-composer" /><b>🧩 Composer</b><span className="cmp-mode"><button data-cmp-mode="slider" title="Sliders make the body in 5 views (12 start characters)" onClick={() => { if (past.length && !leave) { setLeave(true); setMsg("Your changes are not on the canvas yet: press Slider mode again to leave them"); return; } close(); void import("./bodyStudio").then((m) => m.openBodyStudio()); }}>🎚 Slider mode</button><button className="on">🧩 Cartoon Animator mode</button></span><span className="dim">{name}</span>
+    <header><GuideButton id="ch-composer" /><b>🧩 Cartoon Animator mode</b><span className="dim">{name}</span>
       <button data-cmp="undo" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)">↶ Undo</button><button data-cmp="redo" disabled={!next.length} onClick={redo} title="Redo (Ctrl+Y)">↷</button>
       <span className="cmp-msg">{msg}</span>
       {start.current ? <><button data-cmp="new" disabled={!w} onClick={fresh} title="Adds a second character with this look; the first one stays as it was">➕ Add as new</button><button className="pri" data-cmp="apply" disabled={!past.length} onClick={apply}>✔ Apply to {name}</button></> : <button className="pri" data-cmp="new" disabled={!w} onClick={fresh}>✔ Add to canvas</button>}
