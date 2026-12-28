@@ -264,7 +264,7 @@ function BurnBox({ id, scene }: { id: Id; scene: Scene }) {
     <h6>When</h6>{keyed ? null : row("auto")}{auto && !keyed ? <>{row("from")}{row("len")}</> : row("amt")}{row("back")}
     <h6>Way</h6>{row("way")}{way === "point" ? <>{row("px")}{row("py")}</> : null}{way === "path" ? <><label className="prop"><span>Line</span><select data-fx="bn-line" value={String(b.p.line ?? "")} onChange={(e) => put("line", e.target.value, "Line")}><option value="">pick a line you drew (Pen)…</option>{lines.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>{row("along")}</> : null}{["rough", "nsize", "nseed"].map(row)}
     <h6>Edge</h6>{["edge", "glow", "hot", "ember", "char", "dark", "ash", "shift"].map(row)}
-    <div className="row2">{ems.length ? <button onClick={() => S().select([fxLayers(scene, ems[0])?.top ?? ems[0]])}>✦ Its particles</button> : null}<button onClick={() => S().select([id])}>The object</button><button title="The object is whole again, its ash and sparks go" onClick={() => { const sc = S().doc.scene; S().setScene(setBurn(deleteSelection(sc, ems), id, null), "Take the burning off"); }}>🗑 Take it off</button></div>
+    <div className="row2">{ems.length ? <button onClick={() => S().select([fxLayers(scene, ems[0])?.top ?? ems[0]])}>✦ Particles</button> : null}<button onClick={() => S().select([id])}>Object</button><button title="The object is whole again, its ash and sparks go" onClick={() => { const sc = S().doc.scene; S().setScene(setBurn(deleteSelection(sc, ems), id, null), "Take the burning off"); }}>🗑 Off</button></div>
   </Section>;
 }
 // ---- where the whole effect shows ----
