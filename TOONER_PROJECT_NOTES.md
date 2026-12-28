@@ -4108,3 +4108,13 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Finish** (`finish`): light wrap and no pure black or white in the last pass of `RealGL` (`uWr`, `uLo`, linear light: small numbers!). `twos` = one picture for 2 or 3 frames, only the effects.
 - Panel: Match scene (On the ground, Depth, Soft finish, Moves) and Whole effect > In this scene (Stands on the ground, Goes between things by itself). Guide `vfx-match`.
 - The whole Match scene plan (1 to 7) is done.
+
+## 2026-12-29 Character system: head and body are SEPARATE systems (owner's correction, confirmed); mockups sent, waiting for the OK
+- **Base**: `claude/tooner-studio-phase14q` was fast-forwarded to the VFX branch (f1d5863) at the owner's request. VFX work must stay as it is; it goes on in its own session on `claude/tooner2-vfx`.
+- **Owner's rule**: no head in the body creator, no 360 for the body. Body = ONE front drawing + good bones + hand / foot sheets + layer order; the 3D Motion editor gives the views and the movement. The head (with its Head 360) is made alone and joined at the neck bone.
+- **Confirmed in Cartoon Animator's manual** (G3 360 Character; Import 3D Motion Panel): the 360 is the head's (transform, deform, sprite switch, mask, layer order); the body is images bent by bones. Other facings are SEPARATE drawings on the same bones: Front 0, Side -45, Side -90, two Backs. The Camera Projection is set to fit the drawing: one front drawing is not redrawn as a side view by 3D motion. So: front first, 45 / 90 / Back as extra drawings later, never a morph. Panel: projection presets, Lock to Hip, Ground Offset, Hand / Foot Contact, Root Motion, Flip Body; neck / torso / hip offsets, Z Axis, Foot Rotation, Back Character; Palm Facing, Hand Flip, Auto Hand Flip.
+- **Styles** (owner: 4 to 5 face systems, choose the style FIRST, then only its own settings; the same for bodies). Proposed: Stickman, Manga, Shapes (= the present builder), Comic, Realistic (= the present Face Creator).
+- **SDF joining is OFF by default**: a switch for testing and one in the render settings. Other ways proposed, per joint: Off, Shared outline (all lines first, all fills on top), Joint patch, Merge + round corner, One skin (one drawing bent by bones), Liquid (SDF).
+- **Shading is OFF by default**; free gradient points get their own X radius, Y radius and turn.
+- Mockup source: `docs/mockups/mockchar3/` (needs faces rendered from the two engines; bodies are drawn with real bones and a real 3D projection). NOTHING of this is built in the app yet.
+
