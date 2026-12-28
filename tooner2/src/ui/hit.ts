@@ -5,6 +5,7 @@ import type { Id, Scene, ShapeNode } from "../core/types";
 import { inCreate } from "./createState";
 import { emitOf } from "../core/particles";
 import { sfxOf } from "../core/shaderFx";
+import { guideOf } from "../core/fxArea";
 
 // VFX mode: an effect has no drawing to click on, so its ✦ mark picks it (on = the mode is open)
 export const fxMarks = { on: false };
@@ -27,6 +28,7 @@ export function hitTest(s: Scene, x: number, y: number, tol = 0): Id | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const n = list[i];
     if (isLocked(s, n.id) || !inCreate(s, n.id)) continue;
+    if (guideOf(n) && !fxMarks.on) continue;      // areas and grounds exist only in VFX mode
     if (fxMarks.on && (emitOf(n) || sfxOf(n)?.hide)) { const q = worldAff(s, n); if (Math.hypot(x - q[4], y - q[5]) <= tol * 3) return n.id; }
     const b = worldBox(s, n);
     if (x < b.x0 - tol || x > b.x1 + tol || y < b.y0 - tol || y > b.y1 + tol) continue;
@@ -41,5 +43,5 @@ export function hitTest(s: Scene, x: number, y: number, tol = 0): Id | null {
 
 export function inBox(s: Scene, box: Box): Id[] {
   const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
-  return drawOrder(s).filter((n) => { if (isLocked(s, n.id) || !inCreate(s, n.id)) return false; const b = worldBox(s, n); return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map((n) => n.id);
+  return drawOrder(s).filter((n) => { if (isLocked(s, n.id) || !inCreate(s, n.id) || (guideOf(n) && !fxMarks.on)) return false; const b = worldBox(s, n); return b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1; }).map((n) => n.id);
 }

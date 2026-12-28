@@ -7,16 +7,24 @@ import { useApp } from "../ui/store";
 import { fxMarks } from "../ui/hit";
 import { VfxPanel } from "../ui/vfxPanel";
 import { cursorFxTool, placeFxTool } from "../ui/vfxTools";
+import { depthTool, guideTool } from "../ui/fxAreaTools";
+import { MotionPilotPanel, motionPilotTool, useMP } from "../ui/motionPilot";
+import { Section } from "../ui/Section";
 import type { ModeModule } from "./registry";
 
-function Panel() { const tool = useApp((s) => s.tool); return DrawToolOptions({ tool }) ?? <VfxPanel />; }
+function Panel() { const tool = useApp((s) => s.tool); if (tool === "pilot") return <div className="fxp"><Section id="vfx-pilot" title="Motion Pilot" defaultOpen><MotionPilotPanel /></Section></div>; return DrawToolOptions({ tool }) ?? <VfxPanel />; }
+const fxPilotTool = () => { useMP.getState().put({ mode: "fx" }); return motionPilotTool(); };
 const redraw = () => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.();
 const mode: ModeModule = {
   id: "vfx",
   tools: [
     { id: "select", group: "Select", label: "Select", key: "V", hint: "Click an effect's ✦ mark or a shape to select it, drag to move" },
     { id: "vplace", icon: "✦", group: "Place effect", label: "Place effect", key: "T", hint: "Click = put the chosen effect there; drag a ✦ mark = move that effect", handler: placeFxTool },
-    { id: "vcursor", icon: "🖱", group: "Cursor paint", label: "Cursor paint", key: "Shift+R", hint: "Press and drag: the selected particle effect comes out of the cursor while the timeline runs", handler: cursorFxTool },
+    { id: "vcursor", icon: "🖱", group: "Cursor paint", label: "Cursor paint", key: "Shift+R", hint: "Pick an effect, then press and draw: it comes out of the cursor while the timeline runs. A click makes nothing", handler: cursorFxTool },
+    { id: "varea", icon: "▨", group: "Effect area", label: "Effect area", key: "", hint: "Draw where the selected effect shows: a window, a lake, burnt edges. Nothing selected = the chosen effect fills the area", handler: guideTool("area") },
+    { id: "vground", icon: "⏚", group: "Ground", label: "Ground", key: "", hint: "Draw where falling pieces land. Several grounds = several depths", handler: guideTool("ground") },
+    { id: "vdepth", icon: "⤢", group: "Depth", label: "Depth", key: "", hint: "Drag from far away to near: the effect starts small there and arrives big here", handler: depthTool },
+    { id: "pilot", icon: "🕹", group: "Motion Pilot", label: "Motion Pilot", key: "Ctrl+M", hint: "Play the selected effect with the mouse: Space = preview, ● Record then Space = keys", handler: fxPilotTool },
     ...drawTools(), ...deformTools(),
   ],
   Panel,

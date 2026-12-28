@@ -41,6 +41,7 @@ import { refName, fingerKeys, fingerProps } from "../core/spriteEls";
 import { describeLay } from "../core/layerKeys";
 import { spriteSetOf } from "../core/sprites";
 import { HF_NAMES } from "../core/rig";
+import { BURN_BY } from "../core/fxBurn";
 import { boneKeySel, boneOfKey, clipBones, isBoneClip, pasteBoneKeys } from "../core/boneKeys";
 import { fbMod, targetOf, useBoneEd } from "./boneEditor";
 
@@ -142,11 +143,11 @@ const propsOf = (n: SceneNode, s?: Scene, selBones: string[] = [], allBones = fa
   const base: PRow[] = PROPS.filter((p) => getProp(n, p.id) !== undefined), rig = s ? rigProps(s, n, selBones, allBones) : [];
   if (n.kind === "group" && n.children.length > 1 && (isBoneChar(n) || s?.anim?.tracks[n.id]?.[ORDER]?.length)) base.push({ id: ORDER, label: "⧉ Layer order", kind: "order" });      // P6 (CTA Motion Key Editor › Layer)
   const fbc: PRow[] = !rig.length && s && mclipsOf(s, n.id).length ? [{ id: "mclip", label: "🎥 Motion", kind: "mclip", group: "Motion" }] : [];      // 3D-B: a free-bone character's 3D motion clips
-  { const tr = s?.anim?.tracks[n.id] ?? {}; for (const k of Object.keys(tr)) if ((k.startsWith("em.") || k.startsWith("sx.")) && tr[k].length) base.push({ id: k, label: fxLabel(k), kind: typeof tr[k][0].v === "string" ? "color" : "num", step: 0.01 }); }      // F1: an effect's animated settings
+  { const tr = s?.anim?.tracks[n.id] ?? {}; for (const k of Object.keys(tr)) if ((k.startsWith("em.") || k.startsWith("sx.") || k.startsWith("bn.")) && tr[k].length) base.push({ id: k, label: fxLabel(k), kind: typeof tr[k][0].v === "string" ? "color" : "num", step: 0.01 }); }      // F1: an effect's animated settings
   return rig.length ? [...rig, ...base.map((p, i) => (i ? p : { ...p, group: "Group transform" }))] : [...fbc, ...base];
 };
-const fxLabel = (k: string) => "✦ " + (k.startsWith("em.") ? EM_BY.get(k.slice(3))?.label : SFX_BY.get(k.split(".")[2])?.label);
-export const propLabel = (p: string) => p.startsWith("em.") || p.startsWith("sx.") ? fxLabel(p) : PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
+const fxLabel = (k: string) => "✦ " + (k.startsWith("em.") ? EM_BY.get(k.slice(3))?.label : k.startsWith("bn.") ? "Burns: " + BURN_BY.get(k.slice(3))?.label : SFX_BY.get(k.split(".")[2])?.label);
+export const propLabel = (p: string) => p.startsWith("em.") || p.startsWith("sx.") || p.startsWith("bn.") ? fxLabel(p) : PROPS.find((q) => q.id === p)?.label ?? (p.startsWith("face.") ? "Face: " + (FACE_KEYS.find((q) => q[0] === p.slice(5))?.[1] ?? p.slice(5)) : p.replace(/^rig\./, ""));
 
 export function Timeline() {
   const scene = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), playing = useApp((s) => s.playing), sel = useApp((s) => s.selection), ghosts = useApp((s) => s.ghosts);

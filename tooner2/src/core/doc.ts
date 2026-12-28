@@ -1,5 +1,7 @@
 // Pure document operations: every function returns a NEW scene (structural sharing), so undo is just keeping old scenes.
 import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode, type Transform } from "./types";
+import { dropAreas } from "./fxArea";
+import { dropBurns } from "./fxBurn";
 import { affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 let seq = 0;
@@ -62,11 +64,24 @@ export function deleteSelection(s: Scene, ids: Id[]): Scene {
     const g = nodes[n.parent];
     if (g && g.kind === "group" && g.gen) nodes[g.id] = { ...g, gen: { ...g.gen, edits: { ...g.gen.edits, [n.gi]: { ...g.gen.edits?.[n.gi], del: true } } } };
   }
-  let out = deleteNodes({ ...s, nodes }, ids);
+  // what comes off a deleted object (its fire, its ash, its aura) goes with it
+  const gone = new Set(ids.flatMap((id) => subtree(s, id))), tied = Object.values(s.nodes).filter((n) => { const e = (n.extra as { emit?: { src?: Id; p?: { zone?: unknown } } } | undefined)?.emit; return !!e?.src && e.p?.zone === "shape" && gone.has(e.src) && !gone.has(n.id); }).map((n) => n.id);
+  let out = deleteNodes({ ...s, nodes }, [...ids, ...tied]);
   // generators and characters whose last part went go too (a character's skeleton never stays behind without its art)
   const empty = Object.values(out.nodes).filter((n) => n.kind === "group" && (n.gen || (n.extra as { rig?: unknown } | undefined)?.rig) && !n.children.length).map((n) => n.id);
   if (empty.length) out = deleteNodes(out, empty);
-  return out;
+  // an effect whose last layer went: its empty group goes too
+  const bare = Object.values(out.nodes).filter((n) => n.kind === "group" && !n.children.length && (s.nodes[n.id] as GroupNode | undefined)?.children.some((c) => (s.nodes[c]?.extra as { emit?: unknown } | undefined)?.emit)).map((n) => n.id);
+  if (bare.length) out = deleteNodes(out, bare);
+  return dropAreas(dropBurns(dropOrphans(out, s), s), s);
+}
+
+// forces and other modifiers whose objects are all gone, and the keys of what is gone: nothing of a deleted effect stays in the timeline
+export function dropOrphans(s: Scene, before?: Scene): Scene {
+  const mods = (s.mods ?? []).filter((m) => !m.targets.length || m.targets.some((t) => s.nodes[t])), T = s.anim?.tracks, gone = new Set<string>((s.mods ?? []).filter((m) => !mods.includes(m)).map((m) => "mod:" + m.id));
+  if (before) for (const id of Object.keys(before.nodes)) if (!s.nodes[id]) gone.add(id);
+  if (!gone.size) return s;
+  return { ...s, ...(s.mods ? { mods: mods.map((m) => (m.targets.every((t) => s.nodes[t]) ? m : { ...m, targets: m.targets.filter((t) => s.nodes[t]) })) } : {}), ...(T && Object.keys(T).some((k) => gone.has(k)) ? { anim: { ...s.anim!, tracks: Object.fromEntries(Object.entries(T).filter(([k]) => !gone.has(k))) } } : {}) };
 }
 
 export function deleteNodes(s: Scene, ids: Id[]): Scene {

@@ -1,13 +1,13 @@
 // Pictures of the VFX library (F1): every card is the effect itself, drawn by the app's own renderer in one hidden canvas (what you see on
 // the card is what you get), one after the other; plus the small drawings of the "Drawing" buttons.
-import { emptyScene } from "../core/doc";
+import { emptyScene, makeShape, uid } from "../core/doc";
 import { unpackFx, type FxPack } from "../core/fxScene";
 import { addEmitter, presetOf } from "../core/particlePresets";
 import { addSfx, setSfx, sfxPreset } from "../core/shaderFx";
 import { ART, drawArtCell } from "../core/particleArt";
 import { CRACK, ICE, SHEET, SOLID, WATER } from "../core/particles";
 import { SH_BY } from "../core/shaderKinds";
-import type { Scene } from "../core/types";
+import type { Scene, ShapeNode } from "../core/types";
 import type { Renderer } from "../render/renderer";
 
 // what part of the page the picture shows (centre x / y as a share of the frame) and at which frame
@@ -24,6 +24,13 @@ const mid = (a: string, b: string) => { const p = (c: string) => parseInt(c.slic
 // Max, as the Character mode has him now (the same for every card of "On a character")
 let MAX: Promise<unknown> | null = null;
 export async function withMax(s: Scene, x: number, y: number): Promise<{ scene: Scene; id: string }> { const [{ makeReady }, { addDexChar }] = await Promise.all([import("./dexReady"), import("../core/dexter/toRig")]); MAX ??= makeReady(0); return addDexChar(s, (await MAX) as Awaited<ReturnType<typeof makeReady>>, x, y); }
+// a letter and a curtain, for the cards and the demo of what burns
+export function burnArt(s: Scene, letter: boolean, x = 960, y = 540): { scene: Scene; id: string } {
+  const id = uid("g"), K: ShapeNode[] = [], R = (a: number, b: number, w: number, h: number, c: string, r = 0) => K.push(makeShape({ type: "rect", w, h, ...(r ? { r } : {}) }, a + w / 2, b + h / 2, c)), D = (d: string, c: string) => K.push(makeShape({ type: "path", d }, 0, 0, c));
+  if (letter) { D("M -190 -250 L 150 -250 L 190 -210 L 190 250 L -190 250 Z", "#f4ead2"); D("M 150 -250 L 190 -210 L 150 -210 Z", "#d3c39c"); R(-140, -200, 170, 18, "#5b4a3a", 6); for (let i = 0; i < 9; i++) R(-140, -158 + i * 34, i % 4 === 3 ? 170 : 275 - (i % 3) * 24, 8, "#8c7a66", 4); K.push(makeShape({ type: "ellipse", rx: 30, ry: 30 }, 105, 196, "#b3342c")); D("M -130 205 C -100 172 -84 228 -56 190 C -36 168 -18 218 18 186 L 18 193 C -14 226 -38 176 -54 198 C -84 236 -104 180 -130 213 Z", "#2e3f63"); }
+  else { const W = 440, H = 560; D(`M ${-W / 2} ${-H / 2} L ${W / 2} ${-H / 2} L ${W / 2 - 10} ${H / 2 - 10} C ${W / 2 - 60} ${H / 2 + 22} ${W / 4 + 20} ${H / 2 - 26} ${W / 4 - 20} ${H / 2 + 4} C 60 ${H / 2 + 26} 20 ${H / 2 - 24} -20 ${H / 2 + 4} C -70 ${H / 2 + 26} -100 ${H / 2 - 22} -140 ${H / 2 + 6} C -180 ${H / 2 + 20} ${-W / 2 + 20} ${H / 2} ${-W / 2 + 8} ${H / 2 - 8} Z`, "#b23a48"); for (let i = 0; i < 6; i++) { const a = -W / 2 + 30 + i * 72; D(`M ${a} ${-H / 2} C ${a + 14} ${-H / 4} ${a - 10} ${H / 6} ${a + 8} ${H / 2 - 24} L ${a + 30} ${H / 2 - 20} C ${a + 12} ${H / 6} ${a + 34} ${-H / 4} ${a + 22} ${-H / 2} Z`, "#8f2a3a"); } R(-W / 2 - 30, -H / 2 - 20, W + 60, 22, "#c9a24a", 10); }
+  const nodes = { ...s.nodes }; for (const k of K) nodes[k.id] = { ...k, parent: id }; nodes[id] = { id, kind: "group", name: letter ? "Letter" : "Curtain", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, children: K.map((k) => k.id) }; return { scene: { ...s, nodes, root: [...s.root, id] }, id };
+}
 async function sceneFor(id: string, data?: FxPack): Promise<[Scene, number, number, number, number]> {
   const E = emptyScene(), base: Scene = { ...E, wind: { strength: 0.25, direction: 1, gustSize: 600, gustSpeed: 120 }, frame: { w: 1920, h: 1080, bg: "#ffffff" } }, bg = (c: string): Scene => ({ ...base, frame: { ...base.frame, bg: c } });
   if (data) return [unpackFx(bg("#23263a"), data, [960, 620]).scene, 960, 540, 900, 40];
@@ -39,7 +46,8 @@ async function sceneFor(id: string, data?: FxPack): Promise<[Scene, number, numb
   if (id.startsWith("kind:real-")) { const m = id.slice(10), wat = WATER.has(m), wc = "#33819f", hot = m === "flame" || m === "boom" || m === "dot", p: Record<string, number | string | boolean> = { zone: "point", mode: "burst", count: m === "dot" || m === "drop" ? 9 : 1, life: 1, lifeVar: 0, size: m === "dot" ? 24 : m === "drop" ? 34 : wat ? 300 : 250, sizeVar: 0, fin: 0, fout: 0, lit: false, speed: m === "dot" || m === "drop" ? 500 : 0, spread: 360, wind: 0, real: m, heat: m === "flame" ? 0.56 : m === "boom" ? 1.5 : m === "dot" ? 1 : 0, add: hot && m !== "boom" ? 0.9 : 0.1, asp: m === "flame" ? 1.3 : 1, c0: wat ? wc : hot ? "#2a2422" : "#d4d7dc", c1: wat ? wc : hot ? "#2a2422" : "#d4d7dc", c2: wat ? wc : hot ? "#2a2422" : "#d4d7dc", flat: m === "ring" ? 0.6 : 0, ero: 0, glow: 1, seed: 3 }; return [addEmitter(bg("#2b3350"), "sparks", [960, 540], { emit: { v: 1, art: "smoke", p }, forces: [], name: m }).scene, 960, 540, 640, m === "boom" ? 6 : m === "crown" || m === "column" ? 8 : 12]; }
   if (id.startsWith("kind:")) { const k = SH_BY.get(id.slice(5))!, c = KIND_COL[k.g], p: Record<string, number | string | boolean> = { zone: "point", mode: "burst", count: 1, life: 1, lifeVar: 0, size: 400, sizeVar: 0, c0: c[0], c1: c[1], c2: c[2], c3: c[3], rc4: c[4], fin: 0, fout: 0, lit: false, speed: 0, spread: 0, wind: 0, sh: k.id, halo: 0.5, seed: 3 }; k.k.forEach((q, i) => { p["k" + (i + 1)] = q[1]; }); return [addEmitter(bg("#2b3350"), "sparks", [960, 540], { emit: { v: 1, art: "smoke", p }, forces: [], name: k.label }).scene, 960, 540, 560, k.id === "gust" ? 9 : 8]; }
   const q = presetOf(id)!, W = bg(mid(q.bg[0], q.bg[1]));
-  if (q.layers) { let T: { scene: Scene; id: string } | null = null; if (q.on) T = await withMax(W, 960, 760); const sc = addEmitter(T?.scene ?? W, id, undefined, undefined, T?.id).scene, still = q.layers.every((l) => l.p.mode !== "burst"), wide = false;
+  if (q.layers) { let T: { scene: Scene; id: string } | null = null; if (id === "bu-paper" || id === "bu-cloth") T = burnArt(W, id === "bu-paper"); else if (q.on) T = await withMax(W, 960, 760); const sc = addEmitter(T?.scene ?? W, id, undefined, undefined, T?.id).scene, still = q.layers.every((l) => l.p.mode !== "burst"), wide = false;
+    if (id.startsWith("bu-")) return [sc, 960, id === "bu-paper" ? 540 : id === "bu-cloth" ? 520 : 600, id === "bu-paper" ? 620 : id === "bu-cloth" ? 700 : 520, id === "bu-paper" ? 38 : id === "bu-cloth" ? 28 : id === "bu-dust" ? 40 : 45];
     return [sc, T ? 960 : q.c![0], T ? 600 : q.c![1], T ? 520 : wide ? Math.min(1100, q.view) : q.view * (q.cat === "weather" ? 0.6 : 0.92), FRAME[id] ?? (still ? 60 : 9)]; }
   const [fx, fy, f] = SHOT[id] ?? [0.5, 0.5, 40]; return [addEmitter(W, id).scene, fx * 1920, fy * 1080, Math.max(q.view, id === "motes" ? 700 : 200), f];
 }

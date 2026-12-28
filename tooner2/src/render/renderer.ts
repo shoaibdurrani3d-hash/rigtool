@@ -34,6 +34,9 @@ import { layerSkin } from "../core/freeBones";
 import { drawnAt, emitOf, emVal, lightReal, type Drawn, type RealFx } from "../core/particles";
 import { effectLight, envFor, fxKey, matchOf, ownOf, sceneLight, type FxEnv, type FxLight } from "../core/fxMatch";
 import { RealGL } from "./realFx";
+import { ApartLayer, AreaMasks, BurnGL, type BurnDraw } from "./fxLayer";
+import { burnAmt, burnOf } from "../core/fxBurn";
+import { areaOf } from "../core/fxArea";
 import { ParticleGL } from "./particlesGL";
 import { sfxAmount, sfxOf, sfxVal, SXK } from "../core/shaderFx";
 import { ShaderFxGL } from "./shaderFxGL";
@@ -420,7 +423,7 @@ export class Renderer {
     const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
-    interface Vis { em?: number; sx?: { front: boolean; t: number }; nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp }
+    interface Vis { em?: number; sx?: { front: boolean; t: number }; nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp; bn?: BurnDraw; shw?: boolean }
     const wind: Wind = scene.wind ?? { strength: 0, direction: 1, gustSize: 600, gustSpeed: 120 };
     const gusts = gustField(scene, Math.round(time * (scene.anim?.fps ?? 24)));      // E6: the mouse gusts blowing now
     const lampG = new Map<Id, number>(), lampGlow = (nd: SceneNode): number => {      // E6: a lamp's brightness (its glass, light cone and light)
@@ -478,7 +481,7 @@ export class Renderer {
       eat(src);
       return list.map((q) => ({ geom: q.geom, fill: q.fill, rel: rnd(affMul(Ni, worldAff(scene, q, false))) }));
     };
-    let shadowing: CastSpec | null = null;
+    let shadowing: CastSpec | null = null; const burnBusy = new Set<Id>();
     const baseCache = new Map<Id, [number, number]>(), baseOf = (id: Id): [number, number] => {      // the bottom middle of an object (world)
       let b = baseCache.get(id); if (b) return b;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -574,6 +577,11 @@ export class Renderer {
       for (const id of ids) {
         let nd = override.get(id) ?? scene.nodes[id];
         if (!nd || !nd.visible || hidden?.has(id)) continue;
+        const burn = burnBusy.has(id) ? undefined : burnOf(nd);
+        if (burn) {      // burns away (core/fxBurn.ts): what it draws is painted apart and comes back eaten by its map
+          const a = burnAmt(burn, scene.anim?.tracks[id], tm0 * fpsA); if (a >= 1) continue;
+          if (a > 0) { burnBusy.add(id); const i0 = vis.length, B: BurnDraw = { id, n: nd, m: affMul(camAff(cam, fw, fh, nd.depth), affMul(parent, affOf(nd.t))), a }; walk([id], parent, shadowing ? op * (1 - a) : op, wctx, dfr, dctx, repOn, tm0, fxc, echoOn); burnBusy.delete(id); if (!shadowing) for (let i = i0; i < vis.length; i++) { const v = vis[i]; if (v.shw) v.o *= 1 - a; else if (v.em === undefined) v.bn = B; } continue; }
+        }
         if ((nd.extra as { isMask?: boolean } | undefined)?.isMask) continue;      // a mask source is not drawn itself
         if ((nd.extra as { isCaster?: boolean } | undefined)?.isCaster && !shadowing) continue;      // a caster outline (9c) only casts
         const dk = !shadowing ? (nd.extra as { day?: DayKey[] } | undefined)?.day : undefined;
@@ -821,7 +829,7 @@ export class Renderer {
           v.gk = gk; v.gsize = gsize;
           if (!this.entries.has(gk)) jobs.push({ key: gk, geom: nd.geom, fill: null, stroke: null, k, glow: { color: nd.glow.color, size: gsize } });
         }
-        vis.push(v);
+        if (shadowing) v.shw = true; vis.push(v);
         if (sx) sxMark(true);
         // inner shade (own or from its group): crescents on the side away from the light (and a lit rim for duo / tone), each = this shape
         // repainted, cut by itself shifted toward / away from the light
@@ -1056,8 +1064,9 @@ export class Renderer {
     const rect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number) => push(I, x, y, w, h, solid, r * a, g * a, b * a, a, 0, 0);
     const [br, bg, bb] = hex(scene.frame.bg);
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
-    const parts: { at: number; v: Vis; mask: number }[] = [];      // VFX emitters: where they come in the drawing order
+    const parts: { at: number; v: Vis; mask: number; burn?: BurnDraw; open?: boolean }[] = []; let bnNow: BurnDraw | undefined;      // VFX emitters: where they come in the drawing order
     for (const v of ordered) {
+      if (v.bn?.id !== bnNow?.id) { if (bnNow) parts.push({ at: n, v, mask: 0, burn: bnNow }); if (v.bn) parts.push({ at: n, v, mask: 0, burn: v.bn, open: true }); bnNow = v.bn; }
       if (v.em !== undefined || v.sx) { let mask = 0; if (v.nd.depth > 0) for (let i = 0; i < nl; i++) if (linked(LT[i].light, v.nd)) mask |= 1 << i; parts.push({ at: n, v, mask }); continue; }
       this.standIn = false;
       const haze = hazeK > 0 && v.nd.depth > 0 && v.nd.depth < 1 ? Math.min(1, hazeK * (1 - v.nd.depth)) : 0;
@@ -1128,9 +1137,11 @@ export class Renderer {
     this.drawingHdr = usePost && this.post.hdr;
     let calls = 0, from = 0;
     const envs = new Map<Id, FxEnv>(), envOf = (nd: ShapeNode): FxEnv | undefined => { if (!SL) return undefined; const k = fxKey(scene, nd), g = fxG.get(k); if (!g) return undefined; let e = envs.get(k); if (!e) { const lamps = LT.slice(0, 8).filter((q) => q.fx !== k && (!q.light || (q.light.surf?.blend ?? "add") === "add")).map((q) => ({ x: q.x, y: q.y, r: q.r, I: q.I, col: q.col })); envs.set(k, (e = envFor(FM, ownOf(g.n.parent ? scene.nodes[g.n.parent] : g.n), SL, g.L, camL, lamps))); } return e; };
-    let run: { r: RealFx; glob: number; env?: FxEnv }[] = [];      // the "Real" layers of one effect are painted together (they light each other)
-    const flush = () => { if (!run.length) return; lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
+    let run: { r: RealFx; glob: number; env?: FxEnv }[] = [], runM = null as { key: string; tex: WebGLTexture } | null; const VW = { x: view.cx, y: view.cy, k: pxPerUnit }, maskOf = (nd: ShapeNode) => { const a = areaOf(nd); return a?.areas.length ? (this.areas ??= new AreaMasks(gl)).get(scene, a, nd.depth, cam, W, H, VW) : null; };      // the "Real" layers of one effect are painted together (they light each other)
+    const flush = () => { if (!run.length) return; lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
+    const hdr0 = this.drawingHdr; if (bnNow) parts.push({ at: sceneN, v: ordered[ordered.length - 1], mask: 0, burn: bnNow });
     for (const q of parts) {
+      if (q.burn) { flush(); calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at; this.burnG ??= new BurnGL(gl); if (q.open) { this.burnG.begin(W, H); this.drawingHdr = false; } else { this.burnG.end(scene, q.burn, W, H, VW, time); this.drawingHdr = hdr0; } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); calls++; continue; }
       const d0 = fxD.has(q.v) ? fxD.get(q.v)! : q.v.em !== undefined && !q.v.sx ? drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK) : null; if (q.at > from || !d0?.real) flush();
       calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
       if (q.v.sx) {
@@ -1139,8 +1150,9 @@ export class Renderer {
           calls += this.sfx!.draw(scene, n0.id, ps, val, Mx, q.v.sx!.t, fpsA, q.v.o, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, this.globK); });
         gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue;
       }
-      const d = d0; if (!d) continue; if (d.real) { if (run.length && !!run[0].r.soft !== !!d.real.soft) flush(); run.push({ r: d.real, glob: d.lit ? this.globK : 1, env: envOf(q.v.nd) }); this.particles += d.n; continue; }
-      this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n;
+      const d = d0; if (!d) continue; const mk = maskOf(q.v.nd); if (d.real) { if (run.length && (!!run[0].r.soft !== !!d.real.soft || runM?.key !== mk?.key)) flush(); runM = mk; run.push({ r: d.real, glob: d.lit ? this.globK : 1, env: envOf(q.v.nd) }); this.particles += d.n; continue; }
+      if (mk) (this.apart ??= new ApartLayer(gl)).begin(W, H);
+      this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n; if (mk) this.apart!.through(mk.tex, W, H);
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0);
     }
     flush(); calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
@@ -1221,7 +1233,7 @@ export class Renderer {
   async idle() { await this.pool.idle(); await this.real?.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
   // ---- object maps (9d) ----
   private globK = 1;
-  private real: RealGL | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
+  private real: RealGL | null = null; private areas: AreaMasks | null = null; private burnG: BurnGL | null = null; private apart: ApartLayer | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
   particles = 0;      // VFX particles in the last frame
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
@@ -1258,5 +1270,5 @@ export class Renderer {
     if (this.mapQ.size) this.onDirty();
     return made;
   }
-  dispose() { this.pool.dispose(); this.real?.dispose(); this.real = null; }
+  dispose() { this.pool.dispose(); this.areas?.dispose(); this.areas = null; this.apart?.dispose(); this.apart = null; this.burnG?.dispose(); this.burnG = null; this.real?.dispose(); this.real = null; }
 }

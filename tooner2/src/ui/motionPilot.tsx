@@ -25,12 +25,13 @@ import { savePreset, usePresetList, deletePreset, presetsOf } from "./presetStor
 import { GuideButton } from "./guideView";
 import { hitTest } from "./hit";
 import { clickTarget } from "../core/doc";
+import { FXP_PROFILES, FX_DST, FX_SRC, fxTake, fxTarget, upFxPilot, type FxDst, type FxPilotOpts, type FxSrc } from "../core/fxPilot";
 import { SCENE_DEFAULT, SCENE_PROFILES, cloudGroups, lightTargets, sceneTake, upScene, type SceneOpts, type SIn, type STakeCtx } from "../core/scenePilot";
 import type { Ptr, ToolHandler } from "./tools";
 
 type MPState = "" | "armP" | "armR" | "preview" | "rec";
-interface MPUI { mode: "obj" | "scene"; so: SceneOpts; sprof: string; o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showLib: boolean; showFwd: boolean; pick: boolean; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
-export const useMP = create<MPUI>((set) => ({ mode: "obj", so: { ...SCENE_DEFAULT }, sprof: "", o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showLib: false, showFwd: false, pick: false, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
+interface MPUI { mode: "obj" | "scene" | "fx"; xo: FxPilotOpts; xprof: string; so: SceneOpts; sprof: string; o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showLib: boolean; showFwd: boolean; pick: boolean; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
+export const useMP = create<MPUI>((set) => ({ mode: "obj", xo: upFxPilot(null), xprof: "", so: { ...SCENE_DEFAULT }, sprof: "", o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showLib: false, showFwd: false, pick: false, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useMP.getState();
 // the flock's boxes on the canvas show as soon as the flock changes (not on the next mouse move)
 if (typeof window !== "undefined") useMP.subscribe((s, p) => { if (s.o.members !== p.o.members || s.o.leader !== p.o.leader) (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); });
@@ -70,7 +71,7 @@ let raf = 0, sess: PSession | null = null, before: Scene | null = null, f0 = 0, 
 const input = (): PIn => { const c = click; click = false; return { x: cur.x, y: cur.y, click: c }; };
 // ▶ start piloting (Preview: nothing is kept; Record: the timeline runs from the playhead and every frame is kept)
 export async function startPilot(rec: boolean) {
-  stopPilot(false); if (U().mode === "scene") { startScene(rec); return; } const o = U().o, set = U().set, s0 = S().doc.scene, ids = targetsNow(s0, o);
+  stopPilot(false); if (U().mode === "scene") { startScene(rec); return; } if (U().mode === "fx") { startFx(rec); return; } const o = U().o, set = U().set, s0 = S().doc.scene, ids = targetsNow(s0, o);
   if (!ids.length) { S().say("🕹 Select a character or an object to pilot (a flock: its leader and followers, then Apply to Selected Objects)"); U().put({ state: "" }); return; }
   const src = await sourceOf(o); if (o.motion && o.mId && !src) S().say("🕹 The Blend Motion could not be loaded: piloting without it");
   if (!cur.ok) { const n = s0.nodes[ids[0]]; cur.x = n?.t.x ?? 0; cur.y = n?.t.y ?? 0; }
@@ -94,7 +95,7 @@ export async function startPilot(rec: boolean) {
 }
 // ■ stop: keep = a recorded take becomes keys + a Puppet Clip (one undo step); otherwise everything goes back as it was
 export function stopPilot(keep: boolean) {
-  if (raf) cancelAnimationFrame(raf); raf = 0; if (sBase) { stopScene(keep); return; } const s = sess, b = before, st = U().state; sess = null; before = null;
+  if (raf) cancelAnimationFrame(raf); raf = 0; if (xT) { stopFx(keep); return; } if (sBase) { stopScene(keep); return; } const s = sess, b = before, st = U().state; sess = null; before = null;
   if (st) U().put({ state: "" });
   if (!s || !b) return;
   if (st === "rec" && keep && s.n > 0) {
@@ -134,6 +135,24 @@ function startScene(rec: boolean) {
   };
   S().preview(s0); raf = requestAnimationFrame(tick);
   S().say(rec ? `● Recording the scene from frame ${f0}: swipe = a gust, click = shake / flash / ${so.click === "none" ? "nothing" : so.click}, drag = ${so.drag === "throw" ? "throw" : "a gust"} - Space stops (keeps the take), Esc cancels` : "👁 Previewing the scene: swipe, click, move - Space or Esc stops (nothing is kept)");
+}
+// ---- ✦ Effect: the mouse plays an effect; every sample becomes keys on it (core/fxPilot.ts), and the particles answer like in the film
+let xT: ReturnType<typeof fxTarget> = null;
+function startFx(rec: boolean) {
+  const s0 = S().doc.scene, T = fxTarget(s0, S().selection[0]); if (!T) { S().say("🕹 Select an effect first (click its ✦ mark, or its row in Layers)"); U().put({ state: "" }); return; }
+  const A = s0.anim ?? newAnim(), fps = A.fps ?? 24; f0 = S().frame; at = f0 - 1; sBase = s0; sFr = []; sDown = false; click = false; xT = T; sExt = { ...s0, anim: { ...A, frames: Math.max(A.frames, f0 + fps * 120) } }; U().put({ state: rec ? "rec" : "preview", frames: 0, pick: false }); useApp.setState({ playing: false });
+  let last = 0, acc = 1; const o = U().xo;
+  const tick = (now: number) => {
+    if (!xT || !sExt) return; if (!last) last = now; const dt = Math.min(0.25, (now - last) / 1000); last = now; acc += dt * fps; const k = Math.floor(acc);
+    if (k > 0) { acc -= k; const p0 = sFr[sFr.length - 1] ?? { x: cur.x, y: cur.y }, dn = sDown || click; click = false; for (let j = 1; j <= k; j++) sFr.push({ x: p0.x + ((cur.x - p0.x) * j) / k, y: p0.y + ((cur.y - p0.y) * j) / k, down: dn }); at += k; useApp.setState({ frame: at, time: at / fps }); S().preview(applyPose(fxTake(sExt, xT, sFr, o, f0, true), at)); U().put({ frames: at - f0 + 1 }); }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick); S().say(rec ? `● Recording ${s0.nodes[T.burn ?? T.top].name} from frame ${f0}: move the mouse${o.button === "off" ? "" : ", hold the button = it comes out"} - Space stops (keeps the take), Esc cancels` : "👁 Previewing the effect: Space or Esc stops (nothing is kept)");
+}
+function stopFx(keep: boolean) {
+  const b = sBase!, T = xT!, st = U().state, fr = sFr, n = fr.length; sBase = null; sExt = null; xT = null; sFr = []; sDown = false; if (st) U().put({ state: "" });
+  if (st === "rec" && keep && n > 2) { const s1 = fxTake(b, T, fr, U().xo, f0); useApp.setState({ frame: f0, time: f0 / (s1.anim?.fps ?? 24) }); S().preview(applyPose(s1, f0)); S().commitFrom(b, `Motion Pilot effect: frames ${f0} - ${f0 + n - 1}`); S().setFrame(f0); S().say(`✦ Recorded frames ${f0} - ${f0 + n - 1}: keys on ${b.nodes[T.burn ?? T.top].name} - ▶ play to watch; change them on the timeline`); return; }
+  S().preview(b); S().setFrame(f0); if (st === "rec") S().say("✦ Take cancelled - nothing was recorded");
 }
 function stopScene(keep: boolean) {
   const b = sBase!, st = U().state, fr = sFr, n = fr.length; sBase = null; sExt = null; sFr = []; sDown = false; if (st) U().put({ state: "" });
@@ -203,7 +222,7 @@ export function motionPilotTool(): ToolHandler {
     busy: () => running() || !!pdrag,
     cancel() { if (pdrag) { S().preview(pdrag.base); pdrag = null; } if (U().state) stopPilot(false); U().put({ pick: false }); },
     finish() { if (!U().state && !U().pick) return false; if (U().state) stopPilot(false); U().put({ pick: false }); return true; },
-    hint: () => (U().mode === "scene" && !U().pick ? (U().state === "rec" ? `● Recording the scene (${U().frames} frames): swipe = gust · click = shake / flash · drag = throw · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing the scene…… swipe / click / move · Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record the scene" : "🌿 Scene: Press [SPACE] Key to Preview · ● Record then Space = record a scene take") : U().pick ? "🖉 Click the object that leads the flock (Esc = cancel)" : U().state === "rec" ? `● Recording (${U().frames} frames): move the mouse · click = the Motion's click trigger · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing…… Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record" : "🕹 Motion Pilot: Press [SPACE] Key to Preview · ● Record then Space = record a take"),
+    hint: () => (U().mode === "fx" && !U().pick ? (U().state === "rec" ? `● Recording the effect (${U().frames} frames) · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing the effect…… Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record the effect" : "✦ Effect: Press [SPACE] Key to Preview · ● Record then Space = record keys on the effect") : U().mode === "scene" && !U().pick ? (U().state === "rec" ? `● Recording the scene (${U().frames} frames): swipe = gust · click = shake / flash · drag = throw · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing the scene…… swipe / click / move · Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record the scene" : "🌿 Scene: Press [SPACE] Key to Preview · ● Record then Space = record a scene take") : U().pick ? "🖉 Click the object that leads the flock (Esc = cancel)" : U().state === "rec" ? `● Recording (${U().frames} frames): move the mouse · click = the Motion's click trigger · Press [SPACE] Key to Stop · Esc cancels` : U().state === "preview" ? "👁 Previewing…… Press [SPACE] Key to Stop" : U().state === "armR" ? "● Press [SPACE] Key to Record" : "🕹 Motion Pilot: Press [SPACE] Key to Preview · ● Record then Space = record a take"),
   };
 }
 
@@ -326,6 +345,20 @@ function ScenePanel() {
     <div className="mp-sec off" data-mpsec="srain"><div className="mp-sh grey">− 🌧 Rain · 💧 Ripples <span className="mp-tag">needs F1 / F2</span></div></div>
   </>;
 }
+// the ✦ Effect side of the window (also inside VFX mode's panel)
+function FxPilotPanel() {
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), ui = useMP(), o = ui.xo, T = fxTarget(sc, sel[0]), set = (p: Partial<FxPilotOpts>) => U().put({ xo: { ...U().xo, ...p }, xprof: "" }), map = (i: number, p: Partial<FxPilotOpts["maps"][number]>) => set({ maps: o.maps.map((m, j) => (j === i ? { ...m, ...p } : m)) });
+  return <div data-mp="fx">
+    <div className="mp-who">{T ? <>✦ <b>{sc.nodes[T.burn ?? T.top].name}</b> <span className="dim">({T.list.length} layer{T.list.length > 1 ? "s" : ""}{T.burn ? ", burns away" : ""})</span></> : <span className="dim">Select an effect to pilot (its ✦ mark in VFX mode, or its row in Layers).</span>}</div>
+    <div className="mp-row"><span>Ready</span><select data-mp="fxprof" value={ui.xprof} onChange={(e) => { const p = FXP_PROFILES.find((q) => q.id === e.target.value); if (p) U().put({ xo: upFxPilot({ ...o, ...p.o }), xprof: p.id }); }}><option value="">(your settings)</option>{FXP_PROFILES.map((p) => <option key={p.id} value={p.id} title={p.note}>{p.name}</option>)}</select></div>
+    {ui.xprof ? <p className="dim mp-tip">{FXP_PROFILES.find((p) => p.id === ui.xprof)?.note}</p> : null}
+    <Sec id="fxmove" title="Place and direction"><Chk k="fxfollow" on={o.follow} set={(v) => set({ follow: v })}>Follows the mouse</Chk>{o.follow ? <SN k="fxlazy" label="Lazy" v={o.lazy} min={0} max={98} step={1} set={(v) => set({ lazy: v })} /> : null}
+      <div className="mp-row"><span>Points</span><select data-mp="fxaim" value={o.aim} onChange={(e) => set({ aim: e.target.value as FxPilotOpts["aim"] })}><option value="off">as it is</option><option value="cursor">at the mouse</option><option value="move">away from its flight (a tail)</option></select></div></Sec>
+    <Sec id="fxbtn" title="Mouse button"><div className="mp-row"><span>It comes out</span><select data-mp="fxbutton" value={o.button} onChange={(e) => set({ button: e.target.value as FxPilotOpts["button"] })}><option value="off">always</option><option value="press">while the button is held</option><option value="release">while it is not held</option></select></div></Sec>
+    <Sec id="fxmaps" title="The mouse changes">{o.maps.map((m, i) => <div key={i} className={"mp-fxmap" + (m.on ? "" : " off")}><Chk k={"fxm" + i} on={m.on} set={(v) => map(i, { on: v })}> </Chk><select data-mp={"fxsrc" + i} value={m.src} disabled={!m.on} onChange={(e) => map(i, { src: e.target.value as FxSrc })}>{FX_SRC.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><span>→</span><select data-mp={"fxdst" + i} value={m.dst} disabled={!m.on} onChange={(e) => map(i, { dst: e.target.value as FxDst })}>{FX_DST.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <input type="number" className="mp-num" title="At the low end (1 = as the effect is set; for How far it burnt 0 = whole, 1 = gone)" min={0} max={10} step={0.05} value={m.a} disabled={!m.on} onChange={(e) => map(i, { a: num(e.target.value, 0, 10) })} onKeyDown={stop} /><input type="number" className="mp-num" title="At the high end" min={0} max={10} step={0.05} value={m.b} disabled={!m.on} onChange={(e) => map(i, { b: num(e.target.value, 0, 10) })} onKeyDown={stop} /></div>)}<SN k="fxsmooth" label="Smooth" v={o.smooth} min={0} max={99} step={1} set={(v) => set({ smooth: v })} /></Sec>
+  </div>;
+}
 export function MotionPilotPanel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), ui = useMP(), o = ui.o, st = ui.set, [name, setName] = useState<string | null>(null);
   const mine = usePresetList<{ o: PilotOpts; set: PuppetSet }>("pilot"), myAnims = usePresetList<OAnim>("oanim");
@@ -354,11 +387,11 @@ export function MotionPilotPanel() {
   const pm = tg ? pathModOf(sc, tg.id) : undefined, canPath = tg && !pm ? takeRange(sc, tg.id) : null, pnum = (k: string, d = 0) => Number(pm?.p[k] ?? d);
   const paths = pm ? Object.values(sc.nodes).filter((n) => n.kind === "shape" && (n.geom.type === "path" || n.id === pm.p.path) && n.id !== tg?.id) : [];
   const dis = !o.faceOn, turn = o.faceOn && o.face === "turn", fwdNow = fwdOf(tn ?? undefined) ?? 90;
-  const seg = <div className="mp-seg" data-mp="mode"><button className={ui.mode === "obj" ? "on" : ""} data-mpb="modeObj" disabled={busy} onClick={() => U().put({ mode: "obj", showLib: false })}>🎭 Object</button><button className={ui.mode === "scene" ? "on" : ""} data-mpb="modeScene" disabled={busy} onClick={() => U().put({ mode: "scene", showLib: false, showSet: false })}>🌿 Scene</button></div>;
-  const scene = ui.mode === "scene";
+  const seg = <div className="mp-seg" data-mp="mode"><button className={ui.mode === "obj" ? "on" : ""} data-mpb="modeObj" disabled={busy} onClick={() => U().put({ mode: "obj", showLib: false })}>🎭 Object</button><button className={ui.mode === "scene" ? "on" : ""} data-mpb="modeScene" disabled={busy} onClick={() => U().put({ mode: "scene", showLib: false, showSet: false })}>🌿 Scene</button><button className={ui.mode === "fx" ? "on" : ""} data-mpb="modeFx" disabled={busy} onClick={() => U().put({ mode: "fx", showLib: false, showSet: false })}>✦ Effect</button></div>;
+  const scene = ui.mode === "scene", fxm = ui.mode === "fx";
   return <div className="mp" data-mp-target={tg?.id ?? ""} data-mp-state={ui.state} data-mp-mode={ui.mode}>
     {seg}
-    {scene ? <ScenePanel /> : <>
+    {fxm ? <FxPilotPanel /> : scene ? <ScenePanel /> : <>
     <div className="mp-who">{tn ? <>🕹 <b>{tn.name}</b> <span className="dim">({kindLabel[tg!.kind]}{flock.length && ids.length > 1 ? ` · flock of ${ids.length}` : ""})</span></> : <span className="dim">Select a character or any object to pilot.</span>}</div>
     <div className="mp-row"><span>Puppet Profile</span><select data-mp="prof" value={ui.prof} onChange={(e) => pickProf(e.target.value)}><option value="">(your settings)</option>
       {PFOLDERS.map((f) => <optgroup key={f} label={f}>{PILOT_PROFILES.filter((p) => p.folder === f).map((p) => <option key={p.id} value={p.id} title={p.note}>{p.name}</option>)}</optgroup>)}
@@ -473,12 +506,12 @@ export function MotionPilotPanel() {
       <p className="dim">Click a profile: it sets the whole Scene panel. Then 👁 Preview or ● Record and Space.</p>
       {[["Ready", SCENE_PROFILES.map((p) => ({ id: p.id, name: p.name, note: p.note }))], ["User Created", ui.mode === "scene" ? presetsOf<{ so: SceneOpts }>("scenepilot").map((p) => ({ id: "u:" + p.id, name: "★ " + p.name, note: "your own profile" })) : []]].map(([f, list]) => (list as { id: string; name: string; note: string }[]).length ? <div key={f as string} className="mp-libf"><div className="mp-sub">{f as string}</div><div className="mp-tiles">{(list as { id: string; name: string; note: string }[]).map((p) => <button key={p.id} className={"mini mp-tile" + (ui.sprof === p.id ? " on" : "")} data-mpsprof={p.id} title={p.note} onClick={() => pickSceneProf(p.id)}>{p.name}</button>)}</div></div> : null)}
     </div> : null}
-    {ui.showLib && !scene ? <div className="mp-pop mp-lib" data-mplib="1"><div className="mp-ph">📚 Puppet Profiles <button className="mini" data-mpb="libclose" onClick={() => U().put({ showLib: false })}>✕</button></div>
+    {ui.showLib && !scene && !fxm ? <div className="mp-pop mp-lib" data-mplib="1"><div className="mp-ph">📚 Puppet Profiles <button className="mini" data-mpb="libclose" onClick={() => U().put({ showLib: false })}>✕</button></div>
       <p className="dim">Click a profile to apply it to the selection, or drag it onto any object on the canvas (it is selected and takes the profile). A ready profile sets its own section; yours (★) the whole panel.</p>
       {[...PFOLDERS, "User Created"].map((f) => { const list: { id: string; name: string; note: string }[] = f === "User Created" ? mine.map((p) => ({ id: "u:" + p.id, name: "★ " + p.name, note: "your own profile" })) : PILOT_PROFILES.filter((p) => p.folder === f); if (!list.length) return null;
         return <div key={f} className="mp-libf"><div className="mp-sub">{f}</div><div className="mp-tiles">{list.map((p) => <button key={p.id} className={"mini mp-tile" + (ui.prof === p.id ? " on" : "")} data-mpprof={p.id} title={p.note + " - drag onto an object"} onPointerDown={(e) => dragStart(e, { kind: "pprof", id: p.id }, p.name, "🕹")} onClick={() => pickProf(p.id)}>{p.name}</button>)}</div></div>; })}
     </div> : null}
-    {ui.showSet && !scene ? <div className="mp-pop" data-mpset="1"><div className="mp-ph">Puppet Settings <button className="mini" data-mpb="setclose" onClick={() => U().put({ showSet: false })}>✕</button></div>
+    {ui.showSet && !scene && !fxm ? <div className="mp-pop" data-mpset="1"><div className="mp-ph">Puppet Settings <button className="mini" data-mpb="setclose" onClick={() => U().put({ showSet: false })}>✕</button></div>
       <SN wide k="lazy" label="Lazy Mouse:" v={st.lazy} min={0} max={100} step={1} set={(v) => setS({ lazy: v })} />
       <p className="dim">0 = glued to the cursor · 100 = a slow, floaty follow (a spider 5, a snail 60).</p>
       <div className="mp-row"><span className="long">Cursor Start Position:</span></div>
@@ -487,10 +520,10 @@ export function MotionPilotPanel() {
       <Chk k="opt" on={st.opt} set={(v) => setS({ opt: v })} title="On: the fewest keys that keep the path. Off: a key on every frame">Transform Key Optimization</Chk>
     </div> : null}
     <div className="mp-foot">
-      <p className="dim mp-tip" data-mp="status">{ui.state === "rec" ? `● Recording…… ${ui.frames} frames · Press [SPACE] Key to Stop` : ui.state === "preview" ? "Previewing…… Press [SPACE] Key to Stop" : ui.state === "armR" ? "Press [SPACE] Key to Record" : ui.state === "armP" ? "Press [SPACE] Key to Preview" : scene ? "🌿 Nothing needs to be selected. Preview or Record, then Space starts; swipe / click / move; Space stops. Esc = cancel." : "Preview or Record, then Space starts; Space again stops. Esc / right-click = cancel."}</p>
-      <div className="mp-go"><GuideButton id={scene ? "an-scenepilot" : "an-pilot"} />
-        <button className={"mini" + (ui.showLib ? " on" : "")} data-mpb="lib" title="Puppet Profiles: click one to apply it to the selection, or drag it onto any object on the canvas" onClick={() => U().put({ showLib: !ui.showLib })}>📚</button>
-        <button className={"mini" + (ui.showSet ? " on" : "")} data-mpb="settings" disabled={scene} title={scene ? "Puppet Settings are for 🎭 Object (☁ Sky has its own Lazy)" : "Puppet Settings"} onClick={() => U().put({ showSet: !ui.showSet })}>⚙</button>
+      <p className="dim mp-tip" data-mp="status">{ui.state === "rec" ? `● Recording…… ${ui.frames} frames · Press [SPACE] Key to Stop` : ui.state === "preview" ? "Previewing…… Press [SPACE] Key to Stop" : ui.state === "armR" ? "Press [SPACE] Key to Record" : ui.state === "armP" ? "Press [SPACE] Key to Preview" : fxm ? "✦ Preview or Record, then Space starts; move the mouse, hold its button; Space stops. Esc = cancel." : scene ? "🌿 Nothing needs to be selected. Preview or Record, then Space starts; swipe / click / move; Space stops. Esc = cancel." : "Preview or Record, then Space starts; Space again stops. Esc / right-click = cancel."}</p>
+      <div className="mp-go"><GuideButton id={fxm ? "vfx-pilot" : scene ? "an-scenepilot" : "an-pilot"} />
+        <button disabled={fxm} className={"mini" + (ui.showLib ? " on" : "")} data-mpb="lib" title="Puppet Profiles: click one to apply it to the selection, or drag it onto any object on the canvas" onClick={() => U().put({ showLib: !ui.showLib })}>📚</button>
+        <button className={"mini" + (ui.showSet ? " on" : "")} data-mpb="settings" disabled={scene || fxm} title={scene ? "Puppet Settings are for 🎭 Object (☁ Sky has its own Lazy)" : "Puppet Settings"} onClick={() => U().put({ showSet: !ui.showSet })}>⚙</button>
         <button className={"mini mp-btn" + (ui.state === "preview" || ui.state === "armP" ? " on" : "")} data-mpb="preview" onClick={() => arm(false)}>{ui.state === "preview" ? "■ Stop" : "👁 Preview"}</button>
         <button className={"mini mp-btn mp-rec" + (ui.state === "rec" || ui.state === "armR" ? " on" : "")} data-mpb="record" onClick={() => arm(true)}>{ui.state === "rec" ? "■ Stop" : "● Record"}</button></div>
     </div>

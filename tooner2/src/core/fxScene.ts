@@ -114,3 +114,20 @@ export async function fxDemo(): Promise<Scene> {
   put("sl-flying", [w * 0.27, h * 0.7], { start: 186, every: 0, size: 0.62 }); put("ic-nova", [w * 0.47, h * 0.93], { start: 262, every: 0, size: 0.75 });
   return s;
 }
+// the second demo: drawn areas, depth, grounds, things that burn and fall apart, keys that reach only new particles
+export async function fxDemo2(): Promise<Scene> {
+  const [{ quickScene }, { withMax, burnArt }, A, B] = await Promise.all([import("../gen/quick"), import("../ui/fxThumbs"), import("./fxArea"), import("./fxBurn")]); let s: Scene = quickScene("mountains", "golden", emptyScene()); const w = s.frame.w, h = s.frame.h; s = { ...s, anim: { fps: 24, frames: 288, tracks: {} } };
+  const K = (l: [number, number][]): Key[] => l.map(([f, v]) => ({ f, v, i: "linear", o: "linear" })), track = (id: Id, t: Record<string, Key[]>) => { s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [id]: { ...(s.anim!.tracks[id] ?? {}), ...t } } } }; }, each = (list: Id[], p: Record<string, EmitVal>) => { const nodes = { ...s.nodes }; for (const q of list) nodes[q] = setEmit(nodes[q], {}, p); s = { ...s, nodes }; };
+  const put = (id: string, at?: [number, number], onto?: Id, m: Parameters<typeof setMaster>[2] = {}) => { const r = addEmitter(s, id, at, undefined, onto); s = r.scene; const L = fxLayers(s, r.id)!; if (Object.keys(m).length) s = setMaster(s, L, m); return L; };
+  const box = (role: "area" | "ground", x0: number, y0: number, x1: number, y1: number) => { const g = A.addGuide(s, role, { type: "path", d: `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x0} ${y1} Z` }, 0, 0, 1); s = g.scene; return g.id; }, late = (id: Id, f: number, len: number) => { s = { ...s, nodes: { ...s.nodes, [id]: B.setBurnP(s.nodes[id], { from: f, len }) } }; };
+  // rings and small waves only on the lake, smaller toward the far shore
+  const lake = box("area", -40, h * 0.742, w + 40, h * 0.838), rings = put("wa-lake", [w / 2, h * 0.79]); s = A.setArea(s, rings.list, { areas: [lake], born: "in", soft: 5, far: 0.45 });
+  // fire balls out of the distance
+  const F = put("dp-fireballs", [w * 0.62, h * 0.12]); each(F.list, { start: 40, stop: 190, pre: 0, dty: h * 0.62, dtx: w * 0.05, de: 0.62 });
+  // a blast on the shore: some pieces land on the far bank, small, the others in front
+  const far = box("ground", w * 0.52, h * 0.705, w * 0.98, h * 0.735), near = box("ground", -200, h * 0.87, w + 200, h * 1.0); s = { ...s, nodes: { ...s.nodes, [far]: A.setGuide(s.nodes[far], { far: 0.3, share: 0.7, aim: 0.9 }), [near]: A.setGuide(s.nodes[near], { far: 0.8 }) } }; put("de-stone", [w * 0.5, h * 0.88], undefined, { start: 196, every: 0, size: 0.8 }); put("boom-small", [w * 0.5, h * 0.86], undefined, { start: 196, every: 0, size: 0.8 });
+  // smoke whose scale has keys: the big puff climbs up through the small ones
+  const S2 = put("smoke-chimney", [w * 0.88, h * 0.93], undefined, { size: 0.5 }); track(S2.top, { "t.sx": K([[0, 1], [60, 1], [72, 2.4], [84, 1]]), "t.sy": K([[0, 1], [60, 1], [72, 2.4], [84, 1]]) });
+  const L1 = burnArt(s, true, w * 0.2, h * 0.52); s = L1.scene; put("bu-paper", undefined, L1.id); late(L1.id, 14, 92);
+  const M = await withMax(s, w * 0.5, h * 0.93); s = M.scene; put("bu-dust", undefined, M.id); late(M.id, 108, 80); return s;
+}

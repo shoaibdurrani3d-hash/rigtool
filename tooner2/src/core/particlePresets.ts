@@ -1,4 +1,5 @@
 // The VFX preset library (F1): each preset = an emitter (art + settings), where it goes on the page and the forces (physics modifiers) it needs.
+import { BURN_BY, BURN_STYLES, burnBox, setBurn } from "./fxBurn";
 import type { Geom, Id, Scene, ShapeNode } from "./types";
 import { addNodes, uid } from "./doc";
 import { newMod, type ModType, type Modifier } from "./mods";
@@ -82,7 +83,7 @@ function addLayers(s: Scene, q: VfxPreset, atXY?: [number, number], onto?: Id | 
   let top = onto!; while (nodes[top].parent) top = nodes[top].parent!; const back = group(q.layers!.slice(0, q.behind), q.label + " (behind)"), front = group(q.layers!.slice(q.behind), q.label), i = s.root.indexOf(top), root = [...s.root]; root.splice(i, 1, back, top, front); return { scene: { ...s, nodes, root }, id: front };
 }
 export function addEmitter(s: Scene, pid: string, atXY?: [number, number], data?: { emit: Emitter; forces?: [ModType, Modifier["p"]][]; name?: string; geom?: Geom }, onto?: Id | null): { scene: Scene; id: Id } {
-  const q = presetOf(pid) ?? VFX_PRESETS[0]; if (q.layers && !data) return addLayers(s, q, atXY, onto); const r = addOne(s, pid, atXY, data); if (data || (!q.also?.length && !q.sfx?.length)) return r;
+  const q = presetOf(pid) ?? VFX_PRESETS[0]; if (q.layers && !data) { const r = addLayers(s, q, atXY, onto), T = onto ? s.nodes[onto] : undefined, st = T ? BURN_STYLES.find((z) => z.fx === q.id) : undefined; if (!T || !st) return r; const box = burnBox(s, T), k = Math.max(0.15, Math.min(4, Math.hypot(box[2] - box[0], box[3] - box[1]) / 640)); return { ...r, scene: setBurn(r.scene, onto!, { v: 1, style: st.id, box, p: { ...st.p, ...Object.fromEntries(["edge", "char", "shift"].map((z) => [z, Math.round(Number(st.p[z] ?? BURN_BY.get(z)!.def) * k * 10) / 10])) } }) }; } const r = addOne(s, pid, atXY, data); if (data || (!q.also?.length && !q.sfx?.length)) return r;
   // several layers: one group, so the effect moves, follows and is deleted as one
   const [x, y] = atXY ?? q.at(s.frame.w, s.frame.h), b0 = q.at(s.frame.w, s.frame.h), gid = uid("fxg"); let out = r.scene; const kids = [r.id];
   for (const [sid, dx, dy] of q.sfx ?? []) { const k = addSfx(out, sid, [x + dx, y + dy]); out = k.scene; kids.splice(kids.length - 1, 0, k.id); }      // shader layers go behind the particles

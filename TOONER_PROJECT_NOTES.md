@@ -4086,3 +4086,16 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Not painted: out-of-focus light points (`soft`, drawn apart). Little painted: thin fog (`dense`: kind `wisp` or low opacity), plants, waves, lightning (`SOFT`).
 - `moodColors` does nothing for real effects any more: their colours come from the scene at drawing time, not baked when placed.
 - Still to do from the plan: 5 contact with the ground, 6 depth, 7 finishing.
+
+## 2026-12-28 VFX: the owner's list (delete, cursor paint, keys at birth, areas, depth, grounds, burning, Motion Pilot)
+
+- **Delete leaves nothing**: `deleteSelection` (core/doc.ts) also takes the forces (`dropOrphans`), the keys, the drawn areas (`dropAreas`) and what comes off a deleted object; `fromJSON` cleans old files of left-over "Splash: Gravity / Ground" rows.
+- **Cards wait** while Place effect, Cursor paint, Effect area or Depth is on. Cursor paint makes the effect on the first 5 px of drawing, with all its layers (`cursorEffect`); "Draw the selected effect again" = new path.
+- **Keys reach only new particles** (owner's video; same rule as Trapcode Particular's size at birth). Before, Size at birth / middle / end, colours, opacity... were read once per frame for everybody. Now `drawnAt` splits the particles by the value at their birth (`byBirth` in core/particles.ts). `LAYER` = settings one layer shares (fire colours, light, glow): their keys still change all. `reach: "all"` = old way. Place, turn and scale of the effect count at birth too (`sc` in `PF`): size, speed and all distances grow together.
+- Seed can have keys (jumps from key to key). `F_N` (numbers per particle) is exported: tests must use it, never a number.
+- **Areas and grounds** = shapes with `extra.fxg` + `isMask` (core/fxArea.ts), drawn with ui/fxAreaTools.ts, never in the film. `extra.fxa` on every layer = its areas. Mask picture: `AreaMasks` in render/fxLayer.ts; real effects take it in their last pass, the other kinds go through `ApartLayer`.
+- **Ground**: every piece gets one ground by its share, a depth inside it, a size, and is thrown toward it (`aim`); past the side edge it falls to the next one (`landOn`).
+- **Depth**: `dz ds de dtx dty` = each particle flies far to near (`throughDepth`, applied to the snapshot, so every drawing kind has it); "The whole effect" = keys on Position + Scale (`depthWhole`).
+- **Burns away** (core/fxBurn.ts): `extra.burn`; one map per object, stretched so that equal steps eat equal areas; the renderer paints the object apart (`BurnGL`) and the emitters with `edge: "burn"` are born on the same front. `cmode: "own"` = colours of the object. Library group `away`, ids `bu-`, set with `BURN_STYLES`.
+- **Motion Pilot, ✦ Effect** (core/fxPilot.ts): mouse samples become keys. In Animate and in VFX (Ctrl+M).
+- 240 effects in 22 groups. ▶ Demo 2 = `fxDemo2`. Guides: vfx-cursor, vfx-area, vfx-ground, vfx-depth, vfx-burn, vfx-pilot.
