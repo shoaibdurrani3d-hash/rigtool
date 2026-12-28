@@ -36,6 +36,8 @@ import { effectLight, envFor, fxKey, matchOf, ownOf, sceneLight, type FxEnv, typ
 import { RealGL } from "./realFx";
 import { ApartLayer, AreaMasks, BurnGL, type BurnDraw } from "./fxLayer";
 import { burnAmt, burnOf } from "../core/fxBurn";
+import { baseOf as fxBaseOf, boxOfFx, depthAt, halves, markAt, marksOf, onWater, placeOf, standsOf, topSheet, type Base, type Mark } from "../core/fxGround";
+import { GroundGL } from "./fxGround";
 import { areaOf } from "../core/fxArea";
 import { ParticleGL } from "./particlesGL";
 import { sfxAmount, sfxOf, sfxVal, SXK } from "../core/shaderFx";
@@ -864,7 +866,7 @@ export class Renderer {
     };
     walk(zSorted(scene, scene.root), [1, 0, 0, 1, 0, 0], 1);
     if (sfxScreen.flash) { const fl = flashShape(fw, fh, sfxScreen.flash.color); override.set(fl.id, fl); walk([fl.id], [1, 0, 0, 1, 0, 0], sfxScreen.flash.a); override.delete(fl.id); }      // a caption emotion's flash
-    const ordered = stageSort(scene, depthSortRuns(scene, vis, (v) => v.nd), (v) => v.nd);      // + characters on the 3D stage among the world objects by distance      // neighbouring generators: drawn by distance (far tree behind near grass)
+    let ordered = stageSort(scene, depthSortRuns(scene, vis, (v) => v.nd), (v) => v.nd);      // + characters on the 3D stage among the world objects by distance      // neighbouring generators: drawn by distance (far tree behind near grass)
     // lights (Stage 3): the scene's lights + (autoLights) lamps / fires on screen; at most 8 reach the shader
     const camL = camAff(cam, fw, fh, 1), camS = affScale(camL), LT: { x: number; y: number; r: number; I: number; col: [number, number, number]; spot: [number, number, number, number]; light: Light | null; fx?: Id; X?: [number, number, number, number]; Y?: [number, number, number, number] }[] = [];
     const FALL = { smooth: 0, linear: 1, inverse: 2, constant: 3 } as const;
@@ -879,11 +881,24 @@ export class Renderer {
     }
     // Match scene (F1): the real effects are worked out first, so that a fire lights what stands near it
     const FM = matchOf(scene), fxD = new Map<Vis, Drawn | null>(), fxG = new Map<Id, { L: RealFx[]; n: ShapeNode; li: FxLight | null }>(), SL = FM.on ? sceneLight(scene, sunSt) : null;
-    for (const v of ordered) { if (v.em === undefined || v.sx) continue; const e = emitOf(v.nd)!; if (!emVal(e, "real") || emVal(e, "ribbon")) continue; const d = drawnAt(scene, v.nd, v.em, cam, v.o, hazeK); fxD.set(v, d); if (!d?.real) continue; const k = fxKey(scene, v.nd), g = fxG.get(k); if (g) g.L.push(d.real); else fxG.set(k, { L: [d.real], n: v.nd, li: null }); }
+    const hasFx = !!SL && ordered.some((v) => v.em !== undefined && !v.sx), ST = hasFx ? standsOf(scene, ordered) : null, holder = (n: ShapeNode) => (n.parent ? scene.nodes[n.parent] : n), bases = new Map<Id, Base | null>(), baseFor = (n: ShapeNode): Base | null => { if (!ST) return null; const k = fxKey(scene, n); let b = bases.get(k); if (b === undefined) { const o = ownOf(holder(n)); bases.set(k, (b = o.off ? null : fxBaseOf(scene, n, o, ST))); } return b; };
+    if (SL && FM.twos > 1) for (const v of ordered) if (v.em !== undefined && !v.sx) v.em = (Math.floor((v.em * fpsA) / FM.twos + 1e-6) * FM.twos) / fpsA;      // moves on every second or third picture, like drawn animation
+    for (const v of ordered) { if (v.em === undefined || v.sx) continue; const e = emitOf(v.nd)!; if (!emVal(e, "real") || emVal(e, "ribbon")) continue; const B0 = baseFor(v.nd), d = drawnAt(scene, v.nd, v.em, cam, v.o, hazeK, undefined, B0 && ST && hazeK > 0 ? Math.min(0.6, hazeK * (1 - depthAt(ST, B0.y)) * 0.62 * FM.depth) : 0); fxD.set(v, d); if (!d?.real && !B0?.touch) continue; const k = fxKey(scene, v.nd); let g = fxG.get(k); if (!g) fxG.set(k, (g = { L: [], n: v.nd, li: null })); if (d?.real) g.L.push(d.real); }      // (a group with nothing alive can still have its mark on the ground)
     if (SL && fxG.size) {
       const all: { k: Id; g: FxLight; c: number }[] = []; let z = 0;
       for (const [k, g] of fxG) { z++; const own = ownOf(g.n.parent ? scene.nodes[g.n.parent] : g.n), c = own.off ? 0 : own.cast ?? FM.cast; if (c <= 0) continue; g.li = effectLight(g.L, time, z * 7.3); if (g.li) all.push({ k, g: g.li, c }); }
       all.sort((a, b) => b.g.I * b.g.r - a.g.I * a.g.r); for (const q of all.slice(0, 4)) if (LT.length < 8) LT.push({ x: q.g.x, y: q.g.y, r: q.g.r, I: q.g.I * q.c * (2.05 - 1.55 * SL.day), col: q.g.col, spot: [0, 0, 0, 0], light: null, fx: q.k, X: [0, 0, q.g.asp, 0] });
+    }
+    // Match scene, steps 5 and 6: marks on the ground, and the effect takes its place between the things that stand there
+    const marks = new Map<Vis, { M: Mark[]; paint: number }>(), split = new Map<Vis, 0 | 1 | 2>(), litDone = new Set<RealFx>();
+    if (SL && ST) for (const [k, g] of fxG) {
+      const B = baseFor(g.n); if (!B) continue; const own = ownOf(holder(g.n)), E = ordered.filter((v) => v.em !== undefined && !v.sx && fxKey(scene, v.nd) === k), first = E[0]; if (!first) continue; let i0 = ordered.indexOf(first), SN = standsOf(scene, ordered);
+      const M = FM.ground > 0 && B.touch ? marksOf(scene, B, E.map((v) => v.nd), g.L, first.em! * fpsA, FM.ground, SL.day, g.li, onWater(scene, ordered, i0, B)) : [];
+      if (M.length) { const nd = first.nd, v: Vis = { nd, m: first.m, o: 1, c: "", k: 1, key: "", seed: 0, em: first.em }; marks.set(v, { M, paint: own.paint ?? FM.paint }); const a = markAt(scene, ordered, SN, i0, B, M, 16 * B.k); ordered = [...ordered.slice(0, a), v, ...ordered.slice(a)]; i0++; SN = standsOf(scene, ordered); }
+      if (FM.depth <= 0 || own.flat) continue; const P = placeOf(scene, ordered, SN, i0, B, boxOfFx(g.L), 16 * B.k); if (!P.mid.length && !P.near.length) continue;
+      const take = (q: { from: number; to: number }[]) => q.sort((a, b) => a.from - b.from).flatMap((a) => ordered.slice(a.from, a.to + 1)), mid = take(P.mid), near = take(P.near), gone = new Set([...mid, ...near]), rest = ordered.filter((v) => !gone.has(v)), a = rest.indexOf(first), z = rest.indexOf(E[E.length - 1]), body = rest.slice(a, z + 1);
+      let back: Vis[] = [], front = body; if (mid.length) { const top = topSheet(body.map((v) => fxD.get(v)?.real)); front = body.slice(top); back = body.map((v, i) => { if (i < top) { split.set(v, 2); return v; } const w = { ...v }; fxD.set(w, fxD.get(v) ?? null); split.set(w, 0); split.set(v, 1); return w; }); }      // only the top cloud is parted: what lies under it stays under it
+      ordered = [...rest.slice(0, a), ...back, ...mid, ...front, ...near, ...rest.slice(z + 1)];
     }
     if (scene.autoLights !== false) for (const v of ordered) {
       if (LT.length >= 8) break;
@@ -1138,10 +1153,11 @@ export class Renderer {
     let calls = 0, from = 0;
     const envs = new Map<Id, FxEnv>(), envOf = (nd: ShapeNode): FxEnv | undefined => { if (!SL) return undefined; const k = fxKey(scene, nd), g = fxG.get(k); if (!g) return undefined; let e = envs.get(k); if (!e) { const lamps = LT.slice(0, 8).filter((q) => q.fx !== k && (!q.light || (q.light.surf?.blend ?? "add") === "add")).map((q) => ({ x: q.x, y: q.y, r: q.r, I: q.I, col: q.col })); envs.set(k, (e = envFor(FM, ownOf(g.n.parent ? scene.nodes[g.n.parent] : g.n), SL, g.L, camL, lamps))); } return e; };
     let run: { r: RealFx; glob: number; env?: FxEnv }[] = [], runM = null as { key: string; tex: WebGLTexture } | null; const VW = { x: view.cx, y: view.cy, k: pxPerUnit }, maskOf = (nd: ShapeNode) => { const a = areaOf(nd); return a?.areas.length ? (this.areas ??= new AreaMasks(gl)).get(scene, a, nd.depth, cam, W, H, VW) : null; };      // the "Real" layers of one effect are painted together (they light each other)
-    const flush = () => { if (!run.length) return; lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
+    const flush = () => { if (!run.length) return; if (!run.some((q) => litDone.has(q.r))) lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
     const hdr0 = this.drawingHdr; if (bnNow) parts.push({ at: sceneN, v: ordered[ordered.length - 1], mask: 0, burn: bnNow });
     for (const q of parts) {
       if (q.burn) { flush(); calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at; this.burnG ??= new BurnGL(gl); if (q.open) { this.burnG.begin(W, H); this.drawingHdr = false; } else { this.burnG.end(scene, q.burn, W, H, VW, time); this.drawingHdr = hdr0; } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); calls++; continue; }
+      const gm = marks.get(q.v); if (gm) { flush(); calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at; this.groundG ??= new GroundGL(gl); calls += this.groundG.draw(gm.M, W, H, VW, SL ? SL.sky.map((c) => c * (0.35 + 0.65 * SL!.day)) : [1, 1, 1], time, gm.paint, this.globK); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue; }
       const d0 = fxD.has(q.v) ? fxD.get(q.v)! : q.v.em !== undefined && !q.v.sx ? drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK) : null; if (q.at > from || !d0?.real) flush();
       calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
       if (q.v.sx) {
@@ -1150,7 +1166,8 @@ export class Renderer {
           calls += this.sfx!.draw(scene, n0.id, ps, val, Mx, q.v.sx!.t, fpsA, q.v.o, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, this.globK); });
         gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue;
       }
-      const d = d0; if (!d) continue; const mk = maskOf(q.v.nd); if (d.real) { if (run.length && (!!run[0].r.soft !== !!d.real.soft || runM?.key !== mk?.key)) flush(); runM = mk; run.push({ r: d.real, glob: d.lit ? this.globK : 1, env: envOf(q.v.nd) }); this.particles += d.n; continue; }
+      const d = d0; if (!d) continue; const mk = maskOf(q.v.nd); if (d.real) { if (run.length && (!!run[0].r.soft !== !!d.real.soft || runM?.key !== mk?.key)) flush(); runM = mk; const env = envOf(q.v.nd), hf = split.get(q.v); if (hf !== undefined && !litDone.has(d.real)) { const G = fxG.get(fxKey(scene, q.v.nd))!.L; lightReal(G); for (const r of G) litDone.add(r); }      // (both halves shade each other)
+        const rr = hf === undefined || hf === 2 ? d.real : halves(d.real, d.rk)[hf]; if (!rr) continue; if (hf !== undefined) litDone.add(rr); run.push({ r: rr, glob: d.lit ? this.globK : 1, env }); this.particles += d.n; continue; }
       if (mk) (this.apart ??= new ApartLayer(gl)).begin(W, H);
       this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n; if (mk) this.apart!.through(mk.tex, W, H);
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0);
@@ -1233,7 +1250,7 @@ export class Renderer {
   async idle() { await this.pool.idle(); await this.real?.idle(); for (let i = 0; i < 200 && this.mapQ.size; i++) await new Promise((r) => setTimeout(r, 25)); }
   // ---- object maps (9d) ----
   private globK = 1;
-  private real: RealGL | null = null; private areas: AreaMasks | null = null; private burnG: BurnGL | null = null; private apart: ApartLayer | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
+  private real: RealGL | null = null; private areas: AreaMasks | null = null; private burnG: BurnGL | null = null; private groundG: GroundGL | null = null; private apart: ApartLayer | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
   particles = 0;      // VFX particles in the last frame
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
@@ -1270,5 +1287,5 @@ export class Renderer {
     if (this.mapQ.size) this.onDirty();
     return made;
   }
-  dispose() { this.pool.dispose(); this.areas?.dispose(); this.areas = null; this.apart?.dispose(); this.apart = null; this.burnG?.dispose(); this.burnG = null; this.real?.dispose(); this.real = null; }
+  dispose() { this.pool.dispose(); this.areas?.dispose(); this.areas = null; this.apart?.dispose(); this.apart = null; this.burnG?.dispose(); this.burnG = null; this.groundG?.dispose(); this.groundG = null; this.real?.dispose(); this.real = null; }
 }

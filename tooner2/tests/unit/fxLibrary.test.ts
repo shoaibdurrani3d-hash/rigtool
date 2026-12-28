@@ -139,6 +139,52 @@ describe("Match scene", () => {
     const r = addEmitter({ ...base(), fxMatch: { paint: 0.3 } }, "fire-camp", [500, 500]), top = fxLayers(r.scene, r.id)!.top, s = { ...r.scene, nodes: { ...r.scene.nodes, [top]: setOwn(r.scene.nodes[top], { cast: 2 }) } }, d = fromJSON(toJSON({ ...newDoc("x"), scene: s })).doc.scene; expect(matchOf(d)).toEqual({ ...MATCH_DEF, paint: 0.3 }); expect(ownOf(d.nodes[top]).cast).toBe(2); expect(ownOf(setOwn(s.nodes[top], { cast: undefined }))).toEqual({});
   });
 });
+import { baseOf, halves, markAt, marksOf, onWater, placeOf, standsOf, topSheet, touchOf } from "../../src/core/fxGround";
+import { worldAff } from "../../src/core/geom";
+describe("Match scene: ground, depth, finish", () => {
+  // a small world: a tree far away, one at the same height, a lamp near by, each with its shadow drawn first
+  const thing = (asset: string, x: number, feet: number) => { const g = asset + feet, mk = (id: string, name: string, h: number) => ({ ...makeShape({ type: "path", d: `M -20 ${-h} L 20 ${-h} L 20 0 L -20 0 Z` }, x, feet, "#446633", name), id, parent: g, gi: 1, depth: 1 }); return { g: { id: g, kind: "group", name: asset, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: [g + "s", g + "b"], gen: { asset, colors: ["#446633"], opts: {} } }, s: mk(g + "s", asset + " · cast shadow", 6), b: mk(g + "b", asset + " · trunk", 300) }; };
+  const W = (own = {}): { s: Scene; E: string[]; top: string } => { const T = [thing("tree", 900, 700), thing("tree", 980, 903), thing("lamp", 1000, 1050)], nodes: Record<string, unknown> = {}; for (const q of T) { nodes[q.g.id] = q.g; nodes[q.s.id] = q.s; nodes[q.b.id] = q.b; } const r = addEmitter({ ...base(), nodes: nodes as Scene["nodes"], root: T.map((q) => q.g.id) }, "boom-dirt", [960, 900]), L = fxLayers(r.scene, r.id)!; return { s: { ...r.scene, nodes: { ...r.scene.nodes, [L.top]: setOwn(r.scene.nodes[L.top], own) } }, E: L.list, top: L.top }; };
+  const order = (s: Scene, E: string[]) => { const sh = ["tree700s", "tree903s", "lamp1050s", "tree700b", "tree903b", "lamp1050b", ...E]; return sh.map((id) => ({ nd: s.nodes[id] as ShapeNode, m: worldAff(s, s.nodes[id], false), ...(E.includes(id) ? { em: 1 } : {}) })); };
+  const rows = (s: Scene, E: string[], f: number) => E.map((q) => at(s, q, f)?.real).filter((q) => !!q) as RealFx[];
+  it("every effect of the library says what it leaves on the ground, and only those that touch it", () => {
+    expect(touchOf("fire-camp")!.burn).toBeGreaterThan(0.5); expect(touchOf("wa-puddle")!.wet).toBe(1); expect(touchOf("li-blood")!.stain).toBe(1); expect(touchOf("smoke-black")!.shadow).toBeGreaterThan(0.5); for (const id of ["boom-air", "wx-rain", "smoke-ring", undefined]) expect(touchOf(id)).toBeNull();
+  });
+  it("the shadow of a thing lies on the ground: it does not make the thing impossible to move", () => { const { s, E } = W(), M = standsOf(s, order(s, E)); expect(M.size).toBe(3); for (const q of M.values()) { expect(q.one).toBe(true); expect(q.from).toBeGreaterThan(2); } expect([...M.values()].map((q) => q.feet)).toEqual([700, 903, 1050]); });
+  it("stands where you put it; not up in the sky, not when it moves up and down; yes and no decide", () => {
+    const { s, E, top } = W(), n = s.nodes[E[0]] as ShapeNode, M = standsOf(s, order(s, E)), b = baseOf(s, n, {}, M)!; expect(b.x).toBeCloseTo(960, 3); expect(b.y).toBeCloseTo(900, 3); expect(baseOf(s, n, { stand: "no" }, M)).toBeNull();
+    const up = { ...s, nodes: { ...s.nodes, [top]: { ...s.nodes[top], t: { ...s.nodes[top].t, y: 300 } } } } as Scene; expect(baseOf(up, up.nodes[E[0]] as ShapeNode, {}, M)).toBeNull(); expect(baseOf(up, up.nodes[E[0]] as ShapeNode, { stand: "yes" }, M)!.y).toBeCloseTo(300, 3);
+    const k = { ...s, anim: { ...s.anim!, tracks: { [top]: { "t.y": [{ f: 0, v: 100, i: "linear", o: "linear" }, { f: 20, v: 900, i: "linear", o: "linear" }] } } } } as Scene; expect(baseOf(k, n, {}, M)).toBeNull();
+  });
+  it("nearer things come in front, the one at the same height is in the middle, the far one stays; the mark lies under them", () => {
+    const { s, E } = W(), O = order(s, E), M = standsOf(s, O), B = baseOf(s, s.nodes[E[0]] as ShapeNode, {}, M)!, P0 = placeOf(s, O, M, 6, B, [600, 300, 1300, 950], 16); expect(P0.mid.map((q) => q.feet)).toEqual([903]); expect(P0.near.map((q) => q.feet)).toEqual([1050]);
+    const mk = marksOf(s, B, E.map((q) => s.nodes[q] as ShapeNode), rows(s, E, 20), 20, 1, 1, null); expect(mk.some((q) => q.kind === 2)).toBe(true); const i = markAt(s, O, M, 6, B, mk, 16); expect(i).toBe(4);
+    // a tuft before the lamp that the effect never touches comes along, still before the lamp
+    const g = thing("grass", 1010, 1070), t = { ...g.b, geom: { type: "path" as const, d: "M -20 -60 L 20 -60 L 20 0 L -20 0 Z" } }, s3 = { ...s, nodes: { ...s.nodes, [g.g.id]: g.g, [t.id]: t } } as unknown as Scene, O3 = [...O.slice(0, 6), { nd: t as unknown as ShapeNode, m: worldAff(s3, s3.nodes[t.id], false) }, ...O.slice(6)]; expect(placeOf(s3, O3, standsOf(s3, O3), 7, B, [600, 300, 1300, 950], 16).near.map((q) => q.feet)).toEqual([1050, 1070]);
+    // something you drew over the lamp holds it where it is
+    const d = makeShape({ type: "rect", w: 200, h: 200 }, 1000, 900, "#ff0000"), s2 = { ...s, nodes: { ...s.nodes, [d.id]: d }, root: [...s.root, d.id] } as Scene, O2 = [...O.slice(0, 6), { nd: d as ShapeNode, m: worldAff(s2, d, false) }, ...O.slice(6)], P2 = placeOf(s2, O2, standsOf(s2, O2), 7, B, [600, 300, 1300, 950], 16); expect(P2.near).toEqual([]);
+  });
+  it("a layer parts into a far and a near half and loses nothing; only the top cloud is parted", () => {
+    const { s, E } = W(), i = topSheet(E.map((q) => at(s, q, 20)?.real)), d = at(s, E[i], 20)!, [a, b] = halves(d.real!, d.rk); expect(a!.n + b!.n).toBe(d.real!.n); expect(a!.n).toBeGreaterThan(0); expect(b!.n).toBeGreaterThan(0); const x = (r: RealFx) => [...Array(r.n)].map((_, k) => r.data[k * REAL]); expect([...x(a!), ...x(b!)].sort()).toEqual(x(d.real!).sort());
+    const K = (k: string) => ({ kind: k }) as RealFx; expect(topSheet([K("smoke"), K("boom"), K("dot")])).toBe(1); expect(topSheet([K("dot"), undefined])).toBe(0);
+  });
+  it("a burn mark comes with the blast, stays when nothing is alive any more, and fades in the end", () => {
+    const { s, E } = W(), M = standsOf(s, order(s, E)), B = baseOf(s, s.nodes[E[0]] as ShapeNode, {}, M)!, one = { ...s, nodes: { ...s.nodes, ...Object.fromEntries(E.map((q) => [q, setEmit(s.nodes[q], {}, { every: 0, start: 10 })])) } } as Scene, m = (f: number, k = 1) => marksOf(one, B, E.map((q) => one.nodes[q] as ShapeNode), [], f, k, 1, null).find((q) => q.kind === 2);
+    expect(m(5)).toBeUndefined(); expect(m(30)!.a).toBeGreaterThan(0.5); expect(m(100)!.a).toBeGreaterThan(0.4); expect(m(30)!.hot).toBeGreaterThan(m(60)!.hot); expect(m(10 + 24 * 9)).toBeUndefined(); expect(m(30, 0)).toBeUndefined(); expect(m(60)).toEqual(m(60));
+  });
+  it("on a lake: no wet or burnt place, on the grass before it yes", () => {
+    const { s, E } = W(), lake = thing("water", 960, 910), back = { ...s, nodes: { ...s.nodes, [lake.g.id]: lake.g, [lake.b.id]: { ...lake.b, name: "Lake · water" } } } as unknown as Scene, O = [{ nd: back.nodes[lake.b.id] as ShapeNode, m: worldAff(back, back.nodes[lake.b.id], false) }, ...order(back, E)], M = standsOf(back, O), B = baseOf(back, back.nodes[E[0]] as ShapeNode, {}, M)!;
+    expect(onWater(back, O, 7, B)).toBe(true); expect(onWater(back, O, 7, { ...B, y: 1000 })).toBe(false); const k = (w: boolean) => marksOf(back, B, E.map((q) => back.nodes[q] as ShapeNode), rows(back, E, 20), 20, 1, 1, null, w).map((q) => q.kind); expect(k(true)).not.toContain(2); expect(k(false)).toContain(2);
+  });
+  it("a thick cloud low on the ground gives a clear shadow; a few scattered stones or a cloud that has faded give nearly none", () => {
+    const { s, E } = W(), M = standsOf(s, order(s, E)), B = baseOf(s, s.nodes[E[0]] as ShapeNode, {}, M)!, mk = (n: number, hw: number, step: number, op: number, solid: boolean, ero = 0) => { const data = new Float32Array(n * REAL); for (let i = 0; i < n; i++) { const o = i * REAL; data[o] = 960 + (i - n / 2) * step; data[o + 1] = 900 - hw * 0.5; data[o + 2] = hw; data[o + 11] = op; data[o + 18] = ero; } return { kind: solid ? "rock" : "smoke", solid, n, data } as unknown as RealFx; };
+    const sh = (r: RealFx) => marksOf(s, B, [], [r], 20, 1, 1, null).find((q) => q.kind === 0)?.a ?? 0; expect(sh(mk(10, 120, 40, 0.8, false))).toBeGreaterThan(0.25); expect(sh(mk(10, 10, 140, 1, true))).toBeLessThan(0.1); expect(sh(mk(10, 120, 40, 0.8, false, 0.9))).toBeLessThan(0.02);
+  });
+  it("far effects get haze; the finish can be switched off", () => {
+    const { s, E } = W(), i = topSheet(E.map((q) => at(s, q, 20)?.real)), n = s.nodes[E[i]] as ShapeNode, h = (far: number) => drawnAt(s, n, 20 / 24, s.camera, 1, 0, undefined, far)!.real!.data[21]; expect(h(0)).toBe(0); expect(h(0.4)).toBeCloseTo(0.4, 5);
+    const N = sceneLight(s, null), L = rows(s, E, 20), I: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0]; expect(envFor({ ...matchOf(s), finish: 0 }, {}, N, L, I, [])).toMatchObject({ wrap: 0, lo: [0, 0, 0] }); expect(envFor(matchOf(s), {}, N, L, I, []).wrap).toBe(MATCH_DEF.finish);
+  });
+});
 describe("keys, areas, depth, grounds", () => {
   const keyed = (s: Scene, id: string, p: string, l: [number, number][]): Scene => ({ ...s, anim: { ...(s.anim ?? { fps: 24, frames: 240, tracks: {} }), tracks: { ...(s.anim?.tracks ?? {}), [id]: { ...(s.anim?.tracks[id] ?? {}), [p]: l.map(([f, v]) => ({ f, v, i: "linear" as const, o: "linear" as const })) } } } }) as Scene;
   const make = (pid: string, p: Record<string, number | string | boolean> = {}) => { const r = addEmitter({ ...base(), anim: { fps: 24, frames: 240, tracks: {} } }, pid, [960, 800]), L = fxLayers(r.scene, r.id)!.list, id = L.find((q) => emitOf(r.scene.nodes[q])!.p.real === "rock") ?? L[0]; return { id, top: r.id, s: { ...r.scene, nodes: { ...r.scene.nodes, [id]: setEmit(r.scene.nodes[id], {}, p) } } as Scene }; };

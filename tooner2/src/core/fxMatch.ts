@@ -5,11 +5,12 @@ import type { Aff } from "./geom";
 import type { Id, Scene, SceneNode } from "./types";
 
 export type V3 = [number, number, number];
-export interface FxMatch { on: boolean; paint: number; light: number; cast: number; color: number }
-export const MATCH_DEF: FxMatch = { on: true, paint: 0.8, light: 1, cast: 1, color: 0.8 };
+// (steps 5 to 7) ground = marks on the ground it stands on, depth = its place between things and haze, finish = light over its edges and no pure black or white, twos = frames a picture of it holds
+export interface FxMatch { on: boolean; paint: number; light: number; cast: number; color: number; ground: number; depth: number; finish: number; twos: number }
+export const MATCH_DEF: FxMatch = { on: true, paint: 0.8, light: 1, cast: 1, color: 0.8, ground: 1, depth: 1, finish: 0.6, twos: 1 };
 export const matchOf = (s: Scene): FxMatch => ({ ...MATCH_DEF, ...(s.fxMatch ?? {}) });
-// one effect on its own: off = it keeps its own look; paint / cast = its own amount instead of the scene's
-export interface FxOwn { off?: boolean; paint?: number; cast?: number }
+// one effect on its own: off = it keeps its own look; paint / cast = its own amount instead of the scene's; stand = it stands on the ground or not (else worked out); flat = it stays in one piece, in its place in Layers
+export interface FxOwn { off?: boolean; paint?: number; cast?: number; stand?: "yes" | "no"; flat?: boolean }
 export const ownOf = (n: SceneNode | undefined): FxOwn => (n?.extra as { fxq?: FxOwn } | undefined)?.fxq ?? {};
 export const setOwn = (n: SceneNode, o: FxOwn): SceneNode => { const q = { ...ownOf(n), ...o }; for (const k of Object.keys(q) as (keyof FxOwn)[]) if (q[k] === undefined || q[k] === false) delete q[k]; const x = { ...(n.extra ?? {}) } as Record<string, unknown>; if (Object.keys(q).length) x.fxq = q; else delete x.fxq; return { ...n, extra: x } as SceneNode; };
 
@@ -53,8 +54,8 @@ export function effectLight(L: RealFx[], t: number, seed: number): FxLight | nul
 export const fxKey = (s: Scene, n: SceneNode): Id => { const g = n.parent ? s.nodes[n.parent] : undefined; if (!g || !emitOf(n)) return n.id; return (g.extra as { fxp?: string } | undefined)?.fxp ?? g.id; };
 
 // ---- what the shaders get for one effect ----
-export interface FxEnv { key: V3; sky: V3; gnd: V3; L: { x: number; y: number; r: number; I: number; col: V3 }[]; paint: number }
-export const PLAIN: FxEnv = { key: [1, 1, 1], sky: [1, 1, 1], gnd: [1, 1, 1], L: [], paint: 0 };
+export interface FxEnv { key: V3; sky: V3; gnd: V3; L: { x: number; y: number; r: number; I: number; col: V3 }[]; paint: number; wrap: number; lo: V3 }
+export const PLAIN: FxEnv = { wrap: 0, lo: [0, 0, 0], key: [1, 1, 1], sky: [1, 1, 1], gnd: [1, 1, 1], L: [], paint: 0 };
 // how far each kind is painted: what is drawn with few details already needs less
 const SOFT: Record<string, number> = { dot: 0, bolt: 0.5, frost: 0.15, flake: 0.3, plant: 0.45, wave: 0.6, wisp: 0.2 };
 // thin fog and haze stay soft: only what is dense gets clean edges
@@ -66,5 +67,5 @@ export function envFor(m: FxMatch, own: FxOwn, S: SceneLight, L: RealFx[], M: Af
     q.toon = Math.max(q.toon, paint * (SOFT[q.kind] ?? 1) * dense(q)); if (!d) continue; const a = (q.ldir * Math.PI) / 180, vx = Math.cos(a) * (1 - k) + d[0] * k, vy = Math.sin(a) * (1 - k) + d[1] * k; if (Math.hypot(vx, vy) > 0.05) q.ldir = (Math.atan2(vy, vx) * 180) / Math.PI;
   }
   const tint = (c: V3, K: number, f = 1): V3 => mixV(W, mixV(W, c, m.color * f).map((v) => Math.pow(v, 2.2) * K) as V3, k);      // (the shaders count in linear light)
-  return { key: tint(S.key, S.keyK), sky: tint(S.sky, S.skyK, 0.65), gnd: tint(S.gnd, S.skyK, 0.5), L: k > 0 ? lamps.map((q) => ({ ...q, I: q.I * k })) : [], paint };
+  return { key: tint(S.key, S.keyK), sky: tint(S.sky, S.skyK, 0.65), gnd: tint(S.gnd, S.skyK, 0.5), L: k > 0 ? lamps.map((q) => ({ ...q, I: q.I * k })) : [], paint, wrap: Math.max(0, Math.min(1, m.finish)), lo: mixV([0, 0, 0], S.sky, (0.007 + 0.009 * S.day) * Math.max(0, Math.min(1, m.finish))) };
 }

@@ -104,14 +104,14 @@ export async function fxDemo(): Promise<Scene> {
   const Q = put("trail-fire", [w * 0.72, -h * 0.1], { size: 0.55, start: 134, p: { stop: 149 } }).top; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [Q]: { "t.x": K([[0, w * 0.72], [134, w * 0.72], [150, w * 0.6], [264, w * 0.6]]), "t.y": K([[0, -h * 0.1], [134, -h * 0.1], [150, h * 0.77], [264, h * 0.77]]) } } } };
   put("wa-dive", [w * 0.6, h * 0.79], { start: 150, every: 0, size: 0.75 }); put("smoke-steam", [w * 0.6, h * 0.78], { start: 156, size: 0.9 });
   put("fog-ground", [w / 2, h * 0.9], { p: { op: 0.2, c0: "#a8b8e0", c1: "#a8b8e0", c2: "#a8b8e0" } }); put("magic-circle", [w * 0.24, h * 0.9], { size: 0.6 }); const c = await withMax(s, w * 0.24, h * 0.9); s = c.scene; put("bo-violet", undefined, { onto: c.id });
-  put("fire-camp", [w * 0.5, h * 0.93], { size: 0.62 });
+  put("fire-camp", [w * 0.4, h * 0.975], { size: 0.62 });
   const T = put("trail-fire", [w * 0.3, h * 0.55], { size: 0.8, start: 40, p: { stop: 57 } }).top;      // a trail that lies along its own flight
   s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [T]: { "t.x": K([[0, w * 0.3], [40, w * 0.3], [58, w * 0.8], [168, w * 1.6]]), "t.y": K([[0, h * 0.55], [40, h * 0.55], [49, h * 0.42], [58, h * 0.78], [168, h * 0.78]]) } } } };
   put("boom-fuel", [w * 0.8, h * 0.88], { start: 58, every: 0, size: 0.8 }); put("fire-ground", [w * 0.8, h * 0.9], { start: 74, size: 0.6 }); put("spark-fireworks", [w * 0.55, h * 0.27], { start: 112, every: 0, size: 0.6 });
-  put("cr-lava", [w * 0.47, h * 0.93], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.47, h * 0.92], { start: 212, every: 0, size: 0.72 }); put("sh-ground", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.6 }); put("de-stone", [w * 0.47, h * 0.92], { start: 215, every: 0, size: 0.75 });
+  put("cr-lava", [w * 0.385, h * 0.97], { start: 214, every: 0, size: 0.62 }); put("zap-strike", [w * 0.385, h * 0.97], { start: 212, every: 0, size: 0.72 }); put("sh-ground", [w * 0.385, h * 0.97], { start: 215, every: 0, size: 0.6 }); put("de-stone", [w * 0.385, h * 0.97], { start: 215, every: 0, size: 0.75 });
   // Max sends a blade of light over the fire; the hot crack freezes; flowers and fireflies all evening
   put("na-flowers", [w * 0.68, h * 0.985], { start: 88, every: 0, size: 0.6, p: { sunl: 0.4, amb: 0.5 } }); put("na-fireflies", [w * 0.5, h * 0.6], { size: 0.9 });
-  put("sl-flying", [w * 0.27, h * 0.7], { start: 186, every: 0, size: 0.62 }); put("ic-nova", [w * 0.47, h * 0.93], { start: 262, every: 0, size: 0.75 });
+  put("sl-flying", [w * 0.27, h * 0.7], { start: 186, every: 0, size: 0.62 }); put("ic-nova", [w * 0.385, h * 0.97], { start: 262, every: 0, size: 0.75 });
   return s;
 }
 // the second demo: drawn areas, depth, grounds, things that burn and fall apart, keys that reach only new particles

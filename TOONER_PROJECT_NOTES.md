@@ -4085,7 +4085,7 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Painting (`uToon` in FS): the map is made simple FIRST (higher mip level), then tones. Steps on the full detail only make noise. Smoke gets three tones set in sRGB, with a "pillow" from its own simplified outline; white smoke has light blue shadows, dark smoke deeper ones. All fire of an effect gets its colour steps together in the final pass (`uPaint` in FC), not per particle.
 - Not painted: out-of-focus light points (`soft`, drawn apart). Little painted: thin fog (`dense`: kind `wisp` or low opacity), plants, waves, lightning (`SOFT`).
 - `moodColors` does nothing for real effects any more: their colours come from the scene at drawing time, not baked when placed.
-- Still to do from the plan: 5 contact with the ground, 6 depth, 7 finishing.
+- Steps 5 to 7: see 2026-12-28 below.
 
 ## 2026-12-28 VFX: the owner's list (delete, cursor paint, keys at birth, areas, depth, grounds, burning, Motion Pilot)
 
@@ -4099,3 +4099,12 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Burns away** (core/fxBurn.ts): `extra.burn`; one map per object, stretched so that equal steps eat equal areas; the renderer paints the object apart (`BurnGL`) and the emitters with `edge: "burn"` are born on the same front. `cmode: "own"` = colours of the object. Library group `away`, ids `bu-`, set with `BURN_STYLES`.
 - **Motion Pilot, ✦ Effect** (core/fxPilot.ts): mouse samples become keys. In Animate and in VFX (Ctrl+M).
 - 240 effects in 22 groups. ▶ Demo 2 = `fxDemo2`. Guides: vfx-cursor, vfx-area, vfx-ground, vfx-depth, vfx-burn, vfx-pilot.
+
+## 2026-12-28 VFX: Match scene, steps 5 to 7 (owner: "Start steps 5 to 7")
+
+- **Ground** (`ground`): soft shadow, glow, burn mark, wet patch, stain. `core/fxGround.ts` decides (table `T`: what each library effect leaves; a new effect that touches the ground needs its line there), `render/fxGround.ts` draws flat ellipses. Marks are worked out from the burst times, never from the frame before, and stay when no particle is alive any more. None on water (`onWater`).
+- `baseOf`: the spot an effect stands on. Null = it flies, follows a body, fills an area, comes through depth, has keys on up / down, or sits above the ground line. `extra.fxq.stand` "yes" / "no" decides instead.
+- **Depth** (`depth`): `standsOf` lists the things that stand (generated items and characters, by their feet; their cast shadows stay on the ground). `placeOf`: feet nearer than the effect = drawn after it; same height = in the middle, the effect is drawn in two halves (`halves`, by the order key `rk`), only the top cloud is parted (`topSheet`). Things never change their order among themselves, and what you drew yourself never moves. Low things (grass) never part an effect: two halves cost a second pass. `extra.fxq.flat` = stays in its place in Layers. Haze for far effects goes through `drawnAt(..., far)`.
+- **Finish** (`finish`): light wrap and no pure black or white in the last pass of `RealGL` (`uWr`, `uLo`, linear light: small numbers!). `twos` = one picture for 2 or 3 frames, only the effects.
+- Panel: Match scene (On the ground, Depth, Soft finish, Moves) and Whole effect > In this scene (Stands on the ground, Goes between things by itself). Guide `vfx-match`.
+- The whole Match scene plan (1 to 7) is done.
