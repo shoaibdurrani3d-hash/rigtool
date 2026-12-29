@@ -5,6 +5,7 @@
 //     the bone's length (an arm: the whole arm, shoulder to wrist).
 //   - The skeleton, poses, library motions, keys and the 360 turn stay: they work on bones, not on drawings.
 //   - The part takes the replaced part's place in the layer order of every view.
+import { headSpot } from "./bodyMaker/scene";
 import { deleteNodes, subtree, uid } from "./doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "./geom";
 import { boneMap } from "./boneMap";
@@ -133,6 +134,7 @@ export const faceOf = (s: Scene, charId: Id): FaceParams | null => { const h = s
 function faceSpot(s: Scene, charId: Id): { x: number; chin: number; w: number } {
   const r = rigOf(s.nodes[charId])!, inv = affInv(worldAff(s, s.nodes[charId], false)), heads = slotParts(s, charId, "head").map((p) => p.node);
   const kept = heads.map((q) => (s.nodes[q].extra as { cmpFace?: { x: number; chin: number; w: number } } | undefined)?.cmpFace).find(Boolean); if (kept) return kept;
+  if (!heads.length) { const b = headSpot(s, charId); if (b) return b; }      // a body of the Body Creator: its neck says where the chin goes
   let best: { x0: number; y0: number; x1: number; y1: number } | null = null, a = 0;
   for (const h of heads) for (const q of subtree(s, h, [])) { const n = s.nodes[q]; if (n.kind !== "shape" || n.geom.type === "text" || !n.visible || !(n.parent && (/^(face|skin)$/i.test(s.nodes[n.parent].name) || /^(face|skin)/i.test(n.name)))) continue;
     const b = geomBox(n.geom), M = affMul(inv, worldAff(s, n, false)), P = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => affApply(M, x, y)), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), box = { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }, A = (box.x1 - box.x0) * (box.y1 - box.y0); if (A > a) { a = A; best = box; } }

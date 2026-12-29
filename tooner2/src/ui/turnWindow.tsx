@@ -14,6 +14,7 @@ import { faceLayer, maskState, setMasked } from "../core/headLayers";
 import { charOf, rigOf, setRig } from "../core/rig";
 import { averageBodyPoint, bodyAt, bodyEdited, bodyFixOf, bodyKey, bodyParts, bodyPointName, bodyPoints, bodyPosed, bodyValue, BODY_W, mirrorBodyPoint, resetBodyPoint, setBodyFix, setBodyOrder, setBodyXf, type BodyAt, type BodyFix } from "../core/turnBody";
 import { fixOnRig, headAt, readyTurn, regrid, setFix, setPitch, withWas, type HeadAt } from "../core/turnRig";
+import { bodyOf } from "../core/bodyMaker/scene";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { Renderer } from "../render/renderer";
 import { FC_CSS } from "./faceCreatorUI";
@@ -36,7 +37,9 @@ function headTurns(id: Id): boolean { let s = S().doc.scene; if (!rigOf(s.nodes[
 const refuse = (t: string): false => { S().say(t); useTurnWindow.setState({ note: t }); window.setTimeout(() => { if (useTurnWindow.getState().note === t) useTurnWindow.setState({ note: "" }); }, 7000); return false; };
 export function openTurn(id: Id | null = turnChar(), what0?: TurnWhat): boolean {
   if (!id) return refuse("Pick a character first (click it on the canvas): it turns in the 360 Turn window");
-  const what = what0 ?? useTurnWindow.getState().what;
+  // (owner 2026-12-29: the 360 maker is the HEAD's; a body of the Body Creator turns by itself from its one front drawing)
+  if (bodyOf(S().doc.scene, id)) { if (what0 === "body") return refuse("This body turns by itself: use the Turn pad, or a 3D motion (step 6). Order of a part: Layer Editor (Alt+L)"); if (!headTurns(id)) return refuse("This body has no head yet: step 2 Face, then its head turns here. The body turns by itself with the Turn pad"); what0 = "head"; }
+  const what = what0 ?? "head";
   if (what === "body") { useTurnWindow.setState({ id, what, note: "" }); return true; }
   if (!what0 && !headTurns(id)) { useTurnWindow.setState({ id, what: "body", note: "" }); return true; }      // (step 4 on a character whose head is one plain drawing: its body still turns)
   let s = S().doc.scene; if (!rigOf(s.nodes[id])?.h360) { const e = ensure360(s, id); if (!e.ok) return refuse("The head of \"" + s.nodes[id]?.name + "\" has no layers to turn. " + (e.why ?? "") + ", or put a Face Creator face on it (step 2)"); s = e.scene; const h = rigOf(s.nodes[id])?.h360; if (h && !Object.keys(h.pts).length) s = quickSetup(s, id, { ...QUICK_DEFAULT }); }      // a head without a turn gets one from its front drawing
@@ -144,7 +147,7 @@ function Win({ id, what }: { id: Id; what: TurnWhat }) {
     const root = sh.querySelector(".fcx") as HTMLElement, q = <E extends HTMLElement>(s: string) => root.querySelector<E>(s)!; let n = 0, made = Math.random().toString(36).slice(2, 7);
     const body = what === "body", src = body ? bodySource(id, () => made + n) : rigSource(id, () => made + n), ui = mountTurn(root, { src, push: () => { n++; }, guide: () => openGuide(body ? "ch-body360" : "ch-turn360") });
     q("[data-tw-name]").textContent = S().doc.scene.nodes[id]?.name ?? "";
-    root.querySelectorAll<HTMLElement>("[data-what]").forEach((b) => { b.classList.toggle("on", b.dataset.what === what); b.onclick = () => { if (b.dataset.what !== what) openTurn(id, b.dataset.what as TurnWhat); }; });
+    root.querySelectorAll<HTMLElement>("[data-what]").forEach((b) => { b.classList.toggle("on", b.dataset.what === what); if (b.dataset.what === "body" && bodyOf(S().doc.scene, id)) b.style.display = "none"; b.onclick = () => { if (b.dataset.what !== what) openTurn(id, b.dataset.what as TurnWhat); }; });
     const look = () => { if (body) { q(".tw-look").style.display = "none"; q("[data-tw-hl]").style.display = "none"; return; } const hl = rigOf(S().doc.scene.nodes[id])?.hl ?? 0; q("[data-tw-hl]").innerHTML = [[-45, "◀ Left"], [0, "Front"], [45, "Right ▶"]].map(([v, l]) => `<button data-hl="${v}" class="${Math.abs(hl - +v) < 1 ? "on" : ""}">${l}</button>`).join(""); root.querySelectorAll<HTMLElement>("[data-hl]").forEach((b) => (b.onclick = () => { n++; S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, hl: +b.dataset.hl! })), "Where the head looks"); look(); })); }; look();
     if (body) q("[data-tw=reset]").textContent = "↺ As drawn";
     ui.show(true);

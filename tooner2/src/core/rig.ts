@@ -32,7 +32,7 @@ export type Slot = (typeof SLOTS)[number];
 export const VIEW_NAMES: Record<number, string> = { 0: "Front", 45: "3/4 front", 90: "Side", 135: "3/4 back", 180: "Back" };
 export interface BoneRest { x: number; y: number; ang: number; len: number }      // joint (head) in character space, angle (deg, 0 = +x, 90 = down), length
 export interface Bone { id: string; curve?: 1; name: string; parent: string | null; role: Role; side: Side; rest: Partial<Record<Slot, BoneRest>>; min?: number; max?: number; fwMin?: number; fwMax?: number; lock?: boolean; ik?: boolean; bend?: 1 | -1 }      // E2: ik = this end bone drags its limb (IK handle; default: hands / feet); bend = which way the limb's middle joint bends (on the lower bone)      // min / max limit the side turn, fwMin / fwMax the forward swing; lock = it does not turn (posing skips it)
-export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs"; swingFade?: boolean }      // cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body; swingFade (outline fix): an arm part that swings behind the body FADES behind it where they overlap (extra.behind, drawn by the renderer) instead of jumping a layer in one frame      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
+export interface RigPart { node: Id; bone: string; bind: Aff; skin?: Skin; fit?: PartFit; adj?: Aff; cover?: "legs" | "hem"; swingFade?: boolean }      // cover "hem" (Body Creator): a body part (seat, shirt) stays over the legs too, until a thigh is lifted high (sitting, a high kick); cover (C4): a skirt / dress on the hips stays drawn over the legs when a leg swings in front of the body; swingFade (outline fix): an arm part that swings behind the body FADES behind it where they overlap (extra.behind, drawn by the renderer) instead of jumping a layer in one frame      // adj (Phase 0.5): the part moved / turned / sized by hand, in its own space (core/rigEdit.ts)      // bind = the part's matrix in its bone's rest frame; skin = smooth binding to several bones (core/skin.ts)
 // S1 (owner 2026-12-07 "move rotate and scale on hand and foot parts so after adding rig I can move them under the leg"): a part's fit to
 // its bone after attaching - moved (x / y along the character's own axes, as drawn from the front), turned (r degrees) and sized (s) round
 // its joint (the bone's start: the ankle, the wrist...). Kept apart from the binding: the values show, Reset is exact, a bone moved later keeps it.
@@ -796,8 +796,18 @@ export function swingBehind(rig: Rig, a: number, kids: Id[]): Map<Id, number> {
     const d = limb.get(topOf(b)) ?? 0, u = Math.max(0, Math.min(1, (-d - 0.02) / 0.7)); if (u > 0) out.set(p.node, u * u * (3 - 2 * u)); }
   return out;
 }
+/** cover "hem": the seat, neck and shirt of the body stay over a leg that swings (a stride must not lift the leg over the shirt); a thigh lifted
+ *  higher than about 45 degrees is really in front of the body and goes over it */
+function coverHem(rig: Rig, kids: Id[]): Id[] {
+  const hem = new Set(rig.parts.filter((p) => p.cover === "hem").map((p) => p.node)); if (!hem.size) return kids;
+  const by = new Map(rig.bones.map((b) => [b.id, b])), sg = sagittal(rig), thigh = (id: string): Bone | null => { for (let b = by.get(id); b; b = b.parent ? by.get(b.parent) : undefined) if (b.role === "thigh") return b; return null; }, low = new Set<Id>();
+  for (const p of rig.parts) { const t = thigh(p.bone); if (t && Math.cos((sg(t) * Math.PI) / 180) < 0.7) low.add(p.node); }
+  const own = kids.filter((k) => hem.has(k)), rest = kids.filter((k) => !hem.has(k)), first = kids.findIndex((k) => hem.has(k)); let at = kids.slice(0, first).length, last = -1; rest.forEach((k, i) => { if (low.has(k)) last = i; }); at = Math.max(at, last + 1);
+  return own.length ? [...rest.slice(0, at), ...own, ...rest.slice(at)] : kids;
+}
 /** C4: a part marked cover "legs" (a skirt / dress) is drawn after every leg part (thigh / shin / foot bones), wherever the legs swing */
 function coverLegs(rig: Rig, kids: Id[]): Id[] {
+  kids = coverHem(rig, kids);
   const cov = rig.parts.filter((p) => p.cover === "legs").map((p) => p.node); if (!cov.length) return kids;
   const roles = new Map(rig.bones.map((b) => [b.id, b.role])), leg = new Set(rig.parts.filter((p) => { const r = roles.get(p.bone); return r === "thigh" || r === "shin" || r === "foot"; }).map((p) => p.node));
   let out = kids;

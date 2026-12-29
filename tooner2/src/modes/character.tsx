@@ -41,10 +41,12 @@ import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
 import { DexterTurn, DexterWindow, openDexter, pickedDexter } from "../ui/dexterWindow";
+import { BodyMakerWindow, openBodyMaker } from "../ui/bodyMaker";
+import { bodyOf } from "../core/bodyMaker/scene";
 import { openTurn, TurnWindow } from "../ui/turnWindow";
 import { stepNow, useStep } from "../ui/stepBar";
 import { keyTurnAnim, TURN_ANIMS, type TurnAnim } from "../core/turnAnims";
-import { faceParamsFor, targetOf } from "../core/faceCreator/toScene";
+import { fcHeadOf, faceParamsFor, targetOf } from "../core/faceCreator/toScene";
 import { setKeys } from "../core/views";
 import { groupNodes, subtree } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/geom";
@@ -626,18 +628,17 @@ function ObjectCards({ id, rig, all }: { id: Id | null; rig: Rig | undefined; al
   useEffect(() => { if (!["char", "props"].includes(useOpenCard.getState().id ?? "")) useOpenCard.setState({ id: "char" }); }, []);
   return <>
     {id ? <Card id="this" fixed title={name ?? "This character"} note="the picked character">
-      {pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : <div className="char-own"><OpenEditor ch={id} /></div>}
+      {bodyOf(S().doc.scene, id) ? <div className="ced-btns"><button className="char-again" data-body-edit="1" title="Opens the Body Creator with this body; ✔ changes the same character: place, pose, keys and head stay" onClick={() => openBodyMaker(charSpot, id)}>🧍 Change the body</button><button className="char-again" data-body-head="1" title="The Face Creator: the head joins at the neck bone (or replaces the head it has)" onClick={() => openFaceCreator(id)}>🙂 {fcHeadOf(S().doc.scene, id) ? "Change the head" : "Add a head"}</button></div> : pickedDexter() === id ? <button className="char-again" data-dex-edit="1" title="Opens the builder with this character; ✔ changes the same character: place, poses, keys and your 360 changes stay" onClick={() => openDexter(charSpot, id)}>✎ Change this character</button> : <div className="char-own"><OpenEditor ch={id} /></div>}
       <SizeRow id={id} /><OpacityRow id={id} />
       <button className="mini char-save-mine" title="Keeps this character on this computer: it is then in My characters, in every project" onClick={() => void saveMine(id)}>★ Save to My characters</button>
       <div className="ced-btns"><button className="danger char-remove-rig" onClick={() => removeRig(id)} title="Takes the skeleton off: the art stays as a plain group where it is now">Remove skeleton (keep the art)</button></div>
     </Card> : null}
     <Card id="char" title="Characters" note="make · open" demo={["rig"]}>
-      <div className="char-start"><button className="char-new" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>＋ New character</button>
-        <div className="char-styles"><span>Style</span><button className="mini on" data-style="dexter" title="Each style has its own builder with its own sliders">🎭 Dexter cartoon</button></div>
+      <div className="char-start"><div className="char-two"><button className="char-new" data-body-open="1" title="Choose a style, shape one front drawing: it has bones, 14 hands, 6 feet and turns by itself. No head yet" onClick={() => openBodyMaker(charSpot, null, (q) => openFaceCreator(q))}>🧍 New body</button><button className="char-new" data-face-open="1" title="The head alone: put it on the picked body, or make it an object of its own" onClick={() => openFaceCreator(id)}>🙂 New head</button></div><button className="char-cta" data-dexter-open="1" title="Face, hair, body and clothes with sliders, pen and FFD; ✔ puts the character here with bones, expressions, lip-sync, 14 hands and its 360 turn" onClick={() => openDexter(charSpot)}>🎭 Shapes builder<small>head, body and clothes in one place</small></button>
         <button className="char-cta" data-cmp-open="1" title="Cartoon Animator mode: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved. With a character picked you change that one." onClick={openComposer}>🧩 Cartoon Animator mode<small>drawn parts: swap, recolour, save</small></button>
         <div className="char-own"><button className="mini char-own-art" title="Your own drawing: an SVG or art from the canvas gets a skeleton, step by step" onClick={openNewCharacter}>Rig your own art (SVG)…</button></div></div>
       <CharLibrary />
-      {id ? null : <p className="ced-p">Click a ready-made character, or make your own with ＋ New character.</p>}
+      {id ? null : <p className="ced-p">Click a ready-made character, or make your own: 🧍 New body, then 🙂 New head.</p>}
     </Card>
     {id && rig ? <Card id="props" title="Props in hands" demo={["props"]}><PropsBox id={id} rig={rig} /></Card> : null}
     <ExamplesMenu all={all} />
@@ -649,7 +650,7 @@ function TurnCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
   if (!id || !rig) return <Card id="turn" title="360 Turn"><p className="ced-p">Pick a character on the canvas (or make one in step 1): its head and its body turn here.</p></Card>;
   return <>
     <Card id="turn" title="360 Turn" note="head · body" demo={["views"]}>
-      <div className="char-turn360-row"><button className="char-turn360" data-turn360="1" title="How the HEAD turns: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part of the face at any angle, preview with the mouse, record" onClick={() => openTurn(id, "head")}>🔄 Head 360…</button><button className="char-turn360" data-body360="1" title="How the BODY turns: at each of the 8 angles move, turn, size, hide or reorder any part, preview with the mouse, record" onClick={() => openTurn(id, "body")}>🔄 Body 360…</button></div>
+      <div className="char-turn360-row"><button className="char-turn360" data-turn360="1" title="How the HEAD turns: points at Quick / 9 / 25 / 360°, move, bend, hide or reorder any part of the face at any angle, preview with the mouse, record" onClick={() => openTurn(id, "head")}>🔄 Head 360…</button>{bodyOf(S().doc.scene, id) ? null : <button className="char-turn360" data-body360="1" title="How the BODY turns: at each of the 8 angles move, turn, size, hide or reorder any part, preview with the mouse, record" onClick={() => openTurn(id, "body")}>Body parts…</button>}</div>
       <ViewBar id={id} rig={rig} /><DexterTurn id={id} />
     </Card>
     <Card id="turns" title="Turn animations" note="presets" demo={["views"]}><TurnPresets id={id} /></Card>
@@ -764,7 +765,7 @@ function Panel() {
   const mode0 = useCharMode((q) => q.mode), id = ch && rig ? ch.id : null;
   const [all] = useState(() => { try { return localStorage.getItem("t2.charTab") === "all"; } catch { return false; } });      // tests only (t2.charTab = "all"): every mode's cards at once
   const mode: CharMode = mode0, step = stepNow(useStep((q) => q.step), mode0);
-  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><TurnWindow /><FaceCreatorWindow />
+  return <div className={"char-panel cmode-" + mode}><CharacterEditor /><ComposerWindow /><DexterWindow /><BodyMakerWindow /><TurnWindow /><FaceCreatorWindow />
     <div className="char-body">
       <ToolOptions tool={tool} />
       {(mode === "object" && step !== "views") || all ? <ObjectCards id={id} rig={rig} all={all} /> : null}
