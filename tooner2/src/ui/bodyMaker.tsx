@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { rigOf } from "../core/rig";
 import { addBody, applyBody, bodyOf } from "../core/bodyMaker/scene";
-import { bodyHost, type BodyHost } from "../core/bodyMaker/host";
+import { bodyHost } from "../core/bodyMaker/host";
 import { newSpec, styleOf, type BodySpec } from "../core/bodyMaker/styles";
 import type { Id } from "../core/types";
 import { GuideButton } from "./guideView";
@@ -18,7 +18,7 @@ const useBM = create<{ open: boolean; id: Id | null; spot: () => [number, number
 /** opens the Body Creator; id = a body to change (else a new one at `spot`); then = what "＋ Head" does with it; at = the page it opens on */
 export const openBodyMaker = (spot: () => [number, number], id: Id | null = null, then?: (id: Id) => void, at?: "pcloth") => useBM.setState({ open: true, id, spot, then, at });
 const close = () => useBM.setState({ open: false, id: null });
-interface Page extends Window { __tn?: { body: { open(h: BodyHost, s: BodySpec, at?: string): void; get(): BodySpec; changed(): boolean } } }
+interface Page extends Window { __tn?: { body: { open(h: unknown, s: unknown, at?: string): void; get(): BodySpec; changed(): boolean } } }
 export function BodyMakerWindow() { const open = useBM((q) => q.open); return open ? <Win /> : null; }
 
 function Win() {

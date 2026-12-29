@@ -7,6 +7,9 @@
 import type { Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "../types";
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
 import { engine, type FaceParams } from "./index";
+import { applyFaceEdits } from "./edit";
+import type { Edits } from "../bodyMaker/edit";
+import type { Blend } from "../meltPass";
 import { addStickPerson } from "../stickPerson";
 import { applyRigs, bindPart, rigOf, setRig } from "../rig";
 import { affApply, affInv, affMul, geomBox, worldAff } from "../geom";
@@ -28,7 +31,7 @@ const box = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) |
 const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", Moustache: "Moustache", "Hair strands": "Hair strands", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
 const PART_NAME: Record<string, string> = { hat: "Hat", glasses: "Glasses", horns: "Horns" };
 
-export interface FaceLayers { nodes: Record<Id, SceneNode>; kids: Id[]; textures: Texture[]; names: string[] }
+export interface FaceLayers { nodes: Record<Id, SceneNode>; kids: Id[]; textures: Texture[]; names: string[]; blend?: Blend[] }
 /** The face as named layers in head space: the face shape `width` wide, its middle at (0, dy). */
 export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts: { body?: boolean } = {}): FaceLayers {
   const E = engine(), r = E.render(P, { id: "ap", layers: true }), G = r.G;
@@ -134,7 +137,7 @@ export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts
   }
   // drop empty layers
   for (const id of [...kids]) { const q = nodes[id]; if (q?.kind === "group" && !q.children.length) { delete nodes[id]; const i = kids.indexOf(id); kids.splice(i, 1); names.splice(i, 1); } }
-  return { nodes, kids, textures, names };
+  const L: FaceLayers = { nodes, kids, textures, names }; if (P.ed) L.blend = applyFaceEdits(L, P.ed as Edits, width, dy); return L;      // your own changes on the drawing (core/faceCreator/edit.ts)
 }
 
 const R = 33;      // the stick person's head radius (quickFace)
@@ -163,7 +166,7 @@ export function applyFace(s: Scene, charId: Id, P: FaceParams): Scene {
   const L = faceToLayers(P, hid, R * 1.9, R * 0.05);
   Object.assign(nodes, L.nodes);
   const keep: FaceParams = { ...P };
-  nodes[hid] = { id: hid, kind: "group", name: "head", parent: charId, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: L.kids, extra: { faceCreator: keep } } as SceneNode;
+  nodes[hid] = { id: hid, kind: "group", name: "head", parent: charId, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, children: L.kids, extra: { faceCreator: keep, ...(L.blend?.length ? { fcBlend: L.blend } : {}) } } as SceneNode;
   nodes[charId] = { ...ch, children: ch.children.flatMap((c) => (c === headId ? [hid] : old.includes(c) ? [] : [c])) } as SceneNode;
   let out: Scene = { ...s, nodes, textures: { ...(s.textures ?? {}), ...Object.fromEntries(L.textures.map((t) => [t.id, t])) } };
   if (!prev) out = setRig(out, charId, (q) => ({ ...q, parts: [...q.parts.filter((p) => !old.includes(p.node)), { node: hid, bone: part.bone, bind: part.bind }], order: q.order ? Object.fromEntries(Object.entries(q.order).map(([k, v]) => [k, (v ?? []).flatMap((c) => (c === headId ? [hid] : old.includes(c) ? [] : [c]))])) : q.order }));
@@ -214,7 +217,7 @@ export function fillFace(s: Scene, gid: Id, P: FaceParams, what: FaceWhat, width
   let kids = L.kids;
   if (what === "features") { kids = L.kids.filter((k) => FEATURES.has(L.nodes[k].name)); const keep = new Set<Id>(); const mark = (k: Id) => { keep.add(k); const q = L.nodes[k]; if (q?.kind === "group") q.children.forEach(mark); }; kids.forEach(mark); for (const k of Object.keys(L.nodes)) if (!keep.has(k)) delete L.nodes[k]; }
   Object.assign(nodes, L.nodes);
-  nodes[gid] = { ...g, children: kids, extra: { ...(g.extra ?? {}), faceCreator: { ...P }, fcWhat: what, fcW: width } } as SceneNode;
+  nodes[gid] = { ...g, children: kids, extra: { ...(g.extra ?? {}), faceCreator: { ...P }, fcWhat: what, fcW: width, fcBlend: L.blend?.length ? L.blend : undefined } } as SceneNode;
   return { ...s, nodes, textures: { ...(s.textures ?? {}), ...Object.fromEntries(L.textures.map((x) => [x.id, x])) } };
 }
 let FN = 0; const fid = (p: string) => p + Date.now().toString(36) + (++FN).toString(36);
@@ -270,6 +273,7 @@ export function turnOnChar(s: Scene, charId: Id, hid: Id, P: FaceParams, width: 
   const g = s.nodes[hid] as SceneNode & { children: Id[] }; if (!g) return s;
   const ids: Record<string, Id> = {}; for (const c of g.children) { const n = s.nodes[c]; if (n && !ids[n.name]) ids[n.name] = c; }
   let out = setRig(s, charId, (r) => ({ ...r, h360: toCharHead(T, hid, ids, width), hx: r.hx ?? 0, hy: r.hy ?? 0 }));
+  const melt = (g.extra as { fcBlend?: Blend[] } | undefined)?.fcBlend; out = setRig(out, charId, (r) => { const rest = (r.blend ?? []).filter((b) => !b.id.startsWith("fc")); return melt?.length || r.blend ? { ...r, blend: [...rest, ...(melt ?? [])] } : r; });      // 🫧 parts of the face that melt together
   const masked = Object.entries(T.mask ?? {}).filter(([, on]) => on).map(([n]) => ids[n]).filter(Boolean), face = ids.Face;
   if (face && headLayers(out, charId).length) { const all = Object.values(ids).filter((q) => q !== face); out = setMasked(out, charId, all, false, face); if (masked.length) out = setMasked(out, charId, masked, true, face); }
   return out;

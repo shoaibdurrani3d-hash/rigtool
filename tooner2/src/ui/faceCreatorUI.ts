@@ -629,7 +629,7 @@ function setup() {
   $('#fc-rnd').onclick = () => { push(); randomize('all'); startIdx = -1; all(); starts(); };
   $('#fc-rndAll').onclick = () => { push(); P = randomCreature(randomHuman()); startIdx = -1; all(); starts(); };
   $('#fc-rst').onclick = () => { push(); if (mode === 'creature') { const D = FC.defaults(); X.CREATURE_KEYS.forEach(k => (P[k] = D[k])); for (const k of Object.keys(X.CREATURE_OPTS)) if (X.CREATURE_OPTS[k].includes(P[k])) P[k] = D[k]; } else P = Object.assign(intoStyle(FC.defaults(), look), { kind: 'human' }); startIdx = -1; all(); starts(); };
-  root.querySelectorAll('#fc-top [data-mode]').forEach(b => (b.onclick = () => { setView('edit'); setMode(b.dataset.mode); }));
+  root.querySelectorAll('#fc-top [data-mode]').forEach(b => (b.onclick = () => { if (opts.onEdit) { opts.onEdit(P); return; } setView('edit'); setMode(b.dataset.mode); }));
   root.querySelectorAll('#fc-top [data-view]').forEach(b => (b.onclick = () => setView('turn')));
   if (opts.what) $('#fc-what').value = opts.what;
   $('#fc-apply').onclick = () => opts.onApply && opts.onApply(clone(P), $('#fc-what').value);

@@ -25,11 +25,13 @@ export function patternSvg(id: string, p: Extract<Paint, { type: "pattern" }>, c
   return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${r2(w)}" height="${r2(w)}" patternTransform="translate(${r2(cx)} ${r2(cy)}) rotate(${p.angle})">${p.bg ? `<rect width="${r2(w)}" height="${r2(w)}" fill="${esc(p.bg)}"/>` : ""}${tile}</pattern>`;
 }
 /** the body as it really is on the canvas, as SVG shapes (bends as outlines) */
-export function picture(spec: BodySpec, view = 0, pose = 0): string {
+export const picture = (spec: BodySpec, view = 0, pose = 0): string => svgOf(() => { const a = addBody(emptyScene(), spec, 0, 0); return [applyRigs(setRig(a.scene, a.id, (r) => ({ ...r, ...TEST_POSES[pose].r, view }))), a.id]; });
+/** a part of a scene as SVG shapes */
+export function svgOf(make: () => [Scene, string]): string {
   const was = skinMode.mesh; skinMode.mesh = false;
   try {
-    const a = addBody(emptyScene(), spec, 0, 0), s: Scene = applyRigs(setRig(a.scene, a.id, (r) => ({ ...r, ...TEST_POSES[pose].r, view }))); let defs = ""; const k = "bp" + Math.random().toString(36).slice(2, 7);
-    const body = shapesOf(s, a.id).paths.map((p, i) => { let fill = p.fill, clip = ""; if (p.clip) { defs += `<clipPath id="${k}c${i}"><path d="${esc(p.clip)}"/></clipPath>`; clip = ` clip-path="url(#${k}c${i})"`; }
+    const [s, id] = make(); let defs = ""; const k = "bp" + Math.random().toString(36).slice(2, 7);
+    const body = shapesOf(s, id).paths.map((p, i) => { let fill = p.fill, clip = ""; if (p.clip) { defs += `<clipPath id="${k}c${i}"><path d="${esc(p.clip)}"/></clipPath>`; clip = ` clip-path="url(#${k}c${i})"`; }
       if (p.paint && p.W && (p.paint.type === "linear" || p.paint.type === "radial")) { const q = p.paint, st = q.stops.map((z) => `<stop offset="${z.at}" stop-color="${esc(z.color)}"/>`).join(""), M = `gradientUnits="userSpaceOnUse" gradientTransform="matrix(${p.W.map(r2).join(" ")})"`; defs += q.type === "linear" ? `<linearGradient id="${k}g${i}" ${M} x1="${r2(q.x0)}" y1="${r2(q.y0)}" x2="${r2(q.x1)}" y2="${r2(q.y1)}">${st}</linearGradient>` : `<radialGradient id="${k}g${i}" ${M} cx="${r2(q.cx)}" cy="${r2(q.cy)}" r="${r2(q.r)}">${st}</radialGradient>`; fill = `url(#${k}g${i})`; }
       if (p.paint?.type === "pattern" && p.W) { const b = geomBox({ type: "path", d: p.d }), z = Math.hypot(p.W[0], p.W[1]); defs += patternSvg(`${k}p${i}`, p.paint, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, z); fill = `url(#${k}p${i})`; }
       // (a free gradient: its middle colour, then every colour point as a soft oval)
@@ -41,13 +43,13 @@ export function picture(spec: BodySpec, view = 0, pose = 0): string {
 }
 export interface Pt { x: number; y: number; s: number; l: number; ho?: XY; hi?: XY }
 /** a path as the builder's points; hide(i) = this curve shows no line */
-function points(d: string, hide?: (a: XY, b: XY) => boolean): { pts: Pt[]; closed: boolean } {
+export function points(d: string, hide?: (a: XY, b: XY) => boolean): { pts: Pt[]; closed: boolean } {
   const L = segs(d)[0], S = L.S, n = S.length, at = (i: number): Pt => { const q = S[i % n], p = i > 0 || L.closed ? S[(i - 1 + n) % n] : null, o: XY = i < n ? [q[1][0] - q[0][0], q[1][1] - q[0][1]] : [0, 0], v: XY = i < n ? q[0] : S[n - 1][3], h: XY = p ? [p[2][0] - p[3][0], p[2][1] - p[3][1]] : [0, 0];
     const a = Math.hypot(...o), b = Math.hypot(...h), same = a > 0.4 && b > 0.4 && (o[0] * h[0] + o[1] * h[1]) / (a * b) < -0.98, end = !L.closed && (i === 0 || i === n); return { x: r2(v[0]), y: r2(v[1]), s: same || end ? 1 : 0, l: i < n && hide?.(S[i][0], S[i][3]) ? 2 : 0, ho: o.map(r2) as XY, hi: h.map(r2) as XY }; };
   return { pts: Array.from({ length: L.closed ? n : n + 1 }, (_, i) => at(i)), closed: L.closed };
 }
 const SIDE: Record<string, string> = { arm_R: "Right arm", arm_L: "Left arm", hand_R: "Right hand", hand_L: "Left hand", leg_R: "Right leg", leg_L: "Left leg", foot_R: "Right foot", foot_L: "Left foot", torso: "Body", hips: "Hips", neck: "Neck", outer: "Jacket / coat", outer_low: "Coat tails" };
-export interface FrontPart { id: string; n: string; grp: string; t: "fill" | "ink"; closed: boolean; pts: Pt[]; a: string; w: number; ck: string; col: string; of?: string; in?: string; paint?: Paint }
+export interface FrontPart { ws?: number[]; lc?: string; op?: number; bl?: number; id: string; n: string; grp: string; t: "fill" | "ink"; closed: boolean; pts: Pt[]; a: string; w: number; ck: string; col: string; of?: string; in?: string; paint?: Paint }
 /** the drawing you change: the front without your changes, or another angle with what the front gave it; every shape with its line, back to front */
 export function front(spec: BodySpec, v: Slot = 0): { parts: FrontPart[]; chin: number } {
   const B = v ? drawBody(spec, v) : applyOrder(drawPlain(spec), spec.ed), out: FrontPart[] = [], hand = spec.hand | 0, kind = spec.hk ?? "natural";

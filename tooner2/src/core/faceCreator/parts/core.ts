@@ -218,7 +218,7 @@ X.geom = function (P) {
   const tx = P.foreheadW * 98 * fw, ty = -56 * fl;
   const cx = P.cheekW * 100 * fw, cy = (8 + P.cheekY * 40) * fl;
   const jy = lerp(cy, chinY, P.jawY), jx = Math.min(P.jawW * 100 * fw, cx * 1.06);
-  const chx = Math.max(3, Math.min(P.chinW * 100 * fw, jx * 0.85)), chy = chinY - lerp(22, 5, P.chinShape) * fl;
+  const chx = Math.max(3, Math.min(P.chinW * 100 * fw, jx * 0.85)), chy = chinY - Math.min(lerp(22, 5, P.chinShape) * fl, 2.5 + chx * 0.42);      // (a narrow chin comes to a soft point, never a spike)
   const dx = jx - cx, dy = jy - cy, nl = Math.hypot(dx, dy) || 1, bul = (P.cheekFull - 0.3) * 15;
   const mid = [(cx + jx) / 2 + dy / nl * bul, (cy + jy) / 2 - dx / nl * bul];
   const jr = (1 - P.jawSharp) * 7 + 2, jdx = chx - jx, jdy = chy - jy, jl = Math.hypot(jdx, jdy) || 1;
