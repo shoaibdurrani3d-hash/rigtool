@@ -9,7 +9,7 @@
 // source + settings + range): click it on the timeline to change it live, or remove it. The 3D camera (projection) is keyable (track
 // rig.m3cam on the character). Pose tab: pose with the widget (FK / IK) + the Pose mode cards + Copy / Paste; Motion record keys bone
 // drags while the timeline plays.
-import { HandTab } from "./spriteEditor";
+import { HandTab } from "./handTab";
 import { GuideButton } from "./guideView";
 import React, { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
@@ -42,13 +42,13 @@ import { USER_CAT, type Preset } from "../core/presets";
 const S = () => useApp.getState();
 type Tab = "proj" | "body" | "hand" | "bones";
 type Src = "lib" | "mine" | "file" | "my";
-type Sess = { band: string; isNew: boolean; before: Scene };
+type Sess = { band: string; isNew: boolean; before: Scene; prev: Scene; fresh?: boolean };      // before = the scene without this clip, prev = the scene before the change being made (one undo step each), fresh = added in this window: another motion takes its place
 export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o: M3Opts; tab: Tab; srcTab: Src; sess: Sess | null; range: [number, number]; turns: boolean; note: string;
   wid: { x: number; y: number; fold: boolean; psi: number; ik: boolean }; rec: { rate: number; countIn: boolean; loop: boolean; reduce: number; state: "" | "count" | "run" };
-  v3: { zoom: number; px: number; py: number; tool: "rotate" | "pan" | "zoom" | "pose" }; play: { on: boolean; rate: number; loop: boolean }; auto: boolean; info: boolean }>(() => ({
+  v3: { zoom: number; px: number; py: number; tool: "rotate" | "pan" | "zoom" | "pose" }; play: { on: boolean; rate: number; loop: boolean }; auto: boolean; info: boolean; cur: string | null; fresh: { before: Scene; start: number } | null }>(() => ({
   open: false, ids: [], src: null, o: { ...M3_DEFAULT }, tab: "proj", srcTab: "lib", sess: null, range: [0, 0], turns: false, note: "",
   wid: { x: 14, y: -14, fold: false, psi: -35, ik: true }, rec: { rate: 0.5, countIn: true, loop: true, reduce: 60, state: "" },
-  v3: { zoom: 1, px: 0, py: 0, tool: "rotate" }, play: { on: false, rate: 1, loop: true }, auto: false, info: false }));
+  v3: { zoom: 1, px: 0, py: 0, tool: "rotate" }, play: { on: false, rate: 1, loop: true }, auto: false, info: false, cur: null, fresh: null }));
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 export const loadLib = async () => { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; };
 const MINE = "t2.m3mine";
@@ -86,7 +86,7 @@ const rebakeAll = (s: Scene, id: Id): Scene => { let out = s; for (const c of mc
 
 // ---- open / close, sessions (a band being made or changed: live on the canvas, no history until Add / Apply) ----
 export function open3DMotion(ids: Id[], src?: LibAnim | M3Source) {
-  const st0 = useM3.getState(); if (st0.sess && (st0.ids.join() !== ids.join() || src)) cancelSession();
+  const st0 = useM3.getState(); if (st0.sess && st0.ids.join() !== ids.join()) endSession();
   useM3.setState({ open: true, ids, note: "" }); if (S().tool !== "bones") S().setTool("bones");
   if (S().mode === "character") wm.open("m3d");
   void loadLib().then(() => { if (src) pickSource("kind" in src ? src : { kind: "lib", anim: src }); });
@@ -96,13 +96,18 @@ function startSession(band: string | null) {
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
   const id = st.ids[0], sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
   const made = !band && st.src?.kind === "lib" ? st.src.anim : null;      // 3D-L: a motion made for one camera (walk toward the camera) brings it; one that does not loop plays once
-  const proj = made?.cam !== undefined ? made.cam : auto ? Math.round(((((r!.view % 360) + 540) % 360) - 180)) : st.o.proj;
-  useM3.setState({ sess: { band: band ?? newBandId(), isNew: !band, before: sc }, o: band ? st.o : { ...st.o, start: S().frame, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}) }, auto: auto && made?.cam === undefined });
+  const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 20 ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
+  const old = st.fresh, start = old ? old.start : S().frame;      // another motion clicked: it takes the place of the one just added
+  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}) }, auto: auto && made?.cam === undefined });
 }
-export function pickSource(src: M3Source) { useM3.setState({ src }); startSession(null); schedule(); }
+/** the window lets go of the clip: it stays on the timeline as it is */
+export function endSession() { if (raf) { cancelAnimationFrame(raf); recompute(); } stopPlay(); useM3.setState({ sess: null, fresh: null, cur: null }); }
+export function pickSource(src: M3Source) {
+  const q = useM3.getState().sess; if (q) { if (raf) { cancelAnimationFrame(raf); recompute(); } useM3.setState({ sess: null, fresh: q.fresh ? { before: q.before, start: useM3.getState().o.start } : null }); }
+  stopPlay(); useM3.setState({ src }); startSession(null); schedule(); }
 // open a band of the timeline: its settings back in the panel, changes re-make it live
 export async function editBand(charId: Id, bandId: string) {
-  await loadLib(); if (useM3.getState().sess) cancelSession();
+  await loadLib(); if (useM3.getState().sess) endSession();
   const c = clipOf(S().doc.scene, bandId);
   if (c?.fb) { openFb3d(charId, c.id); return; }      // 3D-B: a free-bone character's clip: its own 🎥 3D Motion window, linked
   if (c) { const src = resolveClip(c); if (!src || !c.o) { S().say(c.src.kind === "my" ? `"${c.name}" is a ★ My 3D motion (saved, retargeted): change it on the timeline (speed, loops, blend, align, Break, Flatten) or in the 🎞 Motion clip window` : c.src.kind === "pilot" ? `"${c.name}" is a 🕹 Motion Pilot take: move / trim / loop / speed it on the timeline, Flatten = ordinary keys; a new take = 🕹 Motion Pilot › ● Record` : c.src.kind === "collect" ? `"${c.name}" is a collected clip: change it on the timeline (speed, loops, blend, align, Break, Flatten) - it has no one 3D motion to open` : `The 3D motion of this clip (${c.name}) is not here any more - import the BVH again, or keep the clip as it is`); return; }
@@ -131,7 +136,7 @@ function remakeBands(s: Scene, id: Id, except?: string): Scene {
 }
 // the session's motion with the panel's settings -> the canvas (no history). While a control is dragged: a DRAFT without the foot /
 // hand contact IK (2/3 of the cost); letting go runs the full pass once
-let tmp: Scene | null = null, raf = 0, drafting = false, drafted = false;
+let raf = 0, drafting = false, drafted = false;
 function recompute() {
   raf = 0; const st = useM3.getState(); if (!st.open || !st.src || !st.sess) return;
   let sc = withoutBand(st.sess.before, st.ids, st.sess.band), a = st.o.start, b = st.o.start, turns = false; const o = drafting ? { ...st.o, footContact: false, handContact: false } : st.o; drafted ||= drafting;
@@ -142,24 +147,22 @@ function recompute() {
     const c = mclipsOf(sc1, id).find((q) => q.id === sid || q.id === sid + "_" + id); if (old && c) { sc = putMClips(sc1, mclipsOf(sc1).map((q) => (q === c ? { ...q, loop: o.loops, speed: o.speed, blendIn: o.blend || undefined, o: { ...st.o } } : q))); } else sc = sc1;
     sc = settleClips(sc, id); const cc = mclipsOf(sc, id).find((q) => q.id === sid || q.id === sid + "_" + id); if (cc) { a = cc.at; b = Math.max(b, mend(cc)); }
     turns ||= src.kind === "bvh" && !!cc && Math.abs(Number(cc.keys["rig.view"]?.at(-1)?.v ?? 0) - Number(cc.keys["rig.view"]?.[0]?.v ?? 0)) > 20; }
-  tmp = sc; useM3.setState({ range: [a, b], turns });
-  useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(sc, s.frame) } }));
+  useM3.setState({ range: [a, b], turns }); useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(sc, s.frame) } })); if (drafting) return;
+  // kept at once, one undo step per change (Cartoon Animator): nothing to apply, nothing lost when the window closes
+  own = true; S().commitFrom(st.sess.prev, (st.sess.isNew ? "3D motion: " : "Change 3D motion: ") + sourceName(src)); own = false;
+  const first = st.sess.isNew; useM3.setState({ sess: { ...st.sess, isNew: false, prev: S().doc.scene }, cur: sid }); if (!S().timeline) useApp.setState({ timeline: true });
+  if (first) { S().setFrame(a); startPlay(); S().say(`🎥 ${sourceName(src)}: frames ${a} - ${b}. It is on the timeline; another motion you click takes its place`); }
 }
+// anything else changed the scene (undo, a pose, another window): the clip is let go; the next change here takes it up again as it is now
+let own = false; const scenePlain = (st: { history: unknown }, b: { history: unknown }) => st.history === b.history;
+useApp.subscribe((a, b) => { if (own || scenePlain(a, b)) return; const q = useM3.getState(); if (q.sess) useM3.setState({ sess: null, fresh: null }); if (q.play.on) stopPlay(); });
+const retake = () => { const st = useM3.getState(); if (st.sess || !st.cur || !st.src || !clipOf(S().doc.scene, st.cur)) return; startSession(st.cur); };
 export const schedule = () => { if (!raf) raf = requestAnimationFrame(recompute); };
 export const startDraft = () => { drafting = true; const up = () => { window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true); drafting = false; if (drafted) { drafted = false; schedule(); } }; window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true); };
-export const setO = (p: Partial<M3Opts>) => { useM3.setState((s) => ({ o: { ...s.o, ...p } })); schedule(); };
-export function cancelSession() { const st = useM3.getState(); if (st.sess) { const f = S().frame; useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(st.sess!.before, f) } })); } tmp = null; useM3.setState({ sess: null }); }
-export function applySession() {
-  const st = useM3.getState(); if (!st.sess || !tmp || !st.src) return;
-  if (raf) { cancelAnimationFrame(raf); recompute(); }
-  useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(tmp!, s.frame) } }));
-  S().commitFrom(st.sess.before, (st.sess.isNew ? "3D motion: " : "Change 3D motion: ") + sourceName(st.src)); if (!S().timeline) useApp.setState({ timeline: true });
-  S().say(`🎥 ${sourceName(st.src)} is a clip on the 🎥 Motion row: frames ${st.range[0]} - ${st.range[1]} (projection ${Math.round(st.o.proj)}°) - drag it, loop / speed it by its right edge, double-click to change it here`);
-  tmp = null; useM3.setState({ sess: null, src: null });
-}
+export const setO = (p: Partial<M3Opts>) => { retake(); useM3.setState((s) => ({ o: { ...s.o, ...p } })); schedule(); };
 export function removeSessionBand() {
-  const st = useM3.getState(); if (!st.sess) return; const s1 = withoutBand(st.sess.before, st.ids, st.sess.band);
-  useApp.setState((s) => ({ doc: { ...s.doc, scene: applyPose(s1, s.frame) } })); S().commitFrom(st.sess.before, "Remove 3D motion"); tmp = null; useM3.setState({ sess: null, src: null }); S().say("The motion clip is gone (one undo brings it back)");
+  const st = useM3.getState(), id = st.sess?.band ?? st.cur; if (!id) return; const s0 = S().doc.scene, s1 = withoutBand(s0, st.ids, id); stopPlay(); useM3.setState({ sess: null, src: null, cur: null, fresh: null });
+  S().setScene(applyPose(s1, S().frame), "Remove 3D motion", null, true); S().say("The motion is gone (Ctrl+Z brings it back)");
 }
 // ---- the keyable 3D camera ----
 export const camAt = (s: Scene, id: Id, f: number, fallback: number) => { const k = camKeys(s, id); return k.length ? Number(valueAt(k, f)) : fallback; };
@@ -194,7 +197,7 @@ export function toggleCamKey() {
 // ---- Motion record: the timeline plays, held bones are keyed every frame; one undo per pass, keys thinned (Reduce) ----
 let recRaf = 0, recT: ReturnType<typeof setTimeout> | null = null;
 export function startRecord() {
-  const st = useM3.getState(), id = st.ids[0]; if (!id || st.rec.state) return; if (st.sess) applySession();
+  const st = useM3.getState(), id = st.ids[0]; if (!id || st.rec.state) return; if (st.sess) endSession();
   const fps = S().doc.scene.anim?.fps ?? 24, f0 = S().frame, f1 = Math.max(f0 + 1, S().doc.scene.anim?.frames ?? f0 + 48);
   recState.on = true; recState.held = null; recState.apply = null;
   let cur = f0, passStart = f0, passBefore = S().doc.scene, last = 0, acc = 0; const touched = new Map<Id, Set<string>>();
@@ -242,11 +245,9 @@ function motionFrameNow(): number | null {
 }
 export function markIn() { const u = motionFrameNow(); if (u === null) return; const st = useM3.getState(), out = st.o.mOut ?? sourceLen(st.src!); setO({ mIn: Math.min(u, out - 1) }); S().say(`⇤ Mark in: the motion now starts at its frame ${Math.min(u, out - 1)}`); }
 export function markOut() { const u = motionFrameNow(); if (u === null) return; const st = useM3.getState(), a = st.o.mIn ?? 0; setO({ mOut: Math.max(u, a + 1) }); S().say(`⇥ Mark out: the motion now ends at its frame ${Math.max(u, a + 1)}`); }
-// the Link: on = the character moves with the 3D motion (live, no history until Apply); off = the character as it was
-export function toggleLink() { const st = useM3.getState(); if (st.sess) { cancelSession(); return; } if (st.src) { startSession(null); schedule(); } else S().say("Pick a motion first (Pose › Animation 3D, or 📂)"); }
-// drag a motion of the grid onto a character on the canvas = the window opens linked to that character with that motion
+// drag a motion of the grid onto a character on the canvas = it moves with it
 onDragDrop({
-  hover(d, a) { if (d.kind !== "m3" || !a.canvas) return null; const c = m3CharAt(a.wx, a.wy, a.zoom); return c ? `→ ${S().doc.scene.nodes[c]?.name}: Import 3D Motion (linked)` : "drop it on a character"; },
+  hover(d, a) { if (d.kind !== "m3" || !a.canvas) return null; const c = m3CharAt(a.wx, a.wy, a.zoom); return c ? `→ ${S().doc.scene.nodes[c]?.name}: this motion` : "drop it on a character"; },
   drop(d, a) { if (d.kind !== "m3" || !a.canvas) return false; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return true;
     if (d.ref.startsWith("my:")) { const p = presetsOf<MyMotion>("m3").find((q) => q.id === d.ref.slice(3)); if (p) applyMyMotion(c, p.id, p.name, p.data); return true; }      // 3D-9 a ★ My 3D motion: a clip, retargeted
     void loadLib().then(() => { const src = srcById(d.ref); if (src) open3DMotion([c], src); }); return true; },
@@ -338,14 +339,13 @@ function View3D() {
       {v3.tool === "pose" ? joints.map((q) => <circle key={q.id} className="m3-joint" data-j={q.id} cx={q.p[0]} cy={q.p[1]} r={q.id === hot || q.id === selId ? 7 : 4.5} fill={q.id === selId ? "#ff9f1a" : "#fff"} stroke="#111" strokeWidth={1.5} />) : null}
       <text x={10} y={18} fontSize={13} fontWeight={700} fill="#ffd23f" className="m3-v3ang">{Math.round(proj)}°</text>
     </svg>
-    <button className={"m3-link" + (sess ? " on" : "")} data-m3b="link" title={sess ? "Link Activated: the character moves with the motion (click = unlink: the character goes back)" : "Activate Link: the character moves with the motion again"} onClick={toggleLink}>🔗 {sess ? "Link Activated" : "Activate Link"}</button>
   </div>;
 }
 
 // ---- the Import 3D Motion window ----
 const PRESETS = [-180, -135, -90, -45, 0, 45, 90, 135, 180];
 export function Import3DPanel() {
-  const ids = useM3((q) => q.ids), tab = useM3((q) => q.tab), o = useM3((q) => q.o), sess = useM3((q) => q.sess), src = useM3((q) => q.src), turns = useM3((q) => q.turns), range = useM3((q) => q.range), play = useM3((q) => q.play), auto = useM3((q) => q.auto), info = useM3((q) => q.info), note = useM3((q) => q.note);
+  const ids = useM3((q) => q.ids), tab = useM3((q) => q.tab), o = useM3((q) => q.o), sess = useM3((q) => q.sess), src = useM3((q) => q.src), turns = useM3((q) => q.turns), range = useM3((q) => q.range), play = useM3((q) => q.play), auto = useM3((q) => q.auto), info = useM3((q) => q.info), note = useM3((q) => q.note), cur = useM3((q) => q.cur);
   const sc = useApp((s) => s.doc.scene), frame = useApp((s) => s.frame), selIds = useApp((s) => s.selection), file = useRef<HTMLInputElement>(null), hoverRef = useRef(false), [camOpts, setCamOpts] = useState(false);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -357,12 +357,12 @@ export function Import3DPanel() {
   // the window opened without a character: the selected one
   useEffect(() => { if (!ids.length) { const c = charOf(S().doc.scene, selIds[0]); if (c && rigOf(c)) useM3.setState({ ids: [c.id], open: true }); } }, [ids.length, selIds]);
   const id = ids[0];
-  if (!id || !sc.nodes[id]) return <div className="m3-imp"><p className="ced-p">Select a character (a person skeleton), then drop a 3D motion on it - Pose › Animation 3D.</p></div>;
-  const base = sess?.before ?? sc, keyed = camKeys(base, id), hasKey = keyed.some((k) => k.f === frame), proj = camAt(base, id, frame, o.proj);
-  const editing = sess && !sess.isNew ? clipOf(sess.before, sess.band) ?? bandsOf(sess.before, id).find((b) => b.id === sess.band) : null, len = src ? sourceLen(src) : 0;
+  if (!id || !sc.nodes[id]) return <div className="m3-imp"><p className="ced-p">Click a motion in the list of step 4 3D Motion: it goes on the character and plays.</p></div>;
+  const base = sc, keyed = camKeys(base, id), hasKey = keyed.some((k) => k.f === frame), proj = camAt(base, id, frame, o.proj);
+  const has = !!src && !!(sess || (cur && clipOf(sc, cur))), len = src ? sourceLen(src) : 0;
   const importFile = async (f: File) => {
     try { const r = await readMotionFile(f); if (r.clip.n < 2 || !r.clip.j.hips) { useM3.setState({ note: `"${f.name}" has no usable motion (no hips joint found)` }); return; }
-      const l = [r.clip, ...loadMine().filter((m) => m.name !== r.clip.name)]; saveMine(l); useM3.setState({ note: r.note }); if (useM3.getState().sess) cancelSession(); pickSource({ kind: "bvh", clip: r.clip });
+      const l = [r.clip, ...loadMine().filter((m) => m.name !== r.clip.name)]; saveMine(l); useM3.setState({ note: r.note }); pickSource({ kind: "bvh", clip: r.clip });
     } catch { useM3.setState({ note: `Could not read "${f.name}" as a ${/\.fbx$/i.test(f.name) ? "FBX" : "BVH"} file` }); }
   };
   const setPlay = (p: Partial<typeof play>) => useM3.setState((q) => ({ play: { ...q.play, ...p } }));
@@ -374,10 +374,10 @@ export function Import3DPanel() {
   if (src && turns && !o.lockHip) chips.push(["fx-hip", "Limbs bend badly when it turns → Lock to Hip", () => setO({ lockHip: true })]);
   if (src && o.footRot && Math.abs(Math.abs(proj) - 90) <= 20) chips.push(["fx-foot", "Foot spins in a side view → Foot Rotation off", () => setO({ footRot: false })]);
   return <div className="m3-imp" onPointerDownCapture={startDraft} onPointerEnter={() => { hoverRef.current = true; }} onPointerLeave={() => { hoverRef.current = false; }}>
-    <div className="row m3-namebar"><span className="dim">Name</span><input className="m3-name" readOnly value={src ? sourceName(src) : ""} placeholder="drop a 3D motion on the character" />
+    <div className="row m3-namebar"><span className="dim">Name</span><input className="m3-name" readOnly value={src ? sourceName(src) : ""} placeholder="no motion yet" />
       <button className="mini" data-m3b="file" title="Import a motion file (BVH; FBX with 3D-9)" onClick={() => file.current?.click()}>📂</button>
       <button className={"mini" + (info ? " on" : "")} data-m3b="info" title="About this motion" onClick={() => useM3.setState({ info: !info })}>ⓘ</button>
-      <button className="mini" data-m3b="more" title="More motions: step 6 · 3D Motion" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); localStorage.setItem("t2.charStep", "motion"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
+      <button className="mini" data-m3b="more" title="More motions: step 4 · 3D Motion" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); localStorage.setItem("t2.charStep", "motion"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
       <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div>
     {info && src ? <p className="m3-info dim">{sourceName(src)} · {src.kind === "lib" ? src.anim.cat : "BVH file"} · {len} frames (24 fps){o.mIn || o.mOut ? ` · used ${o.mIn ?? 0} - ${o.mOut ?? len}` : ""}{sess ? ` · on the timeline ${range[0]} - ${range[1]}` : ""}</p> : null}
     {note ? <p className="m3-msg">{note}</p> : null}
@@ -398,7 +398,7 @@ export function Import3DPanel() {
       {o.mIn || o.mOut ? <button className="mini" data-m3b="clrmark" title="Use the whole motion again" onClick={() => setO({ mIn: undefined, mOut: undefined })}>✕</button> : null}</div>
     <div className="m3-tabs3">{([["proj", "Projection"], ["body", "Body"], ["hand", "Hand"], ["bones", "Bones"]] as [Tab, string][]).map(([k, l]) => <button key={k} data-tab={k} className={tab === k ? "on" : ""} onClick={() => useM3.setState({ tab: k })}>{l}</button>)}</div>
     {tab === "proj" ? <>
-      <div className="m3-grp"><b>Camera Projection</b>{auto && sess?.isNew ? <span className="dim"> · auto: snapped to how the character is drawn</span> : null}</div>
+      <div className="m3-grp"><b>Camera Projection</b>{auto && sess?.fresh ? <span className="dim"> · auto: snapped to how the character is drawn</span> : null}</div>
       <div className="row m3-projrow"><input type="range" className="m3-angle" min={-180} max={180} value={Math.round(proj)} onChange={(e) => setProj(+e.target.value)} />
         <input type="number" className="m3-anglen" min={-180} max={180} value={Math.round(proj)} onChange={(e) => setProj(Math.max(-180, Math.min(180, +e.target.value || 0)))} onKeyDown={(e) => e.stopPropagation()} />
         <button className={"m3-camkey" + (hasKey ? " on" : keyed.length ? " part" : "")} title={hasKey ? "Remove the 3D camera key here" : "Key the 3D camera at the playhead (the camera can turn during the motion)"} onClick={toggleCamKey}>◆</button></div>
@@ -420,9 +420,8 @@ export function Import3DPanel() {
       <div className="ced-row"><span>Follow</span><span className="ced-seg m3-follow"><button className={o.follow === "x" ? "on" : ""} onClick={() => setO({ follow: "x" })}>X only</button><button className={o.follow === "xy" ? "on" : ""} onClick={() => setO({ follow: "xy" })}>X + Y</button></span></div>
       <Sl cls="m3-smooth" label="Smooth" v={o.smooth} min={0} max={2} step={0.05} fmt={(v) => v.toFixed(1) + " s"} set={(v) => setO({ smooth: v })} />
       <Sl cls="m3-lead" label="Lead" v={o.lead} min={0} max={60} fmt={(v) => v + "%"} set={(v) => setO({ lead: v })} /></div> : null}
-    <div className="m3-applyrow">{sess ? <><button className="pri m3-apply" onClick={applySession}>{sess.isNew ? "Apply to Timeline" : "✓ Apply changes"}</button><button className="m3-cancel" onClick={cancelSession}>Cancel</button>{editing ? <button className="danger m3-remove" onClick={removeSessionBand}>✕ Remove</button> : null}</>
-      : <p className="dim">{src ? "🔗 Activate Link to see it on the character again." : "Drop a 3D motion on the character (Pose › Animation 3D): it plays here and on the canvas, linked."}</p>}</div>
-    <p className="dim m3-sessline">{sess && src ? `${sess.isNew ? "New" : "Changing"}: ${sourceName(src)} · frames ${range[0]} - ${range[1]} · ${Math.round(proj)}° · live on the canvas, nothing kept until Apply` : ""}</p>
+    <div className="m3-applyrow">{has ? <><button className="pri m3-done" title="It is already on the timeline; the playhead goes to its end, so the next motion joins on there" onClick={() => { const e = range[1]; endSession(); S().setFrame(e); if (S().mode === "character") wm.close("m3d"); useM3.setState({ src: null }); }}>✓ Done</button><button className="danger m3-remove" onClick={removeSessionBand}>✕ Remove this motion</button></>
+      : <p className="dim">Click a motion in the list: it goes on the character and plays.</p>}</div>
   </div>;
 }
 
@@ -512,8 +511,8 @@ export async function bandToClip(id: Id, bandId: string) {
   S().setScene(applyPose(s, S().frame), "Make it a clip: " + b.name); S().say(`🎥 ${b.name} is now a clip on the 🎥 Motion row (keys you added after it stay as keys)`);
 }
 function Bands({ id }: { id: Id }) {
-  const sc = useApp((s) => s.doc.scene), sess = useM3((q) => q.sess), base = sess ? sess.before : sc, bands = bandsOf(base, id).sort((a, b) => a.start - b.start), clips = mclipsOf(base, id).sort((a, b) => a.at - b.at);
-  if (!bands.length && !clips.length) return <p className="dim">None yet: Apply to Timeline in the Import 3D Motion window puts a clip here.</p>;
+  const sc = useApp((s) => s.doc.scene), sess = useM3((q) => q.sess), bands = bandsOf(sc, id).sort((a, b) => a.start - b.start), clips = mclipsOf(sc, id).sort((a, b) => a.at - b.at);
+  if (!bands.length && !clips.length) return <p className="dim">None yet: click a motion above.</p>;
   return <div className="m3-bands">{clips.map((c) => <button key={c.id} data-clip={c.id} className={"m3-bandbtn" + (sess?.band === c.id ? " on" : "")} title="Change this motion (the window opens with its settings)" onClick={() => void editBand(id, c.id)}>🎥 {c.name}<em>{c.at} - {mend(c)} · {Math.round(c.o?.proj ?? 0)}°</em></button>)}
     {bands.map((b) => <span key={b.id} className="m3-oldband"><button data-band={b.id} className={"m3-bandbtn" + (sess?.band === b.id ? " on" : "")} title="A motion put on before 3D-4 (keys): change it in the window" onClick={() => void editBand(id, b.id)}>🎥 {b.name}<em>{b.start} - {b.end} · {Math.round(b.o.proj)}° · keys</em></button><button className="mini m3-mkclip" data-mkclip={b.id} title="Its keys are taken out and the same motion becomes one clip (move / loop / speed / blend / align). Keys you made after it stay." onClick={() => void bandToClip(id, b.id)}>Make it a clip</button></span>)}</div>;
 }
@@ -531,7 +530,7 @@ export function Anim3DCards({ id }: { id: Id }) {
   const all = data ? [...toLib3D(data.lib).anims, ...mine3.map(myAnim)] : [], cats = [...new Set(all.map((a) => a.cat))], ql = q.trim().toLowerCase(), shown = all.filter((a) => (!cat || a.cat === cat || (cat === "__own" && a.own)) && (!ql || (a.n + " " + a.cat + " " + a.id).toLowerCase().includes(ql)));
   const copy = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; poseClip = capturePose(r); S().say("Pose copied - go to another frame (or character) and Paste"); };
   const paste = () => { if (!poseClip) { S().say("Copy a pose first"); return; } const c = poseClip, s0 = S().doc.scene; let s1 = setRig(s0, id, (r) => ({ ...myPoseRig(r, { id: "", n: "", cat: "", native: c }), pins: r.pins }));      /* 3D-L: by slot (any skeleton) */ if (useBones.getState().autoKey) s1 = keyRigChanges(s0, s1, id, S().frame, true); S().setScene(s1, "Paste pose"); };
-  const tile = (key: string, ref: string, name: string, sub: string, thumb: string | undefined, onPick: () => void, on: boolean, extra?: React.ReactNode, badge = "BVH") => <div key={key} data-m3={key} className={"m3-tile" + (on ? " on" : "")} title={`${name} · ${sub}\\nClick (or drag onto the character) = Import 3D Motion, linked`} onClick={onPick}
+  const tile = (key: string, ref: string, name: string, sub: string, thumb: string | undefined, onPick: () => void, on: boolean, extra?: React.ReactNode, badge = "BVH") => <div key={key} data-m3={key} className={"m3-tile" + (on ? " on" : "")} title={`${name} · ${sub}\\nClick it (or drag it onto a character): it plays on the character`} onClick={onPick}
     onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={thumb.startsWith("data:") ? thumb : "data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">{badge}</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
   return <>
     <div className="ced-card m3-libcard"><h4><GuideButton id="m3-lib" />3D Motions <span className="ced-h-note">click or drag onto the character</span></h4>
@@ -547,10 +546,10 @@ export function Anim3DCards({ id }: { id: Id }) {
         <div className="row"><button className="mini m3-myimport" onClick={() => void importPresets("m3").then((n) => S().say(n ? `${n} motion(s) added to My 3D motions` : "No 3D motion files in what you picked"))}>⬆ Import file…</button><span className="dim">Click = a clip on {S().doc.scene.nodes[id]?.name} at the playhead · drag onto any character</span></div></>
       : <div className="m3-grid">{mine.length ? mine.map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.from === "fbx" ? "FBX" : "BVH"} · ${c.n} f${c.fc ? " · fingers" : ""}`, undefined, () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id,
           <button className="m3-del" title="Remove" onClick={(e) => { e.stopPropagation(); const l = mine.filter((m) => m.id !== c.id); setMine(l); saveMine(l); }}>✕</button>, c.from === "fbx" ? "FBX" : "BVH")) : <p className="ced-p">No motion files yet: 📂 FBX / BVH file below (Mixamo, CMU, Truebones, Blender, Cascadeur…).</p>}</div>}
-      <div className="row wrap m3-impbtns"><button className="pri m3-open" onClick={() => open3DMotion([id])}>🎥 Import 3D Motion…</button><button className="m3-import" onClick={() => file.current?.click()}>📂 FBX / BVH file</button>
+      <div className="row wrap m3-impbtns"><button className="m3-import" onClick={() => file.current?.click()}>📂 FBX / BVH file</button>
         <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file2" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div></div>
     <div className="ced-card"><h4><GuideButton id="m3-lib" />On the timeline <span className="ced-h-note">click = change it</span></h4><Bands id={id} /></div>
-    <div className="ced-card"><h4><GuideButton id="m3" />Pose with the 3D view<Q t="In the Import 3D Motion window, pick ✋ Pose (Link off) and drag a joint: IK = a hand / foot pulls its arm / leg, FK = the bone turns." /></h4>
+    <div className="ced-card"><h4><GuideButton id="m3" />Pose with the 3D view<Q t="Pick ✋ Pose in the 3D view and drag a joint: IK = a hand / foot pulls its arm / leg, FK = the bone turns." /></h4>
       <div className="ced-row"><span>Drag</span><span className="ced-seg m3-ikfk2"><button className={wid.ik ? "on" : ""} data-ik="ik" onClick={() => useM3.setState((s) => ({ wid: { ...s.wid, ik: true } }))}>IK hands / feet</button><button className={!wid.ik ? "on" : ""} data-ik="fk" onClick={() => useM3.setState((s) => ({ wid: { ...s.wid, ik: false } }))}>FK one bone</button></span></div>
       <div className="ced-btns"><button className="m3-copy" onClick={copy}>Copy pose</button><button className="m3-paste" onClick={paste}>Paste pose</button><button className="m3-poseview" onClick={() => { open3DMotion([id]); useM3.setState((s) => ({ v3: { ...s.v3, tool: "pose" } })); }}>✋ Pose in the 3D view</button></div></div>
     <div className={"ced-card m3-rec" + (rec.state ? " on" : "")}><h4><GuideButton id="m3" />Motion record<Q t="The timeline plays from the playhead; drag a bone / hand / foot (canvas or 3D view) and it is keyed on every frame while you hold it. Reduce keeps the fewest keys within about a degree." /></h4>

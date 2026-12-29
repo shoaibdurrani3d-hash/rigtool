@@ -462,6 +462,7 @@ export class Renderer {
       if (n.kind === "group") return n.gen ? CAST_KIND.test(n.gen.asset) || n.gen.asset.startsWith("u:") : n.depth > 0 && n.children.length <= 60 && !n.children.some((q) => scene.nodes[q]?.kind === "group");      // an object, not a layer
       return n.depth > 0;
     };
+    let inRig = 0;
     let mapCur: { spec: MapSpec; oid: Id | null; gid?: Id; oW: Aff } | null = null;      // object maps (9d): the object whose map its shapes use (null id = a generator: each item its own)
     let tmCur: { spec: TMSpec; all: string } | null = null;      // the Text Motion block being drawn
     const meterBusy = new Set<Id>(), artBusy = new Set<Id>();      // cards: a meter drawn through its cut / an object drawn inside a token
@@ -714,10 +715,11 @@ export class Renderer {
           if (tms) tmCur = { spec: tms, all: tmDisplay(tms) };      // a Text Motion block: its shapes animate per unit
           const prevCast = castCur, prevGen = castGen;
           if (!castCur && !castGen && !shadowing && !shading) { if (nd.gen) { if (casts(nd)) castGen = nd.id; } else if (casts(nd) && nd.children.length) castCur = { key: nd.id }; }
-          const prevMap = mapCur, gms = specFor(nd, mapAuto, MI?.get(nd.id));
+          const isRig = !!(nd.extra as { rig?: unknown } | undefined)?.rig; if (isRig) inRig++;      // a character: no object maps (one map of the standing body lay wrong on a moving one: dark and white patches)
+          const prevMap = mapCur, gms = inRig ? null : specFor(nd, mapAuto, MI?.get(nd.id));
           if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
-          walk(zSorted(scene, nd.children), local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; if (sx) sxMark(true); continue;
+          walk(zSorted(scene, nd.children), local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; if (isRig) inRig--; if (sx) sxMark(true); continue;
         }
         if (emitOf(nd)) { if (!shadowing && !shading && o > 0) { count++; vis.push({ nd, m: local, o, c: "", k: 1, key: "", seed: 0, em: tm }); } continue; }      // VFX (F1): an emitter draws its particles here, in its place in the layers
         const fdc = dc.length ? dc.filter((c) => c.m.type === "ffd" || c.m.type === "bones") : dc, odc = fdc.length ? dc.filter((c) => c.m.type !== "ffd" && c.m.type !== "bones") : dc;
@@ -821,7 +823,7 @@ export class Renderer {
           else if (casts(nd) && (x1 - x0) * (y1 - y0) < fw * fh * 0.35) v.cid = castId(nd.id);      // (not the ground / sky)
         }
         if (!shadowing && !shading && !wa && nd.depth > 0 && nd.fill && !MAP_SKIP.test(nd.name) && !(nd.glow && nd.glow.strength > 0)) {      // object maps (9d)
-          const own = specFor(nd, false, MI?.get(nd.id));
+          const own = inRig ? null : specFor(nd, false, MI?.get(nd.id));
           const obj = (nd.extra as { obj?: string } | undefined)?.obj;      // a part of an imported drawing: its object's own map ("-" = flat)
           if (own) v.mp = { spec: own, oid: nd.id, oW: m };
           else if (mapCur && obj !== "-") v.mp = { spec: mapCur.spec, oid: (mapCur.oid ?? mapCur.gid + "@" + (nd.gi ?? nd.id)) + (obj ? "#" + obj.replace(/~$/, "") : ""), oW: mapCur.oW };      // a generator: one map per item

@@ -7,13 +7,14 @@
 import { create } from "zustand";
 import { useEffect, type ReactNode } from "react";
 import { useApp } from "./store";
+import { rigOf } from "../core/rig";
 import { GuideButton } from "./guideView";
 
 // tool = false: a window that is not a canvas tool (P2 Layer Manager: clicking it keeps the tool); dock = where it docks the first time;
 // rail = a button for it on the tool rail; opensWith = it opens (once, the first time) when one of these tools is picked
 // owner 2026-12-10 ("no separate floating widget for bone, spring or layer editor"): every editor opens as its own FLOATING window the
 // first time (Cartoon Animator), at = where: left / mid of the canvas or its right side; docking stays possible (drag onto a side bar)
-export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right" | null; at?: "left" | "mid" | "right"; off?: [number, number]; rail?: boolean; opensWith?: string[]; w?: number; h?: number }      // off = moved from that place (P3: the Spring Library cascades below / left of the Layer Manager - both stay reachable)
+export interface EditorDef { id: string; title: string; icon: string; guide: string; Body: () => ReactNode; tool?: boolean; dock?: "left" | "right" | null; at?: "left" | "mid" | "right"; off?: [number, number]; needs?: "char"; rail?: boolean; opensWith?: string[]; w?: number; h?: number }      // needs = without a character on the canvas it has nothing to show: its tab and window stay away; off = moved from that place (P3: the Spring Library cascades below / left of the Layer Manager - both stay reachable)
 type Side = "left" | "right";
 export interface Win { open: boolean; dock: Side | null; x: number; y: number; w: number; h: number; collapsed: boolean; z: number; seen?: boolean }      // seen = opened once (opensWith)
 interface Layout { wins: Record<string, Win>; right: string | null; left?: string | null }      // right = the tab shown in the right side bar (null = Scene); left = a non-tool editor shown on the left
@@ -96,9 +97,10 @@ function resizeFrom(id: string, dir: string, e0: React.PointerEvent) {
 // ---------------- the pieces ----------------
 const nameNow = () => { const s = useApp.getState(), id = s.selection[0]; return id ? s.doc.scene.nodes[id]?.name ?? "" : ""; };
 function EditorBody({ def }: { def: EditorDef }) { const B = def.Body; return <div className="ew-body" data-editor={def.id}><B /></div>; }
+const useful = (d: EditorDef) => d.needs !== "char" || (() => { const s = useApp.getState().doc.scene; return s.root.some((q) => !!rigOf(s.nodes[q])); })();
 // the tabs of the editors docked on one side; pull a tab out (drag) = float it
 function DockTabs({ side, shown }: { side: Side; shown: string | null }) {
-  const mode = useApp((s) => s.mode); useWM((s) => s.layouts); const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && L.wins[d.id].dock === side);
+  const mode = useApp((s) => s.mode); useWM((s) => s.layouts); const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && L.wins[d.id].dock === side && useful(d));
   if (!list.length) return null;
   const down = (id: string, e: React.PointerEvent) => { if ((e.target as HTMLElement).closest("button")) return; const sx = e.clientX, sy = e.clientY;
     const move = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return; window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); wm.float(id, ev.clientX - 60, ev.clientY - 12); track(id, 60, 12); };
@@ -120,15 +122,15 @@ export function LeftPanel({ fallback }: { fallback: ReactNode }) {
 }
 // the right side bar: Scene (outliner + properties) + the editors docked there, as tabs
 export function RightDock({ base }: { base: ReactNode }) {
-  const mode = useApp((s) => s.mode); useWM((s) => s.layouts); const L = layoutOf(mode), shown = L.right && L.wins[L.right]?.open && L.wins[L.right].dock === "right" ? L.right : null, def = shown ? editorsOf(mode).find((d) => d.id === shown) : null;
-  return <><DockTabs side="right" shown={shown} />{def ? <EditorBody def={def} /> : base}</>;
+  const mode = useApp((s) => s.mode); useWM((s) => s.layouts); const L = layoutOf(mode), shown = L.right && L.wins[L.right]?.open && L.wins[L.right].dock === "right" ? L.right : null, def = shown ? editorsOf(mode).find((d) => d.id === shown && useful(d)) ?? null : null; useApp((s) => s.doc.scene.root.length);
+  return <><DockTabs side="right" shown={def ? shown : null} />{def ? <EditorBody def={def} /> : base}</>;
 }
 // the floating windows of this mode
 export function FloatingWindows() {
   const mode = useApp((s) => s.mode), tool = useApp((s) => s.tool); useApp((s) => s.selection); useWM((s) => s.layouts); useApp((s) => s.modeReady); const dragging = useWM((s) => s.dragging), drop = useWM((s) => s.drop);
   useEffect(follow, []);
   // stable DOM order (a window brought to the front is NOT moved in the page - moving it swallowed the click that raised it); the stacking is zIndex by z
-  const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && !L.wins[d.id].dock), rank = [...list].sort((a, b) => L.wins[a.id].z - L.wins[b.id].z).map((d) => d.id), name = nameNow();
+  const L = layoutOf(mode), list = editorsOf(mode).filter((d) => L.wins[d.id].open && !L.wins[d.id].dock && useful(d)), rank = [...list].sort((a, b) => L.wins[a.id].z - L.wins[b.id].z).map((d) => d.id), name = nameNow();
   return <>{list.map((d) => { const w = L.wins[d.id], on = tool === d.id, i = rank.indexOf(d.id);
     const tdown = (e: React.PointerEvent) => { if (e.button !== 0 || (e.target as HTMLElement).closest("button, .guide-btn")) return; e.preventDefault(); track(d.id, e.clientX - w.x, e.clientY - w.y); };
     return <div key={d.id} className={"ew-win" + (on ? " active" : "") + (w.collapsed ? " collapsed" : "") + (dragging === d.id && drop ? " ghost" : "")} data-editor={d.id} style={{ left: w.x, top: w.y, width: w.w, height: w.collapsed ? undefined : w.h, zIndex: 30 + i }} onPointerDownCapture={(e) => { if (!(e.target as HTMLElement).closest(".ew-close")) wm.focus(d.id); }}>

@@ -135,6 +135,9 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
   for (const p of new Set(drivenProps(list).map((q) => (q.startsWith(TKO) ? "t." + q.slice(TKO.length) : q)))) {      // a walk's stride correction (tko.x) plays on its Position X row
     const own = tracks?.[p]?.length ? tracks[p] : null, addP = ADD.has(p) || MUL.has(p);
     const t0 = first.t0, b0 = p === "t.x" ? t0?.x ?? 0 : p === "t.y" ? t0?.y ?? 0 : p === "t.sx" ? t0?.sx ?? 1 : p === "t.sy" ? t0?.sy ?? 1 : 0, baseOf = () => b0;      // the place on the ground: where it stood when the first clip was made
+    if (p.startsWith("rig.p.")) {      // a hand drawing switches: a key of yours rules from its frame on, else the clip that plays (or played last) says which
+      const mine = own && own[0].f <= f, c = [...list].reverse().find((q) => q.keys[p] && f >= q.at) ?? null; out[p] = mine ? kv(own, f) : c ? clipValue(c, p, Math.min(f, mend(c) - 1), 0) : first.pre?.[p] ?? 0; continue;
+    }
     let v: number | undefined;
     if (own) v = kv(own, f);      // its own keys (outside the clips they rule; a clip fades in over them)
     else if (addP) v = b0;

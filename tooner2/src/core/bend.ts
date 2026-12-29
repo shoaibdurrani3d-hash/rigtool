@@ -38,8 +38,8 @@ export function chainOf(bones: { id: string; parent: string | null }[], ids: str
 
 // ---- the packed chain (plain numbers, so it lives in the warp and clones / compares cheaply) ----
 // c: per bone D (6, posed * rest^-1), rest head (2), rest tip (2); z: per joint above / below (absolute rest lengths); r: curve handle
-// factor (0.3 round .. 1 tight); keep 0..1
-export interface BendChain { c: number[]; z: number[]; r: number; keep: number }
+// factor (0.3 round .. 1 tight); keep 0..1; cap 0..1 = the last bone is folded up behind the one before it: that one ends in a round knee and the last bone does not show
+export interface BendChain { c: number[]; z: number[]; r: number; keep: number; cap?: number }
 export const roundOf = (smooth: number) => 1 - 0.7 * Math.max(0, Math.min(1, smooth));
 // fractions -> absolute zone lengths, never more than 95 % of a bone in all (a bone between two joints shares itself)
 export function zoneLengths(lens: number[], fr: { a: number; b: number }[]): number[] {
@@ -111,22 +111,52 @@ function project(pr: Prep, x: number, y: number): Proj {
   if (m.size > 20000) m.clear();
   m.set(k, best); return best;
 }
+// The inside of a bend (owner 2026-12-30: holes and torn lines in bent elbows): the two halves of a limb never go through each other. The
+// line that halves the angle of the joint is the crease: what the upper half would push past it lies on it, and the same for the lower
+// half, so both inner outlines meet in one line. Far from the joint (the wrist, the ankle) the halves may lie over each other.
+interface Crease { J: V; m: V; q: V; w: number; wu: number; la: number; lb: number }      // J = the joint (posed), m = into the angle, q = toward the upper half's side, w = how much (by the angle), wu = the same for the upper half: less when the lower bone points at or away from you (a forearm raised toward you lies over the arm, it does not press into it), la / lb = the bones' lengths at rest
+const CREASE = new WeakMap<Prep, Map<number, Crease | null>>();
+function creaseOf(pr: Prep, i: number): Crease | null {      // i = the upper bone
+  let M = CREASE.get(pr); if (!M) CREASE.set(pr, (M = new Map())); const hit = M.get(i); if (hit !== undefined) return hit;
+  const c = pr.c, n = Math.floor(c.length / 10); let out: Crease | null = null;
+  if (i >= 0 && i < n - 1) {
+    const h: V = [c[i * 10 + 6], c[i * 10 + 7]], t: V = [c[i * 10 + 8], c[i * 10 + 9]], h2: V = [c[i * 10 + 16], c[i * 10 + 17]], t2: V = [c[i * 10 + 18], c[i * 10 + 19]], la = Math.hypot(t[0] - h[0], t[1] - h[1]) || 1, lb = Math.hypot(t2[0] - h2[0], t2[1] - h2[1]) || 1, ua: V = [(t[0] - h[0]) / la, (t[1] - h[1]) / la], ub: V = [(t2[0] - h2[0]) / lb, (t2[1] - h2[1]) / lb];
+    const nd = (o: number, u: V): V | null => { const x = c[o] * u[0] + c[o + 2] * u[1], y = c[o + 1] * u[0] + c[o + 3] * u[1], l = Math.hypot(x, y); return l > 1e-6 ? [x / l, y / l] : null; }, long = Math.hypot(c[i * 10 + 10] * ub[0] + c[i * 10 + 12] * ub[1], c[i * 10 + 11] * ub[0] + c[i * 10 + 13] * ub[1]), pu = nd(i * 10, ua), pn = nd((i + 1) * 10, ub);
+    if (pu && pn && long > 0.15) { const dA = Math.abs(Math.atan2(pu[0] * pn[1] - pu[1] * pn[0], pu[0] * pn[0] + pu[1] * pn[1])), k = Math.max(0, Math.min(1, (dA - 0.9) / 0.5)), mx = pn[0] - pu[0], my = pn[1] - pu[1], l = Math.hypot(mx, my);
+      if (k > 0 && l > 1e-6) { const m: V = [mx / l, my / l]; let q: V = [-m[1], m[0]]; if (q[0] * pu[0] + q[1] * pu[1] > 0) q = [-q[0], -q[1]]; out = { J: ap(c, i * 10, t[0], t[1]), m, q, w: k * k * (3 - 2 * k), wu: k * k * (3 - 2 * k) * Math.max(0, Math.min(1, (long - 0.4) / 0.4)), la, lb }; } }
+  }
+  M.set(i, out); return out;
+}
+function crease(pr: Prep, i: number, upper: boolean, p: [number, number]): [number, number] {
+  const k = creaseOf(pr, i); if (!k) return p;
+  const dx = p[0] - k.J[0], dy = p[1] - k.J[1]; if (dx * k.m[0] + dy * k.m[1] <= 0) return p; const d = dx * k.q[0] + dy * k.q[1]; if (upper ? d >= 0 : d <= 0) return p;
+  const far = (dx * k.m[0] + dy * k.m[1]) / (upper ? k.la : k.lb), f = Math.max(0, Math.min(1, (0.8 - far) / 0.3)), w = (upper ? k.wu : k.w) * f * f * (3 - 2 * f);
+  return [p[0] - k.q[0] * d * w, p[1] - k.q[1] * d * w];
+}
 // a rest point (character space) -> where the bent part puts it (character space, posed)
 export function bendPoint(ch: BendChain, x: number, y: number): [number, number] {
+  const p = bent(ch, x, y); if (!ch.cap) return p;
+  const c = ch.c, o = Math.floor(c.length / 10) * 10 - 20, hx = c[o + 16], hy = c[o + 17], L = Math.hypot(c[o + 18] - hx, c[o + 19] - hy) || 1, ux = (c[o + 18] - hx) / L, uy = (c[o + 19] - hy) / L, al = (x - hx) * ux + (y - hy) * uy; if (al < -ch.z[ch.z.length - 2]) return p;
+  const n = -uy * (x - hx) + ux * (y - hy), v = Math.max(0, Math.min(1, al / (0.6 * L))) * (Math.PI / 2), a = al <= 0 ? al : 0.13 * L * Math.sin(v), k = al <= 0 ? n : n * Math.cos(v), q = ap(c, o, hx + ux * a - uy * k, hy + uy * a + ux * k), w = ch.cap;
+  return [p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w];
+}
+function bent(ch: BendChain, x: number, y: number): [number, number] {
   const pr = prepare(ch), j = project(pr, x, y), p = pr.pieces[j.i];
-  if (p.k !== 2) return ap(pr.c, p.bone * 10, x, y);      // outside the zones: rigid with its bone
+  if (p.k !== 2) { let q = ap(pr.c, p.bone * 10, x, y); q = crease(pr, p.bone, true, q); return crease(pr, p.bone - 1, false, q); }      // outside the zones: rigid with its bone
   const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1; let nx = -d1[1] / l, ny = d1[0] / l, n = j.n;
   if (pr.keep < 1) {      // the inside of a sharp bend: squash instead of folding over (keep = how much of the width is kept)
     const d2 = bez2(Q, j.t), kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);
     // (soft: from half the limit on it closes in bit by bit, so a line there gets thinner instead of breaking into pieces)
     if (kap * n > 0) { const h = 0.46 / Math.abs(kap), m = Math.abs(n); if (m > h) n = Math.sign(n) * (h + h * (1 - Math.exp(-(m - h) / h)) * (1 - pr.keep) + (m - h) * pr.keep); }
   }
-  if (p.fold) {      // bent nearly shut: the outer side goes round the joint in an arc (a round elbow, not a flat cut); the inner side closes in
+  if (p.fold && p.fold[1] * j.n <= 0) {      // bent nearly shut: the outer side goes round the joint in an arc (a round elbow, not a flat cut)
     const [a0, dA, w] = p.fold, e = j.t * j.t * (3 - 2 * j.t), a = a0 + dA * e, x1 = nx * (1 - w) - Math.sin(a) * w, y1 = ny * (1 - w) + Math.cos(a) * w, k = Math.hypot(x1, y1); if (k > 1e-6) { nx = x1 / k; ny = y1 / k; }
-    if (dA * j.n > 0) n *= 1 - (1 - pr.keep) * w * Math.min(1, 6 * j.t * (1 - j.t));
   }
-  return [q[0] + nx * n, q[1] + ny * n];
+  const o: [number, number] = [q[0] + nx * n, q[1] + ny * n], C = creaseOf(pr, p.bone); if (!C) return o;
+  return crease(pr, p.bone, (q[0] - C.J[0]) * C.q[0] + (q[1] - C.J[1]) * C.q[1] > 0, o);
 }
+/** is a joint bent so far that its inside is a crease (the outline is drawn then, not a stretched picture: a clean line) */
+export const creased = (ch: BendChain): boolean => { if (ch.cap) return true; const pr = prepare(ch), n = Math.floor(ch.c.length / 10); for (let i = 0; i < n - 1; i++) if ((creaseOf(pr, i)?.w ?? 0) > 0.3) return true; return false; };
 // the zone ends of each joint in REST character space (for the mesh rows / the yellow bars): [start, end] per joint
 export function zoneEnds(ch: BendChain): [V, V][] { return prepare(ch).pieces.filter((p) => p.k === 2).map((p) => [p.A, p.B]); }
 export type { Aff };

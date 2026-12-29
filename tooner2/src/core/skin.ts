@@ -44,7 +44,7 @@ const pathsOf = (g: Geom): SubPath[] | null => (g.type === "path" ? parseD(g.d) 
 const CACHE = new WeakMap<object, { key: string; out: Geom }>();
 // one shape's outline bent: L = shape-local -> character rest space, Lp = shape-local -> character space as the part is now posed
 export function skinGeom(g: Geom, L: Aff, Lp: Aff, bones: SkinBone[], soft: number, len: number, chain?: BendChain, mesh?: BendMesh): Geom {
-  const key = JSON.stringify([L, Lp, bones.map((b) => b.D), soft, chain ? [chain.z, chain.r, chain.keep, mesh?.bend] : 0]).replace(/(\.\d{4})\d+/g, "$1");
+  const key = JSON.stringify([L, Lp, bones.map((b) => b.D), soft, chain ? [chain.z, chain.r, chain.keep, chain.cap ?? 0, mesh?.bend] : 0]).replace(/(\.\d{4})\d+/g, "$1");
   const c = CACHE.get(g); if (c && c.key === key) return c.out;
   const sp = pathsOf(g); if (!sp) return g;
   const { k, eps } = falloff(soft, len), Li = affInv(Lp);

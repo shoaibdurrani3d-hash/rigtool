@@ -17,6 +17,7 @@ import { GuideButton } from "./guideView";
 import type { Id, Scene } from "../core/types";
 import { register } from "./shortcuts";
 import { wm } from "./editorWindows";
+import { workChar } from "./charMode";
 
 const S = () => useApp.getState();
 export const useMKE = create<{ tab: "image" | "tree"; list: boolean; closed: string[]; opt: "full" | "part"; menu: boolean; disp: boolean; tick: number }>(() => ({ tab: "image", list: false, closed: [], opt: "full", menu: false, disp: false, tick: 0 }));
@@ -24,7 +25,7 @@ export const useMKE = create<{ tab: "image" | "tree"; list: boolean; closed: str
 export function mkeChar(s: Scene): Id | null {
   const b = useBones.getState().sel; if (b && rigOf(s.nodes[b.char])) return b.char;
   for (const id of S().selection) { let n = s.nodes[id]; while (n && !rigOf(n) && n.parent) n = s.nodes[n.parent]; if (n && rigOf(n)) return n.id; }
-  return null;
+  return workChar(s);
 }
 // one undo step; the editor keys what it changed itself
 const commit = (next: Scene, label: string) => S().setScene(next, label, null, true);
@@ -83,7 +84,7 @@ export function RigKeyPanel() {
   const r = char ? rigOf(scene.nodes[char]) : null;
   const pic = useMemo(() => (char && r ? frontPic(scene, char) : null), [char, r?.bones, r?.parts]);      // eslint-disable-line react-hooks/exhaustive-deps
   const [, force] = useState(0);
-  if (!char || !r || !pic) return <div className="mke-win"><p className="ced-p">Select a character (Character › Pose, or pick one of its bones on the canvas).</p></div>;
+  if (!char || !r || !pic) return <div className="mke-win"><p className="ced-p">There is no character here yet: make one in Character › Create.</p></div>;
   const ends = r.bones.filter((b) => isIkEnd(r, b)).map((b) => b.id), picked = sel?.char === char ? sel.bone : null, pb = picked ? r.bones.find((b) => b.id === picked) : undefined, on = ikOn(r), two = twoAngles(r);
   const name = (id: string) => r.bones.find((b) => b.id === id)?.name ?? id, k = pic.vb[2] > 0 ? 256 / pic.vb[2] : 1;
   const dot = (id: string, p: [number, number], cls = "") => <circle key={id + cls} className={"mke-j " + cls} data-mkej={id} cx={p[0]} cy={p[1]} r={7 / k} onClick={() => pick(char, id)}><title>{name(id)}</title></circle>;
@@ -106,7 +107,7 @@ export function RigKeyPanel() {
       <span className="mke-menuw"><button className="mini" data-mkeb="menu" title="Menu" onClick={() => useMKE.setState({ menu: !st.menu })}>▾</button>{st.menu ? <span className="mke-menu" onMouseLeave={() => useMKE.setState({ menu: false })}>
         <button data-mkem="list" onClick={() => useMKE.setState({ list: true, tab: "tree", menu: false })}>{st.list ? "✓ " : ""}List View</button><button data-mkem="tree" onClick={() => useMKE.setState({ list: false, tab: "tree", menu: false })}>{!st.list ? "✓ " : ""}Hierarchy</button>
         <button data-mkem="expand" onClick={() => useMKE.setState({ closed: [], tab: "tree", menu: false })}>Expand</button><button data-mkem="collapse" onClick={() => useMKE.setState({ closed: r.bones.filter((b) => b.parent).map((b) => b.id), tab: "tree", list: false, menu: false })}>Collapse</button></span> : null}</span>
-      <button className="mini" data-mkeb="lay" title="⧉ Layer Editor (Alt+L): layer keys - a hand behind the back, which crossed arm is on top" onClick={() => wm.open("lay", false)}>⧉</button><button className="mini" data-mkeb="hpose" title="✋ Hand Pose Editor (Alt+H): Hands Facing, gestures, Flip Hand" onClick={() => wm.open("hpose", false)}>✋</button><button className={"mini" + (st.disp ? " on" : "")} data-mkeb="disp" title="Bone Display" onClick={() => useMKE.setState({ disp: !st.disp })}>✎</button><GuideButton id="ch-mke" /></div>
+      <button className="mini" data-mkeb="part" title="🧩 Part (Alt+P): replace, flip, order, move, turn, size of any part" onClick={() => wm.open("part", false)}>🧩</button><button className={"mini" + (st.disp ? " on" : "")} data-mkeb="disp" title="Bone Display" onClick={() => useMKE.setState({ disp: !st.disp })}>✎</button><GuideButton id="ch-mke" /></div>
     {st.disp ? <div className="mke-disp" data-mke="disp"><label className="mke-ck"><input type="checkbox" checked={D.show} onChange={(e) => sd({ show: e.target.checked })} />Show Bone</label>
       <div className="ced-row"><span>Color</span><input type="color" value={D.color ?? "#ffd23f"} onChange={(e) => sd({ color: e.target.value })} /><button className="mini" onClick={() => sd({ color: null })}>By side</button></div>
       <div className="ced-row"><span>Size</span><input type="range" min={10} max={100} value={D.size} onChange={(e) => sd({ size: +e.target.value })} /><span className="dim">{D.size}</span></div>

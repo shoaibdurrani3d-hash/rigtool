@@ -53,8 +53,8 @@ import { setSpr } from "../../src/core/head360Edit";
 import { ensureFx, propOf } from "../../src/core/faceSetup";
 import { setMasked } from "../../src/core/headLayers";
 
-import { CHAR_EXAMPLES as APP_EXAMPLES, base, note, keys, frames, type CharExample } from "../../src/modes/charExamples";
-export { exampleDoc, type CharExample } from "../../src/modes/charExamples";
+import { CHAR_EXAMPLES as APP_EXAMPLES, base, note, keys, frames, type CharExample } from "./charScenes";
+export { exampleDoc, type CharExample } from "./charScenes";
 
 // F1-F3 demo character (owner 2026-12-12 "use better art"): the base character with its head as named face layers; a feature's elements
 // other than its first are hidden (one drawing shows: the smile, the front nose)

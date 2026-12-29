@@ -1,26 +1,26 @@
 // Character examples (owner, 2026-12-02: "provide complete examples of how every feature works"): each opens in a NEW tab, plays on the
 // timeline and has a note on the canvas saying what to watch and which control does it.
-import type { Doc, GroupNode, Id, Scene, SceneNode, ShapeNode } from "../core/types";
-import { addNodes, emptyScene, makeShape, newDoc } from "../core/doc";
-import { addStickPerson } from "../core/stickPerson";
-import { applyPose, newAnim, setKey } from "../core/anim";
-import { poseBones, rigOf, setPartSkin, setRig, type Rig } from "../core/rig";
-import { groundAt } from "../core/stage";
-import { applyLibAnim, type MotionLib } from "../core/motionLib";
-import { addProp } from "../core/props";
-import { affApply, worldAff } from "../core/geom";
-import LIB from "../data/stickrigLib.json";
-import { applyWorldTemplate } from "../world/templates";
-import { importCharacter, rigSelection } from "./character";
-import { attachTo, autoAttachByNames } from "../core/charImport";
-import { SAMPLE_CHARACTER_SVG } from "../data/sampleCharacter";
-import { groupNodes } from "../core/doc";
-import { PILOT_DEFAULT, PUPPET_DEFAULT } from "../core/pilot";
-import { pilotPath } from "../core/pilotRun";
-import { ELASTIC, PROP_MOTIONS } from "../core/objAnims";
-import { takeToPath } from "../core/takePath";
-import { addGenerator, defaultSpec } from "../gen/generate";
-import { SPRING_SAMPLES, addSpringSample } from "../core/springSamples";
+import type { Doc, GroupNode, Id, Scene, SceneNode, ShapeNode } from "../../src/core/types";
+import { addNodes, emptyScene, makeShape, newDoc } from "../../src/core/doc";
+import { addStickPerson } from "../../src/core/stickPerson";
+import { applyPose, newAnim, setKey } from "../../src/core/anim";
+import { poseBones, rigOf, setPartSkin, setRig, type Rig } from "../../src/core/rig";
+import { groundAt } from "../../src/core/stage";
+import { applyLibAnim, type MotionLib } from "../../src/core/motionLib";
+import { addProp } from "../../src/core/props";
+import { affApply, worldAff } from "../../src/core/geom";
+import LIB from "../../src/data/stickrigLib.json";
+import { applyWorldTemplate } from "../../src/world/templates";
+import { importCharacter, rigSelection } from "../../src/modes/character";
+import { attachTo, autoAttachByNames } from "../../src/core/charImport";
+import { SAMPLE_CHARACTER_SVG } from "../../src/data/sampleCharacter";
+import { groupNodes } from "../../src/core/doc";
+import { PILOT_DEFAULT, PUPPET_DEFAULT } from "../../src/core/pilot";
+import { pilotPath } from "../../src/core/pilotRun";
+import { ELASTIC, PROP_MOTIONS } from "../../src/core/objAnims";
+import { takeToPath } from "../../src/core/takePath";
+import { addGenerator, defaultSpec } from "../../src/gen/generate";
+import { SPRING_SAMPLES, addSpringSample } from "../../src/core/springSamples";
 
 export const PAPER = "#ece6d8";
 export function base(): Scene { const s = emptyScene(); return { ...s, frame: { ...s.frame, bg: PAPER }, anim: newAnim() }; }

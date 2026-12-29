@@ -26,8 +26,6 @@ import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
 import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
 import { LipsPanel } from "../ui/lips";
 import { MotionClipPanel } from "../ui/motionClipUI";
-import { LayerEditorPanel } from "../ui/layerEditor";
-import { SpriteEditorPanel, HandPosePanel } from "../ui/spriteEditor";
 import { RigKeyPanel } from "../ui/rigKeyEditor";
 import { poseAnyTool } from "../ui/poseAny";
 
@@ -48,9 +46,6 @@ registerEditors("animate", [
   // 3D-4: the picked motion clip's settings (Cartoon Animator's motion clip: speed, loop, trim, blend, align, break, flatten)
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
-  { id: "spr", title: "Sprite Editor", icon: "🖐", guide: "ch-sprite", Body: () => <SpriteEditorPanel />, tool: false, at: "right", off: [-120, 80], rail: true, w: 470, h: 780 },      // 3D-7: CTA's Sprite Editor (hands / feet drawings, sprite keys, Auto by angle) - Alt+S
-  { id: "hpose", title: "Hand Pose Editor", icon: "✋", guide: "ch-handpose", Body: () => <HandPosePanel />, tool: false, at: "right", off: [-90, 100], rail: true, w: 420, h: 640 },      // 3D-7: CTA's Hand Pose Editor for sprite hands - Alt+H
-  { id: "lay", title: "Layer Editor", icon: "⧉", guide: "ch-layer", Body: () => <LayerEditorPanel />, tool: false, at: "right", off: [-60, 120], rail: true, w: 380, h: 640 },      // 3D-8: CTA's Layer Editor (layer keys) - Alt+L
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "fb3d", title: "3D Motion (free bones)", icon: "🎥", guide: "fb-3d", Body: () => <Fb3dPanel />, tool: false, at: "right", off: [-380, 50], rail: true, w: 340, h: 680 },      // 3D-B: 3D motion on a free-bone character
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)

@@ -8,6 +8,7 @@ import { geomBox } from "../core/geom";
 import { angleOf, gradientAcross } from "../core/gradients";
 import { CasterToggle, DayShapeEditor, LightShapeButtons } from "./SurfacePanel";
 import { MapsEditor } from "./MapsPanel";
+import { charOf } from "../core/rig";
 import { FX_FIELDS, FX_ICON, FX_LABEL, baseStops, fxOf, fxVal, setFx } from "../core/layerfx";
 import { GradientBar } from "./GradientBar";
 import { TextMotionEditor } from "./TextMotionPanel";
@@ -136,7 +137,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
         {captionsOf(grp) ? <CaptionEditor id={grp.id} /> : null}
         <MaskEditor ids={[grp.id]} />
         {!grp.gen && !fxOf(grp) && !captionsOf(grp) ? <LightShadow ids={[grp.id]} /> : null}
-        {!fxOf(grp) && !captionsOf(grp) ? <><CasterToggle ids={[grp.id]} /><MapsEditor ids={[grp.id]} /></> : null}
+        {!fxOf(grp) && !captionsOf(grp) ? <><CasterToggle ids={[grp.id]} />{charOf(scene, grp.id) ? null : <MapsEditor ids={[grp.id]} />}</> : null}
         <p className="dim">Delete removes the whole group.</p>
       </div>
     );
@@ -190,7 +191,7 @@ export function Inspector({ sceneOnly = false }: { sceneOnly?: boolean } = {}) {
       <BumpEditor shapes={shapes} />
       <LightShadow ids={sel} />
       <CasterToggle ids={sel} />
-      <MapsEditor ids={sel} />
+      {charOf(scene, sel[0]) ? null : <MapsEditor ids={sel} />}
       <LightShapeButtons ids={sel} />
       <DayShapeEditor ids={sel} />
       <label className="prop depth-slider" title="0 = backdrop (fixed to the frame, no haze), 1 = main plane, above 1 = foreground (moves more with the camera)"><span>Depth</span>

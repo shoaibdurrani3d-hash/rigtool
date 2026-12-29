@@ -1,5 +1,4 @@
-// UI5 (owner mockup 2026-12-20): Character mode's one row of steps - Create › Face › Body › 360 Turn › Rig › 3D Motion - plus
-// "Edits go to: Setup (base) | Animate (keys)" and "View 2D | 3D". Each step = the canvas mode + the tool / window it needs.
+// Character mode's one row of steps: Create › Pose › Face › 3D Motion, plus "Edits go to: Setup (base) | Animate (keys)" and "View 2D | 3D".
 //   Setup / Animate is today's Auto-key switch (Animate = every character value you change gets a key at the playhead; Setup = no new
 //   keys, only values that already have keys keep keying). The full base / keys split is Phase 0.5.
 //   3D = the orbit 3D view on the canvas (ui/orbit3d.tsx, Phase 0.4).
@@ -10,16 +9,13 @@ import { useBones } from "./boneTool";
 import { layoutOf, useWM, wm } from "./editorWindows";
 import { GuideButton } from "./guideView";
 import { toggleOrbit, useOrbit } from "./orbit3d";
-import { openTurn } from "./turnWindow";
 
-export type Step = "create" | "face" | "body" | "views" | "rig" | "motion";
-export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; win?: string; dock?: "left" | "right"; open?: () => void; tip: string }[] = [
-  { id: "create", label: "Create", mode: "object", tool: "select", tip: "Make or open a character, size, opacity, props (the whole character)" },
-  { id: "face", label: "Face", mode: "face", tip: "The face: Face Creator, face rig, head from your own layers, facial setup" },
-  { id: "body", label: "Body", mode: "edit", tip: "One part at a time: its points, colours, details (the other parts fade)" },
-  { id: "views", label: "360 Turn", mode: "object", tool: "select", open: () => { openTurn(); }, tip: "How the character turns: its head (points on a pad) and its body (8 angles). Fix any part at any angle, preview and record" },
-  { id: "rig", label: "Rig", mode: "pose", tool: "bones", tip: "Bones, IK handles, keys, the pose & animation library" },
-  { id: "motion", label: "3D Motion", mode: "pose", tool: "bones", win: "m3d", dock: "right", tip: "Import 3D Motion: 3D motions on the character" },
+export type Step = "create" | "face" | "rig" | "motion";
+export const STEPS: { id: Step; label: string; mode: CharMode; tool?: string; tip: string }[] = [
+  { id: "create", label: "Create", mode: "object", tool: "select", tip: "Make or change a character: its body, clothes, head, size; props in its hands" },
+  { id: "rig", label: "Pose", mode: "pose", tool: "bones", tip: "Bones, IK handles, keys, the turn, the pose and animation library" },
+  { id: "face", label: "Face", mode: "face", tip: "Expressions, lip-sync, head turn, face puppet" },
+  { id: "motion", label: "3D Motion", mode: "pose", tool: "bones", tip: "3D motions on the character: click one and it plays" },
 ];
 const LS = "t2.charStep";
 const load = (): Step | null => { try { const v = localStorage.getItem(LS); return STEPS.some((s) => s.id === v) ? (v as Step) : null; } catch { return null; } };
@@ -28,18 +24,13 @@ export const useStep = create<{ step: Step | null }>(() => ({ step: load() }));
 export function stepNow(step: Step | null, m: CharMode): Step {
   const s = STEPS.find((q) => q.id === step);
   if (s && s.mode === m) return s.id;
-  return m === "object" ? "create" : m === "face" ? "face" : m === "edit" ? "body" : "rig";
+  return m === "pose" ? "rig" : m === "face" ? "face" : "create";
 }
 export function goStep(id: Step) {
   const s = STEPS.find((q) => q.id === id)!; useStep.setState({ step: id }); try { localStorage.setItem(LS, id); } catch { /* fine */ }
-  const L = layoutOf("character");      // the window another step opened closes (no windows left over from the step before)
-  for (const w of ["m3d"]) if (w !== s.win && w !== s.tool && L.wins[w]?.open) wm.close(w);
+  for (const [w, st] of [["m3d", "motion"], ["fas", "face"]]) if (st !== id && layoutOf("character").wins[w]?.open) wm.close(w);      // no windows left over from the step before
   setCharMode(s.mode);
   if (s.tool && useApp.getState().tool !== s.tool) useApp.getState().setTool(s.tool);
-  if (s.win) wm.open(s.win);
-  s.open?.();
-  const ed = s.win ?? s.tool;      // the step's window sits in the side bar (left = the step's panel, right = beside Layers), not floating
-  if (s.dock && ed) requestAnimationFrame(() => wm.dock(ed, s.dock!));
 }
 export function StepBar() {
   const o3 = useOrbit((q) => q.on), mode = useApp((s) => s.mode), ready = useApp((s) => s.modeReady), cm = useCharMode((q) => q.mode), step = useStep((q) => q.step), auto = useBones((b) => b.autoKey);
@@ -47,7 +38,7 @@ export function StepBar() {
   const sel0 = useApp((s) => s.selection[0]), selN = useApp((s) => s.selection.length), selName = useApp((s) => (s.selection[0] ? s.doc.scene.nodes[s.selection[0]]?.name ?? "" : "")), frame = useApp((s) => s.frame);
   if (mode !== "character" || !ready) return null;
   const on = stepNow(step, cm);
-  const chip = !sel0 ? "Nothing picked · click a part (Alt = the character)" : `Editing: ${selName || "?"}${selN > 1 ? ` +${selN - 1}` : ""} · ${auto ? `key at frame ${frame}` : "base drawing · every frame"}`;
+  const chip = !sel0 || !selName ? "Nothing picked · click a part (Alt = the character)" : `Editing: ${selName || "?"}${selN > 1 ? ` +${selN - 1}` : ""} · ${auto ? `key at frame ${frame}` : "base drawing · every frame"}`;
   return <div className="t2-steps"><GuideButton id="ui-steps" />
     {STEPS.map((s, i) => <span key={s.id} className="st-item">{i ? <span className="st-arrow">›</span> : null}<button className={"st-step" + (on === s.id ? " on" : "")} data-step={s.id} title={s.tip} onClick={() => goStep(s.id)}><b>{i + 1}</b> {s.label}</button></span>)}
     <span className="st-sp" />

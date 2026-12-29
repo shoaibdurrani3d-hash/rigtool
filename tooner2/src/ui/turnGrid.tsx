@@ -1,10 +1,9 @@
 // V4 turn widget (TOONER2_FEATURE_PLAN.md section 9 "V4 plan"): the views of a character as dots, turn (columns) x up / level / down
 // (rows). Click a dot = that view; drag between dots = the views in between (the turn and the up / down are continuous). The front half
 // (Side L .. Front .. Side R) or the back half (Side R .. Back .. Side L). Dots: yellow = now, blue = has its own settings (editor step 6),
-// grey = blends from its neighbours. Used by the Character Editor's step 6, the Object mode Turn card and the widget on the canvas;
+// grey = blends from its neighbours. Used by the Character Editor's step 6 ;
 // a head shows one row (its own turn).
 import React, { useRef, useState } from "react";
-import { create } from "zustand";
 import { normView } from "../core/rig";
 
 const FRONT: [number, string][] = [[-90, "Side L"], [-45, "¾ L"], [0, "Front"], [45, "¾ R"], [90, "Side R"]];
@@ -49,13 +48,3 @@ export function TurnGrid({ view, pitch = 0, rows = 3, owned, onSet, onEnd, dotCl
     <button className={"mini tg-back" + (back ? " on" : "")} title="Show the back half of the turn (Side R .. Back .. Side L)" onClick={() => setBack(!back)}>⟲ {back ? "Front half" : "Back half"}</button>
   </div>;
 }
-
-// the widget on the canvas (Object mode): modes/character.tsx hands its component over (the viewport draws it); shown or not (remembered)
-const useTurnShow = create<{ on: boolean }>(() => ({ on: (() => { try { return localStorage.getItem("t2.turnWidget") !== "0"; } catch { return true; } })() }));
-export const turnSlots = {
-  canvas: null as null | ((p: { box: HTMLDivElement | null }) => React.ReactElement | null),
-  extra: [] as ((p: { box: HTMLDivElement | null }) => React.ReactElement | null)[],      // more floating widgets on the canvas (V5.1: the 3D widget)
-  shown: () => useTurnShow.getState().on,
-  show: (on: boolean) => { useTurnShow.setState({ on }); try { localStorage.setItem("t2.turnWidget", on ? "1" : "0"); } catch { /* */ } },
-  useShown: () => useTurnShow((q) => q.on),
-};

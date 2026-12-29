@@ -1,8 +1,6 @@
-// V2 (owner 2026-12-05, TOONER2_FEATURE_PLAN.md section 9 / V2): Character mode's canvas modes, like Blender.
-//   Object = the whole character, no bones (move, size, turn, props) · Edit = one part at a time: the other parts of that character fade,
-//   and shapes drawn while a part is chosen go INTO it (this view) · Pose = bones, IK handles, keys, the library · Face = the face rig.
-// Each mode shows only its own tools (ToolDef.sub) and its own cards. Tab = Object <-> Edit, Ctrl+Tab = Pose. A tool key of another mode
-// switches to that mode.
+// Character mode's canvas modes: Object = the whole character (Create), Pose = bones, IK handles, keys, the library, Face = the face tools,
+// Edit = the drawing of one part is open (entered with ✎ Edit of the Part window: the other parts fade, shapes drawn go INTO it).
+// Each mode shows only its own tools (ToolDef.sub) and its own cards. Tab = Object <-> Pose.
 import { create } from "zustand";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
@@ -15,9 +13,9 @@ import type { Id, Scene } from "../core/types";
 export type CharMode = "object" | "edit" | "pose" | "face";
 export const MAIN_TOOL: Record<CharMode, string> = { object: "select", edit: "direct", pose: "bones", face: "select" };
 const LS = "t2.charMode";
-const load = (): CharMode => { try { const v = localStorage.getItem(LS); return v === "edit" || v === "pose" || v === "face" ? v : "object"; } catch { return "object"; } };
+const load = (): CharMode => { try { const v = localStorage.getItem(LS); return v === "pose" || v === "face" ? v : "object"; } catch { return "object"; } };
 // mode; char / part = the part being edited in Edit mode (stays chosen while you draw into it)
-export const useCharMode = create<{ mode: CharMode; char: Id | null; part: Id | null }>(() => ({ mode: load(), char: null, part: null }));
+export const useCharMode = create<{ mode: CharMode; char: Id | null; part: Id | null; last: Id | null }>(() => ({ mode: load(), char: null, part: null, last: null }));
 const redraw = () => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.();
 
 // the tools a mode shows (tools without `sub` show in every mode)
@@ -67,6 +65,7 @@ export function wireCharMode() {
   const fit = () => { const s = useApp.getState(); if (s.mode !== "character" || !s.modeReady) return; const sub = subOf(s.tool), m = useCharMode.getState().mode; if (sub && !sub.includes(m)) s.setTool(MAIN_TOOL[m]); };
   fit();
   useApp.subscribe((a, b) => {
+    if (a.selection !== b.selection) { const c = charOf(a.doc.scene, a.selection[0])?.id; if (c && c !== useCharMode.getState().last) useCharMode.setState({ last: c }); }
     if (a.mode !== "character") return;
     if (a.modeReady && (!b.modeReady || b.mode !== "character")) { fit(); return; }
     if (a.tool !== b.tool) { const sub = subOf(a.tool), m = useCharMode.getState().mode; if (sub && !sub.includes(m)) { useCharMode.setState({ mode: sub[0] as CharMode }); try { localStorage.setItem(LS, sub[0]); } catch { /* */ } redraw(); } }
@@ -83,9 +82,14 @@ export function wireCharMode() {
     const t = e.target as HTMLElement | null, typing = !!t && (t.tagName === "TEXTAREA" || t.isContentEditable || (t.tagName === "INPUT" && !/^(range|checkbox|radio|button|color|file)$/.test((t as HTMLInputElement).type)));
     if (typing || document.querySelector(".ced-bg")) return;      // typing in a text box / the Character Editor open: Tab is not the mode switch
     e.preventDefault(); const m = useCharMode.getState().mode;
-    setCharMode(e.ctrlKey || e.metaKey ? (m === "pose" ? "object" : "pose") : m === "edit" ? "object" : "edit");
+    setCharMode(m === "pose" ? "object" : "pose");
   });
 }
 
+/** the character the panels work on: the picked one, else the last one picked, else the one that is here (a click beside it does not empty the panels) */
+export function workChar(sc: Scene): Id | null {
+  const p = charOf(sc, useApp.getState().selection[0]); if (p && rigOf(p)) return p.id; const l = useCharMode.getState().last; if (l && rigOf(sc.nodes[l])) return l;
+  for (let i = sc.root.length - 1; i >= 0; i--) if (rigOf(sc.nodes[sc.root[i]])) return sc.root[i]; return null;
+}
 /** the character of the first picked thing */
 export const charNow = (sc: Scene): Id | null => charOf(sc, useApp.getState().selection[0])?.id ?? null;

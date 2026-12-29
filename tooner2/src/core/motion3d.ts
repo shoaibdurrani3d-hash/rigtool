@@ -9,6 +9,7 @@ import { anyPoseRig, cycleTravel, type LibAnim } from "./motionLib";
 import { aliasRig, boneMap, drivenBones, isIdentity, slotOf, toReal, TOES, type BoneMap } from "./boneMap";
 import { toeRollAt } from "./toes";
 import { spriteSetOf, type SpriteRef } from "./sprites";
+import { motionHands } from "./motionHands";
 import { gestureOfName, type Curls } from "./boneHand";
 const spriteRefName = (ref: SpriteRef): string => ("sheet" in ref ? ref.sheet : "lib" in ref ? `Hand ${ref.i + 1}` : ref.own.name);
 import { affApply, affInv, affMul, affOf, worldAff, type Aff } from "./geom";
@@ -325,6 +326,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     let cx = cam0.x, cy = cam0.y; s = setKey(s, CAMK, "x", st, cx); if (o.follow === "xy") s = setKey(s, CAMK, "y", st, cy);
     for (let f = st + 1; f <= end; f++) { const p = X(f), q = X(f - 1), lead = (o.lead / 100) * H * Math.sign(p[0] - q[0]); cx += (cam0.x + p[0] - a0[0] + lead - cx) * al; s = setKey(s, CAMK, "x", f, cx); if (o.follow === "xy") { cy += (cam0.y + p[1] - a0[1] - cy) * al; s = setKey(s, CAMK, "y", f, cy); } }
   }
+  if (src.kind === "lib") s = motionHands(s, charId, src.anim.id, st, end, loops, o.flip);
   if (s.anim && s.anim.frames < end) s = { ...s, anim: { ...s.anim, frames: end } };
   return { scene: setRig(s, charId, (q) => q), start: st, end, turns };
 }

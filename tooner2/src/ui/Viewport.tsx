@@ -26,7 +26,6 @@ import { partHandles } from "./partHandles";
 import { pathOf } from "../core/geom";
 import { charOf } from "../core/rig";
 import { charModeDisplay } from "./charMode";
-import { turnSlots } from "./turnGrid";
 import { drawFxHandles, hasFx, hitFx } from "./fxCanvas";
 import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core/layerfx";
 import type { Ptr, ToolHandler } from "./tools";
@@ -379,7 +378,6 @@ export default function Viewport() {
     s.setView({ zoom: z, cx: wx - ox / z, cy: wy - oy / z });
   };
 
-  const TurnFloat = turnSlots.canvas;      // V4: the body turn widget next to the selected character (Object mode)
   const [, mounted] = useState(0); useEffect(() => mounted(1), []);      // K2a: the canvas can mount again (the editor's Create step borrows it): one more render so the floating widgets get its box
   return (
     <div className={"t2-viewport" + (toolDef?.handler ? " tool-on" : "")} ref={box} onPointerDown={onDown} onPointerMove={onMove} onPointerLeave={() => { if (setHover([])) overlayOnly(); }} onPointerUp={onUp} onDoubleClick={onDbl} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
@@ -388,8 +386,6 @@ export default function Viewport() {
         if (h?.dropFiles?.(files, { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, pressure: 0, pen: false, detail: 1, zoom: useApp.getState().view.zoom, buttons: 0 })) return; void importFiles(files, [wx, wy]); }}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
-      {TurnFloat ? <TurnFloat box={box.current} /> : null}
-      {turnSlots.extra.map((W, i) => <W key={i} box={box.current} />)}
     </div>
   );
 }

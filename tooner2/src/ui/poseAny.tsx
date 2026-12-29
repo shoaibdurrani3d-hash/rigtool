@@ -60,9 +60,7 @@ export function RigPoseCard({ id }: { id: Id }) {
     <p className="dim">Drag on the canvas: a <b>hand or foot</b> pulls its arm / leg, any <b>other bone</b> turns, the <b>hips</b> move the body. Every change is a key at frame {frame}. Ctrl + click a hand / foot = lock it there.</p>
     <div className="col">
       {win("mke", "🤸 2D Motion Key Editor (Shift+K) - locks, exact values, Set Key")}
-      {win("spr", "🖐 Sprite Editor - switch a hand / foot drawing")}
-      {win("hpose", "✋ Hand Pose Editor - fingers")}
-      {win("lay", "⧉ Layer Editor (Alt+L) - which part is in front")}
+      {win("part", "🧩 Part (Alt+P) - replace a hand or any part, its order, move, turn, size")}
       {win("mclip", "🎞 Motion clip - the picked clip's speed, loop, blend")}
     </div>
     <p className="dim">Ready-made poses and animations: Character › Pose. The face: 😀 Face Key Editor (Ctrl+K), 🎯 Head Turn (H), 👄 Voice &amp; Lips.</p>

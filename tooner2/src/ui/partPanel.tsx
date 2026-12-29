@@ -16,6 +16,7 @@ import { useApp } from "./store";
 import { GuideButton } from "./guideView";
 import { register } from "./shortcuts";
 import { wm } from "./editorWindows";
+import { workChar } from "./charMode";
 import { worldToClient } from "./Viewport";
 import { useOrbit } from "./orbit3d";
 import { partBox, pickedPart, setWhole, usePartUI } from "./partHandles";
@@ -68,13 +69,20 @@ function keysOf(s: Scene, char: Id, part: Id): Map<number, string[]> {
   const r = rigOf(s.nodes[char]), b = r?.parts.find((p) => p.node === part)?.bone, tr = s.anim?.tracks[char] ?? {}, out = new Map<number, string[]>(); const mine = (k: string) => k.startsWith(`rig.t.${part}.`) || k === "rig.x." + part || k === "rig.p." + part || (!!b && ["rig.mx.", "rig.my.", "rig.r.", "rig.f.", "rig.ls.", "rig.bs.", "mfix.rig.r.", "mfix.rig.f."].some((q) => k === q + b));
   for (const [k, L] of Object.entries(tr)) if (mine(k)) for (const q of L) out.set(q.f, [...(out.get(q.f) ?? []), k]); for (const q of tr["rig.lay"] ?? []) if (String(q.v).split(/[;|+]/).includes(part)) out.set(q.f, [...(out.get(q.f) ?? []), "rig.lay"]); return new Map([...out.entries()].sort((a, c) => a[0] - c[0]));
 }
+/** every part, the front one on top: click = pick it, drag it onto another = in front of that one */
+function OrderList({ char, on }: { char: Id; on: Id }) {
+  const sc = useApp((s) => s.doc.scene), r = rigOf(sc.nodes[char])!, [drag, setDrag] = useState<Id | null>(null), kids = [...(sc.nodes[char] as { children: Id[] }).children].reverse().filter((k) => r.parts.some((p) => p.node === k));
+  return <div className="lay-list" data-ppo="list" onPointerLeave={() => setDrag(null)}>{kids.map((k) => { const h = heldBy(r, k); return <div key={k} className={"lay-row" + (k === on ? " on" : "") + (drag && drag !== k ? " drop" : "")} data-layrow={sc.nodes[k]?.name} title="Click = pick it · drag it onto another part = in front of that one"
+    onPointerDown={(e) => { if (e.button === 0) { S().select([truePart(sc, char, k)]); setDrag(k); } }} onPointerUp={() => { const d = drag; setDrag(null); if (d && d !== k) partActs.behind(char, d, k, true); }}><span className="lay-grip">⠿</span>{partLabel(sc, char, k)}<span className={"lay-st" + (h ? " k" : "")}>{h ? "held" : "auto"}</span></div>; })}
+    <button className="mini" data-ppo="releaseall" onClick={() => put(keyLay(S().doc.scene, char, S().mode === "animate" ? S().frame : 0, ""), "Order: release all" + at())}>↺ Release all parts</button></div>;
+}
 export function PartPanel() {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), mode = useApp((s) => s.mode), pp = usePP(), whole = usePartUI((q) => q.whole), file = useRef<HTMLInputElement>(null), base = hover ?? sc, P = pickedPart(sc, sel), char = P?.char ?? sel.map((q) => (rigOf(sc.nodes[q]) ? q : null)).find(Boolean) ?? null, r = char ? rigOf(base.nodes[char]) : null;
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), mode = useApp((s) => s.mode), pp = usePP(), whole = usePartUI((q) => q.whole), file = useRef<HTMLInputElement>(null), base = hover ?? sc, P = pickedPart(sc, sel), char = P?.char ?? workChar(sc), r = char ? rigOf(base.nodes[char]) : null;
   const libKey = P && r ? JSON.stringify([P.part, (sc.nodes[P.char].extra as { body?: unknown }).body, Object.keys(sc.nodes).filter((q) => rigOf(sc.nodes[q])).length]) : "", lib = useMemo<LibGroup[]>(() => (P ? partLibrary(sc, P.char, P.part) : []), [libKey]);      // eslint-disable-line react-hooks/exhaustive-deps
   const [near, setNear] = useState("");
   const parts = char && r ? r.parts.filter((p) => base.nodes[p.node]).map((p) => p.node) : [];
   const chips = char ? <div className="pp-parts">{parts.map((p) => <button key={p} className={"mini" + (P?.part === p ? " on" : "")} data-pppart={sc.nodes[p]?.name} onClick={() => S().select([truePart(sc, char, p)])}>{partLabel(sc, char, p)}</button>)}</div> : null;
-  if (!P || !r || !char) return <div className="pp" data-pp="none"><div className="row"><p className="ced-p">{char ? "Pick a part: here, or click it on the canvas." : "Click a part of a character on the canvas (Select tool)."}</p><GuideButton id="ch-part" /></div>{chips}</div>;
+  if (!P || !r || !char) return <div className="pp" data-pp="none"><div className="row"><p className="ced-p">{char ? "Pick a part: here, or click it on the canvas." : "There is no character here yet: make one in Character › Create."}</p><GuideButton id="ch-part" /></div>{chips}</div>;
   const { part, shown: on } = P, v = partVals(base, char, part, whole)!, list = spriteSetOf(base.nodes[part])?.list ?? [], g = lib.find((q) => q.id === pp.group) ?? lib[0], keys = keysOf(sc, char, part), here = keys.get(frame), held = heldBy(r, part), anim = mode === "animate";
   const set = (k: (typeof SL)[number][0], x: number) => { const s = S().doc.scene; put(withRig(s, char, setPartVal(s, char, part, whole, k, x)), `${SL.find((q) => q[0] === k)![1]}: ${partLabel(s, char, part)}`, `pp-${part}-${k}-${S().frame}`); };
   const others = parts.filter((p) => p !== part), sels = here?.map((p) => ({ id: char, p, f: frame })) ?? [];
@@ -99,7 +107,7 @@ export function PartPanel() {
       <p className="dim">All drawing tools work on it: Points, Pen, Freehand, FFD, Fill. A new shape drawn while the part is picked belongs to the drawing.</p></div>
     : <div className="pp-order"><div className="pp-acts"><button data-ppo="front" onClick={() => partActs.order(char, on, "front")}>▲ Send to Front</button><button data-ppo="back" onClick={() => partActs.order(char, on, "back")}>▼ Send to Back</button><button data-ppo="top" onClick={() => partActs.order(char, on, "top")}>⤒ Move to Top</button><button data-ppo="bottom" onClick={() => partActs.order(char, on, "bottom")}>⤓ Move to Bottom</button><button data-ppo="release" onClick={() => partActs.order(char, on, "release")}>↺ Release</button></div>
       <div className="row"><select data-ppo="other" value={near} onChange={(e) => setNear(e.target.value)}><option value="">Exactly: pick a part…</option>{others.map((p) => <option key={p} value={truePart(sc, char, p)}>{partLabel(sc, char, p)}</option>)}</select><button className="mini" disabled={!near} onClick={() => partActs.behind(char, on, near, true)}>In front of it</button><button className="mini" disabled={!near} onClick={() => partActs.behind(char, on, near, false)}>Behind it</button></div>
-      <p className="dim">{held ? "This part is held by a layer key. Release = the app's own order again." : "The app orders it by itself now (from the pose and the angle)."} The list of all parts: ⧉ Layer Editor (Alt+L).</p></div>}
+      <p className="dim">{held ? "This part is held by a layer key. Release = the app's own order again." : "The app orders it by itself now (from the pose and the angle)."}</p><OrderList char={char} on={on} /></div>}
   </div>;
 }
 // ---- the small bar beside the picked part ----
@@ -114,4 +122,4 @@ export function PartBar() {
     {B("replace", "⇄", "Replace this part (library, file)", () => { usePP.setState({ tab: "replace" }); wm.open("part"); })}{B("edit", "✎", mode === "animate" ? "Edit its drawing from this frame on" : "Edit its drawing", () => partActs.edit(char, mode === "animate" ? part : on, mode === "animate"))}{B("flip", "⇋", "Flip", () => partActs.flip(char, part), (rigOf(sc.nodes[char])?.flip?.[part] ?? 0) >= 0.5)}{B("front", "▲", "One step to the front", () => partActs.order(char, on, "front"))}{B("back", "▼", "One step to the back", () => partActs.order(char, on, "back"))}{B("rest", "↺", "Release: back to how it stands by itself", () => partActs.rest(char, part))}{B("more", "🧩", "All about this part", () => wm.open("part"))}
   </div>;
 }
-for (const m of ["character", "animate"]) register({ id: "part." + m, label: "Part (replace, edit, flip, order, move, turn, scale)", scope: m, defaults: ["Alt+P"], run: () => wm.open("part", false) });
+for (const m of ["character", "animate"]) register({ id: "part." + m, label: "Part (replace, edit, flip, order, move, turn, scale)", scope: m, defaults: ["Alt+P", "Alt+S", "Alt+L"], run: () => wm.open("part", false) });

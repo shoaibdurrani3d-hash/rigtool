@@ -1,4 +1,4 @@
-// 🔄 360 Turn (Character › step 4, and the Turn card): the one maker for how a character turns - its HEAD (points on a pad, layers, masks)
+// 🔄 360 Turn (Character › Create): the one maker for how a character turns - its HEAD (points on a pad, layers, masks)
 // and its BODY (the 8 turns x up / level / down: every part moved, turned, sized, hidden or re-ordered at any angle; core/turnBody.ts).
 // The same window as in the
 // Face Creator (ui/faceTurnUI.ts: angle pad, Layout Quick / Normal / Adv. 25 / 360°, Preview, Record, Layers with ✂ masks, Fix this point),
@@ -38,12 +38,12 @@ const refuse = (t: string): false => { S().say(t); useTurnWindow.setState({ note
 export function openTurn(id: Id | null = turnChar(), what0?: TurnWhat): boolean {
   if (!id) return refuse("Pick a character first (click it on the canvas): it turns in the 360 Turn window");
   // (owner 2026-12-29: the 360 maker is the HEAD's; a body of the Body Creator turns by itself from its one front drawing)
-  if (bodyOf(S().doc.scene, id)) { if (what0 === "body") return refuse("This body turns by itself: use the Turn pad, or a 3D motion (step 6). Order of a part: Layer Editor (Alt+L)"); if (!headTurns(id)) return refuse("This body has no head yet: step 2 Face, then its head turns here. The body turns by itself with the Turn pad"); what0 = "head"; }
+  if (bodyOf(S().doc.scene, id)) { if (what0 === "body") return refuse("This body turns by itself: use Pose › Turn, or a 3D motion"); if (!headTurns(id)) return refuse("This body has no head yet: Create › Add a head, then its head turns here. The body turns by itself with the Turn pad"); what0 = "head"; }
   const what = what0 ?? "head";
   if (what === "body") { useTurnWindow.setState({ id, what, note: "" }); return true; }
   if (!what0 && !headTurns(id)) { useTurnWindow.setState({ id, what: "body", note: "" }); return true; }      // (step 4 on a character whose head is one plain drawing: its body still turns)
-  let s = S().doc.scene; if (!rigOf(s.nodes[id])?.h360) { const e = ensure360(s, id); if (!e.ok) return refuse("The head of \"" + s.nodes[id]?.name + "\" has no layers to turn. " + (e.why ?? "") + ", or put a Face Creator face on it (step 2)"); s = e.scene; const h = rigOf(s.nodes[id])?.h360; if (h && !Object.keys(h.pts).length) s = quickSetup(s, id, { ...QUICK_DEFAULT }); }      // a head without a turn gets one from its front drawing
-  s = readyTurn(s, id); if (!Object.keys(rigOf(s.nodes[id])!.h360!.sets ?? {}).length) return refuse("This head is one plain drawing. Put a Face Creator face on it first (step 2 Face), then turn it here");
+  let s = S().doc.scene; if (!rigOf(s.nodes[id])?.h360) { const e = ensure360(s, id); if (!e.ok) return refuse("The head of \"" + s.nodes[id]?.name + "\" has no layers to turn. " + (e.why ?? "") + ", or give it a head of the Face Creator (Create)"); s = e.scene; const h = rigOf(s.nodes[id])?.h360; if (h && !Object.keys(h.pts).length) s = quickSetup(s, id, { ...QUICK_DEFAULT }); }      // a head without a turn gets one from its front drawing
+  s = readyTurn(s, id); if (!Object.keys(rigOf(s.nodes[id])!.h360!.sets ?? {}).length) return refuse("This head is one plain drawing. Give it a head of the Face Creator first (Create), then turn it here");
   if (s !== S().doc.scene) S().setScene(s, "360 Turn: ready"); useTurnWindow.setState({ id, what: "head", note: "" }); return true;
 }
 
