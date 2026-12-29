@@ -1291,7 +1291,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       (get(id) as typeof ch).children.forEach(walkC);
     }
     if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
-    if (rig0.blend) meltPass(get, put, id, rig0.blend);      // 🫧 parts that melt together: one outline, from the posed shapes
+    if (rig0.blend) meltPass(get, put, id, rig0.blend, rig0.view);      // 🫧 parts that melt together: one outline, from the posed shapes
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }

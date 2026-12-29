@@ -43,7 +43,12 @@ export interface PartEdit { a: string; b: string; ln?: string; w?: number; fill?
 /** a shape or shade you drew: on = the shape it lies on (part/shape) */
 export interface Drawn { id: string; n: string; on: string; a: string; d: string; fill: Fill | null; ln?: { d: string; w: number; color: string }; shade?: { op: number; blur: number; mode: "normal" | "multiply" | "screen" }; inside?: boolean; hid?: boolean; keep?: unknown }
 export interface Shade0 { type: "soft"; amount: number; opacity: number; color: string; angle: number }
-export interface Edits { ed: Record<string, PartEdit>; add: Drawn[]; look?: { d3: number; light: number }; keep?: unknown }
+/** shapes changed or drawn at ONE angle only (on top of what the front gives it) */
+export interface AngleEdits { ed: Record<string, PartEdit>; add: Drawn[]; keep?: unknown }
+/** parts that melt together (core/meltPass.ts); parts = ids part/shape */
+export interface BlendEd { id: string; n?: string; on: boolean; parts: string[]; r: number; s: number; keep: number; grow: number; w: number; touch?: boolean; m?: Record<string, number> }
+/** at = changes at one angle; over = [a, b]: part a always lies in front of part b; po = the order of the shapes inside a part */
+export interface Edits { ed: Record<string, PartEdit>; add: Drawn[]; look?: { d3: number; light: number }; keep?: unknown; at?: Partial<Record<Slot, AngleEdits>>; over?: [string, string][]; po?: Record<string, string[]>; blend?: BlendEd[] }
 
 /** the hand you changed is one drawing of the sheet: its number and kind are in the key */
 export const editKey = (part: string, prim: string, hand: number, kind: string): string => (part.startsWith("hand_") ? `${part}/${prim}#${kind}${hand}` : `${part}/${prim}`);
@@ -84,5 +89,25 @@ export function applyEdits(B: Body0, E: Edits | undefined, hand: number, kind: s
     // a shade lies under the line of the shape it is on, a drawing on top of it
     const under = p.prims.findIndex((q) => q.key === key); p.prims.splice(u.shade && under >= 0 ? under + 1 : last + 1, 0, ...N);
   }
+  return B;
+}
+/** the changes made at one angle: skip = without this angle's own (the drawing you change there) */
+export function applyAngles(B: Body0, E: Edits | undefined, hand: number, kind: string, skip?: Slot): Body0 {
+  if (E?.at) for (const s of SLOTS) { const A = E.at[s]; if (!A || s === skip) continue;
+    for (const p of B.parts) { 
+      p.prims.forEach((q, i) => { const e = A.ed[editKey(p.key, q.key, hand, kind)], d0 = q.v[s]; if (!e || !d0) return; const L = q.fill ? ownLines(p, q, s) : [], set = (z: Prim, d: string | null) => { const at = p.prims.indexOf(z), n = { ...z, v: { ...z.v, [s]: d } }; if (at >= 0) p.prims[at] = n; };
+        if (e.hid) { set(q, null); L.forEach((l) => set(l, null)); return; } const f = carrier(e.a, d0); p.prims[i] = { ...q, v: { ...q.v, [s]: carryPath(e.b, f) } };
+        if (e.ln !== undefined && L.length) { const ln = e.ln; L.forEach((l, k) => set(l, k || !ln ? null : carryPath(ln, f))); } });
+    }
+    for (const u of A.add) { if (u.hid) continue; const [pk, qk] = u.on.split("/"), p = B.parts.find((q) => q.key === pk), key = qk?.split("#")[0], b = p?.prims.find((q) => q.key === key); if (!p || !b?.v[s]) continue; const f = carrier(u.a, b.v[s]!), one = (d: string): DrawV => Object.fromEntries(SLOTS.map((z) => [z, z === s ? carryPath(d, f) : null])) as DrawV, mask = u.inside || u.shade ? key : undefined, last = p.prims.reduce((i, q, k) => (q.key === key || q.key.startsWith(key + "_line") ? k : i), p.prims.length - 1);
+      p.prims.splice(last + 1, 0, { key: `${u.id}_${s}`, name: u.n, v: one(u.d), fill: "trim", paint: u.fill ?? { type: "solid", color: "#888888" }, tw: "snap", ...(mask ? { mask } : {}), ...(u.shade ? { shade: u.shade } : {}) }, ...(u.ln ? [{ key: `${u.id}_${s}_line`, name: u.n + " line", v: one(u.ln.d), line: u.ln.w, ink: "ink" as const, inkc: u.ln.color, tw: "snap" as const, ...(mask ? { mask } : {}) }] : [])); } }
+  return B;
+}
+/** your order: whole parts at every angle, and the shapes inside a part */
+export function applyOrder(B: Body0, E: Edits | undefined): Body0 {
+  if (E?.over?.length) for (const s of SLOTS) { const L = B.order[s]?.slice(); if (!L) continue; for (const [a, b] of E.over) { const i = L.indexOf(a), j = L.indexOf(b); if (i < 0 || j < 0 || i > j) continue; L.splice(i, 1); L.splice(L.indexOf(b) + 1, 0, a); } B.order[s] = L; }
+  if (E?.po) for (const p of B.parts) { const O = E.po[p.key]; if (!O) continue; const used = new Set<Prim>(), blocks: { k: string; q: Prim[] }[] = [];
+    for (const q of p.prims) { if (used.has(q) || (q.shade && q.mask && p.prims.some((z) => z.key === q.mask)) || (q.line && p.prims.some((z) => z.fill && z !== q && q.key.startsWith(z.key + "_line")))) continue; const mine = p.prims.filter((z) => z !== q && !used.has(z) && ((z.shade && z.mask === q.key) || (z.line && q.fill && z.key.startsWith(q.key + "_line")))); [q, ...mine].forEach((z) => used.add(z)); blocks.push({ k: q.key, q: [q, ...mine.filter((z) => z.shade), ...mine.filter((z) => !z.shade)] }); }
+    let last = -1; const rank = new Map(blocks.map((b) => { const i = O.indexOf(b.k); if (i >= 0) last = i; return [b, i >= 0 ? i : last + 0.5] as const; })), all = blocks.sort((x, y) => rank.get(x)! - rank.get(y)!).flatMap((b) => b.q); if (all.length === p.prims.length) p.prims = all; }
   return B;
 }

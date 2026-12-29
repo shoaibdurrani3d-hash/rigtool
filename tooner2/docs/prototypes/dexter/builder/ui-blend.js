@@ -3,7 +3,7 @@ const AUTO0={on:true,col:"same",r:34};let grp=null,newG=[];
 const auto=()=>S.auto??=clone(AUTO0),blends=()=>S.blend??=[],G_=()=>blends().find(g=>g.id===grp),inMode=p=>p&&p.m===curM()||p&&p.id==="neck"&&S.mode==="body";
 const showG=()=>blends().filter(g=>g.parts.some(id=>inMode(part(id))));
 function dropFrom(id){for(const g of blends())if(g.parts.includes(id)){g.parts=g.parts.filter(p=>p!==id);if(g.fr)delete g.fr[id];if(g.b)(S.noB??=[]).push(id)}S.blend=blends().filter(g=>g.b||g.parts.length>1)}
-function makeG(ids,o={}){ids.forEach(dropFrom);const g={...clone(BLEND0),r:auto().r,...o,id:nid(),n:ids.map(i=>part(i).n).slice(0,2).join(" + "),parts:ids};blends().push(g);grp=g.id;return g}
+function makeG(ids,o={}){ids.forEach(dropFrom);const g={...clone(BLEND0),r:auto().r,...(isProf()?{mix:0}:{}),...o,id:nid(),n:ids.map(i=>part(i).n).slice(0,2).join(" + "),parts:ids};blends().push(g);grp=g.id;return g}
 const nameG=g=>g.b?g.n:g.parts.map(i=>part(i)).filter(Boolean).map(p=>p.n).slice(0,3).join(" + ")+(g.parts.length>3?" …":"");
 /** a click with the Blend tool: the part goes into the group that is open (or out of it) */
 function pickBlend(id){const p=part(id);if(!canBlend(p)){badge(p.n+": only filled parts can melt",mouse);return}const g=G_();if(g){if(g.parts.includes(id)){if(newG.length||!g.b)dropFrom(id);if(!G_())grp=null}else{dropFrom(id);g.parts.push(id);if(g.b)(g.fr??={})[id]=auto().r}}
@@ -26,7 +26,7 @@ VIEWS.blend=()=>{const W=(S.blend||[]).filter(g=>g.b===1),on=W.some(g=>g.on);ret
  if(g){const s=(k,l,a,b,d)=>sl("bl."+k,l,a,b,g[k],d),p=P_(),inG=p&&g.parts.includes(p.id),D=g.b?{r:g.id.startsWith("top")?26:16,s:2.6,keep:1}:BLEND0;
   h+=card(nameG(g),`<div class="chips">${g.parts.map(i=>part(i)).filter(Boolean).map(q=>`<button data-bp="${q.id}" class="${q.id===sel?'on':''}">${q.n}</button>`).join('')}</div><div class="row"><button data-a="bAdd" class="${tool==="blend"?'on':''}">＋ Click parts on the picture</button>${inG?`<button data-a="bOut">Take ${p.n.toLowerCase()} out</button>`:''}</div>
   <h4>How it melts</h4><div class="chips">${BPRE.map((b,i)=>`<button data-bq="${i}" class="${Object.entries(b[1]).every(([k,v])=>Math.abs(g[k]-v)<.01)?'on':''}">${b[0]}</button>`).join('')}</div>${s("r","Bridge (how near)",0,120,D.r)}${s("s","Smoothness",1,6,D.s)}${s("keep","Keep the outer shape",0,1,D.keep)}${s("grow","Thinner / thicker",-15,40,0)}${ck("bTouch","Only where they touch, no bridge through the air",g.touch)}
-  <h4>Look</h4>${s("w","Outline",0,3,1)}${s("mix","Colours run together",0,90,g.b?10:28)}${s("inner","Lines between the parts",0,1,g.b?1:0)}${inG?`<h4>${p.n}</h4>${sl("bm","How much it melts",0,3,g.m[p.id]??1,1)}`:''}
+  <h4>Look</h4>${s("w","Outline",0,3,1)}${isProf()?"":s("mix","Colours run together",0,90,g.b?10:28)+s("inner","Lines between the parts",0,1,g.b?1:0)}${inG?`<h4>${p.n}</h4>${sl("bm","How much it melts",0,3,g.m[p.id]??1,1)}`:''}
   <div class="row" style="margin-top:8px"><button data-a="bOne">Make it one part</button><button data-a="bReset">Reset</button></div>`)}
  else h+=card("",`<p style="margin:0">Pick a line above to change how it melts.</p>`);return h};
 HK.s.push((k,v)=>{const g=G_();if(k==="auto.r"){auto().r=v;return true}if(k==="bm"){if(g)g.m[sel]=v;return true}if(k.startsWith("bl.")){if(g)g[k.slice(3)]=v;return true}return false});

@@ -20,10 +20,12 @@ const flat = (g: Geom, M: Aff): [number, number][] => { const sp = geomToPaths(g
 const path = (L: [number, number][], M: Aff): string => "M" + L.map((q) => { const p = affApply(M, q[0] / K, q[1] / K); return `${Math.round(p[0] * 100) / 100} ${Math.round(p[1] * 100) / 100}`; }).join("L") + "Z";
 const inset = (L: [number, number][], d: number): [number, number][] => { let a = 0; L.forEach((p, i) => { const b = L[(i + 1) % L.length]; a += p[0] * b[1] - b[0] * p[1]; }); const s = Math.sign(a) || 1; return L.map((p, i) => { const a0 = L[(i + L.length - 1) % L.length], b = L[(i + 1) % L.length], l = Math.hypot(b[0] - a0[0], b[1] - a0[1]) || 1; return [p[0] - (s * (b[1] - a0[1]) * d) / l, p[1] + (s * (b[0] - a0[0]) * d) / l]; }); };
 /** the shapes a group joins, in drawing order, with their place in the character's space */
-export function meltPass(get: Get, put: Put, char: Id, groups: Blend[] | undefined): void {
+export function meltPass(get: Get, put: Put, char: Id, groups: Blend[] | undefined, view = 0): void {
+  // seen from the side the shapes lie over each other and their outlines run side by side: less melting there, or the whole body swells
+  const t0 = Math.abs(((view % 360) + 540) % 360 - 180), t1 = Math.min(t0, 180 - t0), e0 = Math.max(0, Math.min(1, (t1 - 8) / 52)), side = e0 * e0 * (3 - 2 * e0);
   const ch = get(char); if (!ch || ch.kind !== "group") return; const want = new Set<Id>(), lines = new Map<Id, { id: Id; w: number }>();
   const drop = (gid: Id) => { const g = get(gid); if (g?.kind === "group") { const k = g.children.filter((c) => !isMelt(get(c)) || want.has(c)); if (k.length !== g.children.length) put({ ...g, children: k }); } };
-  for (const g of groups ?? []) { if (!g.on) continue; const on = new Set(g.parts), J: { n: ShapeNode; part: Id; M: Aff }[] = [];
+  for (const g0 of groups ?? []) { if (!g0.on) continue; const g = side > 0 ? { ...g0, r: Math.round(g0.r * (1 - 0.65 * side) * 4) / 4, keep: Math.round((g0.keep + (1 - g0.keep) * side) * 100) / 100 } : g0; const on = new Set(g.parts), J: { n: ShapeNode; part: Id; M: Aff }[] = [];
     for (const pid of ch.children) { const p = get(pid); if (!p?.visible || p.kind !== "group") continue; const Mp = affOf(p.t); for (const c of p.children) { const n = get(c); if (n?.kind === "shape" && n.visible && n.fill && on.has(c)) J.push({ n, part: pid, M: affMul(Mp, affOf(n.t)) }); } }
     if (J.length < 2) continue; const polys = J.map((j) => flat(j.n.geom, j.M)); if (polys.some((p) => p.length < 3)) continue;
     const key = JSON.stringify([polys.map((p) => p.map((q) => [Math.round(q[0] * 8), Math.round(q[1] * 8)])), J.map((j) => g.m?.[j.n.id] ?? 1), g.r, g.s, g.keep, g.grow, !!g.touch, g.w]), low = J[0], Lp = get(low.part)!, inv = affInv(affOf(Lp.t));
@@ -33,7 +35,8 @@ export function meltPass(get: Get, put: Put, char: Id, groups: Blend[] | undefin
     const a0 = get(id) as ShapeNode | undefined, base = { kind: "shape" as const, parent: low.part, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } };
     if (!a0 || (a0.geom as { d?: string }).d !== d || a0.fill !== low.n.fill || a0.parent !== low.part || a0.stroke?.width !== w || a0.stroke?.color !== st?.color) { put({ ...base, id, name: "Joined", visible: true, geom: { type: "path", d }, fill: low.n.fill, stroke: st ? { ...st, width: w } : null, extra: { melt: 1 } } as unknown as ShapeNode); put({ ...base, id: inn, name: "Joined, inside", visible: false, geom: { type: "path", d: din }, fill: { type: "solid", color: "#ffffff" }, stroke: null, extra: { melt: 1 } } as unknown as ShapeNode); }
     want.add(id); want.add(inn); const P = get(low.part) as SceneNode & { children: Id[] }, at = P.children.indexOf(low.n.id), i0 = P.children.indexOf(id); if (i0 < 0 || i0 !== at - 1) { const k = P.children.filter((c) => c !== id && c !== inn); k.splice(k.indexOf(low.n.id), 0, inn, id); put({ ...P, children: k } as SceneNode); }
-    for (const j of J) for (const l of lineOf(j)) lines.set(l.id, { id: inn, w }); }
+    for (const j of J) { for (const l of lineOf(j)) lines.set(l.id, { id: inn, w }); const p = get(j.part); if (p?.kind === "group") for (const c of p.children) { if (c === j.n.id) break; const q = get(c); if (q?.kind === "shape" && !q.fill && !isMelt(q)) lines.set(c, { id: inn, w }); } }      // (the lines that lie under it in its part too: the arm's under its sleeve)
+  }
   for (const pid of ch.children) { const p = get(pid); if (p?.kind !== "group") continue; drop(pid); for (const c of p.children) { const n = get(c); if (n?.kind !== "shape") continue; const b = lines.get(c), ex = n.extra as { mb?: { id: Id; w: number } } | undefined; if (b ? ex?.mb?.id !== b.id : ex?.mb) { const { mb: _m, ...rest } = (ex ?? {}) as Record<string, unknown>; void _m; put({ ...n, extra: (b ? { ...rest, mb: b } : rest) as never }); } } }
 }
 const MEM = new Map<string, [number, number][][]>();

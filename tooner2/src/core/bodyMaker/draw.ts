@@ -5,7 +5,7 @@
 // Limbs are drawn along their own bones (t = down the limb, a = across it, + = outer side), so they bend as one piece.
 import { SLOTS, type Slot } from "../rig";
 import type { Paint as Fill } from "../types";
-import { applyEdits } from "./edit";
+import { applyAngles, applyEdits, applyOrder } from "./edit";
 import { HANDS, handShapes, type HandPiece } from "./hands";
 import { measure, type BodyCols, type BodySpec, type HandKind, type Meas } from "./styles";
 
@@ -36,7 +36,7 @@ const WIDE: Record<Slot, number> = { 0: 1, 45: 0.9, 90: 0.68, 135: 0.9, 180: 1 }
 const LEAN_A = 11, LEAN_L = 2.4, LEAN: Record<Slot, number> = { 0: 1, 45: 0.6, 90: 0, 135: -0.6, 180: -1 };
 
 /** the whole body, with your own changes on it */
-export function drawBody(spec: BodySpec): Body0 { return applyEdits(drawPlain(spec), spec.ed, spec.hand | 0, spec.hk ?? "natural"); }
+export function drawBody(spec: BodySpec, skip?: Slot): Body0 { const h = spec.hand | 0, k = spec.hk ?? "natural"; return applyOrder(applyAngles(applyEdits(drawPlain(spec), spec.ed, h, k), spec.ed, h, k, skip), spec.ed); }
 /** the body as the sliders draw it */
 export function drawPlain(spec: BodySpec): Body0 {
   const m = measure(spec), plain = m.plain, ln = m.line, clothes = !plain, hem = m.footH * 0.2;

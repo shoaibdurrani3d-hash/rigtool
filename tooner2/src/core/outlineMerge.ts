@@ -43,6 +43,7 @@ export function setOutlineMerge(s: Scene, charId: Id, on: boolean): Scene {
  *  shoulder down - lines move continuously, nothing turns see-through (a per-shape fade would show the skin under the sleeve) */
 export interface Behind { by: Id[]; u: number; at: Id; x: number; y: number; R: number }
 export function behindMaskItems(s: Scene, n: SceneNode, W: Aff): MaskItem[] {
+  if ((n.extra as { melt?: 1 } | undefined)?.melt) return [];      // (the joined outline of melted parts is as much the body's as the arm's)
   const bh = n.parent ? (s.nodes[n.parent]?.extra as { behind?: Behind } | undefined)?.behind : undefined; if (!bh || !(bh.u > 0)) return [];
   const at = s.nodes[bh.at]; if (!at) return [];
   const Ni = affInv(W), A = affMul(Ni, worldAff(s, at, false)), [cx, cy] = affApply(A, bh.x, bh.y), r = bh.u * bh.R * affScale(A); if (!Number.isFinite(cx + cy + r) || r <= 0) return [];

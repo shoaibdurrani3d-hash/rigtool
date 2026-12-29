@@ -2,13 +2,13 @@
 // of a body as editable points, small pictures, the test views, sliders and models of a style. Everything goes over as plain data.
 import { emptyScene } from "../doc";
 import { geomBox } from "../geom";
-import { applyRigs, setRig, type Rig } from "../rig";
+import { applyRigs, setRig, type Rig, type Slot } from "../rig";
 import { shapesOf } from "../myChars";
 import { skinMode } from "../skin";
 import type { Paint, Scene } from "../types";
-import { drawPlain } from "./draw";
+import { drawBody, drawPlain } from "./draw";
 import { HANDS } from "./hands";
-import { carrier, editKey, ownLines, segs, type XY } from "./edit";
+import { applyOrder, carrier, editKey, ownLines, segs, type XY } from "./edit";
 import { GROUPS, OUTFITS, TAKES, dressIn, keepOutfits, mixOutfit, myOutfits, outfitOf, sameClothes, type Outfit, type Take } from "./outfits";
 import { addBody, paintOf, patOf } from "./scene";
 import { FOOT_KINDS, HAND_KINDS, modelOf, newSpec, randomSpec, slider0, slidersOf, STYLES, styleOf, type BodySpec, type StyleId } from "./styles";
@@ -35,7 +35,7 @@ export function picture(spec: BodySpec, view = 0, pose = 0): string {
       // (a free gradient: its middle colour, then every colour point as a soft oval)
       let over = ""; if (p.paint?.type === "freeform" && p.W) { const q = p.paint, W = p.W, b = geomBox({ type: "path", d: p.d }), R = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.42, n = q.points.length, mid = "#" + [1, 3, 5].map((c) => Math.round(q.points.reduce((s, z) => s + parseInt(z.color.slice(c, c + 2), 16), 0) / n).toString(16).padStart(2, "0")).join(""); fill = mid; defs += `<clipPath id="${k}f${i}"><path d="${esc(p.d)}"/></clipPath>`;
         q.points.forEach((z, j) => { defs += `<radialGradient id="${k}f${i}_${j}"><stop offset="0" stop-color="${esc(z.color)}"/><stop offset=".45" stop-color="${esc(z.color)}" stop-opacity=".75"/><stop offset="1" stop-color="${esc(z.color)}" stop-opacity="0"/></radialGradient>`; const x = W[0] * z.x + W[2] * z.y + W[4], y = W[1] * z.x + W[3] * z.y + W[5]; over += `<ellipse cx="${r2(x)}" cy="${r2(y)}" rx="${r2(R * (z.rx ?? 1))}" ry="${r2(R * (z.ry ?? 1))}" transform="rotate(${r2(z.rot ?? 0)} ${r2(x)} ${r2(y)})" fill="url(#${k}f${i}_${j})"/>`; }); over = `<g clip-path="url(#${k}f${i})">${over}</g>`; }
-      const blur = p.blur ? ` style="filter:blur(${r2(p.blur / 2)}px)"` : "", el = `<path d="${esc(p.d)}" fill="${esc(fill)}" stroke="${esc(p.stroke)}" stroke-width="${r2(p.w)}" stroke-linejoin="round" stroke-linecap="round"${p.op < 1 ? ` opacity="${r2(p.op)}"` : ""}${blur}/>`; return clip ? `<g${clip}>${el + over}</g>` : el + over; }).join("");
+      const blur = p.blur ? ` style="filter:blur(${r2(p.blur / 2)}px)"` : "", el = `<path d="${esc(p.d)}" fill="${esc(fill)}" stroke="${esc(p.stroke)}" stroke-width="${r2(p.w)}" stroke-linejoin="round" stroke-linecap="round"${p.op < 1 ? ` opacity="${r2(p.op)}"` : ""}${blur}/>`; const all = clip ? `<g${clip}>${el + over}</g>` : el + over; if (!p.hide) return all; defs += `<mask id="${k}h${i}" maskUnits="userSpaceOnUse" x="-400" y="-700" width="800" height="900"><rect x="-400" y="-700" width="800" height="900" fill="#fff"/><path d="${esc(p.hide)}" fill="#000"/></mask>`; return `<g mask="url(#${k}h${i})">${all}</g>`; }).join("");
     return (defs ? `<defs>${defs}</defs>` : "") + body;
   } finally { skinMode.mesh = was; }
 }
@@ -47,14 +47,14 @@ function points(d: string, hide?: (a: XY, b: XY) => boolean): { pts: Pt[]; close
   return { pts: Array.from({ length: L.closed ? n : n + 1 }, (_, i) => at(i)), closed: L.closed };
 }
 const SIDE: Record<string, string> = { arm_R: "Right arm", arm_L: "Left arm", hand_R: "Right hand", hand_L: "Left hand", leg_R: "Right leg", leg_L: "Left leg", foot_R: "Right foot", foot_L: "Left foot", torso: "Body", hips: "Hips", neck: "Neck", outer: "Jacket / coat", outer_low: "Coat tails" };
-export interface FrontPart { id: string; n: string; grp: string; t: "fill" | "ink"; closed: boolean; pts: Pt[]; a: string; w: number; ck: string; col: string; of?: string; in?: string }
-/** the front drawing without your changes: every shape with its line, back to front */
-export function front(spec: BodySpec): { parts: FrontPart[]; chin: number } {
-  const B = drawPlain(spec), out: FrontPart[] = [], hand = spec.hand | 0, kind = spec.hk ?? "natural";
-  for (const k of B.order[0]) { const p = B.parts.find((q) => q.key === k); if (!p) continue; const done = new Set<unknown>(), id = (q: string) => editKey(p.key, q, hand, kind); let last: string | undefined;
-    for (const q of p.prims) { const d = q.v[0]; if (!d || done.has(q)) continue; const nm = SIDE[p.key] ?? p.key, name = q.name.toLowerCase() === nm.split(" ").pop()!.toLowerCase() ? nm : `${nm}: ${q.name.toLowerCase()}`;
-      if (q.fill) { const L = ownLines(p, q); L.forEach((l) => done.add(l)); const E = new Set<string>(); L.forEach((l) => segs(l.v[0]!).forEach((z) => z.S.forEach((s) => { const K = (a: XY, b: XY) => `${Math.round(a[0] * 10)},${Math.round(a[1] * 10)}|${Math.round(b[0] * 10)},${Math.round(b[1] * 10)}`; E.add(K(s[0], s[3])); E.add(K(s[3], s[0])); })));
-        const P = points(d, (a, b) => !E.has(`${Math.round(a[0] * 10)},${Math.round(a[1] * 10)}|${Math.round(b[0] * 10)},${Math.round(b[1] * 10)}`)); last = id(q.key); out.push({ id: last, n: name, grp: nm, t: "fill", ...P, a: d, w: L[0]?.line ?? 0, ck: q.fill, col: paintOf(spec, q.fill), ...(q.mask ? { in: id(q.mask) } : {}) }); }
+export interface FrontPart { id: string; n: string; grp: string; t: "fill" | "ink"; closed: boolean; pts: Pt[]; a: string; w: number; ck: string; col: string; of?: string; in?: string; paint?: Paint }
+/** the drawing you change: the front without your changes, or another angle with what the front gave it; every shape with its line, back to front */
+export function front(spec: BodySpec, v: Slot = 0): { parts: FrontPart[]; chin: number } {
+  const B = v ? drawBody(spec, v) : applyOrder(drawPlain(spec), spec.ed), out: FrontPart[] = [], hand = spec.hand | 0, kind = spec.hk ?? "natural";
+  for (const k of B.order[v]) { const p = B.parts.find((q) => q.key === k); if (!p) continue; const done = new Set<unknown>(), id = (q: string) => editKey(p.key, q, hand, kind); let last: string | undefined;
+    for (const q of p.prims) { const d = q.v[v]; if (!d || done.has(q) || q.shade || !segs(d).length) continue; const nm = SIDE[p.key] ?? p.key, name = q.name.toLowerCase() === nm.split(" ").pop()!.toLowerCase() ? nm : `${nm}: ${q.name.toLowerCase()}`;
+      if (q.fill) { const L = ownLines(p, q, v); L.forEach((l) => done.add(l)); const E = new Set<string>(); L.forEach((l) => segs(l.v[v]!).forEach((z) => z.S.forEach((s) => { const K = (a: XY, b: XY) => `${Math.round(a[0] * 10)},${Math.round(a[1] * 10)}|${Math.round(b[0] * 10)},${Math.round(b[1] * 10)}`; E.add(K(s[0], s[3])); E.add(K(s[3], s[0])); })));
+        const P = points(d, (a, b) => !E.has(`${Math.round(a[0] * 10)},${Math.round(a[1] * 10)}|${Math.round(b[0] * 10)},${Math.round(b[1] * 10)}`)); last = id(q.key); out.push({ id: last, n: name, grp: nm, t: "fill", ...P, a: d, w: L[0]?.line ?? 0, ck: q.fill, col: paintOf(spec, q.fill), ...(q.paint && v ? { paint: q.paint } : {}), ...(q.mask ? { in: id(q.mask) } : {}) }); }
       else out.push({ id: id(q.key), n: name, grp: nm, t: "ink", ...points(d), a: d, w: q.line ?? 1, ck: q.ink ?? "ink", col: q.ink ? paintOf(spec, q.ink) : spec.col.ink, ...(q.mask ? { in: id(q.mask) } : {}), ...(last ? { of: last } : {}) }); } }
   return { parts: out, chin: B.chin };
 }

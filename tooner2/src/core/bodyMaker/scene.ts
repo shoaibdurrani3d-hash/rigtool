@@ -55,6 +55,8 @@ export function makeBody(spec: BodySpec, cid: Id): Made {
     nodes.push({ id: gid, kind: "group", name: p.name, parent: cid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: ch, ...(list.length ? { extra: { spr: { list, morph: false } } } : {}) } as SceneNode); kids.push(gid);
     rig.parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!), ...(p.cover ? { cover: "legs" as const } : /^(hips|neck|torso|outer)$/.test(p.key) ? { cover: "hem" as const } : {}) }); if (p.bend) skins[gid] = p.bend;
   }
+  const nodeOf = (k: string): Id => { const [pk, qk] = k.includes("/") ? k.split("/") : [(spec.ed?.add.find((u) => u.id === k)?.on ?? "").split("/")[0], k]; return `${idOf(pk)}_${qk.split("#")[0]}`; };
+  if (spec.ed?.blend?.length) rig.blend = spec.ed.blend.map((g) => ({ ...g, parts: g.parts.map(nodeOf), ...(g.m ? { m: Object.fromEntries(Object.entries(g.m).map(([k, v]) => [nodeOf(k), v])) } : {}) }));      // 🫧 what melts together (core/meltPass.ts)
   rig.order = Object.fromEntries(SLOTS.map((s) => [s, B.order[s].map(idOf)])) as Rig["order"];
   return { rig, nodes, kids: B.order[0].map(idOf), skins };
 }
@@ -82,7 +84,7 @@ export function applyBody(s: Scene, cid: Id, spec: BodySpec): Scene {
   // what is not the body's own (head, hair, props) keeps its place in the order: right in front of the part it was in front of
   const weave = (own: Id[], old: Id[]): Id[] => { const out = [...own]; old.forEach((q, i) => { if (!others.includes(q)) return; let k = -1; for (let j = i - 1; j >= 0 && k < 0; j--) k = out.indexOf(old[j]); out.splice(k + 1, 0, q); }); for (const q of others) if (!out.includes(q)) out.push(q); return out; };
   const order = Object.fromEntries(SLOTS.map((v) => [v, weave(M.rig.order![v]!, r0.order?.[v] ?? ch.children)])) as Rig["order"], keepBones = r0.bones.filter((b) => !M.rig.bones.some((q) => q.id === b.id) && r0.parts.some((p) => others.includes(p.node) && p.bone === b.id));
-  const rig: Rig = { ...r0, bones: [...M.rig.bones, ...keepBones], parts: [...M.rig.parts, ...r0.parts.filter((p) => others.includes(p.node))], order, olMerge: M.rig.olMerge };
+  const rig: Rig = { ...r0, bones: [...M.rig.bones, ...keepBones], parts: [...M.rig.parts, ...r0.parts.filter((p) => others.includes(p.node))], order, olMerge: M.rig.olMerge, blend: M.rig.blend ?? (r0.blend ? [] : undefined) };
   const keepSpr = (n: SceneNode): SceneNode => { const a = (n.extra as { spr?: { list: SpriteRef[] } } | undefined)?.spr, b = (s.nodes[n.id]?.extra as { spr?: { list: SpriteRef[] } } | undefined)?.spr; return a && b && b.list.length > a.list.length ? ({ ...n, extra: { ...n.extra, spr: { ...b, list: [...a.list, ...b.list.slice(a.list.length)] } } } as SceneNode) : n; }; for (const n of M.nodes) if (n.kind === "group") nodes[n.id] = keepSpr(n);      // sprites you added yourself stay in the list
   nodes[cid] = { ...ch, name: spec.name || ch.name, children: weave(M.kids, ch.children), extra: { ...(ch.extra as object), rig, body: spec, cmpSkin: spec.col.skin.toLowerCase() } } as SceneNode;
   return applyRigs(finish({ ...s, nodes }, cid, M.skins));
