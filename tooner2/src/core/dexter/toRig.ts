@@ -71,7 +71,7 @@ function prims(root: El, ctx: Ctx, self: string, M0: Aff = I): Prim[] {
   const paint = (v: string | undefined): Paint | null => {
     if (!v || v === "none") return null; const id = refId(v); if (!id) { const c = parseColor(v); return c ? { type: "solid", color: c } : null; }
     const g = ctx.el.get(id); if (!g) return null;
-    if (g.tag === "tnfree") { const points = (g.attrs.p ?? "").split(";").map((q) => q.split(" ")).filter((q) => q.length === 3).map(([x, y, c]) => ({ x: +x, y: +y, color: c })); return points.length ? { type: "freeform", points } : null; }
+    if (g.tag === "tnfree") { const points = (g.attrs.p ?? "").split(";").map((q) => q.split(" ")).filter((q) => q.length >= 3).map(([x, y, c, rx, ry, rot]) => ({ x: +x, y: +y, color: c, ...(rx && (+rx !== 1 || +ry !== 1) ? { rx: +rx, ry: +ry } : {}), ...(rot && +rot ? { rot: +rot } : {}) })); return points.length ? { type: "freeform", points } : null; }
     const stops = g.kids.filter((q) => q.tag === "stop").map((q) => ({ at: Math.max(0, Math.min(1, num(q.attrs.offset))), color: parseColor(q.attrs["stop-color"]) ?? "#000000" })); if (!stops.length) return null;
     return g.tag === "linearGradient" ? { type: "linear", x0: num(g.attrs.x1), y0: num(g.attrs.y1), x1: num(g.attrs.x2), y1: num(g.attrs.y2), stops } : { type: "radial", cx: num(g.attrs.cx), cy: num(g.attrs.cy), r: num(g.attrs.r, 1), stops };
   };

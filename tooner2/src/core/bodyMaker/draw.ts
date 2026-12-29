@@ -4,14 +4,16 @@
 // places from behind - and the limbs just follow the bones). So nothing is morphed between hand-made side drawings.
 // Limbs are drawn along their own bones (t = down the limb, a = across it, + = outer side), so they bend as one piece.
 import { SLOTS, type Slot } from "../rig";
+import type { Paint as Fill } from "../types";
+import { applyEdits } from "./edit";
 import { measure, type BodyCols, type BodySpec, type HandKind, type Meas } from "./styles";
 
 export type P = [number, number, number?];      // x, y, how round (1 = smooth .. 0 = a corner)
 export type XY = [number, number];
 export type Paint = keyof BodyCols | "collar" | "sole" | "dot";
 export type DrawV = Partial<Record<Slot, string | null>>;
-export interface Prim { key: string; name: string; v: DrawV; fill?: Paint; line?: number; ink?: Paint; tw: "curve" | "snap"; jm?: "arm" | "neck" }      // line = stroke width (no fill then)
-export interface Sprite0 { name: string; prims: { d: string; fill?: Paint; line?: number }[] }
+export interface Prim { key: string; name: string; v: DrawV; fill?: Paint; line?: number; ink?: Paint; tw: "curve" | "snap"; jm?: "arm" | "neck"; paint?: Fill; inkc?: string; mask?: string; edge?: { op: number; wid: number; blur: number; ang: number; color: string }; shade?: { op: number; blur: number; mode: "normal" | "multiply" | "screen" } }      // line = stroke width (no fill then)
+export interface Sprite0 { name: string; prims: { d: string; fill?: Paint; line?: number; paint?: Fill }[] }
 export interface Part0 { key: string; name: string; bone: string; prims: Prim[]; bend?: string[]; cover?: boolean; sheet?: Sprite0[] }
 export interface Body0 { m: Meas; parts: Part0[]; order: Record<Slot, string[]>; J: Record<string, Record<Slot, XY>>; chin: number }
 
@@ -55,8 +57,10 @@ function handPts(q0: HandQ, m: Meas, kind: HandKind): { out: P[]; folds: XY[][] 
   return { out, folds };
 }
 
-/** the whole body */
-export function drawBody(spec: BodySpec): Body0 {
+/** the whole body, with your own changes on it */
+export function drawBody(spec: BodySpec): Body0 { return applyEdits(drawPlain(spec), spec.ed, spec.hand | 0, spec.hk ?? "natural"); }
+/** the body as the sliders draw it */
+export function drawPlain(spec: BodySpec): Body0 {
   const m = measure(spec), plain = m.plain, ln = m.line, clothes = !plain, hem = m.footH * 0.2;
   const hipY = -(m.footH * 0.92 + m.leg * Math.cos((LEAN_L * Math.PI) / 180)), nY = hipY - m.torso, chin = nY - m.neckL, w0 = m.armW[0];
   const shX = Math.max(plain ? m.sh : w0 * 0.6, m.sh - (plain ? 0 : w0 * 0.72)), shY = nY + m.slope + (plain ? 0 : w0 * 0.92), hpX = plain ? m.hip : m.legX || Math.max(m.legW[0] * 0.5, m.hip - m.legW[0] + 0.4);
@@ -141,7 +145,7 @@ export function drawBody(spec: BodySpec): Body0 {
   const order = ["hips", "neck", "torso"], turnX = (s: Slot, x: number, y: number): number => { const f = WIDE[s], front = s === 45 ? 0.55 : s === 90 ? 1 : s === 135 ? 0.5 : 0, u = Math.max(0, 1 - Math.abs((y - (hipY - m.torso * 0.24)) / (m.torso * 0.34))), v = Math.max(0, 1 - Math.abs((y - (nY + m.torso * 0.34)) / (m.torso * 0.3))); return x * f + front * (x > 0 ? 1 : 0.25) * (m.belly * 0.75 * u * u * (3 - 2 * u) + chest * 0.12 * v * v * (3 - 2 * v)); };
   const seen = (pts: P[], closed = true, back?: (p: P) => P): DrawV => Object.fromEntries(SLOTS.map((s) => [s, curve(pts.map((p) => { const q = back && s >= 135 ? back(p) : p; return [turnX(s, q[0], q[1]), q[1], q[2] ?? 1] as P; }), closed)])) as DrawV;
   /** a detail on the front: it goes round toward the edge and is gone from the side on */
-  const frontOnly = (pts: P[], closed: boolean): DrawV => ({ 0: curve(pts, closed), 45: curve(pts.map((p) => [p[0] * 0.8 + chest * 0.42, p[1], p[2] ?? 1] as P), closed), 90: null, 135: null, 180: null });
+  const frontOnly = (pts: P[], closed: boolean, round = chest): DrawV => ({ 0: curve(pts, closed), 45: curve(pts.map((p) => [p[0] * 0.8 + round * 0.42, p[1], p[2] ?? 1] as P), closed), 90: null, 135: null, 180: null });
   if (plain) {
     const w = m.waist, t = part("torso", "torso", "chest", { bend: ["hips", "chest"] }), b = part("hips", "hips", "hips"), nk = part("neck", "neck", "neck");
     const bar = (y: number, h: number, r: number, s: Slot): string => { const q = h * Math.max(0.12, Math.abs(NEAR[s][0])); return curve([[-q, y - r], [q, y - r], [q + r, y], [q, y + r], [-q, y + r], [-q - r, y]] as P[]); };
@@ -176,7 +180,7 @@ export function drawBody(spec: BodySpec): Body0 {
       const cl = (x: 1 | -1): P[] => [[x * (nb + 0.6), nY - 3, 0.1], [x * (nb + 3.2), nY + 5, 0.1], [x * nb * 0.55, nY + 12.5, 0.1], [0, nY + dip + 0.5, 0.1]]; const Y = [0.3, 0.48, 0.66, 0.84].map((u) => L2(nY + dip, bot, u));
       if (ln) add(t, "placket", "Button line", frontOnly([[0, nY + dip], [0, bot - 1]], false), { line: ln * 0.55, ink: "ink" });
       Y.forEach((y, i) => add(t, "button_" + i, "Button", frontOnly([[2.6, y - 1.1], [3.7, y], [2.6, y + 1.1], [1.5, y]], true), { fill: "ink" }));
-      for (const x of [-1, 1] as const) { const n = x < 0 ? "l" : "r"; shape(t, "collar_" + n, "Collar", { ...frontOnly(x < 0 ? cl(x).reverse() : cl(x), true), 90: null }, "collar"); }
+      for (const x of [-1, 1] as const) { const n = x < 0 ? "l" : "r"; shape(t, "collar_" + n, "Collar", { ...frontOnly(x < 0 ? cl(x).reverse() : cl(x), true, L2(chest, nb, 0.75)), 90: null }, "collar"); }
       const bc: P[] = [[-nb - 0.8, nY - 3.4, 0.1], [nb + 0.8, nY - 3.4, 0.1], [nb + 2.2, nY + 3.4, 0.2], [-nb - 2.2, nY + 3.4, 0.2]]; shape(t, "collar_back", "Collar back", { ...Object.fromEntries(SLOTS.map((s) => [s, s < 90 ? null : curve(bc.map((p) => [turnX(s, p[0], p[1]), p[1], p[2]] as P))])) } as DrawV, "collar");
     }
     if (tuck) order.splice(0, 3, "neck", "torso", "hips");

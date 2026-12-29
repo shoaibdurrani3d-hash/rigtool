@@ -1,7 +1,8 @@
 // 🧍 Body Creator -> a rigged Tooner character with no head: the same bones, part names, sprite lists and layer order as every other
 // character, so the 2D Motion Key Editor, Sprite / Hand / Layer Editor, the library and 3D Motion work on it as they are. The spec stays on
 // the character (extra.body): changing the body later keeps its place, poses, keys, motions, its head and your own layer keys.
-import type { Id, Scene, SceneNode, ShapeNode, Stroke, Paint as Fill } from "../types";
+import type { ShadeSpec } from "../shading";
+import type { Geom, Id, Scene, SceneNode, ShapeNode, Stroke, Paint as Fill } from "../types";
 import { addNodes, uid } from "../doc";
 import { geomBox, affInv } from "../geom";
 import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
@@ -9,7 +10,7 @@ import { bendPreset } from "../bend";
 import { addToeBones } from "../toes";
 import type { JointMerge } from "../outlineMerge";
 import type { SpriteItem, SpriteRef } from "../sprites";
-import { drawBody, type Body0, type Paint } from "./draw";
+import { drawBody, type Body0, type Paint, type Prim } from "./draw";
 import type { BodySpec } from "./styles";
 
 const T0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, r2 = (n: number) => Math.round(n * 100) / 100;
@@ -25,6 +26,12 @@ function bonesFrom(B: Body0): Bone[] {
     for (const v of SLOTS) { const a = B.J[q[0]][v], t = B.J[q[1]][v], dx = t[0] - a[0], dy = t[1] - a[1]; rest[v] = { x: r2(a[0]), y: r2(a[1]), ang: b.role === "foot" ? 0 : (Math.atan2(dy, dx) * 180) / Math.PI, len: Math.max(0.5, Math.hypot(dx, dy)) }; }
     return { ...b, rest, curve: 1 as const }; });
 }
+/** the soft shade of a part (off until you switch 3D on in Look) */
+function shadeOf(s: BodySpec, g: Geom, c: string, part: string, e?: Prim["edge"]): { shade?: ShadeSpec } {
+  if (e) { const b = geomBox(g), size = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0)); return { shade: { on: true, type: "soft", amount: Math.max(0.1, Math.min(1, (e.wid + e.blur) / (0.55 * size))), opacity: e.op, color: e.color, hi: "#ffffff", tone: 0, light: "angle", angle: e.ang - 180, own: true } }; }
+  const k = s.ed?.look?.d3 ?? 0; if (k < 0.02) return {}; const b = geomBox(g), size = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0)); if (size < 5) return {};
+  return { shade: { on: true, type: "soft", amount: Math.max(0.15, Math.min(0.85, (/^(arm|leg)/.test(part) ? 9 : 13) / (0.55 * size))), opacity: Math.min(0.75, 0.6 * k), color: mixC(c, -0.55), hi: "#ffffff", tone: 0.15, light: "angle", angle: (/^(arm|leg)/.test(part) ? -165 : -145) + (s.ed?.look?.light ?? 0), own: true } };
+}
 interface Made { rig: Rig; nodes: SceneNode[]; kids: Id[]; skins: Record<Id, string[]> }
 /** the nodes of a body for character `cid` (ids are made from the part names, so a change keeps them) */
 // how a limb bends: a soft elbow / knee, the inside squashes to one clean crease (a sharper bend folds the outline over itself)
@@ -37,9 +44,9 @@ export function makeBody(spec: BodySpec, cid: Id): Made {
     if (jm === "neck") return [N("torso", "neck", "neck", m.neckW * 3)]; const S = /_([RL])$/.exec(part)?.[1]; return S ? [N("torso", part, "ua" + S, r)] : ["R", "L"].map((q) => N("arm_" + q, "torso", "ua" + q, r)); };
   for (const p of B.parts) {
     const gid = idOf(p.key), ch: Id[] = [];
-    for (const q of p.prims) { const id = `${gid}_${q.key}`, views = Object.fromEntries(SLOTS.map((s) => [s, q.v[s] ? { type: "path", d: q.v[s]! } : null])) as Views, g0 = views[0] ?? SLOTS.map((s) => views[s]).find((g) => !!g); if (!g0) continue; ch.push(id);
-      nodes.push({ id, kind: "shape", name: q.name, parent: gid, visible: !!views[0], locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: g0, fill: q.line ? null : solid(q.fill), stroke: stroke(q.line), extra: { views, turn: "smooth", tw: q.tw, ...(q.jm ? { jm: notes(p.key, q.jm) } : {}) } } as unknown as ShapeNode); }
-    const list: SpriteRef[] = (p.sheet ?? []).map((q) => { const items: SpriteItem[] = q.prims.map((z) => ({ d: z.d, fill: z.line ? null : solid(z.fill), stroke: stroke(z.line) })), bs = items.map((z) => geomBox({ type: "path", d: z.d })); return { own: { name: q.name, items, local: true, box: { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) } } }; });
+    for (const q of p.prims) { const id = `${gid}_${q.key}`, own = q.mask ? { mask: { id: `${gid}_${q.mask}`, mode: "alpha", invert: false } } : {}, views = Object.fromEntries(SLOTS.map((s) => [s, q.v[s] ? { type: "path", d: q.v[s]! } : null])) as Views, g0 = views[0] ?? SLOTS.map((s) => views[s]).find((g) => !!g); if (!g0) continue; ch.push(id);
+      nodes.push({ id, kind: "shape", name: q.name, parent: gid, visible: !!views[0], locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: g0, fill: q.line ? null : q.paint ?? solid(q.fill), stroke: q.inkc && q.line ? { ...stroke(q.line)!, color: q.inkc } : stroke(q.line), ...(q.shade ? { opacity: q.shade.op, blur: r2(q.shade.blur), ...(q.shade.mode === "normal" ? {} : { blend: q.shade.mode }) } : {}), extra: { views, turn: "smooth", tw: q.tw, ...own, ...(q.fill && !q.shade && !q.line && q.fill !== "ink" ? shadeOf(spec, g0 as Geom, q.paint?.type === "solid" ? q.paint.color : paintOf(spec, q.fill), p.key, q.edge) : {}), ...(q.jm ? { jm: notes(p.key, q.jm) } : {}) } } as unknown as ShapeNode); }
+    const list: SpriteRef[] = (p.sheet ?? []).map((q) => { const items: SpriteItem[] = q.prims.map((z) => ({ d: z.d, fill: z.line ? null : z.paint ?? solid(z.fill), stroke: stroke(z.line) })), bs = items.map((z) => geomBox({ type: "path", d: z.d })); return { own: { name: q.name, items, local: true, box: { x0: Math.min(...bs.map((b) => b.x0)), y0: Math.min(...bs.map((b) => b.y0)), x1: Math.max(...bs.map((b) => b.x1)), y1: Math.max(...bs.map((b) => b.y1)) } } }; });
     nodes.push({ id: gid, kind: "group", name: p.name, parent: cid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: ch, ...(list.length ? { extra: { spr: { list, morph: false } } } : {}) } as SceneNode); kids.push(gid);
     rig.parts.push({ node: gid, bone: p.bone, bind: affInv(M0.get(p.bone)!), ...(p.cover ? { cover: "legs" as const } : /^(hips|neck|torso)$/.test(p.key) ? { cover: "hem" as const } : {}) }); if (p.bend) skins[gid] = p.bend;
   }

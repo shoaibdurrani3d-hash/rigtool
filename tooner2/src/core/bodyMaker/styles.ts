@@ -2,6 +2,7 @@
 // you don't need to have head on it"; "choose the style first will open the panel with only its settings and sliders"): the styles.
 // A style = its own proportions + its own list of sliders. Every style ends in the same measures (Meas), so the same bones, sheets and
 // drawing code serve them all. Character units: the whole person with a head is 300 high, the ground is y = 0, up is minus.
+import type { Edits } from "./edit";
 export type StyleId = "stick" | "manga" | "shapes" | "comic" | "real";
 export type Top = "tee" | "long" | "shirt" | "tank";
 export type Bottom = "trousers" | "shorts" | "skirt";
@@ -13,7 +14,7 @@ export type HandKind = "natural" | "round" | "point" | "block" | "mitt";
 export type FootKind = "shoe" | "loaf" | "point" | "block" | "oval";
 export const HAND_KINDS: [HandKind, string][] = [["natural", "Natural"], ["round", "Round, 3 fingers"], ["point", "Pointed, 3 fingers"], ["block", "Square"], ["mitt", "Mitten"]];
 export const FOOT_KINDS: [FootKind, string][] = [["shoe", "Shoe"], ["loaf", "Round loaf"], ["point", "Pointed"], ["block", "Square"], ["oval", "Flat oval"]];
-export interface BodySpec { v: 1; style: StyleId; model?: string; hk?: HandKind; fk?: FootKind; sl: Record<string, number>; col: BodyCols; top: Top; bottom: Bottom; shoe: Shoe; tuck?: boolean; join?: boolean; hand: number; name?: string }
+export interface BodySpec { v: 1; style: StyleId; model?: string; hk?: HandKind; fk?: FootKind; sl: Record<string, number>; col: BodyCols; top: Top; bottom: Bottom; shoe: Shoe; tuck?: boolean; join?: boolean; hand: number; name?: string; ed?: Edits }
 
 /** the measures of a body (character units; w = half widths) */
 export interface Meas {

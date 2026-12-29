@@ -13,7 +13,7 @@ export type Paint =
   | { type: "solid"; color: string }
   | { type: "linear"; x0: number; y0: number; x1: number; y1: number; stops: Stop[] }
   | { type: "radial"; cx: number; cy: number; r: number; stops: Stop[] }
-  | { type: "freeform"; points: { x: number; y: number; color: string }[]; smooth?: number }      // colour points blended by distance (like Illustrator's freeform gradient)
+  | { type: "freeform"; points: { x: number; y: number; color: string; rx?: number; ry?: number; rot?: number }[]; smooth?: number }      // colour points blended by distance (like Illustrator's freeform gradient); rx / ry = how far a colour reaches sideways / up and down (1 = as before), rot = its turn in degrees
   | { type: "pattern"; kind: "dots" | "stripes" | "hatch" | "grid" | "checker"; color: string; bg: string | null; scale: number; angle: number; size: number }      // drawn as vectors: sharp at any zoom
   | { type: "texture"; tex: string; scale: number; angle: number; ox: number; oy: number; bg: string | null; tint: string; tintAmount: number };      // a tiled texture (scene.textures): an uploaded image or a custom vector pattern; scale = tile width
 // textures for "texture" fills (Stage 3): kept in the scene so a file stays self-contained. image = an uploaded picture (data URL, downscaled);

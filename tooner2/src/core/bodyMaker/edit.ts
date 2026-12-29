@@ -1,0 +1,87 @@
+// 🧍 Body Creator: your own changes on the FRONT drawing (points, curves, pen, FFD, colours, gradients, shades, new shapes made with the
+// builder's tools). A change is kept next to the outline it was made on, so it can be carried to another version of that outline: the other
+// four angles, and the front again after a slider moved. Every point finds its nearest place on the old outline and goes to the same place
+// on the new one, with the same step in / out from it.
+import type { Paint as Fill } from "../types";
+import { SLOTS, type Slot } from "../rig";
+import type { Body0, DrawV, Part0, Prim } from "./draw";
+
+export type XY = [number, number];
+type Seg = [XY, XY, XY, XY];
+/** a path of M / L / C / Z (absolute) as curves, one list per piece */
+export function segs(d: string): { S: Seg[]; closed: boolean }[] {
+  const out: { S: Seg[]; closed: boolean }[] = [], T = d.match(/[MLCZ]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? []; let i = 0, c = "", at: XY = [0, 0], start: XY = [0, 0], cur: { S: Seg[]; closed: boolean } | null = null; const n = () => +T[i++];
+  while (i < T.length) {
+    if (/[MLCZ]/.test(T[i])) c = T[i++];
+    if (c === "M") { at = start = [n(), n()]; out.push((cur = { S: [], closed: false })); c = "L"; }
+    else if (c === "L") { const q: XY = [n(), n()]; cur!.S.push([at, at, q, q]); at = q; }
+    else if (c === "C") { const a: XY = [n(), n()], b: XY = [n(), n()], q: XY = [n(), n()]; cur!.S.push([at, a, b, q]); at = q; }
+    else if (c === "Z") { if (cur) { cur.closed = true; if (Math.hypot(at[0] - start[0], at[1] - start[1]) > 0.02) cur.S.push([at, at, start, start]); } at = start; c = ""; }
+    else i++;
+  }
+  return out.filter((q) => q.S.length);
+}
+const r2 = (v: number) => Math.round(v * 100) / 100;
+export const pathOf = (L: { S: Seg[]; closed: boolean }[]): string => L.map(({ S, closed }) => `M${r2(S[0][0][0])} ${r2(S[0][0][1])}` + S.map((s) => `C${s.slice(1).flat().map(r2).join(" ")}`).join("") + (closed ? "Z" : "")).join("");
+const bz = (s: Seg, t: number): XY => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * s[0][0] + b * s[1][0] + c * s[2][0] + d * s[3][0], a * s[0][1] + b * s[1][1] + c * s[2][1] + d * s[3][1]]; };
+const tan = (s: Seg, t: number): XY => { const a = bz(s, Math.max(0, t - 0.01)), b = bz(s, Math.min(1, t + 0.01)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+const area = (L: Seg[]) => L.reduce((s, q) => s + q[0][0] * q[3][1] - q[3][0] * q[0][1], 0);
+export interface Carry { (p: XY): XY; from(p: XY, anchor: XY): XY }
+/** from one outline to another version of it (the same number of curves): p -> its place there. from(p, anchor) = moved as its anchor moves (a curve's handles) */
+export function carrier(a: string, b: string): Carry {
+  const A = segs(a).flatMap((q) => q.S), B = segs(b).flatMap((q) => q.S), id = ((p: XY) => p) as unknown as Carry; id.from = (p) => p; if (a === b || !A.length || A.length !== B.length) return id;
+  const N = 16, P = A.map((s) => Array.from({ length: N + 1 }, (_, k) => bz(s, k / N))), flip = area(A) * area(B) < 0 ? -1 : 1;
+  const place = (p: XY) => { let i = 0, k = 0, d = Infinity; P.forEach((L, x) => L.forEach((q, y) => { const z = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (z < d - 1e-9) { d = z; i = x; k = y; } })); let t = k / N, w = 0.5 / N; for (let r = 0; r < 14; r++) { for (const u of [t - w, t + w]) { if (u < 0 || u > 1) continue; const q = bz(A[i], u), z = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (z < d) { d = z; t = u; } } w *= 0.6; } return { i, t }; };
+  const go = (p: XY, at: { i: number; t: number }): XY => { const q = bz(A[at.i], at.t), z = bz(B[at.i], at.t), T = tan(A[at.i], at.t), U = tan(B[at.i], at.t), x = p[0] - q[0], y = p[1] - q[1], u = x * T[0] + y * T[1], v = (x * -T[1] + y * T[0]) * flip; return [z[0] + U[0] * u - U[1] * v, z[1] + U[1] * u + U[0] * v]; };
+  const f = ((p: XY) => go(p, place(p))) as Carry; f.from = (p, an) => go(p, place(an)); return f;
+}
+/** a whole path carried */
+export function carryPath(d: string, f: Carry): string { return pathOf(segs(d).map((q) => ({ closed: q.closed, S: q.S.map((s): Seg => [f(s[0]), f.from(s[1], s[0]), f.from(s[2], s[3]), f(s[3])]) }))); }
+
+/** a changed shape: a = the outline as the sliders drew it then, b = yours; ln = the part of it that shows a line; pts = the builder's own points (to open it again as you left it) */
+export interface PartEdit { a: string; b: string; ln?: string; w?: number; fill?: Fill; hid?: boolean; ink?: boolean; edge?: { op: number; wid: number; blur: number; ang: number; color: string }; keep?: unknown }      // edge = a side shade
+/** a shape or shade you drew: on = the shape it lies on (part/shape) */
+export interface Drawn { id: string; n: string; on: string; a: string; d: string; fill: Fill | null; ln?: { d: string; w: number; color: string }; shade?: { op: number; blur: number; mode: "normal" | "multiply" | "screen" }; inside?: boolean; hid?: boolean; keep?: unknown }
+export interface Shade0 { type: "soft"; amount: number; opacity: number; color: string; angle: number }
+export interface Edits { ed: Record<string, PartEdit>; add: Drawn[]; look?: { d3: number; light: number }; keep?: unknown }
+
+/** the hand you changed is one drawing of the sheet: its number and kind are in the key */
+export const editKey = (part: string, prim: string, hand: number, kind: string): string => (part.startsWith("hand_") ? `${part}/${prim}#${kind}${hand}` : `${part}/${prim}`);
+const LINE = /_line/;
+/** which lines are this shape's own outline (they run along its curves) */
+export function ownLines(p: Part0, q: Prim, s: Slot = 0): Prim[] {
+  if (!q.fill || !q.v[s]) return []; const K = (a: XY, b: XY) => `${Math.round(a[0] * 10)},${Math.round(a[1] * 10)}|${Math.round(b[0] * 10)},${Math.round(b[1] * 10)}`, E = new Set<string>(); for (const { S } of segs(q.v[s]!)) for (const z of S) { E.add(K(z[0], z[3])); E.add(K(z[3], z[0])); }
+  return p.prims.filter((l) => l.line && LINE.test(l.key) && l.key.startsWith(q.key) && l.v[s] && segs(l.v[s]!).every((z) => z.S.every((w) => E.has(K(w[0], w[3])))));
+}
+/** your changes put on a drawn body (every angle) */
+export function applyEdits(B: Body0, E: Edits | undefined, hand: number, kind: string): Body0 {
+  if (!E) return B; const front = new Map<string, DrawV>();      // the outlines before the changes: new shapes hang on those
+  for (const p of B.parts) {
+    for (const q of p.prims) front.set(`${p.key}/${q.key}`, q.v); const drop = new Set<Prim>();
+    for (const q of [...p.prims]) {
+      const k = editKey(p.key, q.key, hand, kind), e = E.ed[k];
+      if (p.sheet && p.key.startsWith("hand_") && q.key === "hand") p.sheet.forEach((c, i) => { const z = E.ed[editKey(p.key, "hand", i, kind)]; if (!z || !c.prims[0]) return; const f = carrier(z.a, c.prims[0].d), old = c.prims[0].d; c.prims[0] = { ...c.prims[0], d: carryPath(z.b, f), ...(z.fill ? { paint: z.fill } : {}) }; if (c.prims[1]?.line && z.ln) c.prims[1] = { ...c.prims[1], d: carryPath(z.ln, f) }; void old; });
+      if (!e) continue;
+      const ln = q.fill ? ownLines(p, q) : [], base = q.v; if (e.hid) { drop.add(q); ln.forEach((l) => drop.add(l)); continue; }
+      const each = (d: string): DrawV => Object.fromEntries(SLOTS.map((s) => [s, base[s] ? carryPath(d, carrier(e.a, base[s]!)) : null])) as DrawV;
+      const v = each(e.b), at = p.prims.indexOf(q), n: Prim = { ...q, v, ...(e.fill ? { paint: e.fill } : {}), ...(e.edge ? { edge: e.edge } : {}), ...(e.ink ? { line: undefined, fill: "ink" } : e.w !== undefined && q.line ? { line: e.w } : {}) }; p.prims[at] = n;
+      if (q.fill && (ln.length || e.ln)) { const L = ln[0]; ln.slice(1).forEach((l) => drop.add(l)); const w = e.w ?? L?.line ?? 0, z: Prim = { ...(L ?? { key: q.key + "_line", name: q.name + " line", ink: "ink", tw: q.tw }), v: each(e.ln ?? e.b), line: w || undefined, ink: "ink" } as Prim; if (!w || e.ln === "") { if (L) drop.add(L); } else if (L) p.prims[p.prims.indexOf(L)] = z; else p.prims.splice(at + 1, 0, z); }
+    }
+    if (drop.size) p.prims = p.prims.filter((q) => !drop.has(q));
+  }
+  for (const u of E.add) {
+    if (u.hid) continue; const [pk, qk] = u.on.split("/"), p = B.parts.find((q) => q.key === pk); if (!p) continue; const key = qk.split("#")[0], b0 = front.get(`${pk}/${key}`); if (!b0?.[0]) continue;
+    const limb = /_[RL]$/.test(pk), box = (d: string) => { const X = segs(d).flatMap((q) => q.S.flatMap((s) => [s[0][0], bz(s, 0.5)[0], s[3][0]])); return [Math.min(...X), Math.max(...X)]; };
+    /* a picture on the body goes round to the edge as he turns and is not there from behind; on a limb it stays where it is on the limb */
+    const each = (d0: string, w = false): DrawV => { const d = carryPath(d0, carrier(u.a, b0[0]!)), [l, r] = box(b0[0]!), c = (l + r) / 2, h = Math.max(1, (r - l) / 2); void w;
+      return Object.fromEntries(SLOTS.map((s) => { if (!b0[s]) return [s, null]; if (s === 0) return [s, d]; if (limb) return [s, s === 180 ? null : carryPath(d, carrier(b0[0]!, b0[s]!))]; if (s >= 135) return [s, null];
+        const [l2, r2_] = box(b0[s]!), c2 = (l2 + r2_) / 2, h2 = (r2_ - l2) / 2, a = s === 45 ? 0.46 : 1.36; let seen = 0; const g = (q: XY): XY => { const f = Math.asin(Math.max(-1, Math.min(1, (q[0] - c) / h))) + a; if (f < Math.PI / 2 - 0.02) seen++; return [c2 + h2 * Math.sin(Math.min(Math.PI / 2, f)), q[1]]; };
+        const o = pathOf(segs(d).map((q) => ({ closed: q.closed, S: q.S.map((z) => z.map(g) as Seg) }))); return [s, seen > 1 ? o : null]; })) as DrawV; };
+    const last = p.prims.reduce((i, q, k) => (q.key === key || q.key.startsWith(key + "_line") ? k : i), p.prims.length - 1), mask = u.inside || u.shade ? key : undefined, N: Prim[] = [];
+    N.push({ key: u.id, name: u.n, v: each(u.d), fill: "trim", paint: u.fill ?? { type: "solid", color: "#888888" }, tw: "curve", ...(mask ? { mask } : {}), ...(u.shade ? { shade: u.shade } : {}) });
+    if (u.ln) N.push({ key: u.id + "_line", name: u.n + " line", v: each(u.ln.d), line: u.ln.w, ink: "ink", inkc: u.ln.color, tw: "curve", ...(mask ? { mask } : {}) });
+    // a shade lies under the line of the shape it is on, a drawing on top of it
+    const under = p.prims.findIndex((q) => q.key === key); p.prims.splice(u.shade && under >= 0 ? under + 1 : last + 1, 0, ...N);
+  }
+  return B;
+}

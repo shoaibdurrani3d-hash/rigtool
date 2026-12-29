@@ -165,12 +165,12 @@ const FF = new WeakMap<object, { cv: OffscreenCanvas; box: Box }>();
 function freeformCanvas(p: Extract<Paint, { type: "freeform" }>, box: Box) {
   const hit = FF.get(p);
   if (hit && hit.box.x0 === box.x0 && hit.box.y0 === box.y0 && hit.box.x1 === box.x1 && hit.box.y1 === box.y1) return hit.cv;
-  const N = 64, cv = new OffscreenCanvas(N, N), ctx = cv.getContext("2d")!, img = ctx.createImageData(N, N), pts = p.points.map((q) => ({ x: q.x, y: q.y, c: hexRgb(q.color) }));
+  const N = 64, cv = new OffscreenCanvas(N, N), ctx = cv.getContext("2d")!, img = ctx.createImageData(N, N), pts = p.points.map((q) => ({ x: q.x, y: q.y, c: hexRgb(q.color), kx: 1 / Math.max(0.05, q.rx ?? 1), ky: 1 / Math.max(0.05, q.ry ?? 1), cs: Math.cos(((q.rot ?? 0) * Math.PI) / 180), sn: Math.sin(((q.rot ?? 0) * Math.PI) / 180) }));
   const w = box.x1 - box.x0 || 1, h = box.y1 - box.y0 || 1, pw = 2 * (1 + (p.smooth ?? 0.5)), eps = (w + h) * 1e-4;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = box.x0 + ((i + 0.5) / N) * w, y = box.y0 + ((j + 0.5) / N) * h;
     let r = 0, g = 0, b = 0, ws = 0;
-    for (const q of pts) { const d = Math.hypot(x - q.x, y - q.y) + eps, wt = 1 / Math.pow(d, pw); r += q.c[0] * wt; g += q.c[1] * wt; b += q.c[2] * wt; ws += wt; }
+    for (const q of pts) { const dx = x - q.x, dy = y - q.y, d = Math.hypot((dx * q.cs + dy * q.sn) * q.kx, (dy * q.cs - dx * q.sn) * q.ky) + eps, wt = 1 / Math.pow(d, pw); r += q.c[0] * wt; g += q.c[1] * wt; b += q.c[2] * wt; ws += wt; }
     const o = (j * N + i) * 4; img.data[o] = r / ws; img.data[o + 1] = g / ws; img.data[o + 2] = b / ws; img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
