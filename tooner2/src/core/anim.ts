@@ -482,6 +482,7 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
     if (!bases.has(c.char)) bases.set(c.char, clipBase(after, c.char, f)); const base = bases.get(c.char);
     for (const p of Object.keys(c.keys)) { const k = c.char + "\u0000" + p; if (routed.has(k)) continue; routed.add(k); if (a === b) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof va !== "number" || typeof vb !== "number" || Math.abs(va - vb) < 1e-9 || base?.[p] === undefined) continue;
+      if (p.startsWith("rig.p.")) { out = setKey(out, c.char, p, f, vb, true); continue; }      // another drawing (a hand): the drawing itself is the key - from this frame on it rules over the clip's
       { const nv = Math.round((vb - base[p]) * 1e4) / 1e4; if (rigAuto.on && f > 0 && !out.anim?.tracks[c.char]?.[FIX + p]?.length) out = setKey(out, c.char, FIX + p, Math.min(f, Math.max(0, c.at)), 0, true); out = setKey(out, c.char, FIX + p, f, nv, rigAuto.on); } } }
   const A0 = before.anim;
   // Phase 0.5 Animate: the first key of a value made after frame 0 also keys the value it had at frame 0 (it changes FROM there, Cartoon Animator style)

@@ -185,8 +185,24 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
             // the handle is at the hand's / foot's TIP, the arm / leg reaches with the wrist / ankle: the wrist is aimed so that the TIP stays under
             // the pointer (the hand turns with the forearm, so a few passes: aim, see where the tip went, aim again)
             const lo = r.bones.find((q) => q.id === c[1])!, free = { ...r, pins: undefined }, ends = (q: Rig) => { const M = poseBones(q, a); return [boneTip(M.get(c[1])!, restAt(lo, a).len), boneTip(M.get(bid)!, restAt(b, a).len)]; };
-            const [w0, t0] = ends(withPins(r, a)), gx = d.at[0] - t0[0], gy = d.at[1] - t0[1]; let hx = t0[0] - w0[0], hy = t0[1] - w0[1], tx = x - gx - hx, ty = y - gy - hy, q: Rig = free;
-            for (let i = 0; i < 6; i++) { tx = x - gx - hx; ty = y - gy - hy; q = solveIK2(free, c[0], c[1], tx, ty, a); const [w, t] = ends(q); if (Math.hypot(t[0] - w[0] - hx, t[1] - w[1] - hy) < 0.05) break; hx = t[0] - w[0]; hy = t[1] - w[1]; }
+            const [w0, t0] = ends(withPins(r, a)), wx = x - d.at[0] + t0[0], wy = y - d.at[1] + t0[1];      // where the tip belongs
+            let gx = 0, gy = 0, tx = wx - t0[0] + w0[0], ty = wy - t0[1] + w0[1], q: Rig = free, best = Infinity, bx = tx, by = ty, k = 1;
+            for (let i = 0; i < 28; i++) {      // aim the wrist, see how far off the tip is, aim again; a try that lands worse (an elbow folded tight) goes back to the best one with half the step
+              const q1 = solveIK2(free, c[0], c[1], tx, ty, a), [, t] = ends(q1), ex = wx - t[0], ey = wy - t[1], e = Math.hypot(ex, ey);
+              if (e < best) { best = e; q = q1; bx = tx; by = ty; gx = ex; gy = ey; } else { k *= 0.5; if (k < 0.02) break; }
+              if (best < 0.05) break; tx = bx + gx * k; ty = by + gy * k;
+            }
+            if (best > 0.5) {      // still off (the arm folded tight, the hand short of its shoulder): turn the two bones themselves until the tip is there
+              const err = (z: Rig) => { const [, t] = ends(z); return [wx - t[0], wy - t[1]] as [number, number]; }, turned = (z: Rig, u: number, f: number) => clampRig(turnBone(turnBone(z, c[0], u, a), c[1], f, a));
+              for (const z0 of [q, free]) { let z = z0, e = err(z), len = Math.hypot(...e), k2 = 1;
+                for (let i = 0; i < 24 && len > 0.05 && k2 > 0.02; i++) {
+                  const eu = err(turned(z, 0.5, 0)), ef = err(turned(z, 0, 0.5)), A = (e[0] - eu[0]) * 2, B = (e[0] - ef[0]) * 2, C = (e[1] - eu[1]) * 2, D = (e[1] - ef[1]) * 2, lam = 0.02 * (A * A + B * B + C * C + D * D), m00 = A * A + C * C + lam, m01 = A * B + C * D, m11 = B * B + D * D + lam, g0 = A * e[0] + C * e[1], g1 = B * e[0] + D * e[1], det = m00 * m11 - m01 * m01 || 1e-9;
+                  const lim = (v: number) => Math.max(-25, Math.min(25, v * k2)), z1 = turned(z, lim((m11 * g0 - m01 * g1) / det), lim((m00 * g1 - m01 * g0) / det)), e1 = err(z1), l1 = Math.hypot(...e1);
+                  if (l1 < len) { z = z1; e = e1; len = l1; k2 = Math.min(1, k2 * 1.5); } else k2 *= 0.4;
+                }
+                if (len < best - 0.5) { best = len; q = z; const [w] = ends(z); bx = w[0]; by = w[1]; }
+              } }
+            tx = bx; ty = by;
             const pins = r.pins?.[bid] ? { ...r.pins, [bid]: { ...pinFrom(r, bid, tx, ty, a), ...(r.pins[bid].r !== undefined ? { r: r.pins[bid].r } : {}) } } : r.pins; return { ...q, pins }; } }
           const m = poseBones(withPins(r, a), a).get(b.id)!, want = (Math.atan2(y - m[5], x - m[4]) * 180) / Math.PI, now = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
           return clampRig(turnBone(r, b.id, (((want - now) % 360) + 540) % 360 - 180, a));      // as seen: split into side turn / forward swing
