@@ -1,6 +1,7 @@
 // K2a: the Character Editor's Create step draws on the REAL canvas (the same Viewport and tools), moved into the editor window while
 // it is open (App shows no second one). This small module is shared by App, Viewport and the editor: is it on, which draft, which
 // part new strokes go into; the display (only the draft, its live mirror, no environment) and the symmetry axis on the overlay.
+import { rigOf } from "../core/rig";
 import { create } from "zustand";
 import { draftOf, withMirror } from "../core/charDraft";
 import type { Id, Scene, ShapeNode } from "../core/types";
@@ -23,7 +24,9 @@ export function createOverlay(x: CanvasRenderingContext2D, px: number, sc: Scene
 }
 // Delete / Cut while drawing: the draft and its part layers (Head, Body...) stay - only what was drawn inside them goes
 export function deletable(sc: Scene, ids: Id[]): Id[] {
-  const st = useCreate.getState(), top = st.on ? st.draft : st.views ? st.char : null; if (!top) return ids;
+  const st = useCreate.getState(), top = st.on ? st.draft : st.views ? st.char : null;
+  // the parts of a body of the Body Creator (and its head) are not deleted by a key press: without one of them the character is broken
+  if (!top) return ids.filter((id) => { const p = sc.nodes[id]?.parent, r = p && (sc.nodes[p]?.extra as { body?: unknown } | undefined)?.body ? rigOf(sc.nodes[p]) : null; return !r || !r.parts.some((q) => q.node === id); });
   return ids.filter((id) => id !== top && !(sc.nodes[id]?.kind === "group" && sc.nodes[id]?.parent === top));
 }
 // clicks / box selection while Create is on: only the drawing (everything else is hidden there)

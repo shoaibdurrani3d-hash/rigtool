@@ -1,6 +1,5 @@
-// Face Creator window (Character › Face › 🙂 Face Creator): full screen over the app; the face is made with sliders (Human or Creature
-// mode), bent per part with FFD, then ✔ Apply puts it on the character as named head layers (360-ready), or ➕ New character makes a
-// stick person with it. The face's sliders stay on the head, so opening it on that character again edits the same face.
+// 🙂 Face Creator window: the editor (ui/faceMaker.tsx) and, one click away, the 360 Turn of the face being made. ✔ puts the face on the
+// character as named head layers; opened on that character again it edits the same face.
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import type { Id } from "../core/types";
@@ -8,11 +7,10 @@ import { useApp } from "./store";
 import { rigOf } from "../core/rig";
 import { addFaceCreatorChar, addFaceObject, attachFace, faceParamsFor, fcFaceIn, fcHeadOf, targetOf, type FaceWhat } from "../core/faceCreator/toScene";
 import { hasPutFace, putFace } from "../core/composer";
-import type { FaceParams } from "../core/faceCreator";
+import { HUMAN_STARTS, type FaceParams } from "../core/faceCreator";
 import type { FcTurn } from "../core/faceCreator/turn";
 import { setKey } from "../core/anim";
-import { FC_CSS, FC_HTML, mountFaceCreator } from "./faceCreatorUI";
-import { TURN_CSS } from "./faceTurnUI";
+import { FC_CSS, mountTurn, TURN_CSS } from "./faceTurnUI";
 import { openGuide } from "./guideView";
 import { FaceMaker } from "./faceMaker";
 
@@ -55,17 +53,20 @@ function EditWin() {
   if (give) return <FaceMaker P={give.P} label={give.label} onApply={(P) => { closeFaceCreator(); give.done(P); }} onClose={closeFaceCreator} />;
   return <FaceMaker P={face ?? J!.P0} name={J!.tg.name} label={J!.label} what={what} onWhat={setWhat} onApply={(P) => J!.apply(P, what)} onNew={J!.newChar} onTurn={(P) => useFaceCreator.setState({ view: "turn", face: P })} onClose={closeFaceCreator} />;
 }
-let styled = false;
-/** 🔄 360 Turn of the face: its own page */
+const TURN_HEAD = `<div id="fc-top"><h1>🔄 360 Turn <small>of this face</small></h1><button data-tw="undo" title="Undo (Ctrl+Z)">↶</button><button data-tw="redo" title="Redo (Ctrl+Y)">↷</button><span style="flex:1"></span><button data-tw="edit" title="Back to the face: draw, sliders">🙂 Edit face</button><button class="on" data-tw="put" title="The face with its turn onto the character"></button><button data-tw="close" title="Close (Esc)">✕</button></div><div id="fc-main" style="display:none"></div>`;
+/** 🔄 360 Turn of a face that is being made: its own page (the same window as Create › 🔄 Head 360, working on the face's settings) */
 function TurnWin() {
   const { charId, face } = useFaceCreator(), box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!box.current) return;
-    // its own sealed style space (Shadow DOM): the app's panel styles (.row, .sw, .seg, buttons...) cannot reach the window's controls
-    if (!styled) { const st = document.createElement("style"); st.dataset.fcx = "1"; st.textContent = "[data-fc-window]{position:fixed;inset:0;z-index:950}body:has([data-fc-window]) .guide-bg{z-index:1000}"; document.head.appendChild(st); styled = true; }
-    const sh = box.current.shadowRoot ?? box.current.attachShadow({ mode: "open" }), J = jobs(charId);
-    sh.innerHTML = `<style>${FC_CSS}${TURN_CSS}</style><div class="fcx">${FC_HTML}</div>`;
-    return mountFaceCreator(sh.querySelector(".fcx") as HTMLElement, { P: face ?? J.P0, what: J.what0, onApply: J.apply, applyLabel: J.label, onNew: J.newChar, onClose: closeFaceCreator, guide: () => openGuide("ch-facecreator"), view: "turn", onEdit: (P: FaceParams) => useFaceCreator.setState({ view: "edit", face: P }) });
+    const host = box.current; if (!host) return; const sh = host.shadowRoot ?? host.attachShadow({ mode: "open" }), J = jobs(charId);      // its own sealed style space: the app's panel styles cannot reach it
+    sh.innerHTML = `<style>${FC_CSS}${TURN_CSS}</style><div class="fcx">${TURN_HEAD}</div>`; const root = sh.querySelector(".fcx") as HTMLElement;
+    let P: FaceParams = structuredClone(face ?? J.P0 ?? HUMAN_STARTS[0].p); const back: string[] = [], fwd: string[] = [], ui = mountTurn(root, { get: () => P, set: (q: FaceParams) => { P = q; }, push: () => { back.push(JSON.stringify(P)); fwd.length = 0; }, guide: () => openGuide("ch-turn360") });
+    const step = (from: string[], to: string[]) => { const q = from.pop(); if (q) { to.push(JSON.stringify(P)); P = JSON.parse(q); ui.redraw(); } };
+    const act: Record<string, () => void> = { undo: () => step(back, fwd), redo: () => step(fwd, back), edit: () => useFaceCreator.setState({ view: "edit", face: P }), put: () => J.apply(P, J.what0), close: closeFaceCreator };
+    root.querySelectorAll<HTMLElement>("[data-tw]").forEach((b) => { b.onclick = () => act[b.dataset.tw!](); }); root.querySelector("[data-tw=put]")!.textContent = J.label; ui.show(true);
+    const keys = (e: KeyboardEvent) => { const t = (e.composedPath()[0] ?? e.target) as HTMLElement, typing = t?.tagName === "INPUT" && !/^(range|checkbox)$/.test((t as HTMLInputElement).type); if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); act[e.key.toLowerCase() === "y" || e.shiftKey ? "redo" : "undo"](); return; } if (ui.key(e, typing)) { e.stopImmediatePropagation(); return; } if (e.key === "Escape") { e.stopImmediatePropagation(); closeFaceCreator(); return; } if (!typing) e.stopImmediatePropagation(); };
+    window.addEventListener("keydown", keys, true); const ro = new ResizeObserver(() => ui.redraw()); ro.observe(root); (window as unknown as { __fcTurn?: unknown }).__fcTurn = () => ui.api;
+    return () => { window.removeEventListener("keydown", keys, true); ro.disconnect(); ui.show(false); sh.innerHTML = ""; };
   }, [charId, face]);
-  return <div ref={box} data-fc-window="1" />;
+  return <div ref={box} data-fc-window="1" style={{ position: "fixed", inset: 0, zIndex: 950 }} />;
 }

@@ -20,10 +20,10 @@ const HANDS_OF: Record<string, { R: G; L: G }> = {
 };
 /** the sprite keys of a motion on this character (its own drawings by their names; a hand without that drawing stays as it is) */
 export function motionHands(s: Scene, char: Id, motion: string, from: number, to: number, loops: number, flip: boolean): Scene {
-  const H = HANDS_OF[motion], r = rigOf(s.nodes[char]); if (!H || !r) return s; const bm = boneMap(r);
+  const H = HANDS_OF[motion] ?? both("Relaxed"), r = rigOf(s.nodes[char]); if (!r) return s; const bm = boneMap(r);
   for (const side of ["R", "L"] as const) {
-    const bone = side === "R" ? bm.haR : bm.haL, part = bone ? r.parts.find((q) => q.bone === bone)?.node : undefined, list = part ? spriteSetOf(s.nodes[part])?.list ?? [] : []; if (!part || !list.length || r.bh?.[part] || (r.sprite?.[part] && !(s.anim?.mclips ?? []).some((c) => c.char === char && c.keys["rig.p." + part]))) continue;      // (a hand you gave it stays)
-    const g = H[flip ? (side === "R" ? "L" : "R") : side], steps: [number, string][] = typeof g === "string" ? [[0, g]] : g, idx = (n: string) => list.findIndex((q) => spriteOf(q)?.name === n) + 1; if (steps.some(([, n]) => !idx(n))) continue;
+    const bone = side === "R" ? bm.haR : bm.haL, part = bone ? r.parts.find((q) => q.bone === bone)?.node : undefined, list = part ? spriteSetOf(s.nodes[part])?.list ?? [] : []; if (!part || !list.length || r.bh?.[part] || r.sprite?.[part]) continue;      // (a hand you gave it stays)
+    const g = H[flip ? (side === "R" ? "L" : "R") : side], steps: [number, string][] = typeof g === "string" ? [[0, g]] : g, idx = (n: string) => (n === "Relaxed" ? 0 : list.findIndex((q) => spriteOf(q)?.name === n) + 1); if (steps.some(([, n]) => n !== "Relaxed" && !idx(n))) continue;      // Relaxed = its own drawing, one for every angle
     const n = typeof g === "string" ? 1 : loops, len = (to - from) / Math.max(1, n); for (let k = 0; k < n; k++) for (const [t, name] of steps) s = setKey(s, char, "rig.p." + part, Math.round(from + len * (k + t)), idx(name));
     if (steps.some(([, q]) => q === "Thumb up")) s = thumbUp(s, char, part, bone!, Math.round(from + len * 0.3), Math.round(from + len * 0.62));
   }

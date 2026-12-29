@@ -3,6 +3,7 @@
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
+import { partLabel } from "./partPanel";
 import { EM_BY } from "../core/particles";
 import { SFX_BY } from "../core/shaderFx";
 import { GuideButton } from "./guideView";
@@ -132,7 +133,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
     if (ks.includes("rig.v.") || isSel) out.push({ id: "rig.v." + b.id, label: b.name + " · own view turn", kind: "num" });
   }
   for (const k of Object.keys(tr)) if (k.startsWith("rig.s.") && tr[k].length) out.push({ id: k, label: (s.nodes[k.slice(6)]?.name ?? "Part") + " · shape", kind: "num", step: 0.05 });
-  for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length) out.push({ id: k, label: "🖐 Sprites · " + (s.nodes[k.slice(6)]?.name ?? "Part"), kind: "num", step: 1 });      // 3D-7: keys show the drawing's name
+  for (const k of Object.keys(tr)) if (k.startsWith("rig.p.") && tr[k].length && s.nodes[k.slice(6)]) out.push({ id: k, label: "🧩 " + partLabel(s, n.id, k.slice(6)) + " · drawing", kind: "num", step: 1 });      // 3D-7: keys show the drawing's name
   { const TL: Record<string, string> = { x: "move X", y: "move Y", r: "turn", w: "width", h: "length" }, bn = (id: string) => r.bones.find((b) => b.id === id)?.name ?? id; let g = true; const add = (id: string, label: string, step: number) => { out.push({ id, label, kind: "num", step, group: g ? "Parts" : undefined }); g = false; };      // 🧩 a part moved / turned / sized (core/partOps.ts)
     for (const k of Object.keys(tr)) { if (!tr[k].length) continue; const i = k.lastIndexOf("."); if (k.startsWith("rig.t.")) add(k, `🧩 ${s.nodes[k.slice(6, i)]?.name ?? "Part"} · ${TL[k.slice(i + 1)]}`, /[wh]$/.test(k) ? 0.05 : 1); else if (k.startsWith("rig.bs.")) add(k, bn(k.slice(7)) + " · size", 0.05); else if (k.startsWith("rig.ls.")) add(k, bn(k.slice(7)) + " · length", 0.05); else if (/^rig\.m[xy]\./.test(k)) add(k, `${bn(k.slice(7))} · move ${k[5].toUpperCase()}`, 1); } }
   if (tr["rig.lay"]?.length) out.push({ id: "rig.lay", label: "⧉ Layer keys", kind: "laykeys" });      // 3D-8

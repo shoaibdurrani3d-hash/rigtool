@@ -9,6 +9,63 @@
 import { averageTurnPoint, defaultTurn, layersAt, mirrorTurnPoint, pointAngles, pointName, quickTurn, resetPoint, setPointDv, setPointOrder, setPointXf, turnHead, turnOf, turnSVG } from "../core/faceCreator/turn";
 import { dvGrid, dvLen, gridOf, gridValue, latticeAt, padPoints, padRange, pkey, restHandles } from "../core/head360";
 
+/** the look both turn windows share */
+export const FC_CSS = `.fcx{--bg:#15161a;--pan:#1d1f25;--pan2:#24272f;--line:#30343d;--tx:#e6e7ea;--mut:#9095a0;--acc:#3b82f6;--acc2:#2563eb;--ok:#36c08a;--warn:#e5484d}
+.fcx *{box-sizing:border-box}
+.fcx{background:var(--bg);color:var(--tx);font:13px/1.35 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;overflow:hidden}
+.fcx button{font:inherit;color:inherit;background:var(--pan2);border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer}
+.fcx button:hover{border-color:#4a5060}
+.fcx button.on{background:var(--acc2);border-color:var(--acc)}
+.fcx #fc-top{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--pan);border-bottom:1px solid var(--line)}
+.fcx #fc-top h1{font-size:14px;margin:0 10px 0 2px;font-weight:600}
+.fcx #fc-top h1 small{color:var(--mut);font-weight:400;margin-left:6px}
+.fcx #fc-top .sp{flex:1}
+.fcx #fc-top .tab{border-radius:6px 6px 0 0;border-bottom:none;background:transparent;color:var(--mut)}
+.fcx #fc-top .tab.on{background:var(--pan2);color:var(--tx);border-color:var(--line)}
+.fcx #fc-top .tab.off{opacity:.45;cursor:default}
+.fcx #fc-main{flex:1;display:flex;min-height:0}
+.fcx .st{padding:3px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:94px;background:#d9d3c8;color:#222;border:2px solid transparent}
+.fcx .st.on{border-color:var(--acc)}
+.fcx .st span{font-size:11px}
+.fcx .st svg{display:block}
+.fcx .card{background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:6px 10px 8px;margin-bottom:8px}
+.fcx .card .ch{display:flex;align-items:center;gap:6px;font-weight:600;padding:2px 0 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.fcx .card .ch span{flex:1}
+.fcx .card .ch small{color:var(--mut);font-weight:400}
+.fcx .card .ch .gd,.fcx .card .ch .mini{padding:1px 6px}
+.fcx .glob{border-color:#3b4a66;background:#222a38}
+.fcx .row{padding:5px 0 3px}
+.fcx .row .lab{display:flex;justify-content:space-between;align-items:center}
+.fcx .row .val{font-weight:500;color:var(--mut);font-variant-numeric:tabular-nums}
+.fcx .row.mod .val{color:#8fb7ff}
+.fcx input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--acc) var(--p),#3a3f4b var(--p));outline:none;position:relative}
+.fcx input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--acc2);cursor:pointer}
+.fcx input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--acc2)}
+.fcx .ends{display:flex;justify-content:space-between;font-size:10.5px;color:#737a87;margin-top:-1px}
+.fcx .seg{display:flex;gap:3px;margin-top:4px;flex-wrap:wrap}
+.fcx .seg button{flex:1;padding:4px 4px;font-size:12px}
+.fcx .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:4px}
+.fcx .grid button{padding:4px 2px;font-size:12px}
+.fcx .sw{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.fcx .sw button{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid #0006}
+.fcx .sw button.on{outline:2px solid #fff;outline-offset:1px}
+.fcx input[type=color]{width:30px;height:20px;border:none;background:none;padding:0}
+.fcx .seg.small{margin:2px 0 4px}
+.fcx .seg.small button{padding:3px 4px;font-size:11.5px}
+.fcx .sw .auto{width:auto;height:22px;border-radius:11px;padding:0 7px;font-size:11px;background:#30343d}
+.fcx .pad{width:100%;height:110px;border-radius:6px;cursor:crosshair;margin:4px 0;touch-action:none;background:#f2e6da}
+.fcx .empty{color:var(--mut)}
+.fcx .ft{font-weight:600;font-size:15px;margin-bottom:8px}
+.fcx .fv{background:#d9d3c8;padding:2px;border:2px solid transparent}
+.fcx .fv.on{border-color:var(--acc)}
+.fcx .fv svg{width:100%;height:auto;display:block}
+.fcx .vr{display:flex;align-items:center;gap:4px}
+.fcx .num{width:58px;background:transparent;border:1px solid transparent;border-radius:4px;color:var(--mut);font:inherit;font-weight:500;text-align:right;padding:0 2px}
+.fcx .num:hover,.fcx .num:focus{border-color:var(--line);background:#111318;outline:none;color:var(--tx)}
+.fcx .row.mod .num{color:#8fb7ff}
+.fcx{position:fixed;inset:0;z-index:950;height:100vh;width:100vw}
+.fcx .seg button,.fcx .grid button{min-width:0;white-space:normal;line-height:1.15}
+.fcx input[type=color]{cursor:pointer}`;
 export const TURN_CSS = `
 .fcx #fc-turn{flex:1;display:flex;min-height:0}
 .fcx .tl{width:300px;background:var(--pan);border-right:1px solid var(--line);padding:8px;overflow:auto}

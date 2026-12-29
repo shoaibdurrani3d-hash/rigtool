@@ -17,8 +17,7 @@ import { fixOnRig, headAt, readyTurn, regrid, setFix, setPitch, withWas, type He
 import { bodyOf } from "../core/bodyMaker/scene";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { Renderer } from "../render/renderer";
-import { FC_CSS } from "./faceCreatorUI";
-import { mountTurn, TURN_CSS } from "./faceTurnUI";
+import { FC_CSS, mountTurn, TURN_CSS } from "./faceTurnUI";
 import { openGuide } from "./guideView";
 import { hitTest } from "./hit";
 import { useApp } from "./store";

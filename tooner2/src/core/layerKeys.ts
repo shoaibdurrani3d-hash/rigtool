@@ -45,7 +45,7 @@ export const layerMove = (s: Scene, char: Id, part: Id, op: LayOp, f: number, wh
 // which parts a key holds and what it does, in words (the list and the timeline pills)
 export function describeLay(s: Scene, v: string): string {
   const L = parseLay(v); if (!L.length) return "Release (auto)";
-  const nm = (id: Id) => s.nodes[id]?.name ?? id, what = (op: string) => (op === "top" ? "Top" : op === "bottom" ? "Bottom" : op.startsWith("above=") ? "in front of " + nm(op.slice(6)) : op.startsWith("below=") ? "behind " + nm(op.slice(6)) : op);
+  const N: Record<string, string> = { torso: "Body", hips: "Hips", neck: "Neck", head: "Head", outer: "Jacket", outer_low: "Coat" }, nm = (id: Id) => { const n = s.nodes[id]?.name; if (!n) return "a part that is gone"; const m = /^(arm|hand|leg|foot|shoe)_([RL])$/.exec(n); return m ? `${m[2] === "R" ? "Right" : "Left"} ${m[1] === "shoe" ? "foot" : m[1]}` : N[n] ?? n; }, what = (op: string) => (op === "top" ? "Top" : op === "bottom" ? "Bottom" : op.startsWith("above=") ? "in front of " + nm(op.slice(6)) : op.startsWith("below=") ? "behind " + nm(op.slice(6)) : op);
   return L.map((e) => e.ids.map(nm).join(" + ") + ": " + what(e.op)).join(" · ");
 }
 export function heldBy(r: Rig, part: Id): string | null { const e = parseLay(r.lay).find((q) => q.ids.includes(part)); return e ? e.op : null; }

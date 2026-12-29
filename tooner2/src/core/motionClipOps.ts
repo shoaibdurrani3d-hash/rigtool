@@ -13,6 +13,8 @@ export function bakeMClip(s0: Scene, charId: Id, src: M3Source, ref: MSrc, o: M3
   const node = s0.nodes[charId]; if (!node || !rigOf(node)) return null;
   const n = poseNode(s0, node, at), A = s0.anim ?? { fps: 24, frames: 120, tracks: {} };
   const scratch: Scene = { ...s0, nodes: { ...s0.nodes, [charId]: n }, anim: { ...A, tracks: { ...A.tracks, [charId]: {} }, mclips: [] } as typeof s0.anim };
+  // a hand that another clip switched is not one you gave it: each motion brings its own hands
+  { const rn = rigOf(n)!, sw = new Set(mclipsOf(s0, charId).flatMap((c) => Object.keys(c.keys).filter((q) => q.startsWith("rig.p.") && !A.tracks[charId]?.[q]?.length).map((q) => q.slice(6)))); if (sw.size && rn.sprite) scratch.nodes[charId] = { ...n, extra: { ...(n.extra as object), rig: { ...rn, sprite: Object.fromEntries(Object.entries(rn.sprite).map(([k, v]) => [k, sw.has(k) ? 0 : v])) } } } as typeof n; }
   const pkOn = !!o.pk?.length, r = applyMotion3D(scratch, charId, src, { ...o, start: 0, blend: 0, loops: pkOn ? Math.max(1, Math.round(o.loops)) : 1, track: false, speed: 1 });      // 3D-9: with projection keys every loop is baked (the keys run across the passes)
   const T = r.scene.anim?.tracks[charId] ?? {}, t = n.t, keys: Record<string, Key[]> = {}, pre: Record<string, number> = {};
   for (const [p, ks] of Object.entries(T)) {
