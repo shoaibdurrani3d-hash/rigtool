@@ -785,6 +785,7 @@ export class Renderer {
           const jmI = (nd.extra as { jm?: unknown } | undefined)?.jm ? jointMaskItems(scene, nd, local).map((q) => ({ ...q, rel: rnd(q.rel), ...(q.clip ? { clip: { x: Math.round(q.clip.x * 10) / 10, y: Math.round(q.clip.y * 10) / 10, r: Math.round(q.clip.r * 10) / 10, soft: q.clip.soft } } : {}) })) : [];
           const bhI = behindMaskItems(scene, nd, local).map((q) => ({ ...q, rel: rnd(q.rel), clip: { x: Math.round(q.clip!.x * 10) / 10, y: Math.round(q.clip!.y * 10) / 10, r: Math.round(q.clip!.r * 10) / 10, soft: q.clip!.soft } }));
           if (bhI.length) { const sk = Math.round((1.5 / Math.max(1e-6, affScale(m) * pxPerUnit)) * 100) / 100; for (const q of bhI) (q as { shrink?: number }).shrink = sk; }      // hidden only 1.5 px inside the body: no seam at its edge
+          const mb = (nd.extra as { mb?: { id: string } } | undefined)?.mb, mn = mb ? scene.nodes[mb.id] : undefined; if (mn?.kind === "shape") jmI.push({ geom: mn.geom, fill: mn.fill, rel: rnd(affMul(affInv(local), worldAff(scene, mn, false))) });      // a line inside the joined outline of melted parts
           if (jmI.length || bhI.length) mask = { items: [...jmI, ...bhI], mode: "alpha", invert: true };
         }
         if (bs && bs.on !== false) {

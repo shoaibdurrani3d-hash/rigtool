@@ -24,7 +24,7 @@ export interface MyMotion {
 export const armOf = (r: Rig) => { const m = boneMap(r), ua = r.bones.find((b) => b.id === (m.uaR ?? m.uaL)), fa = r.bones.find((b) => b.id === (m.faR ?? m.faL)); return ua ? restAt(ua, 90).len + (fa ? restAt(fa, 90).len : 0) : 100; };
 
 // ---- which group a prop belongs to (the Save checkboxes) ----
-const BONE = /^rig\.(r|f|z|v|mx|my|ls)\.(.+)$/, PART = /^rig\.(hf|p|s|x)\.(.+)$/, FC = /^rig\.fc\.(.+?)\.((?:thumb|index|middle|ring|pinky)(?:\.[123])?|spread|tu)$/, PIN = /^rig\.pin\.([^.]+)\.(x|y|r)$/;
+const BONE = /^rig\.(r|f|z|v|mx|my|ls|bs)\.(.+)$/, PART = /^rig\.(hf|p|s|x)\.(.+)$/, FC = /^rig\.fc\.(.+?)\.((?:thumb|index|middle|ring|pinky)(?:\.[123])?|spread|tu)$/, PIN = /^rig\.pin\.([^.]+)\.(x|y|r)$/;
 const HEAD = (p: string) => p === "rig.hx" || p === "rig.hy" || p === "rig.lip" || /^rig\.(e|k|d)\./.test(p);
 export type MGroup = keyof MInc;
 export function groupOf(r: Rig, p: string): MGroup {
@@ -62,7 +62,7 @@ export function toGeneric(r: Rig, s: Scene, charId: Id, p: string): string | nul
 // a generic prop -> this character's (or why not)
 export function fromGeneric(r: Rig, s: Scene, charId: Id, g: string): { p: string | null; miss?: string } {
   const R = resolver(r, s, charId); let mm: RegExpExecArray | null;
-  if ((mm = /^rig\.(r|f|z|v|mx|my|ls)\.([@#].+)$/.exec(g))) { const b = R.bone(mm[2]); return b ? { p: `rig.${mm[1]}.${b}` } : { p: null, miss: R.label(mm[2]) }; }
+  if ((mm = /^rig\.(r|f|z|v|mx|my|ls|bs)\.([@#].+)$/.exec(g))) { const b = R.bone(mm[2]); return b ? { p: `rig.${mm[1]}.${b}` } : { p: null, miss: R.label(mm[2]) }; }
   if ((mm = /^rig\.fc\.([@#~].+?)\.((?:thumb|index|middle|ring|pinky)(?:\.[123])?|spread|tu)$/.exec(g))) { const q = R.part(mm[1]); return q && r.bh?.[q] ? { p: `rig.fc.${q}.${mm[2]}` } : { p: null, miss: "bone hand on " + R.label(mm[1]) }; }
   if ((mm = /^rig\.(hf|p|s|x)\.([@#~].+)$/.exec(g))) { const q = R.part(mm[2]); return q ? { p: `rig.${mm[1]}.${q}` } : { p: null, miss: R.label(mm[2]) }; }
   if ((mm = /^rig\.pin\.([@#].+)\.(x|y|r)$/.exec(g))) { const b = R.bone(mm[1]); return b ? { p: `rig.pin.${b}.${mm[2]}` } : { p: null, miss: R.label(mm[1]) }; }

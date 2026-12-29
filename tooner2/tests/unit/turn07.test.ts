@@ -37,8 +37,7 @@ describe("Phase 0.7 turn options", () => {
     // a real edit: recolour the first drawn hand shape
     const sc = S().doc.scene, slot = subtree(sc, hands[0], []).find((q) => (sc.nodes[q].extra as { sprSlot?: number } | undefined)?.sprSlot === 0)!, n = sc.nodes[slot] as ShapeNode;
     S().setScene({ ...sc, nodes: { ...sc.nodes, [slot]: { ...n, fill: { type: "solid", color: "#00ff00" } } } }, "recolour");
-    const ed = (S().doc.scene.nodes[hands[0]].extra as { sprEd?: Record<number, { fill?: unknown }> }).sprEd;
-    expect(ed?.[0]?.fill).toBeTruthy();
+    const own = (S().doc.scene.nodes[hands[0]].extra as { spr: { list: { own: { items: { fill: { color: string } }[] } }[] } }).spr.list; expect(own[0].own.items[0].fill.color).toBe("#00ff00"); expect(own[1].own.items[0].fill.color).not.toBe("#00ff00");      // it goes into the drawing that shows
     // a file from the 0.6 build with a false outline edit (points moved by tens of units) + the real recolour
     const s2 = S().doc.scene, h = s2.nodes[hands[0]], bad = { ...s2, nodes: { ...s2.nodes, [hands[0]]: { ...h, extra: { ...(h.extra as object), sprEd: { 0: { fill: { type: "solid", color: "#00ff00" } }, 1: { dd: [40, -55, 3] }, 2: { dd: [1, -2] } } } as never } } };
     const clean = dropFalseHandEdits(bad), ce = (clean.nodes[hands[0]].extra as { sprEd: Record<number, object> }).sprEd;

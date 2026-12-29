@@ -47,7 +47,7 @@ describe("Setup / Animate", () => {
     const before = [0, 10, 20].map(wAt), rel = (f: number, i: number) => { const W = wAt(f), B = before[i], Bi = affInv(B); return [Bi[0] * W[4] + Bi[2] * W[5] + Bi[4], Bi[1] * W[4] + Bi[3] * W[5] + Bi[5]]; };
     S().setFrame(10); const sc = S().doc.scene, P = sc.nodes[hand], inv = affInv(worldAff(sc, sc.nodes[id], false));
     S().setScene({ ...sc, nodes: { ...sc.nodes, [hand]: { ...P, t: { ...P.t, x: P.t.x + inv[0] * 40, y: P.t.y + inv[1] * 40 } } } }, "Move");
-    const tr = S().doc.scene.anim?.tracks[id] ?? {}, kx = Object.keys(tr).filter((k) => k.startsWith("rig.a." + hand + "."));
+    const tr = S().doc.scene.anim?.tracks[id] ?? {}, kx = Object.keys(tr).filter((k) => k.startsWith("rig.mx.") || k.startsWith("rig.my."));
     expect(kx.length).toBeGreaterThan(0); expect(tr[kx[0]].map((k) => k.f)).toEqual([0, 10]);
     const r0 = rel(0, 0), r10 = rel(10, 1);
     expect(Math.hypot(r0[0], r0[1])).toBeLessThan(0.5); expect(Math.hypot(r10[0], r10[1])).toBeGreaterThan(5);

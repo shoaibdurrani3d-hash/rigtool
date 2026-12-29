@@ -12,7 +12,7 @@ import { fixOnRig, headAt, setFix, withWas } from "../../src/core/turnRig";
 import { VISEMES } from "../../src/core/visemes";
 import type { Id, Scene, ShapeNode } from "../../src/core/types";
 
-const DIR = "docs/prototypes/dexter/builder/", src = ["core", "data-face", "data-body", "views", "turn2", "sheets", "draw", "blend", "export"].map((n) => readFileSync(DIR + n + ".js", "utf8")).join("\n");
+const DIR = "docs/prototypes/dexter/builder/", src = ["core", "data-face", "data-body", "data-hands", "views", "turn2", "sheets", "draw", "blend", "export"].map((n) => readFileSync(DIR + n + ".js", "utf8")).join("\n");
 const ctx = createContext({ console, document: { createElement: () => ({ getContext: () => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() { /* no pictures here */ } }), toDataURL: () => "" }) } });
 runInContext(src, ctx);
 const make = (sex: "m" | "f", i: number, more = ""): DexData => JSON.parse(runInContext(`(()=>{const s=character(CHARS[${sex === "m" ? 0 : 6}+${i}]);s.mode='body';s.B=newBody('${sex}');Object.assign(s.B,OUTFITS['${sex}'][${i}]);setBody(s);${more};const e=tnExport(s);e.state=s;return JSON.stringify(e)})()`, ctx) as string);
@@ -24,12 +24,12 @@ const shown = (s: Scene, id: Id, name: string) => { const g = named(s, id, name)
 
 describe("Dexter characters in Tooner", () => {
   it("the builder hands over all angles, hands and mouths, without holes", () => {
-    for (const D of [man, long]) { expect(JSON.stringify(D)).not.toMatch(/NaN|undefined|Infinity/); expect(Object.keys(D.views)).toHaveLength(5); expect(D.hands.L).toHaveLength(14); expect(Object.keys(D.mouths).sort()).toEqual([...VISEMES].sort()); }
+    for (const D of [man, long]) { expect(JSON.stringify(D)).not.toMatch(/NaN|undefined|Infinity/); expect(Object.keys(D.views)).toHaveLength(5); expect(D.hands.L).toHaveLength(28); expect(Object.keys(D.mouths).sort()).toEqual([...VISEMES].sort()); }
   });
   it("becomes a rigged person with a 360 head, named features, sprites for the hands and the builder's file on it", () => {
     const r = rigOf(M.scene.nodes[M.id])!; expect(r.template).toBe("biped"); expect(r.headViews).toBe(true); expect(r.h360?.layout).toBe("full"); expect(r.hl).toBe(-45); expect(r.fx).toBeTruthy();
     for (const n of ["eye_l", "eye_r", "iris_l", "iris_r", "brow_l", "brow_r", "nose", "mouth", "white_l", "lid_l", ...VISEMES]) expect(named(M.scene, M.id, n), n).toBeTruthy();
-    const hand = r.parts.map((p) => M.scene.nodes[p.node]).find((n) => n.name === "hand_L")!; expect((hand.extra as { spr?: { list: unknown[] } }).spr?.list).toHaveLength(14);
+    const hand = r.parts.map((p) => M.scene.nodes[p.node]).find((n) => n.name === "hand_L")!; expect((hand.extra as { spr?: { list: unknown[] } }).spr?.list).toHaveLength(28);
     expect((dexOf(M.scene, M.id) as { parts: unknown[] }).parts.length).toBeGreaterThan(20); expect(dexOf(M.scene, "nope")).toBeNull();
     expect(M.scene.nodes[M.id].t).toMatchObject({ x: 100, y: 200 });
   });

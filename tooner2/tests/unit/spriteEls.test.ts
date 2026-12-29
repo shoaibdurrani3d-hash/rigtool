@@ -7,7 +7,7 @@ import { applyRigs, elOfShape, rigOf, setRig, type Rig } from "../../src/core/ri
 import { addLayeredCharacter } from "../fixtures/charExamples";
 import { addSheetDrawing } from "../fixtures/benSetup";
 import * as E from "../../src/core/spriteEls";
-import { spriteSetOf } from "../../src/core/sprites";
+import { handLibrary, spriteSetOf } from "../../src/core/sprites";
 import { packCharacter, placeCharacter } from "../../src/core/myChars";
 import { skinMode } from "../../src/core/skin";
 import type { Scene } from "../../src/core/types";
@@ -69,7 +69,7 @@ describe("3D-7 sprites on Ben", () => {
     const du = E.duplicateEl(s, h, "fist"); expect(du.name).toBe("Fist 2"); expect(E.elementsOf(du.scene, h).length).toBe(E.elementsOf(s, h).length + 1);
     const t = E.setAngleEl(s, h, 0, "fist"); expect(E.angleTable(t, h)[0]).toBe("fist"); expect(shows(t, b.id, h, 0)).toBe("fist");
     const fl = E.flipEl(s, b.id, h, { tag: "fist" }), dOf = (q: Scene) => (q.nodes[E.elementsOf(q, h).find((e) => e.tag === "fist")!.ids[0]] as { geom: { d: string } }).geom.d; expect(dOf(fl)).not.toBe(dOf(s));
-    const lib = E.libSprite(34)!, rp = E.replaceEl(s, b.id, h, { tag: "fist" }, lib); expect(E.elementsOf(rp, h).find((e) => e.tag === "fist")!.ids.length).toBe(lib.items.length);
+    const lib = handLibrary()[33], rp = E.replaceEl(s, b.id, h, { tag: "fist" }, lib); expect(E.elementsOf(rp, h).find((e) => e.tag === "fist")!.ids.length).toBe(lib.items.length);
     const g = E.keyElement(b.s, b.id, h, 0, { lib: "hands", i: 33 }); expect(shows(g, b.id, h, 0)).toBe("");      // a library hand in the slot: no element drawing shows
   });
 });

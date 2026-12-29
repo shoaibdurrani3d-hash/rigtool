@@ -33,7 +33,7 @@ function Win() {
   return <div className="cmp-win dex-win" data-dexter="1">
     <header><GuideButton id="ch-dexter" /><b>🎭 Dexter cartoon</b><span className="cmp-msg" data-dex-msg>{msg}</span>
       {id ? <><button className="pri" data-dex="apply" disabled={!ready || busy} onClick={() => put(false)} title="Changes the same character: its place, poses, keys and motions stay">✔ Change this character</button><button data-dex="new" disabled={!ready || busy} onClick={() => put(true)} title="A second character; the first stays as it is">➕ Add as new</button></>
-        : <button className="pri" data-dex="apply" disabled={!ready || busy} onClick={() => put(true)} title="Onto the canvas as a rigged character: 360 turn, bones, expressions, lip-sync, 14 hands">✔ Put into Tooner</button>}
+        : <button className="pri" data-dex="apply" disabled={!ready || busy} onClick={() => put(true)} title="Onto the canvas as a rigged character: 360 turn, bones, expressions, lip-sync, 28 hands">✔ Put into Tooner</button>}
       <button data-dex="close" onClick={quit} title="Close">✕</button></header>
     {!ready || busy ? <div className="dex-wait"><div className="t2-loading"><i />{busy ? "Making the character: every angle, hand and mouth…" : "Opening the builder…"}</div></div> : null}
     {html ? <iframe ref={fr} title="Dexter Character Builder" srcDoc={html} onLoad={loaded} /> : null}

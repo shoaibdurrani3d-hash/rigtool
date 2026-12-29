@@ -6,7 +6,8 @@ import { applyRigs, setRig, type Rig } from "../rig";
 import { shapesOf } from "../myChars";
 import { skinMode } from "../skin";
 import type { Paint, Scene } from "../types";
-import { drawPlain, HANDS } from "./draw";
+import { drawPlain } from "./draw";
+import { HANDS } from "./hands";
 import { carrier, editKey, ownLines, segs, type XY } from "./edit";
 import { GROUPS, OUTFITS, TAKES, dressIn, keepOutfits, mixOutfit, myOutfits, outfitOf, sameClothes, type Outfit, type Take } from "./outfits";
 import { addBody, paintOf, patOf } from "./scene";
@@ -72,7 +73,7 @@ export const bodyHost = {
   models: (id: StyleId) => styleOf(id).models.map((q) => ({ id: q.id, n: q.n, note: q.note, pic: thumb(newSpec(id, q.id), id + q.id) })),
   model: (s: BodySpec) => modelOf(s).id,
   sliders: (id: StyleId) => slidersOf(id).map((q) => ({ k: q.k, l: q.l, grp: q.grp, tip: q.tip, d: slider0(q) })),
-  hands: (s: BodySpec) => HANDS.map((h, i) => ({ n: h.n, pic: handPic(s, i) })),
+  hands: (s: BodySpec) => HANDS.map((h, i) => ({ n: h.n, g: h.g, pic: handPic(s, i) })),
   handKinds: HAND_KINDS, footKinds: FOOT_KINDS, poses: TEST_POSES.map((q) => q.n),
   newSpec, random: (id: StyleId) => randomSpec(id), front, carryPts, picture, colour: (s: BodySpec, ck: string) => paintOf(s, ck as never),
   groups: [...GROUPS, "Mine"], takes: TAKES,

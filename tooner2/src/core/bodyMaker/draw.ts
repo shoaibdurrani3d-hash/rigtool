@@ -6,6 +6,7 @@
 import { SLOTS, type Slot } from "../rig";
 import type { Paint as Fill } from "../types";
 import { applyEdits } from "./edit";
+import { HANDS, handShapes, type HandPiece } from "./hands";
 import { measure, type BodyCols, type BodySpec, type HandKind, type Meas } from "./styles";
 
 export type P = [number, number, number?];      // x, y, how round (1 = smooth .. 0 = a corner)
@@ -13,7 +14,7 @@ export type XY = [number, number];
 export type Paint = keyof BodyCols | "collar" | "sole" | "dot";
 export type DrawV = Partial<Record<Slot, string | null>>;
 export interface Prim { key: string; name: string; v: DrawV; fill?: Paint; line?: number; ink?: Paint; tw: "curve" | "snap"; jm?: "arm" | "neck"; paint?: Fill; inkc?: string; mask?: string; edge?: { op: number; wid: number; blur: number; ang: number; color: string }; shade?: { op: number; blur: number; mode: "normal" | "multiply" | "screen" } }      // line = stroke width (no fill then)
-export interface Sprite0 { name: string; prims: { d: string; fill?: Paint; line?: number; paint?: Fill }[] }
+export interface Sprite0 { name: string; prims: { key?: string; d: string; fill?: Paint; line?: number; paint?: Fill }[] }
 export interface Part0 { key: string; name: string; bone: string; prims: Prim[]; bend?: string[]; cover?: boolean; sheet?: Sprite0[] }
 export interface Body0 { m: Meas; parts: Part0[]; order: Record<Slot, string[]>; J: Record<string, Record<Slot, XY>>; chin: number }
 
@@ -33,29 +34,6 @@ const NEAR: Record<Slot, [number, number]> = { 0: [-1, 1], 45: [-0.66, 0.8], 90:
 /** how wide the body is seen at each angle */
 const WIDE: Record<Slot, number> = { 0: 1, 45: 0.9, 90: 0.68, 135: 0.9, 180: 1 };
 const LEAN_A = 11, LEAN_L = 2.4, LEAN: Record<Slot, number> = { 0: 1, 45: 0.6, 90: 0, 135: -0.6, 180: -1 };
-
-// ---- the hands of the sheet: made from finger values (our own hand maker of the Shapes builder), so every style has all of them ----
-const ROOT4: XY[] = [[35, 47], [27, 57], [16, 63], [5, 61]];
-interface HandQ { n: string; a: number[]; l: number[]; th: [number, number]; cu: number[]; fold: number }
-const HQ = (n: string, a: number[], l: number[], th: [number, number], cu = [0, 0, 0, 0], fold = 0): HandQ => ({ n, a, l, th, cu, fold });
-export const HANDS: HandQ[] = [HQ("Relaxed", [26, 18, 8, -2], [30, 36, 38, 34], [-34, 34]), HQ("Open", [44, 24, 4, -16], [34, 42, 44, 40], [-62, 40]), HQ("Spread", [64, 34, 6, -24], [36, 44, 46, 42], [-82, 42]), HQ("Half closed", [26, 17, 7, -5], [20, 24, 25, 22], [-26, 28], [0.5, 0.5, 0.5, 0.5]), HQ("Fist", [44, 30, 14, 0], [9, 11, 11, 10], [4, 15], [1, 1, 1, 1], 1), HQ("Point", [44, 30, 14, -6], [9, 11, 12, 46], [0, 15], [1, 1, 1, 0], 1), HQ("Two", [44, 28, 14, -14], [9, 11, 46, 44], [2, 15], [1, 1, 0, 0], 1), HQ("Three", [46, 20, 4, -14], [9, 42, 46, 42], [2, 15], [1, 0, 0, 0], 1), HQ("Thumb up", [44, 30, 14, 0], [9, 11, 11, 10], [-104, 42], [1, 1, 1, 1]), HQ("Horns", [38, 24, 10, -12], [40, 11, 11, 44], [2, 15], [0, 1, 1, 0], 1), HQ("Pinch", [30, 20, 6, -34], [32, 38, 36, 24], [-14, 36], [0, 0, 0, 0.3]), HQ("Grab", [30, 18, 4, -12], [22, 26, 27, 24], [-58, 32], [0.35, 0.35, 0.35, 0.35]), HQ("Flat", [21, 13, 5, -3], [34, 42, 44, 40], [-14, 38]), HQ("Pointed", [30, 18, 6, -4], [34, 42, 44, 40], [-32, 36])];
-/** outline (open at the wrist) and fold lines, wrist at (0, 0), fingers down (+y), thumb to the left (-x), about 100 long */
-/** the same hand with three fingers: which of the four stay (a pointing hand keeps its pointing finger) */
-const three = (q: HandQ): number[] => (q.cu[0] > 0.6 && q.cu[1] < 0.4 ? [1, 2, 3] : q.cu[1] > 0.6 && q.cu[2] < 0.4 ? [0, 2, 3] : [0, 1, 3]);
-const ROOT3: XY[] = [[33, 49], [20, 61], [5, 61]];
-function handPts(q0: HandQ, m: Meas, kind: HandKind): { out: P[]; folds: XY[][] } {
-  const few = kind === "round" || kind === "point" || kind === "mitt", ix = few ? three(q0) : [0, 1, 2, 3], q: HandQ = { ...q0, a: ix.map((i, k) => (few ? L2(q0.a[i], [30, 10, -8][k], 0.35) : q0.a[i])), l: ix.map((i) => q0.l[i] * (kind === "mitt" ? L2(0.62, 1, q0.cu[i]) : 1)), cu: ix.map((i) => q0.cu[i]) }, ROOT = few ? ROOT3 : ROOT4, last = ix.length - 1, FW = kind === "round" ? 16.6 : kind === "point" ? 13 : kind === "mitt" ? 17 : kind === "block" ? 12.4 : 11.5, sq = kind === "block";
-  const D = (a: number, l: number): XY => { const r = (a * Math.PI) / 180; return [Math.sin(r) * l, Math.cos(r) * l]; }, tip = kind === "point" ? Math.max(0.85, m.tip) : few ? 0 : m.tip, fl = m.finger, out: P[] = [[11.4, -17, 0], [14, 2], [22, 19], [33, 35]], C: XY[] = [], cr = (i: number): XY => [(ROOT[i][0] + ROOT[i + 1][0]) / 2, (ROOT[i][1] + ROOT[i + 1][1]) / 2];
-  const FG = ROOT.map((R, i) => { const cu = q.cu[i], w = FW - cu * 0.4, l = q.l[i] * L2(fl, 1, cu), d = D(q.a[i], 1), n: XY = [d[1], -d[0]], b = Math.max(2, l - w * 0.62), e = L2(0.95, 0.45, tip * (1 - cu)), side = L2(0.9, 1, 1 - tip), ex = l + tip * 3 * (1 - cu);
-    if (sq) { const z = l - 1.5, h = w * 0.5; return { d, p: [[R[0] + d[0] * z + n[0] * h, R[1] + d[1] * z + n[1] * h, 0.3], [R[0] + d[0] * (z + 1.2), R[1] + d[1] * (z + 1.2), 1], [R[0] + d[0] * z - n[0] * h, R[1] + d[1] * z - n[1] * h, 0.3]] as P[] }; }
-    return { d, p: [[R[0] + d[0] * b + n[0] * w * 0.52, R[1] + d[1] * b + n[1] * w * 0.52, side], [R[0] + d[0] * ex, R[1] + d[1] * ex, e], [R[0] + d[0] * b - n[0] * w * 0.52, R[1] + d[1] * b - n[1] * w * 0.52, side]] as P[] }; });
-  FG.forEach((F, i) => { out.push(...F.p); if (i < last) { const c = cr(i), k = 2 + Math.min(q.l[i], q.l[i + 1]) * 0.12, u = Math.max(q.cu[i], q.cu[i + 1]), a = F.p[2], b = FG[i + 1].p[0], z = q.cu[i] > 0.6 && q.cu[i + 1] > 0.6 ? u : 0, X: XY = [L2(c[0] + 1, (a[0] + b[0]) / 2 - F.d[0] * 4, z), L2(c[1] + k - u * 2, (a[1] + b[1]) / 2 - F.d[1] * 4, z)]; C.push(X); out.push([X[0], X[1], 0]); } });
-  const T: XY = [-15, 32], d = D(q.th[0], 1), n: XY = [d[1], -d[0]], w = few ? 15.5 : 13, l = q.th[1] * L2(1, fl, 0.6), b = Math.max(3, l - w * 0.55), fo = (x: number, y: number, X: number, Y: number): P => [L2(x, X, q.fold), L2(y, Y, q.fold), 0.9];
-  out.push([-1, L2(54, 57, q.fold), 1 - q.fold], [L2(-7, -6, q.fold), L2(46, 55, q.fold), q.fold], fo(T[0] + d[0] * b + n[0] * w * 0.5, T[1] + d[1] * b + n[1] * w * 0.5, -12, 51), fo(T[0] + d[0] * l, T[1] + d[1] * l, -17.5, 45), fo(T[0] + d[0] * b - n[0] * w * 0.5, T[1] + d[1] * b - n[1] * w * 0.5, -21.5, 36), [-22, 26], [-15.5, 6], [-11.4, -17, 0]);
-  const folds: XY[][] = []; for (let i = 0; i < last; i++) { const k = Math.min(q.cu[i], q.cu[i + 1]); if (k < 0.15) continue; const e = D((q.a[i] + q.a[i + 1]) / 2, 1), z = (t: number): XY => [C[i][0] + e[0] * t, C[i][1] + e[1] * t]; folds.push([z(0.5), z(-4 * k), z(-11 * k)]); }
-  if (q.fold > 0.3) folds.push([[-20, 23], [-6, 25], [10, 35], [19, 46], [15, 53], [5, 51], [-8, 44]]);
-  return { out, folds };
-}
 
 /** the whole body, with your own changes on it */
 export function drawBody(spec: BodySpec): Body0 { return applyEdits(drawPlain(spec), spec.ed, spec.hand | 0, spec.hk ?? "natural"); }
@@ -106,13 +84,15 @@ export function drawPlain(spec: BodySpec): Body0 {
   }
   // ---- hands
   const hk: HandKind = spec.hk ?? "natural", fk = spec.fk ?? "shoe";
-  const hs = m.hand, handD = (S: "R" | "L", q: HandQ, thumb: 1 | -1): { d: string; line: string; folds: string[] } => {      // thumb: 1 = toward the inner side of the front drawing
-    const o = J["wrist_" + S][0], d = dir(S, 0, LEAN_A), inn: XY = S === "R" ? [d[1], -d[0]] : [-d[1], d[0]], fit = (y: number) => { const u = Math.max(0, Math.min(1, (y + 2) / 26)), e = u * u * (3 - 2 * u); return L2(a2 / hs / 11.4, 1, e); }, H = handPts(q, m, hk), at = (x: number, y: number): XY => { const X = -x * hs * fit(y) * thumb, Y = y * hs; return [o[0] + d[0] * Y + inn[0] * X, o[1] + d[1] * Y + inn[1] * X]; };
-    const pts = H.out.map(([x, y, r]) => [...at(x, Math.max(y, -4 / hs)), r] as P); return { d: curve(pts), line: curve(pts, false), folds: H.folds.map((f) => curve(f.map(([x, y]) => at(x, y) as P), false)) }; };
+  // the hand on the wrist: thumb 1 = toward the inner side of the front drawing; the wrist takes the width of the arm
+  const hs = m.hand * 1.12, hl = Math.max(ln * 0.6, Math.min(ln, 4.4 * m.hand)), handD = (S: "R" | "L", i: number, thumb: 1 | -1): { key: string; name: string; d?: string; ln: string[]; k: number }[] => {
+    const o = J["wrist_" + S][0], d = dir(S, 0, LEAN_A), inn: XY = S === "R" ? [d[1], -d[0]] : [-d[1], d[0]], fit = (y: number) => { const u = Math.max(0, Math.min(1, (y + 2) / 26)), e = u * u * (3 - 2 * u); return L2(a2 / hs / 11.4, 1, e); }, H = handShapes(i, m, hk), at = (x: number, y: number): XY => { const X = -x * hs * fit(y) * thumb, Y = y * hs; return [o[0] + d[0] * Y + inn[0] * X, o[1] + d[1] * Y + inn[1] * X]; }, pts = (L: P[]) => L.map(([x, y, r]) => [...at(x, Math.max(y, -4 / hs)), r] as P);
+    const one = (q: HandPiece, key = q.key) => { const full = curve(pts(q.p)), n = q.p.length, seg = (l: P[] | undefined): string[] => (l ? [l.length > n || (l.length === n && l !== q.p && l[0] === l[n]) ? full : curve(pts(l), false)] : []); return { key, name: q.n, d: full, ln: [...seg(q.line), ...seg(q.line2)], k: 1 }; };
+    return [one(H.palm, "palm"), ...H.folds.map((f, j) => ({ key: "crease_" + j, name: "Crease", ln: [curve(pts(f as P[]), false)], k: 0.55 })), ...H.over.map((q) => one(q))]; };
   for (const S of ["R", "L"] as const) {
-    const p = part("hand_" + S, "hand_" + S, "ha" + S), q = HANDS[Math.max(0, Math.min(HANDS.length - 1, spec.hand | 0))], side: Record<Slot, 1 | -1> = S === "R" ? { 0: 1, 45: 1, 90: 1, 135: -1, 180: -1 } : { 0: 1, 45: 1, 90: -1, 135: -1, 180: -1 }, H = Object.fromEntries(SLOTS.map((s) => [s, handD(S, q, side[s])])) as Record<Slot, ReturnType<typeof handD>>, v = (f: (h: ReturnType<typeof handD>) => string | null): DrawV => Object.fromEntries(SLOTS.map((s) => [s, f(H[s])])) as DrawV;
-    add(p, "hand", "Hand", v((h) => h.d), { fill: handF, tw: "snap" }); if (ln) { add(p, "hand_line", "Hand line", v((h) => h.line), { line: ln, ink: "ink", tw: "snap" }); H[0].folds.forEach((_, i) => add(p, "fold_" + i, "Fold", v((h) => h.folds[i] ?? null), { line: ln * 0.6, ink: "ink", tw: "snap" })); }
-    p.sheet = HANDS.map((h) => { const z = handD(S, h, 1); return { name: h.n, prims: [{ d: z.d, fill: handF }, ...(ln ? [{ d: z.line, line: ln }, ...z.folds.map((f) => ({ d: f, line: ln * 0.6 }))] : [])] }; });
+    const p = part("hand_" + S, "hand_" + S, "ha" + S), side: Record<Slot, 1 | -1> = S === "R" ? { 0: 1, 45: 1, 90: 1, 135: -1, 180: -1 } : { 0: 1, 45: 1, 90: -1, 135: -1, 180: -1 }, H = Object.fromEntries(SLOTS.map((s) => [s, handD(S, spec.hand | 0, side[s])])) as Record<Slot, ReturnType<typeof handD>>, v = (f: (h: ReturnType<typeof handD>) => string | undefined): DrawV => Object.fromEntries(SLOTS.map((s) => [s, f(H[s]) ?? null])) as DrawV;
+    H[0].forEach((q, i) => { if (q.d) add(p, q.key, q.name, v((h) => h[i].d), { fill: handF, tw: "snap" }); if (ln) q.ln.forEach((_, j) => add(p, q.d ? `${q.key}_line${j || ""}` : q.key, q.d ? q.name + " line" : q.name, v((h) => h[i].ln[j]), { line: hl * q.k, ink: "ink", tw: "snap" })); });
+    p.sheet = HANDS.map((h, i) => ({ name: h.n, prims: handD(S, i, 1).flatMap((q) => [...(q.d ? [{ key: q.key, d: q.d, fill: handF }] : []), ...(ln ? q.ln.map((d, j) => ({ key: q.d ? `${q.key}_line${j || ""}` : q.key, d, line: hl * q.k })) : [])]) }));
   }
   // ---- legs (skin, then trousers / shorts, a boot's shaft)
   const Lg = m.leg, [l0, l1, l2] = m.legW, cf = m.calf, up = l0 * 0.55;

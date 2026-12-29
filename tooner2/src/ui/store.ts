@@ -8,6 +8,7 @@ import { newHistory, record, redo, undo, type History } from "../core/history";
 import type { Doc, Id, Scene } from "../core/types";
 import { applyPose, autoKey, focusRoots, rigAuto } from "../core/anim";
 import { foldRigEdits } from "../core/rigEdit";
+import { followPicked } from "../core/partOps";
 import { applyFollow, rebaseFollow } from "../core/callout";
 import type { View } from "../render/renderer";
 import type { ModeId } from "../modes/registry";
@@ -40,6 +41,7 @@ export interface AppState {
   ghosts: { on: boolean; before: number; after: number; step: number; alpha: number };      // onion skin (timeline), drawn while paused
   frame: number;           // the playhead (A1); the scene holds the pose at this frame
   setFrame: (f: number) => void;
+  showAt: (f: number) => void;      // playing: the picture BETWEEN two frames too (smooth on a 60 Hz screen); the playhead stays on whole frames
   fillColor: string;
   time: number;            // motion clock (seconds); wind / drift / twinkle are pure functions of it
   playing: boolean;
@@ -87,7 +89,8 @@ export const useApp = create<AppState>((set, get) => ({
   story: false,
   ghosts: { on: false, before: 2, after: 2, step: 2, alpha: 0.35 },
   frame: 0,
-  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); set({ frame: fr, time: fr / (A?.fps ?? 24), doc: { ...s.doc, scene: applyPose(s.doc.scene, fr, focusRoots(s.doc.scene)) } }); },      // A2: with a layer soloed only it (+ what it needs) is computed
+  showAt: (f) => { const s = get(), A = s.doc.scene.anim; if (!A) return; const g = Math.max(0, Math.min(A.frames, f)); set({ frame: Math.floor(g), time: g / A.fps, doc: { ...s.doc, scene: applyPose(s.doc.scene, g, focusRoots(s.doc.scene)) } }); },
+  setFrame: (f) => { const s = get(), A = s.doc.scene.anim, fr = Math.max(0, Math.round(A ? Math.min(A.frames, f) : f)); const scene = applyPose(s.doc.scene, fr, focusRoots(s.doc.scene)); set({ frame: fr, time: fr / (A?.fps ?? 24), doc: { ...s.doc, scene }, ...(s.selection.length && !s.playing ? { selection: followPicked(s.doc.scene, scene, s.selection) } : {}) }); },      // A2: with a layer soloed only it (+ what it needs) is computed
   fillColor: "#4a7bc0",
   time: 0,
   playing: false,
@@ -99,9 +102,9 @@ export const useApp = create<AppState>((set, get) => ({
     const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
     const soloKey = (q: typeof next) => (q.anim?.layers ? q.root.filter((id) => q.anim!.layers![id]?.solo).join(",") : "");
     const posed = soloKey(next) !== soloKey(s.doc.scene) ? applyPose(next, s.frame, focusRoots(next)) : applyRigs(posePaths(next, s.frame));      // solo changed: every layer it now shows is brought to this frame
-    set({ doc: { ...s.doc, scene: posed }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: s.selection.filter((id) => next.nodes[id]) });
+    set({ doc: { ...s.doc, scene: posed }, history: record(s.history, s.doc.scene, label, key), dirty: true, selection: followPicked(s.doc.scene, posed, s.selection.filter((id) => next.nodes[id])) });
   },
-  preview: (next0) => set((s) => { const next = foldRigEdits(s.doc.scene, next0, rigAuto.on); return { doc: { ...s.doc, scene: applyRigs(applyFollow(posePaths(next, s.frame), s.doc.scene), focusRoots(next)) } }; }),      // labels follow a target being dragged (a label being dragged stays put)
+  preview: (next0) => set((s) => { const next = foldRigEdits(s.doc.scene, next0, rigAuto.on); const scene = applyRigs(applyFollow(posePaths(next, s.frame), s.doc.scene), focusRoots(next)); return { doc: { ...s.doc, scene }, selection: followPicked(s.doc.scene, scene, s.selection) }; }),      // labels follow a target being dragged (a label being dragged stays put)
   commitFrom: (before, label) => {
     const s = get();
     if (before === s.doc.scene) return;
@@ -116,8 +119,8 @@ export const useApp = create<AppState>((set, get) => ({
   }),
   setTool: (tool) => set({ tool }),
   setView: (v) => set((s) => ({ view: { ...s.view, ...v } })),
-  undo: () => { const s = get(), r = undo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
-  redo: () => { const s = get(), r = redo(s.history, s.doc.scene); if (r) set({ doc: { ...s.doc, scene: applyPose(r.scene, s.frame) }, history: r.h, dirty: true, selection: s.selection.filter((id) => r.scene.nodes[id]) }); },
+  undo: () => { const s = get(), r = undo(s.history, s.doc.scene); if (r) { const scene = applyPose(r.scene, s.frame); set({ doc: { ...s.doc, scene }, history: r.h, dirty: true, selection: followPicked(s.doc.scene, scene, s.selection.filter((id) => r.scene.nodes[id])) }); } },
+  redo: () => { const s = get(), r = redo(s.history, s.doc.scene); if (r) { const scene = applyPose(r.scene, s.frame); set({ doc: { ...s.doc, scene }, history: r.h, dirty: true, selection: followPicked(s.doc.scene, scene, s.selection.filter((id) => r.scene.nodes[id])) }); } },
   loadDoc: (d, fileName = null) => set({ doc: { ...d, scene: applyPose(d.scene, 0) }, history: newHistory(), selection: [], dirty: false, fileName, frame: 0 }),
   say: (message) => { set({ message }); clearTimeout(sayT); if (message) sayT = setTimeout(() => { if (get().message === message) set({ message: null }); }, 6000); },      // a message goes after 6 s (no stale notes)
 }));

@@ -11,6 +11,7 @@ import { autoFitPerson } from "../../src/ui/charEditor";
 import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
 import { handLibrary, isSpriteSlot, ownSprite, setSprites, spritesFromSvg } from "../../src/core/sprites";
 import { affApply, affInv, geomBox, worldAff } from "../../src/core/geom";
+import { parseD } from "../../src/core/paths";
 import type { Id, Scene } from "../../src/core/types";
 
 const make = () => { const r = importCharacter({ ...emptyScene(), anim: newAnim() }, BASE_CHARACTER_SVG, "biped"); return { s: attachRest(autoFitPerson(r.scene, r.id!), r.id!).scene, id: r.id! }; };
@@ -60,9 +61,11 @@ describe("shoe direction + Flip", () => {
     let { s, id } = make(); const foot = part(s, id, "foot_L"), b0 = box(s, vis(s, foot, false)), J = jointX(s, id, foot);
     s = setRig(s, id, (r) => ({ ...r, flip: { [foot]: 1 } })); const b1 = box(s, vis(s, foot, false));
     expect(Math.abs((b1.cx - J) + (b0.cx - J))).toBeLessThan(1); expect(Math.abs(b1.d - b0.d)).toBeLessThan(0.5);
-    const hand = part(s, id, "hand_R"); s = setRig(setSprites(s, hand, (q) => ({ ...q, list: [{ lib: "hands", i: 2 }] })), id, (r) => ({ ...r, sprite: { [hand]: 1 } }));
-    const h0 = box(s, vis(s, hand, true)), HJ = jointX(s, id, hand); s = setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [hand]: 1 } })); const h1 = box(s, vis(s, hand, true));
-    expect(Math.abs((h1.cx - HJ) + (h0.cx - HJ))).toBeLessThan(1);
+    const hand = part(s, id, "hand_R"); s = setRig(setSprites(s, hand, (q) => ({ ...q, list: [{ lib: "hands", i: 33 }] })), id, (r) => ({ ...r, sprite: { [hand]: 1 } }));
+    // the hand is mirrored across its own bone (the thumb changes sides, the hand still hangs from the wrist)
+    const off = (q: Scene) => { const R = rigOf(q.nodes[id])!, J = affInv(partBind(R, R.parts.find((z) => z.node === hand)!)), W = worldAff(q, q.nodes[hand], false), a = affApply(W, J[4], J[5]), b = affApply(W, J[4] + J[0], J[5] + J[1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]), P = vis(q, hand, true).flatMap((n) => { const V = worldAff(q, n, false); return parseD((n as unknown as { geom: { d: string } }).geom.d).flatMap((sp) => sp.nodes.map((z) => affApply(V, z.x, z.y))); });
+      const d = P.map((z) => ((z[0] - a[0]) * (b[1] - a[1]) - (z[1] - a[1]) * (b[0] - a[0])) / l); return [Math.min(...d), Math.max(...d), d.reduce((u, v) => u + v, 0) / d.length]; };
+    const h0 = off(s); s = setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [hand]: 1 } })); const h1 = off(s); expect(Math.abs(h1[0] + h0[1])).toBeLessThan(0.5); expect(Math.abs(h1[1] + h0[0])).toBeLessThan(0.5); expect(h1[2]).toBeCloseTo(-h0[2], 1); expect(Math.abs(h0[2])).toBeGreaterThan(0.3);
     s = setKey(s, id, "rig.x." + foot, 0); s = setKey(setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [foot]: 0 } })), id, "rig.x." + foot, 10);
     expect(s.anim!.tracks[id]["rig.x." + foot][0].o).toBe("hold"); expect(rigOf(applyPose(s, 9).nodes[id])!.flip![foot]).toBe(1);
   });

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { emptyScene, subtree } from "../../src/core/doc";
 import { applyRigs, poseBones, rigOf, setRig, SLOTS } from "../../src/core/rig";
 import { addBaseChar, type BaseCharData } from "../../src/modes/baseChars";
+import { spriteSetOf, type Sprite } from "../../src/core/sprites";
 import { packCharacter, placeCharacter } from "../../src/core/myChars";
 import { fromJSON, toJSON } from "../../src/core/serialize";
 import { newDoc } from "../../src/core/doc";
@@ -46,11 +47,11 @@ describe.each(["Max", "Mia"])("%s", (name) => {
     expect(side.nodes[eyeL.id].t.x).toBeGreaterThan(front.nodes[eyeL.id].t.x + 20);
     expect(Math.abs(side.nodes[eyeL.id].t.sx)).toBeLessThan(0.7);
   });
-  test("hands with fingers (bone hands, own skin colour) and toe bones", () => {
+  test("the new hands (28 drawings, own skin colour) and toe bones", () => {
     const rig = rigOf(s0.nodes[id])!, hands = rig.parts.filter((p) => /^ha/.test(p.bone)).map((p) => p.node);
     expect(hands.length).toBe(2);
     if (D.boneHands === false) for (const h of hands) { expect(rig.bh?.[h]).toBeUndefined(); expect((s0.nodes[h] as SceneNode & { children: Id[] }).children.length).toBeGreaterThan(0); }      // its own drawn hands
-    else for (const h of hands) { expect(rig.bh?.[h]?.size).toBeCloseTo(1.9); expect(rig.bh?.[h]?.col?.[0]).toBe(D.parts.hand_L[0].f); }
+    else for (const h of hands) { const L = spriteSetOf(s0.nodes[h])!.list as { own: Sprite }[]; expect(rig.bh?.[h]).toBeUndefined(); expect(L.length).toBe(28); expect(rig.sprite?.[h]).toBe(1); for (const q of L) expect((q.own.items[0].fill as { color: string }).color).toBe(D.parts.hand_L[0].f); }
     expect(rig.bones.filter((b) => /^toe/.test(b.id)).length).toBe(2);
   });
   test("a shin pointing at the camera: its foot is drawn over the leg (back view, kicked back)", () => {

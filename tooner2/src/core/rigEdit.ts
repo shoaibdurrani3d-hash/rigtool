@@ -10,8 +10,9 @@
 // Only edits that leave the character node itself alone are folded (a tool that rebinds parts changes the rig in the same step).
 import type { Id, Scene, SceneNode } from "./types";
 import { affInv, affMul, affOf, type Aff } from "./geom";
-import { applyRigs, paAff, paFromAff, PA_KEYS, rigOf, setRig, type Rig } from "./rig";
-import { isSpriteSlot, numsOfD, type SprEd } from "./sprites";
+import { foldDrawings, partDelta, partMode } from "./partOps";
+import { applyRigs, rigOf, setRig, type Rig } from "./rig";
+import { isSpriteSlot, slotItem, numsOfD, type SprEd } from "./sprites";
 import type { Geom } from "./types";
 
 const E = 1e-6;
@@ -23,11 +24,13 @@ function reorderLike(l: Id[], want: Id[], moved: Set<Id>): Id[] {
   for (const q of l) if (moved.has(q) && !out.includes(q)) out.push(q);
   return out;
 }
+// what a part moved by hand changes on the rig (Animate)
+const MOVES = ["pa", "pt", "bs", "mv", "pose", "fw", "root", "flip"] as const;
 // the same rig except for the parts' hand adjustments (a drag's previews: each is built from the start of the drag)
 function sameRigBut(a: Rig | null | undefined, b: Rig | null | undefined): boolean {
   if (a === b) return true; if (!a || !b) return false;
-  const ka = Object.keys(a).filter((k) => k !== "pa"), kb = Object.keys(b).filter((k) => k !== "pa"); if (ka.length !== kb.length) return false;
-  for (const k of ka) { if (k === "parts" || k === "pa") continue; if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false; }
+  const ka = Object.keys(a).filter((k) => !MOVES.includes(k as never)), kb = Object.keys(b).filter((k) => !MOVES.includes(k as never)); if (ka.length !== kb.length) return false;
+  for (const k of ka) { if (k === "parts") continue; if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false; }
   return a.parts.length === b.parts.length && a.parts.every((p, i) => { const q = b.parts[i]; return p === q || (p.node === q.node && p.bone === q.bone && p.bind === q.bind && p.skin === q.skin && p.fit === q.fit); });
 }
 const sameNodeBut = (a: SceneNode | undefined, b: SceneNode | undefined) => !!a && !!b && (a === b || (a.kind === "group" && b.kind === "group" && a.children === b.children && sameRigBut(rigOf(a), rigOf(b))));
@@ -49,12 +52,12 @@ export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
       edits = cand.filter((q) => { const ev = evaluated!.nodes[q.node]; return !!ev && tDiff(next.nodes[q.node].t, ev.t); });
     }
     if (edits.length && evaluated) {
-      const parts = r.parts.slice(), pa = { ...(r.pa ?? {}) };
-      for (const q of edits) { const ev = evaluated.nodes[q.node], want = next.nodes[q.node]; if (!ev) continue;
-        const D = affMul(affInv(affOf(ev.t)), affOf(want.t)), p = parts[q.i];
-        if (animate) { const v = paFromAff(affMul(paAff(r.pa, q.node) ?? [1, 0, 0, 1, 0, 0], D)); for (const k of PA_KEYS) pa[q.node + "." + k] = v[k]; }
-        else parts[q.i] = { ...p, adj: p.adj ? affMul(p.adj, D) : D }; }
-      out = setRig(out, id, (rr) => (animate ? { ...rr, pa } : { ...rr, parts }));
+      let rr: Rig = r; const parts = r.parts.slice();
+      if (animate && partMode.whole && edits.length > 1) { const up = new Map(r.bones.map((b) => [b.id, b.parent])), on = new Set(edits.map((q) => parts[q.i].bone)), hangs = (b: string) => { for (let p = up.get(b), k = 0; p && k < 99; p = up.get(p), k++) if (on.has(p)) return true; return false; }; edits = edits.filter((q) => !hangs(parts[q.i].bone)); }      // (an arm and its hand picked together: the hand comes along with the arm)
+      for (const q of edits) { const ev = evaluated.nodes[q.node], want = next.nodes[q.node]; if (!ev) continue; const p = parts[q.i];
+        if (animate) { rr = partDelta(next, id, rr, q.node, affOf(ev.t), affOf(want.t)); continue; }      // keys at the playhead (core/partOps.ts): round the joint, with or without what hangs on it
+        const D = affMul(affInv(affOf(ev.t)), affOf(want.t)); parts[q.i] = { ...p, adj: p.adj ? affMul(p.adj, D) : D }; }
+      out = setRig(out, id, (q) => (animate ? { ...q, ...Object.fromEntries(MOVES.map((k) => [k, rr[k]])) } : { ...q, parts }));
     }
   }
   // 2) a new order of the character's parts (the character node changes: its children list - only the order)
@@ -67,14 +70,15 @@ export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
     const order: Rig["order"] = {}; for (const [k, l] of Object.entries(r.order)) if (l) (order as Record<string, Id[]>)[k] = reorderLike(l, a, moved);
     out = setRig(out, id, (rr) => ({ ...rr, order }));
   }
-  // 3) sprite / bone hand slot shapes edited, deleted, or a shape added to such a hand
+  out = foldDrawings(prev, out);      // (a list drawing: into that drawing)
+  // 3) bone hand slot shapes edited, deleted, or a shape added to such a hand
   const dOf = (g: Geom) => (g.type === "path" ? g.d : null);
   // Phase 0.7: only while the character itself did not move - a turn, the Turntable preview, a pose drag or playback redraws the hand
   // every frame, which is NOT an edit (owner 2026-12-20: the hands blew up after a turntable - every frame's redraw was added up)
   const ownerRig = (sc: Scene, id: Id) => { for (let n: SceneNode | undefined = sc.nodes[id], k = 0; n && k < 999; n = n.parent ? sc.nodes[n.parent] : undefined, k++) { const r = rigOf(n); if (r) return r; } return undefined; };
   for (const pid in prev.nodes) {
     const pp = prev.nodes[pid]; if (pp.kind !== "group") continue;
-    const slots = pp.children.filter((q) => isSpriteSlot(prev.nodes[q])); if (!slots.length) continue;
+    const slots = pp.children.filter((q) => isSpriteSlot(prev.nodes[q]) && !slotItem(prev.nodes[q])); if (!slots.length) continue;
     const r0 = ownerRig(prev, pid), r1 = ownerRig(next, pid); if (r0 !== r1) continue;      // the character changed (turned / posed): the hand was redrawn, not edited
     const pn = out.nodes[pid]; if (!pn || pn.kind !== "group") continue;
     const ed: Record<number, SprEd> = { ...((pn.extra as { sprEd?: Record<number, SprEd> } | undefined)?.sprEd ?? {}) }; let ch = false;

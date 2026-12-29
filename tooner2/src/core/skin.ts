@@ -70,16 +70,16 @@ export function bendWarp(Lr: Aff, Lp: Aff, chain: BendChain, mesh: BendMesh): Be
   return { kind: "bend", L: Lr, Li, c: chain.c, z: chain.z, r: chain.r, keep: chain.keep, g: { ax, zs, bend: mesh.bend, rest: mesh.rest, across: mesh.across } };
 }
 // bend every shape of a part. partRest / partPose = the part node's matrix in character space (rest pose / now). Returns the changed nodes
-export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, partRest: Aff, partPose: Aff, bones: SkinBone[], soft: number, chain?: BendChain, mesh: BendMesh = MESH0) {
+export function skinPart(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, partId: Id, partRest: Aff, partPose: Aff, bones: SkinBone[], soft: number, chain?: BendChain, mesh: BendMesh = MESH0, outline = false) {      // outline: this part's real outline is needed (it melts into another part, core/meltPass.ts)
   const len = bones.reduce((a, b) => a + Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]), 0) / Math.max(1, bones.length);
   const eat = (id: Id, Lr: Aff, Lp: Aff) => {
     const n = get(id); if (!n) return;
     if (n.kind === "group") { for (const c of n.children) { const q = get(c); if (q) eat(c, affMul(Lr, affOf(q.t)), affMul(Lp, affOf(q.t))); } return; }
-    if (n.kind !== "shape") return;
+    if (n.kind !== "shape" || (n.extra as { melt?: 1 } | undefined)?.melt) return;
     const ex = (n.extra ?? {}) as { skin0?: Geom; skinH?: string };
     // the undeformed outline: kept from before, unless the shape was changed by hand / by its view drawing since the last bend
     const base = ex.skin0 && (isSkinned(n.geom) || hashGeom(n.geom) === ex.skinH) ? ex.skin0 : n.geom;
-    if (skinMode.mesh) {      // the GPU way: the drawn outline stays, a warp says how to bend it
+    if (skinMode.mesh && !outline) {      // the GPU way: the drawn outline stays, a warp says how to bend it
       const w = chain ? bendWarp(Lr, Lp, chain, mesh) : skinWarp(Lr, Lp, bones, soft, len);
       if (base === n.geom && !ex.skin0 && sameWarp(n.warp, w)) return;
       const { skin0, skinH, ...rest } = ex; void skin0; void skinH;

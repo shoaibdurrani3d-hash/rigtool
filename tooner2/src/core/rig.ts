@@ -9,6 +9,7 @@
 // nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
 import { applyStage } from "./stage";
 import { applyFaces } from "./face";
+import { meltPass, type Blend } from "./meltPass";
 import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
@@ -78,7 +79,7 @@ export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; st
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
 // hl = where the head looks while the body faces the front (degrees, + = the picture's right): Dexter-style characters are drawn with the head in 3/4; it goes away over the first 45 degrees of the body's turn
-export interface Rig { bfix?: import("./turnBody").BodyFix; hl?: number; olMerge?: boolean; pa?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
+export interface Rig { blend?: Blend[]; bfix?: import("./turnBody").BodyFix; hl?: number; olMerge?: boolean; pa?: Record<string, number>; pt?: Record<string, number>; bs?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
@@ -242,7 +243,7 @@ export function twinRig(r: Rig): Rig {
   const map = (o: Record<string, number> | undefined, f: (v: number) => number) => { if (!o) return o; const out: Record<string, number> = {}; for (const b of r.bones) { const v = o[m(b.id)]; if (v !== undefined) out[b.id] = f(v); } return out; };
   const pins = r.pins ? Object.fromEntries(Object.entries(r.pins).map(([k, p]) => [m(k), { ...p, x: -p.x, ...(p.r !== undefined ? { r: 180 - p.r } : {}) }])) : undefined;
   const mv = r.mv ? Object.fromEntries(Object.entries(r.mv).map(([k, v]) => [m(k), [-v[0], v[1]] as [number, number]])) : undefined;      // 3D-6: moves / stretches / bend sides mirrored too
-  return { ...r, pose: map(r.pose, (v) => -v)!, fw: map(r.fw, (v) => v), z: map(r.z, (v) => v), vo: map(r.vo, (v) => -v), pins, root: r.root ? { ...r.root, x: -r.root.x } : undefined, ...(mv ? { mv } : {}), ...(r.ls ? { ls: map(r.ls, (v) => v) } : {}), ...(r.bendDir ? { bendDir: map(r.bendDir, (v) => -v) } : {}) };
+  return { ...r, pose: map(r.pose, (v) => -v)!, fw: map(r.fw, (v) => v), z: map(r.z, (v) => v), vo: map(r.vo, (v) => -v), pins, root: r.root ? { ...r.root, x: -r.root.x } : undefined, ...(mv ? { mv } : {}), ...(r.ls ? { ls: map(r.ls, (v) => v) } : {}), ...(r.bs ? { bs: map(r.bs, (v) => v) } : {}), ...(r.bendDir ? { bendDir: map(r.bendDir, (v) => -v) } : {}) };
 }
 // the rig as the current view poses it: the mirror twin in mirrored views (so turning past the back / front never swaps the sides)
 export const viewRig = (r: Rig): Rig => (viewSide(r.view).mirror && twoAngles(r) ? twinRig(r) : r);
@@ -312,7 +313,7 @@ export function poseBones(rig: Rig, a: number): Map<string, Aff> {
     const rot = R(!two ? dispRot(rig, b, ev.get(b.id)!.a) : !P ? (rig.pose[b.id] ?? 0) + d3(b)[0] : endTurn(b) - d3(P)[0]);      // each bone turns by its own projected turn minus its parent's (the hips: side tilt + their pitch seen)
     if (P) { const L = affMul(affInv(restOf(P)), restOf(b)), f = fs(P); m = affMul(affMul(posed(P), [L[0], L[1], L[2], L[3], L[4] * f, L[5]]), rot); }
     else { const [rx, ry] = rootAt(rig, a); m = affMul(T(rx, ry), affMul(restOf(b), rot)); }      // the body moved
-    const mv = rig.mv?.[b.id]; if (mv && (mv[0] || mv[1])) m = affMul(T(mv[0], mv[1]), m);      // 3D-6 E: the bone moved on its own (its children go with it)
+    const mv = rig.mv?.[b.id]; if (mv && (mv[0] || mv[1])) m = affMul(T(mv[0], mv[1]), m); const bs = rig.bs?.[b.id]; if (bs !== undefined && bs !== 1) m = affMul(m, [bs, 0, 0, bs, 0, 0]);      // 3D-6 E: the bone moved on its own (its children go with it)
     un.set(b.id, m); const f = fs(b); out.set(b.id, f === 1 ? m : affMul(m, [f, 0, 0, 1, 0, 0])); return m;
   };
   rig.bones.forEach(posed);
@@ -425,7 +426,7 @@ export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number,
   const up = rig.bones.find((b) => b.id === upperId), lo = rig.bones.find((b) => b.id === lowerId);
   if (!up || !lo) return rig;
   const ang = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI, wrap = (d: number) => ((d % 360) + 540) % 360 - 180, ea = effView(rig, a).get(upperId)!.a;
-  const EV = effView(rig, a), lenOf = (b: Bone) => restAt(b, EV.get(b.id)!.a).len;
+  const EV = effView(rig, a), BS0 = rig.bs && Object.keys(rig.bs).length ? poseBones(rig, a) : null, lenOf = (b: Bone) => { const q = BS0?.get(b.id); return restAt(b, EV.get(b.id)!.a).len * (q ? Math.hypot(q[2], q[3]) : 1); };
   if (twoAngles(rig) && up.role === "thigh" && Math.abs(Math.cos((ea * Math.PI) / 180)) > 0.75) {
     let r: Rig = rig;
     const L = lenOf(up) + lenOf(lo), sa = Math.sin((ea * Math.PI) / 180);
@@ -447,7 +448,7 @@ export function solveIK2(rig: Rig, upperId: string, lowerId: string, tx: number,
     let r = rig;
     for (let k = 0; k < (twoAngles(rig) ? 4 : 1); k++) {      // persons: again with the new lengths (a swing toward the camera shortens the limb)
       let M = poseBones(r, a); const mu = M.get(upperId)!;
-      const L1 = lenOf(up) * Math.hypot(mu[0], mu[1]), L2 = lenOf(lo) * Math.hypot(M.get(lowerId)![0], M.get(lowerId)![1]);
+      const ml = M.get(lowerId)!, L1 = lenOf(up) * (Math.hypot(mu[0], mu[1]) / (BS0 ? Math.hypot(mu[2], mu[3]) : 1)), L2 = lenOf(lo) * (Math.hypot(ml[0], ml[1]) / (BS0 ? Math.hypot(ml[2], ml[3]) : 1));
       const sx = mu[4], sy = mu[5], dx = tx - sx, dy = ty - sy, d = Math.max(1e-6, Math.min(L1 + L2 - 1e-6, Math.hypot(dx, dy)));
       const base = ang(dx, dy), aIn = (Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)))) * 180) / Math.PI;
       const want1 = base - bend * aIn, kx = sx + Math.cos((want1 * Math.PI) / 180) * L1, ky = sy + Math.sin((want1 * Math.PI) / 180) * L1, want2 = ang(tx - kx, ty - ky);
@@ -692,7 +693,7 @@ export function blendItems(A: SpriteItem[], B: SpriteItem[], u: number): SpriteI
     return { ...(u < 0.5 ? a : b), d: g.d, fill: fa?.type === "solid" && fb?.type === "solid" ? { ...fa, color: blendHex(fa.color, fb.color, u) } : u < 0.5 ? fa : fb, stroke: a.stroke && b.stroke ? { ...a.stroke, color: blendHex(a.stroke.color, b.stroke.color, u), width: a.stroke.width + (b.stroke.width - a.stroke.width) * u } : u < 0.5 ? a.stroke : b.stroke }; });
 }
 // ---- pose every character in the scene ----
-const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1, k = sx > 1e-9 ? (m[0] * m[2] + m[1] * m[3]) / sx : 0; return Math.abs(k) > 1e-6 ? { x: m[4], y: m[5], rot, sx, sy, k } : { x: m[4], y: m[5], rot, sx, sy }; };      // V4: the shear too (a foreshortened bone squashes its part along the bone, at an angle to the drawing)
+export const decompose = (m: Aff) => { const sx = Math.hypot(m[0], m[1]), rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI, sy = sx > 1e-9 ? (m[0] * m[3] - m[1] * m[2]) / sx : 1, k = sx > 1e-9 ? (m[0] * m[2] + m[1] * m[3]) / sx : 0; return Math.abs(k) > 1e-6 ? { x: m[4], y: m[5], rot, sx, sy, k } : { x: m[4], y: m[5], rot, sx, sy }; };      // V4: the shear too (a foreshortened bone squashes its part along the bone, at an angle to the drawing)
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // files made before the 3/4 back arm fix (owner 2026-12-06 "fix the back view arms", bipedBones): the 3/4 back rest of the arms had the
@@ -868,11 +869,28 @@ export function pinPoint(rig: Rig, endId: string): { x: number; y: number; z?: n
 // like this must stay with ITS hand: it follows the counterpart bone of the twin (= its own bone, seen from the left)
 const SIDE_SWAP: [RegExp, (m: string) => string][] = [[/(^|[\s_.\-])([rl])$/i, (m) => m.slice(0, -1) + ({ r: "l", l: "r", R: "L", L: "R" } as Record<string, string>)[m.slice(-1)]], [/right|left/i, (m) => ({ right: "left", left: "right", Right: "Left", Left: "Right", RIGHT: "LEFT", LEFT: "RIGHT" } as Record<string, string>)[m] ?? m]];
 const mirrorName = (n: string): string | null => { for (const [re, f] of SIDE_SWAP) if (re.test(n)) return n.replace(re, f); return null; };
+/** left / right parts that no longer look alike (one is replaced, flipped, sized, moved on its own, or has a layer key): part -> its twin part. Turned left they must not trade places */
+/** the same part of the other side (the right hand's = the left hand) */
+export function pairPart(s: Scene, r: Rig, p: RigPart, cp = counterparts(r)): Id | null {
+  const o = cp.get(p.bone); if (!o) return null; const mine = r.parts.filter((q) => q.bone === p.bone), them = r.parts.filter((q) => q.bone === o), nm = mirrorName(s.nodes[p.node]?.name ?? ""); return (them.find((q) => s.nodes[q.node]?.name === nm) ?? (mine.length === 1 && them.length === 1 ? them[0] : undefined))?.node ?? null;
+}
+export function personalPairs(s: Scene, r: Rig, cp = counterparts(r)): Map<Id, Id> {
+  const out = new Map<Id, Id>(), lay = r.lay ? new Set(parseLay(r.lay).flatMap((e) => e.ids)) : null;
+  const val = (id: Id) => JSON.stringify([Math.round(r.sprite?.[id] ?? 0), (r.flip?.[id] ?? 0) >= 0.5, PT_KEYS.map((k) => r.pt?.[id + "." + k] ?? null), PA_KEYS.map((k) => r.pa?.[id + "." + k] ?? null), !!lay?.has(id), r.hf?.[id] ?? 0]);
+  for (const p of r.parts) { if (out.has(p.node)) continue; const t = pairPart(s, r, p, cp); if (t && val(p.node) !== val(t)) { out.set(p.node, t); out.set(t, p.node); } }
+  return out;
+}
+/** the parts as a view turned left shows them: one-sided and personal parts on their OWN bone (seen from the other side) */
+function sideParts(parts: RigPart[], solo: Map<Id, string>, own: Map<Id, Id>, cp: Map<string, string>): RigPart[] {
+  return parts.map((p) => { const b = solo.get(p.node); if (!b) return p; if (!own.has(p.node)) return { ...p, bone: b }; const m = (id: string) => cp.get(id) ?? id, zones = (p.skin as { zones?: Record<string, unknown> } | undefined)?.zones;
+    return { ...p, bone: b, bind: affMul([1, 0, 0, -1, 0, 0], p.bind), ...(p.skin ? { skin: { ...p.skin, bones: p.skin.bones.map(m), ...(zones ? { zones: Object.fromEntries(Object.entries(zones).map(([k, v]) => [m(k), v])) } : {}) } as Skin } : {}) }; });
+}
 export function soloParts(s: Scene, r: Rig): Map<Id, string> {
   const cp = counterparts(r), out = new Map<Id, string>(), on = new Map<string, Id[]>(), isProp = (id: Id) => !!(s.nodes[id]?.extra as { prop?: unknown } | undefined)?.prop;
   for (const p of r.parts) if (!isProp(p.node)) on.set(p.bone, [...(on.get(p.bone) ?? []), p.node]);
+  const own = personalPairs(s, r, cp);
   for (const p of r.parts) {
-    const o = cp.get(p.bone); if (!o || p.skin?.bones.length) continue;
+    const o = cp.get(p.bone); if (o && own.has(p.node)) { out.set(p.node, o); continue; } if (!o || p.skin?.bones.length) continue;
     if (!isProp(p.node)) { const mine = on.get(p.bone) ?? [], them = on.get(o) ?? [], nm = mirrorName(s.nodes[p.node]?.name ?? "");
       if ((nm && them.some((q) => s.nodes[q]?.name === nm)) || (mine.length === 1 && them.length === 1)) continue; }
     out.set(p.node, o);
@@ -937,7 +955,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const ch = s.nodes[id], rigS = rigOf(ch); if (!rigS || ch.kind !== "group") continue; const rig0 = drawnRig(rigS);      // 3D-6 Flip Hip
     if (keep && !keep.has(top(id))) continue;
     const tw = withPins(viewRig(rig0), viewSide(rig0.view).a), solo = viewSide(rig0.view).mirror && twoAngles(rig0) ? soloParts(s, rig0) : null;      // mirrored views: the twin (left / right exchanged), so turning never swaps the sides
-    const rig = solo?.size ? { ...tw, parts: tw.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : tw;      // one-sided parts: on their own hand (see soloParts)
+    const ownP = solo?.size ? personalPairs(s, rig0) : new Map<Id, Id>(), cpB = solo?.size ? counterparts(rig0) : new Map<string, string>(), rig = solo?.size ? { ...tw, parts: sideParts(tw.parts, solo, ownP, cpB) } : tw;      // one-sided parts: on their own hand (see soloParts)
     const { a, mirror } = viewSide(rig.view), M = poseBones(rig, a), ev = effView(rig, a);
     // F2 + 3D: a character with a 360 head turns its FACE with the head bone's view (not the auto turn's squash): up to the profile the
     // head keeps its front drawing and the 360 head moves the features (rig.hx = the head's own turn on top); past it the back view
@@ -951,11 +969,14 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     const EP = elPlan(rig0, rig, a, get);      // 3D-7 sprite keys / Hands Facing / Auto Hand Flip
     const bF = rig0.bfix?.vt ? bodyMats(rig0.bfix, rig.bones, (b) => { const q = M.get(b); return q ? [mirror ? -q[4] : q[4], q[5]] : null; }, (b) => rig.parts.some((p) => p.bone === b), rig0.view) : null;
+    // a part in its bone's space: its own width / length (rig.pt), then flipped across its bone (a foot: left <-> right); a bending limb is
+    // flipped and sized as DRAWN, before it bends, so it stays on its joints
+    const innerOf = (p: RigPart, pb: Aff, t: PartXf | null): Aff => { let q = pb; if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { if (rig.bones.find((b) => b.id === p.bone)?.role === "foot") { const jx = affInv(pb)[4]; q = affMul(pb, [-1, 0, 0, 1, 2 * jx, 0]); } else q = affMul([1, 0, 0, -1, 0, 0], pb); } return t && (t.w !== 1 || t.h !== 1) ? affMul([t.h, 0, 0, t.w, 0, 0], q) : q; };
     const partM = new Map<Id, Aff>();      // Phase 0.7: each part's matrix (its left-side flip undone for the front / back drawings)
     for (const p of rig.parts) {
       const n = get(p.node), bm = M.get(p.bone); if (!n || !bm || n.parent !== ch.id) continue;
-      const pb = partBind(rig, p); let m = affMul(bm, pb);
-      if (((rig0.flip?.[p.node] ?? 0) >= 0.5) !== !!EP.get(p.node)?.flip) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
+      const pb = partBind(rig, p), ptx = partXf(rig0, p.node), inn = innerOf(p, pb, ptx); let m = affMul(bm, inn); if (ptx) m = affMul(outerOf(ptx, bm), m);
+      // Flip (hands / feet): mirrored about the joint, whatever it shows (its drawing, a sprite, a view drawing)
       if (ev.get(p.bone)?.mirror) m = affMul(m, FLIP); if (mirror) m = affMul(FLIP, m);
       if (two9 && p.bone === hb!.id) { const jx = affInv(pb)[4]; m = affMul(m, [-1, 0, 0, 1, 2 * jx, 0]); }
       if (rig.vt) { const o = offsetAt(rig.vt, p.node, rig0.view, rig0.pitch ?? 0); if (o.x || o.y || o.s !== 1 || o.sy !== 1 || o.r) m = affMul(offsetAff(o, mirror ? -bm[4] : bm[4], bm[5]), m); }      // V4: the part's own move / scale / turn in this view, round its joint
@@ -1114,7 +1135,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x1, b.y0]]) { const X = Ln[0] * x + Ln[2] * y + Ln[4], Y = Ln[1] * x + Ln[3] * y + Ln[5]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } };
       own(c, [1, 0, 0, 1, 0, 0], true);
       const bi = affInv(partBind(rig, part!)), J: [number, number] = [bi[4], bi[5]], dir = (Math.atan2(bi[1], bi[0]) * 180) / Math.PI;
-      const diag = isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50, items = bhO ? boneItems(c, part!, bhO, J, dir, diag) : sp1 ? blendItems(placeSprite(set!, sp!, J, dir, diag), placeSprite(set!, sp1, J, dir, diag), mu) : placeSprite(set!, sp!, J, dir, diag);
+      const diag = isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50, items = bhO ? boneItems(c, part!, bhO, J, dir, diag) : sp1 ? blendItems(placeSprite(set!, sp!, J, dir, diag), placeSprite(set!, sp1, J, dir, diag), mu) : sp!.views?.[nearestSlot(ev.get(part!.bone)?.a ?? a)] ?? placeSprite(set!, sp!, J, dir, diag);
       for (const k of pn.children) { const q = get(k); if (!q || isSpriteSlot(q)) continue; const qx = q.extra as { sprKeep?: 1; sprHid?: number } | undefined;
         if (qx?.sprKeep) { if (qx.sprHid) { const { sprHid: _h, ...ex } = qx; void _h; put({ ...q, visible: true, extra: ex as never }); } continue; }
         if (!q.visible) continue; put({ ...q, visible: false, extra: { ...(q.extra as object), sprHid: 1 } as never }); }      // Phase 0.5: a shape drawn onto the hand by the user (sprKeep) stays over it
@@ -1123,9 +1144,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       for (let k = 0; k < nSlots; k++) {
         const sid = SLOT(c, k), q = get(sid) as SceneNode | undefined, it = sed?.[k] ? sprEdApply(items[k], sed[k]) : items[k];
         if (!it || sed?.[k]?.del) { if (q?.visible) put({ ...q, visible: false }); continue; }
-        const geom: Geom = { type: "path", d: it.d, ...(it.evenodd ? { evenodd: true } : {}) };
-        if (!q) { put({ id: sid, kind: "shape", name: "Sprite shape " + (k + 1), parent: c, visible: true, locked: false, opacity: it.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill: it.fill, stroke: it.stroke, extra: { sprSlot: k } } as SceneNode); kids = [...kids, sid]; continue; }
-        if (q.kind === "shape" && (q.geom.type !== "path" || q.geom.d !== it.d || q.fill !== it.fill || q.stroke !== it.stroke || !q.visible || q.opacity !== (it.opacity ?? 1))) put({ ...q, geom, fill: it.fill, stroke: it.stroke, opacity: it.opacity ?? 1, visible: true });
+        const geom: Geom = { type: "path", d: it.d, ...(it.evenodd ? { evenodd: true } : {}) }, sx = { sprSlot: k, ...(bhO || sp1 || sed?.[k] ? {} : { it }), ...((it as SpriteItem).mask !== undefined ? { mask: { id: SLOT(c, (it as SpriteItem).mask!), mode: "alpha", invert: false } } : {}) }, ox = q?.extra as { it?: SpriteItem; mask?: { id: Id } } | undefined, same = ox?.it === (sx as { it?: SpriteItem }).it && ox?.mask?.id === (sx as { mask?: { id: Id } }).mask?.id, base0 = q ? (isSkinned((q as SceneNode & { geom: Geom }).geom) ? (q.extra as { skin0?: Geom }).skin0 : (q as SceneNode & { geom: Geom }).geom) : undefined;
+        if (!q) { put({ id: sid, kind: "shape", name: "Sprite shape " + (k + 1), parent: c, visible: true, locked: false, opacity: it.opacity ?? 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom, fill: it.fill, stroke: it.stroke, extra: sx } as SceneNode); kids = [...kids, sid]; continue; }
+        if (q.kind === "shape" && (!same || base0?.type !== "path" || base0.d !== it.d || q.fill !== it.fill || q.stroke !== it.stroke || !q.visible || q.opacity !== (it.opacity ?? 1))) put({ ...q, geom, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, fill: it.fill, stroke: it.stroke, opacity: it.opacity ?? 1, visible: true, extra: sx as never });
       }
       const g2 = get(c) as typeof pn; if (kids !== g2.children && kids.length !== g2.children.length) put({ ...g2, children: kids });
       return true;
@@ -1163,6 +1184,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     // smooth binding: skinned parts bend with every bone they follow (core/skin.ts)
     if (rig.parts.some((p) => p.skin?.bones.length)) {
+      const melted = new Set((rig0.blend ?? []).filter((q) => q.on).flatMap((q) => q.parts.map((x) => get(x)?.parent)));
       const RM = poseBones({ ...rig, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, a), FA = rig.parts.some((p) => p.skin?.hideAway) ? boneFacing(rig, a) : null;
       const sb = (id: string): SkinBone | null => { const b = rig.bones.find((q) => q.id === id), m = M.get(id), r = RM.get(id); if (!b || !m || !r) return null; return { id, D: affMul(m, affInv(r)), h: [r[4], r[5]], t: boneTip(r, restAt(b, ev.get(id)?.a ?? a).len) }; };
       for (const p of rig.parts) {
@@ -1190,7 +1212,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
             chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep };
           }
         }
-        skinPart(get, put, p.node, affMul(affMul(br, partBind(rig, p)), F), affMul(affMul(bm, partBind(rig, p)), F), bones, p.skin.soft, chain, o.mesh);
+        const inn = innerOf(p, partBind(rig, p), partXf(rig0, p.node)); skinPart(get, put, p.node, affMul(affMul(br, inn), F), affMul(affMul(bm, inn), F), bones, p.skin.soft, chain, o.mesh, melted.has(p.node));
       }
     }
     // 3D-A (360 Angle Creator): each part with a pad takes the drawing / lattice / Transform of ITS place on the pad - its bone's own
@@ -1225,7 +1247,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       if (Object.keys(o).length > 1) { ordAll = o; cur = { ...cur, extra: { ...(cur.extra as object), rig: { ...rigS, order: o } } as never }; put(cur); }
     }
     const bo = rig0.bfix?.order?.[slot], byName = bo ? new Map(cur.children.map((q) => [get(q)?.name ?? "", q] as const)) : null;      // 🔄 Body 360: your order of the parts at this angle (by name)
-    const ord = bo && byName ? bo.map((q) => byName.get(q)).filter((q): q is Id => !!q) : ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c, lb = (cur.extra as { lbase?: { base: Id[]; at: Id[] } } | undefined)?.lbase;
+    const ord = bo && byName ? bo.map((q) => byName.get(q)).filter((q): q is Id => !!q) : ownP.size ? ordAll?.[slot]?.map((q) => ownP.get(q) ?? q) : ordAll?.[slot], h3c = (cur.extra as { h3c?: { base: Id[]; at: Id[] } } | undefined)?.h3c, lb = (cur.extra as { lbase?: { base: Id[]; at: Id[] } } | undefined)?.lbase;
     const c0 = lb && lb.at.length === cur.children.length && lb.at.every((q, i) => q === cur.children[i]) ? lb.base : cur.children;      // 3D-8: the order before the layer keys moved it (so Release = auto again)
     let kids = !ord?.length && h3c && h3c.at.length === c0.length && h3c.at.every((q, i) => q === c0[i]) ? h3c.base : c0;      // F2: the drawing's own order under a head-turn order
     if (ord?.length) {      // parts added later (props, drawings) go just above a part on the same bone
@@ -1234,7 +1256,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const rk = (x: Id) => rank.get(x) ?? ((boneRank.get(partBone.get(x) ?? "") ?? -1.5) + 0.5);
       kids = [...kids].sort((x, y) => rk(x) - rk(y));
     }
-    const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: t.parts.map((p) => (solo.has(p.node) ? { ...p, bone: solo.get(p.node)! } : p)) } : t; };
+    const nb = depthNeighbours.get(rig0), prep = (q: Rig): Rig => { const t = withPins(viewRig({ ...q, view: rig0.view }), a); return solo?.size ? { ...t, parts: sideParts(t.parts, solo, ownP, cpB) } : t; };
     kids = depthOrder(rig, a, kids, nb?.map(prep));
     { const sb = swingBehind(rig, a, kids), roles = new Map(rig.bones.map((b) => [b.id, b.role])), byB = new Map(rig.bones.map((b) => [b.id, b]));      // arms swinging behind: a wipe from the shoulder (renderer: extra.behind)
       const under = rig.parts.filter((p) => ["root", "spine", "chest", "thigh", "shin", "foot"].includes(roles.get(p.bone) ?? "")).map((p) => p.node);
@@ -1269,6 +1291,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       (get(id) as typeof ch).children.forEach(walkC);
     }
     if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, rig0.hy ?? 0, rig0.fx ? mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
+    if (rig0.blend) meltPass(get, put, id, rig0.blend);      // 🫧 parts that melt together: one outline, from the posed shapes
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }
@@ -1301,6 +1324,14 @@ export function paFromAff(m: Aff): Record<string, number> {
   const sx = Math.hypot(m[0], m[1]), r = Math.atan2(m[1], m[0]), sy = (m[0] * m[3] - m[1] * m[2]) / (sx || 1), q = (v: number) => Math.round(v * 1e5) / 1e5;
   return { x: q(m[4]), y: q(m[5]), r: q((r * 180) / Math.PI), sx: q(sx), sy: q(sy) };
 }
+// a part moved / turned / sized on its own at any frame, ROUND ITS JOINT (so it never drifts off it between two keys): "rig.t.<part>.x|y|r|w|h"
+// (rig.pt). x, y = on screen, r = degrees, w = across its bone, h = along it. With everything that hangs on it: the bone (rig.mx / my, rig.r / f, rig.bs)
+export interface PartXf { x: number; y: number; r: number; w: number; h: number }
+export const PT_KEYS = ["x", "y", "r", "w", "h"] as const;
+const PT0: PartXf = { x: 0, y: 0, r: 0, w: 1, h: 1 };
+export function partXf(rig: Rig, part: Id): PartXf | null { const t = rig.pt; if (!t) return null; const v = (k: keyof PartXf) => t[part + "." + k] ?? PT0[k], q = { x: v("x"), y: v("y"), r: v("r"), w: v("w"), h: v("h") }; return q.x || q.y || q.r || q.w !== 1 || q.h !== 1 ? q : null; }
+export const outerOf = (t: PartXf, bm: Aff): Aff => { const a = (t.r * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), x = bm[4], y = bm[5]; return [c, s, -s, c, x - c * x + s * y + t.x, y - s * x - c * y + t.y]; };
+export const withXf = (r: Rig, part: Id, t: Partial<PartXf>): Rig => ({ ...r, pt: { ...(r.pt ?? {}), ...Object.fromEntries(Object.entries(t).map(([k, v]) => [part + "." + k, Math.round(v! * 1e4) / 1e4])) } });
 export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   const out: string[] = [], camView = !!r.stage?.on && r.stage.face !== false;
   if (!camView) out.push("rig.view");
@@ -1308,7 +1339,7 @@ export function rigKeyProps(r: Rig, n?: SceneNode): string[] {
   if (r.h360) out.push("rig.hx", "rig.hy");      // F2: the head's own turn (360 Head Creator)
   if (r.fx) for (const f of FEATS) for (const e of Object.keys(r.fx.exp[f] ?? {})) out.push(propOf(f, e));      // F3: the facial expressions' strengths
   for (const k of Object.keys(r.fk ?? {})) out.push("rig." + k);
-  for (const k of Object.keys(r.pa ?? {})) out.push("rig.a." + k);      // Phase 0.5 part moves keyed in Animate
+  for (const k of Object.keys(r.pa ?? {})) out.push("rig.a." + k); for (const k of Object.keys(r.pt ?? {})) out.push("rig.t." + k); for (const k of Object.keys(r.bs ?? {})) out.push("rig.bs." + k); for (const k of Object.keys(r.ls ?? {})) out.push("rig.ls." + k); for (const k of Object.keys(r.mv ?? {})) out.push("rig.mx." + k, "rig.my." + k);      // Phase 0.5 part moves keyed in Animate
   if (r.fx) out.push("rig.lip");      // F5: the Lips track (mouth shape, hold keys)      // F4: per-frame face Transform / Deform keys
   out.push("rig.root.x", "rig.root.y");
   if (r.stage?.on) out.push("rig.stage.x", "rig.stage.z", "rig.stage.h", "rig.stage.height");
@@ -1330,6 +1361,8 @@ export function getRigProp(n: SceneNode, p: string): number | undefined {
   if (p === "rig.root.x" || p === "rig.root.y" || p === "rig.root.z") return r.root?.[p.slice(9) as "x" | "y" | "z"] ?? 0;
   if (p === "rig.fh") return r.fh ?? 0;
   if (p.startsWith("rig.a.")) { const k = p.slice(6); return r.pa?.[k] ?? PA0[k.slice(k.lastIndexOf(".") + 1)] ?? 0; }
+  if (p.startsWith("rig.t.")) { const k = p.slice(6); return r.pt?.[k] ?? PT0[k.slice(k.lastIndexOf(".") + 1) as keyof PartXf] ?? 0; }
+  if (p.startsWith("rig.bs.")) return r.bs?.[p.slice(7)] ?? 1;
   if (p.startsWith("rig.hf.")) return r.hf?.[p.slice(7)] ?? 0;
   if (p.startsWith("rig.fc.")) { const k = p.slice(7), f = k.slice(k.lastIndexOf(".") + 1) as keyof CurlVals; return r.fc?.[k] ?? (BH_REST0[f] ?? 0) * 100; }      // 3D-5 a bone hand's finger curl (0..100)      // 3D-7 Hands Facing      // 3D-6 Flip Hip
   if (p.startsWith("rig.mx.") || p.startsWith("rig.my.")) return r.mv?.[p.slice(7)]?.[p[5] === "x" ? 0 : 1] ?? 0;      // 3D-6 E: a bone's own move
@@ -1345,6 +1378,8 @@ export function setRigProp(n: SceneNode, p: string, v: number): SceneNode {
   else if (p === "rig.pitch") nr = { ...r, pitch: v };
   else if (p === "rig.hx") nr = { ...r, hx: v };
   else if (p.startsWith("rig.a.")) nr = { ...r, pa: { ...(r.pa ?? {}), [p.slice(6)]: v } };
+  else if (p.startsWith("rig.t.")) nr = { ...r, pt: { ...(r.pt ?? {}), [p.slice(6)]: v } };
+  else if (p.startsWith("rig.bs.")) nr = { ...r, bs: { ...(r.bs ?? {}), [p.slice(7)]: Math.max(0.05, v) } };
   else if (p === "rig.hy") nr = { ...r, hy: v };
   else if (p.startsWith("rig.e.")) nr = { ...r, fv: { ...(r.fv ?? {}), [p.slice(6)]: v } };
   else if (p.startsWith("rig.k.") || p.startsWith("rig.d.")) nr = { ...r, fk: { ...(r.fk ?? {}), [p.slice(4)]: v } };

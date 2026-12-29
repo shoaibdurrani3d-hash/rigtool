@@ -22,6 +22,7 @@ import { hitTest, inBox, fxMarks } from "./hit";
 import { drawFxMarks } from "./vfxTools";
 import { drawGuides } from "./fxAreaTools";
 import { pickIds, setHover, usePick } from "./pick";
+import { partHandles } from "./partHandles";
 import { pathOf } from "../core/geom";
 import { charOf } from "../core/rig";
 import { charModeDisplay } from "./charMode";
@@ -40,8 +41,11 @@ type Drag =
   | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean; alt?: boolean; orig?: Scene }
   | { kind: "marquee"; wx: number; wy: number; x1: number; y1: number; add: boolean }
   | { kind: "fx"; base: Scene; h: FxHandle; from: FxParams; wx: number; wy: number; moved: boolean }
-  | { kind: "tool" };
+  | { kind: "tool" }
+  | { kind: "part" };
 
+/** play the pictures between the frames too (off while a character is animated on twos: core/anim stepping holds them anyway) */
+export const smoothPlay = { on: (() => { try { return localStorage.getItem("t2.smoothPlay") !== "0"; } catch { return true; } })() };
 export let renderer: Renderer | null = null;
 export const clientToWorld = (cx: number, cy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [v.cx + (cx - r.left - r.width / 2) / v.zoom, v.cy + (cy - r.top - r.height / 2) / v.zoom]; };
 // preview resolution (optimisation): Auto renders at a lower resolution only while playing / panning / zooming and the frame rate is low,
@@ -221,6 +225,7 @@ export default function Viewport() {
       if (meshView.on) drawMeshGrids(x, px, sc, (id) => inCreate(sc, id));      // Create / Views: only this character's grids (a clean slate)
       studioOverlay(x, px, sc); createOverlay(x, px, sc, v, h);
       if (fxM) { drawGuides(x, px, sc, s.selection); drawFxMarks(x, px, sc, s.selection); }
+      partHandles.draw(x, px);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);
       if (s.timeline && sc.mods?.length) drawPhysicsGuides(x, px, sc);
@@ -234,15 +239,15 @@ export default function Viewport() {
     const startClock = () => {
       if (clock) return;
       acc = -1;
-      let last = performance.now();
+      let last = performance.now(), slow = 0, sub = false;      // sub = the last picture was between two frames; slow = the screen cannot follow: whole frames only
       const tick = (now: number) => {
         const st = useApp.getState();
-        if (!st.playing) { clock = 0; return; }
+        if (!st.playing) { clock = 0; if (sub) { sub = false; st.setFrame(st.frame); } return; }
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         const A = st.doc.scene.anim;
         if (A && st.timeline) {      // the timeline plays: the playhead moves at the scene's fps (loops), the motion clock follows it
           acc = (acc < 0 ? st.frame : acc) + dt * A.fps; if (acc > A.frames) acc = 0;
-          if (Math.floor(acc) !== st.frame) st.setFrame(Math.floor(acc)); else useApp.setState({ time: acc / A.fps });
+          slow = slow * 0.9 + (dt > 0.026 ? 0.1 : 0); if (slow < 0.35 && smoothPlay.on) { sub = true; st.showAt(acc); } else if (Math.floor(acc) !== st.frame) { sub = false; st.setFrame(Math.floor(acc)); } else useApp.setState({ time: acc / A.fps });
         } else useApp.setState({ time: st.time + dt });
         clock = requestAnimationFrame(tick);
       };
@@ -279,6 +284,7 @@ export default function Viewport() {
     drag.current = null;
     if (d && (d.kind === "move" || d.kind === "fx")) s.preview(d.base);
     if (d && d.kind === "tool") toolRef.current?.h.cancel();
+    if (d && d.kind === "part") partHandles.up();
     redraw();
   };
 
@@ -297,6 +303,7 @@ export default function Viewport() {
     if (h) { snapRef.scene = s.doc.scene; snapRef.exclude = EDITS_SEL.has(s.tool) ? new Set(s.selection) : new Set(); const p0 = { ...ptr(e), detail: Math.max(e.detail || 0, clicks.current.n) }; drag.current = { kind: "tool" }; h.down(p0); overlayOnly(); return; }
     const fh = hasFx(s.doc.scene) ? hitFx(s.doc.scene, s.selection, wx, wy, 10 / s.view.zoom) : null;      // an FX layer pin / handle: pick + drag it
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && partHandles.down(wx, wy, s.view.zoom)) { drag.current = { kind: "part" }; return; }      // 🧩 the picked part's turn / scale handles
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
     if (hit) {
       const cr = useCreate.getState(), inChar = !!charOf(s.doc.scene, hit) && !(e.ctrlKey || e.metaKey || cr.on);
@@ -341,7 +348,8 @@ export default function Viewport() {
     }
     if (e.buttons === 0) { onUp(e); return; }
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
-    if (d.kind === "pan") s.setView({ cx: d.cx - (e.clientX - d.x) / s.view.zoom, cy: d.cy - (e.clientY - d.y) / s.view.zoom });
+    if (d.kind === "part") partHandles.move(wx, wy, e.shiftKey);
+    else if (d.kind === "pan") s.setView({ cx: d.cx - (e.clientX - d.x) / s.view.zoom, cy: d.cy - (e.clientY - d.y) / s.view.zoom });
     else if (d.kind === "move") {      // moving with the Select tool: the pointer snaps (to other shapes' points / edges / guides)
       if (d.alt && !d.orig) { const r = duplicateNodes(d.base, d.ids, 0, 0); if (r.ids.length) { d.orig = d.base; d.base = r.scene; d.ids = r.ids; s.select(r.ids); } }      // the copy is what moves; the original stays
       d.moved = true; let mx = wx, my = wy;
@@ -355,6 +363,7 @@ export default function Viewport() {
     const d = drag.current, s = useApp.getState();
     drag.current = null; snapRef.scene = null; snapRef.exclude = new Set(); snapRef.hit = null;
     if (!d) return;
+    if (d.kind === "part") { partHandles.up(); redraw(); return; }
     if (d.kind === "move") { if (d.moved) { s.commitFrom(d.orig ?? d.base, d.orig ? "Copy (Alt + drag)" : "Move"); if (d.orig) s.say(`Copied ${d.ids.length} item${d.ids.length > 1 ? "s" : ""} (Alt + drag)`); } }
     else if (d.kind === "fx") { if (d.moved) s.commitFrom(d.base, d.h.h === "move" ? "Move FX layer" : "FX layer handle"); redraw(); }
     else if (d.kind === "marquee") {

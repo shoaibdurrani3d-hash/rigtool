@@ -25,6 +25,11 @@ type BState = { sel: Sel; multi: string[]; restEdit: boolean; autoKey: boolean }
 export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, set: (p) => { if (p.autoKey !== undefined) rigAuto.on = p.autoKey; set(p); } }));      // Auto-key on = every character value that changes gets a key (core/anim rigAuto)
 import { recState } from "./motionRec";
 const S = () => useApp.getState();
+// Animate mode: every change of a character is a key at the playhead (Cartoon Animator's stage). Before, the switch of Character mode ruled
+// here too, unseen: a part moved in Animate changed on every frame. Leaving Animate puts your own choice back.
+let was: boolean | null = null;
+const forMode = (m: string) => { if (m === "animate") { if (was === null) was = useBones.getState().autoKey; useBones.getState().set({ autoKey: true }); } else if (was !== null) { useBones.getState().set({ autoKey: was }); was = null; } };
+useApp.subscribe((s, p) => { if (s.mode !== p.mode) forMode(s.mode); }); forMode(S().mode);
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
 // exchanged, flipped): each line carries the REAL bone it shows
@@ -61,7 +66,7 @@ export function keyRigChanges(before: Scene, after: Scene, charId: Id, f: number
     out = setKey(out, charId, p, f, v); };
   for (const bn of b.bones) { if (only && !only.includes(bn.id)) continue; put("rig.r." + bn.id, b.pose[bn.id] ?? 0, a ? a.pose[bn.id] ?? 0 : undefined);
     const mb = b.mv?.[bn.id], ma = a?.mv?.[bn.id]; if (mb || ma || s0Has(after, charId, "rig.mx." + bn.id)) { put("rig.mx." + bn.id, mb?.[0] ?? 0, a ? ma?.[0] ?? 0 : undefined); put("rig.my." + bn.id, mb?.[1] ?? 0, a ? ma?.[1] ?? 0 : undefined); }      // 3D-6 E: the bone's own move
-    if (b.ls?.[bn.id] !== undefined || a?.ls?.[bn.id] !== undefined || s0Has(after, charId, "rig.ls." + bn.id)) put("rig.ls." + bn.id, b.ls?.[bn.id] ?? 1, a ? a.ls?.[bn.id] ?? 1 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }      // 3D-6 stretch
+    if (b.ls?.[bn.id] !== undefined || a?.ls?.[bn.id] !== undefined || s0Has(after, charId, "rig.ls." + bn.id)) put("rig.ls." + bn.id, b.ls?.[bn.id] ?? 1, a ? a.ls?.[bn.id] ?? 1 : undefined); if (b.bs?.[bn.id] !== undefined || a?.bs?.[bn.id] !== undefined || s0Has(after, charId, "rig.bs." + bn.id)) put("rig.bs." + bn.id, b.bs?.[bn.id] ?? 1, a ? a.bs?.[bn.id] ?? 1 : undefined); if (twoAngles(b)) put("rig.f." + bn.id, b.fw?.[bn.id] ?? 0, a ? a.fw?.[bn.id] ?? 0 : undefined); }      // 3D-6 stretch
   const nb = after.nodes[charId], na = before.nodes[charId];      // "toward front", "own view turn" and the shapes: when they are used
   for (const p of rigKeyProps(b, nb)) {
     if (!/^rig\.(z|v|s)\./.test(p)) continue; const bid = p.slice(6); if (only && !p.startsWith("rig.s.") && !only.includes(bid)) continue; if (only && p.startsWith("rig.s.")) continue;
@@ -206,7 +211,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (!drag) return;
         const d = drag; drag = null;
         if (recState.on) { recState.held = null; recState.apply = null; return; }      // Motion record keys and commits each pass itself
-        if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, true); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key: the WHOLE pose gets keys (every bone + the body)
+        if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, S().mode !== "animate"); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key (Character mode): the WHOLE pose gets keys (every bone + the body)
         else if (!fit && mke.open()) { let sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, false); const pa = rigOf(d.base.nodes[d.char])?.pins, pb = rigOf(sc.nodes[d.char])?.pins; if (JSON.stringify(pa) !== JSON.stringify(pb) || sc.anim?.tracks[d.char]?.["rig.lock"]?.length) sc = keyLocks(sc, d.char, S().frame); if (sc !== S().doc.scene) S().preview(sc); }      // 3D-6: with the Motion Key Editor open every change is a key (CTA)
         S().commitFrom(d.base, fit ? "Fit joints" : d.what === "hips" ? "Move body" : d.ik ? "Pose (IK)" : "Pose");
       },
@@ -239,7 +244,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
           for (const b of h.bones) { const P = b.map(([u, v]) => affApply(W, u, v)); x.beginPath(); P.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke(); for (const q of P) { x.beginPath(); x.arc(q[0], q[1], 2.2 * px, 0, Math.PI * 2); x.fill(); } }
           x.restore();
         }
-        if (useBones.getState().autoKey) {      // the record light: Auto-key is on
+        if (useBones.getState().autoKey && S().mode !== "animate") {      // the record light: Auto-key is on
           x.save(); x.setTransform(1, 0, 0, 1, 0, 0); const d = window.devicePixelRatio || 1, w = 150 * d, cx = x.canvas.width - w - 14 * d, cy = 12 * d;
           x.fillStyle = "rgba(160,20,30,0.9)"; x.fillRect(cx, cy, w, 24 * d); x.fillStyle = "#ffffff"; x.font = `bold ${12 * d}px system-ui, sans-serif`; x.fillText("● AUTO-KEY ON · frame " + S().frame, cx + 8 * d, cy + 16 * d); x.restore();
         }

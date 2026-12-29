@@ -16,6 +16,7 @@ import { fillFace, turnOnChar } from "./faceCreator/toScene";
 import { ensure360 } from "./head360Edit";
 import { applyRigs, bindPart, fitPart, partBind, restAt, rigHeight, rigOf, setRig, SLOTS, turnMode, type Rig, type RigPart, type Slot } from "./rig";
 import { setOff } from "./views";
+import type { Sprite, SpriteItem, SpriteSet } from "./sprites";
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 
 export type PartSlot = "head" | "body" | "arms" | "hands" | "legs" | "feet";
@@ -223,10 +224,15 @@ export function skinOf(s: Scene, charId: Id): string | null {
   return null;
 }
 const mapPaint = <T,>(p: T, f: (c: string) => string): T => { const q = p as unknown as { type?: string; color?: string } | null; return q && typeof q.color === "string" && (q.type === undefined || q.type === "solid") ? ({ ...q, color: f(q.color) } as unknown as T) : p; };
+// the drawings a part can switch to (hands, feet, sleeves: extra.spr) take a new colour too, at every angle
+const mapDrawings = (n: SceneNode, f: (q: SpriteItem) => SpriteItem): SceneNode => { const ex = n.extra as { spr?: SpriteSet } | undefined; if (!ex?.spr?.list.some((q) => "own" in q)) return n;
+  const list = ex.spr.list.map((q) => { if (!("own" in q)) return q; const o = q.own as Sprite; return { ...q, own: { ...o, items: o.items.map(f), ...(o.views ? { views: Object.fromEntries(Object.entries(o.views).map(([v, L]) => [v, L!.map(f)])) } : {}) } }; });
+  return { ...n, extra: { ...(n.extra as object), spr: { ...ex.spr, list } } as never }; };
 /** Changes colours of a part (its fills and lines, a bone hand's colours too). */
 export function recolorPart(s: Scene, charId: Id, part: Id, f: (c: string) => string): Scene {
   const nodes = { ...s.nodes }; for (const n of shapesIn(s, part)) { const fill = mapPaint(n.fill, f), stroke = mapPaint(n.stroke, f), sk = skOf(n), was = (p: unknown) => (p as { color?: string } | null)?.color;
     nodes[n.id] = { ...n, fill, stroke, ...(sk ? { extra: { ...(n.extra as object), cmpSk: { f: was(fill) === was(n.fill) ? sk.f : undefined, s: was(stroke) === was(n.stroke) ? sk.s : undefined } } as never } : {}) }; }
+  if (nodes[part]) nodes[part] = mapDrawings(nodes[part], (q) => ({ ...q, fill: mapPaint(q.fill, f), stroke: mapPaint(q.stroke, f), sk: undefined }));
   const out = { ...s, nodes }, bh = rigOf(s.nodes[charId])?.bh?.[part];
   return bh?.col ? setRig(out, charId, (r) => ({ ...r, bh: { ...r.bh, [part]: { ...bh, col: bh.col!.map(f) as [string, string, string] } } })) : out;
 }
@@ -243,7 +249,8 @@ function tintSkin(s: Scene, charId: Id, part: Id, a: string, b: string): Scene {
   for (const n of shapesIn(s, part)) { const sk = noted ? skOf(n) : { f: n.fill?.type === "solid" ? ratio(n.fill.color) : undefined, s: ratio(n.stroke?.color) }; if (!sk || (!sk.f && !sk.s)) continue;
     nodes[n.id] = { ...n, fill: sk.f && n.fill?.type === "solid" ? { ...n.fill, color: lit(sk.f) + n.fill.color.slice(7) } : n.fill, stroke: sk.s && n.stroke ? { ...n.stroke, color: lit(sk.s) + n.stroke.color.slice(7) } : n.stroke, extra: { ...(n.extra as object), cmpSk: sk } as never }; }
   const cb = bh?.col ? (noted && px?.cmpBh ? px.cmpBh : bh.col.map((c) => ratio(c) ?? null)) : undefined;
-  nodes[part] = { ...pn, extra: { ...(pn.extra as object), cmpSkin: 1, ...(cb ? { cmpBh: cb } : {}) } as never };
+  nodes[part] = mapDrawings({ ...pn, extra: { ...(pn.extra as object), cmpSkin: 1, ...(cb ? { cmpBh: cb } : {}) } as never }, (q) => { const sk = q.sk ?? { f: q.fill?.type === "solid" ? ratio(q.fill.color) : undefined, s: ratio(q.stroke?.color) }; if (!sk.f && !sk.s) return q;
+    return { ...q, sk, fill: sk.f && q.fill?.type === "solid" ? { ...q.fill, color: lit(sk.f) + q.fill.color.slice(7) } : q.fill, stroke: sk.s && q.stroke ? { ...q.stroke, color: lit(sk.s) + q.stroke.color.slice(7) } : q.stroke }; });
   const out = { ...s, nodes }; return cb && bh?.col ? setRig(out, charId, (r) => ({ ...r, bh: { ...r.bh, [part]: { ...bh, col: bh.col!.map((c, i) => (cb[i] ? lit(cb[i]!) : c)) as [string, string, string] } } })) : out;
 }
 /** The colours a slot shows, biggest first. */

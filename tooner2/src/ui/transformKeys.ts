@@ -9,7 +9,8 @@ import { create } from "zustand";
 import { useApp } from "./store";
 import { register } from "./shortcuts";
 import { clientToWorld, worldToClient } from "./Viewport";
-import { affApply, affInv, worldAff, Z_FOCAL } from "../core/geom";
+import { affApply, affInv, affMul, worldAff, Z_FOCAL } from "../core/geom";
+import { jointOf, placePart } from "../core/partOps";
 import { rigOf, setRig } from "../core/rig";
 import { cameraOf, getOrbitSize, originOf, useOrbit, useXfDraw, zScaleOf } from "./orbit3d";
 import type { Id, Scene, SceneNode } from "../core/types";
@@ -59,9 +60,14 @@ function switchMode(mode: Mode) { if (!session) return; session.mode = mode; ses
 function confirm() { if (!session) return; const s = session, q = useXf.getState(); s.end(); if (S().doc.scene !== s.base) S().commitFrom(s.base, `${LABEL[s.mode]}${q.axis ? " " + q.axis.toUpperCase() : ""}`); }
 function cancel() { if (!session) return; const s = session; s.end(); useApp.setState((st) => ({ doc: { ...st.doc, scene: s.base } })); S().say(`${LABEL[s.mode]} cancelled`); }
 
+/** a part of a character turns and scales round its JOINT (its own origin is the middle of the character's feet); null = not a part */
+export function roundJoint(s: Scene, base: Scene, id: Id, deg: number, fx: number, fy: number): Scene | null {
+  const j = jointOf(base, id); if (!j) return null; const a = (deg * Math.PI) / 180, c = Math.cos(a), q = Math.sin(a), T = affMul([1, 0, 0, 1, j.x, j.y], affMul([c * fx, q * fx, -q * fy, c * fy, 0, 0], [1, 0, 0, 1, -j.x, -j.y])); return placePart(s, id, affMul(T, worldAff(base, base.nodes[id], false)));
+}
 // the pivot of a node on the screen (2D: its origin; 3D: its origin projected)
 function pivotScreen(sc: Scene, n: SceneNode, in3d: boolean): [number, number] {
   if (in3d) { const el = document.querySelector(".o3")!.getBoundingClientRect(), sz = getOrbitSize(), p = cameraOf(sc, sz.w, sz.h).proj(originOf(sc, n)); return p ? [el.left + p[0], el.top + p[1]] : [el.left + el.width / 2, el.top + el.height / 2]; }
+  const j = jointOf(sc, n.id); if (j) return worldToClient(j.x, j.y) as [number, number];      // a part of a character: its joint
   const W = worldAff(sc, n, false), o = affApply(W, 0, 0); return worldToClient(o[0], o[1]) as [number, number];
 }
 
@@ -103,7 +109,7 @@ function apply() {
     deg = Math.round(deg * 10) / 10;
     for (const id of ids) { const n = base.nodes[id];
       if (axis === "y" && rigOf(n)) s = setRig(s, id, (r) => ({ ...r, view: (((r.view ?? 0) + deg) % 360 + 360) % 360 }));      // turn the character itself
-      else s = put(s, id, { rot: n.t.rot + deg }); }
+      else s = roundJoint(s, base, id, deg, 1, 1) ?? put(s, id, { rot: n.t.rot + deg }); }
     info = axis === "y" && rigOf(first) ? `Turn (view): ${deg}°` : `${deg}°`;
     if (in3d) useXfDraw.setState({ axis: axis === "y" ? "y" : "", c: originOf(base, first) });
   } else {
@@ -112,7 +118,7 @@ function apply() {
     else { const c = pivotScreen(base, first, false), r0 = Math.hypot(x0 - c[0], y0 - c[1]) || 1; f = Math.hypot(mouse.x - c[0], mouse.y - c[1]) / r0; }
     if (Number.isFinite(N)) f = N;
     f = Math.round(f * 1000) / 1000;
-    for (const id of ids) { const n = base.nodes[id], onX = !axis || (plane ? axis !== "x" : axis === "x"), onY = !axis || (plane ? axis !== "y" : axis === "y"), fx = onX ? f : 1, fy = onY ? f : 1; s = put(s, id, { sx: n.t.sx * fx, sy: n.t.sy * fy }); }
+    for (const id of ids) { const n = base.nodes[id], onX = !axis || (plane ? axis !== "x" : axis === "x"), onY = !axis || (plane ? axis !== "y" : axis === "y"), fx = onX ? f : 1, fy = onY ? f : 1; s = roundJoint(s, base, id, 0, fx, fy) ?? put(s, id, { sx: n.t.sx * fx, sy: n.t.sy * fy }); }
     info = `×${f}`;
     if (in3d) useXfDraw.setState({ axis: axis === "z" ? "" : axis, c: originOf(base, first) });
   }

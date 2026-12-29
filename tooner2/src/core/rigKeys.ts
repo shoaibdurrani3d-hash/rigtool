@@ -6,7 +6,7 @@ import { getProp, removeKeys, setKey, valueAt, holdAt } from "./anim";
 import { isIkEnd, limbOf, lockPoint, rigOf, setRig, type IkOpts, type Rig } from "./rig";
 
 export const endsOf = (r: Rig): string[] => r.bones.filter((b) => isIkEnd(r, b)).map((b) => b.id);
-export const POSE_P = ["rig.r.", "rig.f.", "rig.mx.", "rig.my.", "rig.ls.", "rig.pin.", "rig.root.", "rig.lock", "rig.view", "mfix.rig.r.", "mfix.rig.f.", "mfix.rig.root.", "mfix.rig.view"];
+export const POSE_P = ["rig.r.", "rig.f.", "rig.mx.", "rig.my.", "rig.ls.", "rig.bs.", "rig.pin.", "rig.root.", "rig.lock", "rig.view", "mfix.rig.r.", "mfix.rig.f.", "mfix.rig.root.", "mfix.rig.view"];
 const isPoseP = (p: string) => POSE_P.some((q) => p === q || p.startsWith(q));
 // the locks a character has at frame f (its lock keys, else as it is now)
 export function locksAt(s: Scene, char: Id, f: number): string[] {
@@ -44,7 +44,7 @@ export function resetBones(s: Scene, char: Id, ids: string[] | null): Scene {
     const set = new Set<string>(); if (ids) { const add = (id: string) => { set.add(id); for (const b of r.bones) if (b.parent === id) add(b.id); }; ids.forEach(add); } else r.bones.forEach((b) => set.add(b.id));
     const drop = <T,>(o: Record<string, T> | undefined) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => !set.has(k))) : o);
     const pose = { ...r.pose }, fw = { ...(r.fw ?? {}) }; for (const id of set) { pose[id] = 0; fw[id] = 0; }
-    return { ...r, pose, fw, mv: drop(r.mv), ls: drop(r.ls), ...(ids ? {} : { root: { x: 0, y: 0 } }) };
+    return { ...r, pose, fw, mv: drop(r.mv), ls: drop(r.ls), bs: drop(r.bs), ...(ids ? {} : { root: { x: 0, y: 0 } }) };
   });
 }
 // Flip Hip: the body mirrored from frame f on (a hold key; the first one also keeps frame 0 as it was)

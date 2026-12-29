@@ -5,6 +5,7 @@
 // "Move the whole limb": an arm moves with its hand, a leg with its foot (the parts on bones of the same limb).
 import type { Id, Scene } from "./types";
 import { setKey } from "./anim";
+import { truePart } from "./partOps";
 import { applyRigs, fmtLay, parseLay, rigOf, setRig, type LayEntry, type Rig } from "./rig";
 
 export type LayOp = "front" | "back" | "top" | "bottom" | "release";
@@ -21,19 +22,19 @@ const partsOf = (r: Rig, s: Scene, char: Id) => { const n = s.nodes[char]; const
 const without = (L: LayEntry[], ids: Id[]): LayEntry[] => L.map((e) => ({ ...e, ids: e.ids.filter((x) => !ids.includes(x)) })).filter((e) => e.ids.length);
 // the new layer value for one move
 export function layValue(s: Scene, char: Id, part: Id, op: LayOp, whole: boolean): { v: string; err?: string } {
-  const r = rigOf(s.nodes[char]); if (!r) return { v: "" }; const L = parseLay(r.lay), grp = whole ? limbParts(r, part) : [part];
-  if (op === "release") return { v: fmtLay(without(L, grp)) };
+  const r = rigOf(s.nodes[char]); if (!r) return { v: "" }; const L = parseLay(r.lay), grp = whole ? limbParts(r, part) : [part], me = grp.map((g) => truePart(s, char, g, r));      // (turned left: the parts whose place it is, core/partOps.ts)
+  if (op === "release") return { v: fmtLay(without(L, me)) };
   const ord = drawnOrder(s, char).filter((k) => partsOf(r, s, char).includes(k)), idx = grp.map((g) => ord.indexOf(g)).filter((i) => i >= 0); if (!idx.length) return { v: r.lay ?? "" };
   let o = op as string;
   if (op === "front") { const hi = Math.max(...idx), nx = ord.slice(hi + 1).find((k) => !grp.includes(k)); if (!nx) return { v: r.lay ?? "", err: "Already in front of everything" }; o = "above=" + nx; }
   if (op === "back") { const lo = Math.min(...idx), pv = [...ord.slice(0, lo)].reverse().find((k) => !grp.includes(k)); if (!pv) return { v: r.lay ?? "", err: "Already behind everything" }; o = "below=" + pv; }
-  return { v: fmtLay([...without(L, grp), { ids: grp, op: o }]) };
+  return { v: fmtLay([...without(L, me), { ids: me, op: o }]) };
 }
 // a dragged row: the parts go exactly there (index in the back -> front order, counted without them)
 export function placeValue(s: Scene, char: Id, part: Id, at: number, whole: boolean): string {
-  const r = rigOf(s.nodes[char]); if (!r) return ""; const grp = whole ? limbParts(r, part) : [part], ord = drawnOrder(s, char).filter((k) => !grp.includes(k)), L = without(parseLay(r.lay), grp);
+  const r = rigOf(s.nodes[char]); if (!r) return ""; const grp = whole ? limbParts(r, part) : [part], me = grp.map((g) => truePart(s, char, g, r)), ord = drawnOrder(s, char).filter((k) => !grp.includes(k)), L = without(parseLay(r.lay), me);
   const op = at <= 0 ? "bottom" : at >= ord.length ? "top" : "above=" + ord[at - 1];
-  return fmtLay([...L, { ids: grp, op }]);
+  return fmtLay([...L, { ids: me, op }]);
 }
 // a layer key at f with this value (the first layer key also keys frame 0 as it was: auto)
 export function keyLay(s: Scene, char: Id, f: number, v: string): Scene {

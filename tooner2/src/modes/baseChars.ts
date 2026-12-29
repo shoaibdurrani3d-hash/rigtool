@@ -9,6 +9,8 @@
 //    (left turns = the right ones mirrored), the face features (eyes, irises, brows, blush, mouth) are layers drawn once from the front,
 //    moved / squeezed / hidden per angle exactly where the model has them; expressions (core/faceSetup.ts) made on them (blink, look,
 //    brows, mouth shapes - the lip-sync mouths are Ben's set, fitted to the mouth).
+import { partLibrary } from "../core/partLib";
+import { setSprites } from "../core/sprites";
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { addNodes, uid } from "../core/doc";
 import { affApply, affInv, affMul, geomBox, type Aff } from "../core/geom";
@@ -18,13 +20,13 @@ import type { HPoint, HXf, Head360 } from "../core/head360";
 import { bendPreset } from "../core/bend";
 import { ensureFx } from "../core/faceSetup";
 import { setMasked } from "../core/headLayers";
-import { setBoneHand, setBoneHandOpts } from "../core/spriteEls";
 import { addToeBones } from "../core/toes";
 import LIP_MOUTHS from "../data/lipMouths.json";
 
 interface Sh { n: string; d: string; f: string; s: string | null; r: number }
 // a colour region in every view: the same number of points in each (it morphs as the character turns); null = not seen from there
 interface VSh { n: string; f: string; s: string | null; r: number; views: Record<string, string | null> }
+const HAND_SIZE = 1.4;
 export interface BaseCharData {
   name: string; lw: number; parts_list: string[]; parts: Record<string, VSh[]>;
   views: Record<string, { order: string[]; joints: Record<string, [number, number]> }>;
@@ -220,9 +222,9 @@ export function addBaseChar(s: Scene, D: BaseCharData, x: number, y: number): { 
   }
   // a clear elbow / knee (the Elbow bend: a short zone round the joint), not a rubber curve; a shin pointing straight away hides behind the knee
   sc = setRig(sc, cid, (q) => ({ ...q, parts: q.parts.map((p) => (p.skin ? { ...p, skin: { ...p.skin, ...bendPreset("elbow", p.skin.bones) } } : p)) }));
-  // hands with fingers (bone hands: gestures, Hand Pose Editor, finger keys), in the character's own skin colour; toe bones (Toe Roll)
-  if (D.boneHands !== false) { const sk = D.parts.hand_L?.[0]?.f ?? "#eebd97", dk = (c: string, k: number) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
-    for (const pt of rigOf(sc.nodes[cid])!.parts.filter((q) => /^ha/.test(q.bone))) { sc = setBoneHand(sc, cid, pt.node, true); sc = setBoneHandOpts(sc, cid, pt.node, { size: 1.9, col: [sk, dk(sk, 0.72), sk] }); } }
+  // the new hands (core/bodyMaker/hands.ts), in the character's own skin colour: 28 drawings, back, palm and side; the first one shows
+  if (D.boneHands !== false) { sc = applyRigs(sc); for (const pt of rigOf(sc.nodes[cid])!.parts.filter((q) => /^ha/.test(q.bone))) { const L = partLibrary(sc, cid, pt.node).find((g) => g.id === "h-natural")?.items.map((q) => q.make()).filter((q): q is NonNullable<typeof q> => !!q) ?? []; if (!L.length) continue;
+    sc = setSprites(sc, pt.node, (q) => ({ ...q, size: HAND_SIZE, flip: pt.bone === "haL", list: L.map((own) => ({ own })) })); sc = setRig(sc, cid, (r) => ({ ...r, sprite: { ...(r.sprite ?? {}), [pt.node]: 1 } })); } }
   sc = addToeBones(applyRigs(sc), cid);
   sc = ensureFx(applyRigs(sc), cid).scene;
   // the features end at the face's edge (a mouth / eye / blush at the far side of a turned head never sticks out of it)

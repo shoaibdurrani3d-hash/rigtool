@@ -3,9 +3,10 @@
 import { useRef, type ReactNode } from "react";
 import type { Id } from "../core/types";
 import { setRig, type Rig } from "../core/rig";
-import { handLibrary, ownSprite, setSprites, spriteOf, spriteSetOf, spritesFromSvg, type Sprite, type SpriteRef, type SpriteSet } from "../core/sprites";
+import { ownSprite, setSprites, spriteOf, spriteSetOf, spritesFromSvg, type Sprite, type SpriteRef, type SpriteSet } from "../core/sprites";
 import { partGroup } from "../core/charViews";
 import { useApp } from "./store";
+import { wm } from "./editorWindows";
 
 const S = () => useApp.getState();
 type KeyFn = (id: Id, p: string, label: string) => ReactNode;      // the mode's ◆ key button (character.tsx KeyBtn)
@@ -40,7 +41,6 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
     S().setScene(s, lbl); if (pid !== partId) S().select([pid]);
   };
   const addRefs = (refs: SpriteRef[], lbl: string) => { edit((q) => ({ ...q, list: [...q.list, ...refs], flip: q.list.length ? q.flip : rig.bones.find((b) => b.id === rig.parts.find((p) => p.node === partId)?.bone)?.side === "L" }), lbl, list.length + 1); S().say(`${refs.length} sprite${refs.length > 1 ? "s" : ""} added - the slider switches between them (0 = its own drawing); ◆ keys them on the timeline`); };
-  const hasLib = list.some((q) => "lib" in q);
   const importSheet = async (f: File | undefined) => { if (!f) return; try { const sp = spritesFromSvg(await f.text(), f.name.replace(/\.[^.]+$/, "")); if (!sp.length) throw new Error("no shapes"); addRefs(sp.map((own) => ({ own })), "Import sprites"); } catch (e) { S().say("Could not read the sprites: " + (e as Error).message); } };
   const addOwn = () => { const sp = ownSprite(S().doc.scene, partId, `${sc.nodes[partId]?.name} drawing ${list.filter((q) => "own" in q && q.own.local).length + 1}`); if (!sp) { S().say("This part has no shapes to save"); return; } addRefs([{ own: sp }], "Add drawing as sprite"); };
   const remove = () => { if (v <= 0) return; edit((q) => ({ ...q, list: q.list.filter((_, i) => i !== v - 1) }), "Remove sprite", Math.min(v, list.length - 1)); };
@@ -53,9 +53,9 @@ export function SpriteCard({ id, rig, partId, keyBtn }: { id: Id; rig: Rig; part
     <SpriteSlider id={id} rig={rig} partId={partId} short keyBtn={keyBtn} />
     {list.length > 1 ? <label className="prop chk spr-morph" title="On: between two drawings the hand / foot morphs, and keys blend. Off: it switches from drawing to drawing"><input type="checkbox" checked={!!set?.morph} onChange={(e) => edit((q) => ({ ...q, morph: e.target.checked || undefined }), e.target.checked ? "Sprite morph on" : "Sprite morph off")} /><span>Morph in between</span></label> : null}
     {list.length ? <div className="spr-grid">{[null, ...list].map((r, i) => <Thumb key={i} n={i} sp={r ? spriteOf(r) : null} name={r && "sheet" in r ? r.sheet : undefined} on={i === v} onClick={() => setIdx(id, partId, i)} />)}</div>
-      : <p className="dim spr-hint">{role === "hand" ? "Give this hand the hand library (54 hands) or your own sprites: the slider then switches it like Cartoon Animator's sprite switch." : "No sprites yet: import an SVG sheet (one group = one sprite), or draw / reshape it (Views studio, Edit points) and add the drawing as a sprite."}</p>}
+      : <p className="dim spr-hint">{role === "hand" ? "⇄ Library: hands in five shapes, back, palm and side. Or import your own: the slider then switches them like Cartoon Animator's sprite switch." : "No sprites yet: import an SVG sheet (one group = one sprite), or draw / reshape it (Views studio, Edit points) and add the drawing as a sprite."}</p>}
     <div className="ced-btns spr-btns">
-      {role === "hand" && !hasLib ? <button className="mini spr-lib" onClick={() => addRefs(handLibrary().map((_, i) => ({ lib: "hands" as const, i })), "Hand library")} title="The 54 hands of the hand sheet">✋ Hand library (54)</button> : null}
+      <button className="mini spr-lib" onClick={() => { S().select([partId]); wm.open("part"); }} title="Hands in five shapes, sleeves, shoes, your files: the Part window">⇄ Library…</button>
       <button className="mini spr-import" onClick={() => file.current?.click()} title="An SVG sprite sheet: each top-level group is one sprite, read row by row">⤓ Import sheet (SVG)…</button>
       <input ref={file} type="file" accept=".svg,image/svg+xml" style={{ display: "none" }} onChange={(e) => { void importSheet(e.target.files?.[0]); e.target.value = ""; }} />
       <button className="mini spr-own" onClick={addOwn} title="Save the part's drawing as it is now as a sprite (draw / reshape it first, e.g. in the Views studio)">＋ Add current drawing</button>

@@ -5,7 +5,7 @@
 //    head360.ts: Tooner's 360 head); body shapes run on one smooth curve through the 5 angles;
 //  - joints: the builder's own shoulder / elbow / wrist / hip / knee / ankle in every view (nothing guessed); arms and legs bend smoothly;
 //  - the face features are named layers (eye_l, iris_l, brow_l, nose, mouth...): expressions, blink, lip-sync, head turn up / down;
-//  - the 14 hands of the builder's sheet are the hand parts' sprites, with Morph on;
+//  - the hands of the builder's sheet are the hand parts' sprites (a key switches; Morph can be switched on in the Sprite Editor);
 //  - soft shading = each part's own inner shade (it follows every pose and the light stays where it is).
 import type { Geom, Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "../types";
 import { addNodes, uid } from "../doc";
@@ -408,7 +408,7 @@ function side(D: DexData, cid: Id, sd: "R" | "L"): Built {
     const list: SpriteRef[] = D.hands[S].map((q) => { const items: SpriteItem[] = [], W = readView(q.h); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const { id, root: e } of W) for (const p of prims(e, W.ctx, id)) { if (p.blur || p.img) continue; const d = xfPath(p.d, m), b = geomBox({ type: "path", d }), s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); items.push({ d, fill: paintIn(p.fill, m), stroke: p.stroke ? { color: p.stroke.color, width: r2(p.stroke.width * s) } : null, ...(p.op < 0.999 ? { opacity: p.op } : {}) }); }
       return { own: { name: q.n, items, local: true, box: { x0, y0, x1, y1 } } }; });
-    const n = nodes.get(gid)!; nodes.set(gid, { ...n, extra: { ...(n.extra ?? {}), spr: { list, morph: true } } }); }
+    const n = nodes.get(gid)!; nodes.set(gid, { ...n, extra: { ...(n.extra ?? {}), spr: { list } } }); }
 
   const list = list0();
   return { src, jx, nodes: [{ ...root, extra: { rig: { ...rig, order: ord, h360, hl: -45 } } } as SceneNode, ...list], rig, skins, masked: ["mouth", "eye_l", "eye_r", "brow_l", "brow_r"].map((L) => layerId.head.get(L)).filter((q): q is Id => !!q), face: frontOf.get("face") ?? faceId, textures };      // (cut by the outline of the face itself: its shades reach past it)

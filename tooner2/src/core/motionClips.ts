@@ -111,7 +111,7 @@ export const mfadeOut = (c: MClip) => Math.min(Math.max(0, Math.round(c.fadeOut 
 // does a clip keep its last pose after it ends (a whole-body clip with no fade out, as Cartoon Animator)
 export const holds = (c: MClip) => !c.ex || (!mfadeOut(c) && !layered(c));
 // the mask key of a value: its bone ("rig.r.<bone>" ...), its part ("rig.fc.<part>.<finger>", "rig.p.<part>" ...) or "_root" (place, turn, body)
-const BONE_P = /^rig\.(r|f|z|v|mx|my|ls)\.(.+)$/, PART_P = /^rig\.(fc|hf|p|s|x|a)\.([^.]+)/;
+const BONE_P = /^rig\.(r|f|z|v|mx|my|ls|bs)\.(.+)$/, PART_P = /^rig\.(fc|hf|p|s|x|a|t)\.([^.]+)/;
 export function maskKey(p: string): string { const b = BONE_P.exec(p); if (b) return b[2]; const q = PART_P.exec(p); if (q) return "@" + q[2]; return "_root"; }
 // how much clip i shows at f (fades in / out, weight, its weight keys); f = the frame on the timeline (a part's offset already taken off)
 export function clipWeight(list: MClip[], i: number, f: number): number {

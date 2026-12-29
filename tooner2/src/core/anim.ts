@@ -17,12 +17,12 @@ import { parseD, toD } from "./paths";
 import { clipVals, type FClip } from "./faceClips";
 import { byTime, camTurn, clipBase, clipWeight, FIX, maskKey, mclipVals, mend, type MClip } from "./motionClips";
 
-export type Ease = "linear" | "ease" | "hold";
+export type Ease = "linear" | "ease" | "hold" | "auto";      // auto = one smooth curve through all the keys: no stop at the keys in between, soft at the first and the last, never past a key
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
 // d = decay). ho / hi = Bezier handles (graph editor): [time fraction of the segment, value offset] for the segment after (ho) / before (hi)
 export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth";
 export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
-export interface Key { f: number; v: number | string; i?: "linear" | "ease"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
+export interface Key { f: number; v: number | string; i?: "linear" | "ease" | "auto"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
 export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[]; gusts?: import("./scenePilot").Gust[]; shakes?: import("./scenePilot").Shake[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
 // "geom.d" = the outline of a path shape (round 8e: liquify motion record / shape keys) - it morphs between keys with the same points
@@ -176,7 +176,7 @@ export function fxCurve(fx: KeyFx, u: number): number {
 export function easeFrac(a: Key, b: Key, u: number): number {
   if (a.o === "hold") return 0;
   if (a.fx) return fxCurve(a.fx, u);
-  const out = a.o === "ease", inn = b.i === "ease";
+  const out = a.o === "ease" || a.o === "auto", inn = b.i === "ease" || b.i === "auto";
   if (!out && !inn) return u;
   return bez(0.333, out ? 0 : 0.333, 0.667, inn ? 1 : 0.667, u);
 }
@@ -188,11 +188,21 @@ export function valueAt(keys: Key[], f: number): number | string | undefined {
   if (keys[i].f === f) return keys[i].v;      // on a key = that key (a hold key before it no longer wins on its frame - F5 Lips)
   const a = keys[i - 1], b = keys[i], t = (f - a.f) / (b.f - a.f || 1);
   if (typeof a.v === "number" && typeof b.v === "number" && a.o !== "hold" && !a.fx && (a.ho || b.hi)) return bezValue(a as Key & { v: number }, b as Key & { v: number }, t);
+  if (typeof a.v === "number" && typeof b.v === "number" && !a.fx && a.o !== "hold" && (a.o === "auto" || b.i === "auto")) return hermite(keys, i, t);
   const u = easeFrac(a, b, t);
   if (typeof a.v === "number" && typeof b.v === "number") return a.v + (b.v - a.v) * u;
   if (typeof a.v === "string" && typeof b.v === "string" && !a.v.startsWith("#")) return lerpPath(a.v, b.v, u);      // a shape outline
   if (typeof a.v === "string" && typeof b.v === "string") { const p = hex(a.v), q = hex(b.v); return toHex(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, p[3] + (q[3] - p[3]) * u); }
   return u < 0.5 ? a.v : b.v;
+}
+/** the slope at key i of an "auto" track (value per frame): none at the ends and where the value turns back, else between its neighbours' slopes (never overshoots) */
+function autoSlope(k: Key[], i: number): number {
+  const a = k[i - 1], b = k[i], c = k[i + 1]; if (!a || !c || typeof a.v !== "number" || typeof c.v !== "number") return 0; const h0 = b.f - a.f, h1 = c.f - b.f, d0 = ((b.v as number) - a.v) / h0, d1 = (c.v - (b.v as number)) / h1; if (d0 * d1 <= 0) return 0;
+  const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0; return (w0 + w1) / (w0 / d0 + w1 / d1);
+}
+function hermite(k: Key[], i: number, t: number): number {
+  const a = k[i - 1], b = k[i], h = b.f - a.f, va = a.v as number, vb = b.v as number, sec = (vb - va) / h, m0 = a.o === "auto" ? autoSlope(k, i - 1) : a.o === "ease" ? 0 : sec, m1 = b.i === "auto" ? autoSlope(k, i) : b.i === "ease" ? 0 : sec, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * va + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * vb + (t3 - t2) * h * m1;
 }
 // morph between two outlines: every point (and its handles) moves from a to b when both have the same sub-paths and point counts;
 // otherwise the shape holds a until b's key (no morph possible)
@@ -379,9 +389,10 @@ export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {
   if (tr[p]?.length) delete tr[p]; else { const v = readVal(s, id, p); if (v === undefined) return s; tr[p] = [{ f, v, i: "linear", o: holds(s, p) ? "hold" : "linear" }]; }
   return withTracks(s, id, tr);
 }
-export function setKey(s: Scene, id: Id, p: string, f: number, v?: number | string): Scene {
+/** soft = a key you made by hand: smooth through its neighbours (Ease "auto"); a key that is there keeps its own curve */
+export function setKey(s: Scene, id: Id, p: string, f: number, v?: number | string, soft = false): Scene {
   const val = v ?? readVal(s, id, p); if (val === undefined) return s;
-  const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = upsert(tr[p] ?? [], { f, v: val, i: "linear", o: holds(s, p) ? "hold" : "linear" });
+  const tr = { ...(s.anim?.tracks[id] ?? {}) }; const e = soft && typeof val === "number" ? "auto" as const : "linear" as const; tr[p] = upsert(tr[p] ?? [], { f, v: val, i: e, o: holds(s, p) ? "hold" : e });
   return withTracks(s, id, tr);
 }
 export function removeKeys(s: Scene, sel: { id: Id; p: string; f: number }[]): Scene {
@@ -426,11 +437,11 @@ export function pasteKeys(s: Scene, clip: KeyClip[], f: number, onto?: Id): { sc
 }
 export function putKey(s: Scene, id: Id, p: string, k: Key): Scene { const tr = { ...(s.anim?.tracks[id] ?? {}) }; tr[p] = [...(tr[p] ?? []).filter((q) => q.f !== k.f), k].sort((a, b) => a.f - b.f); return withTracks(s, id, tr); }
 // easing of the selected keys: linear, easy ease (both), ease in, ease out, hold
-export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how: "linear" | "ease" | "in" | "out" | "hold"): Scene {
+export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how: "linear" | "ease" | "in" | "out" | "hold" | "auto"): Scene {
   let out = s;
   for (const k of sel) {
     const tr = { ...(out.anim?.tracks[k.id] ?? {}) }; if (!tr[k.p]) continue;
-    tr[k.p] = tr[k.p].map((q0) => { if (q0.f !== k.f) return q0; const { fx: _f, ho: _o, hi: _i, ...q } = q0; void _f; void _o; void _i; return how === "linear" ? { ...q, i: "linear", o: "linear" } : how === "ease" ? { ...q, i: "ease", o: "ease" } : how === "in" ? { ...q, i: "ease" } : how === "out" ? { ...q, o: "ease" } : { ...q, o: "hold" }; });
+    tr[k.p] = tr[k.p].map((q0) => { if (q0.f !== k.f) return q0; const { fx: _f, ho: _o, hi: _i, ...q } = q0; void _f; void _o; void _i; return how === "auto" ? { ...q, i: "auto", o: "auto" } : how === "linear" ? { ...q, i: "linear", o: "linear" } : how === "ease" ? { ...q, i: "ease", o: "ease" } : how === "in" ? { ...q, i: "ease" } : how === "out" ? { ...q, o: "ease" } : { ...q, o: "hold" }; });
     out = withTracks(out, k.id, tr);
   }
   return out;
@@ -471,10 +482,10 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
     if (!bases.has(c.char)) bases.set(c.char, clipBase(after, c.char, f)); const base = bases.get(c.char);
     for (const p of Object.keys(c.keys)) { const k = c.char + "\u0000" + p; if (routed.has(k)) continue; routed.add(k); if (a === b) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof va !== "number" || typeof vb !== "number" || Math.abs(va - vb) < 1e-9 || base?.[p] === undefined) continue;
-      out = setKey(out, c.char, FIX + p, f, Math.round((vb - base[p]) * 1e4) / 1e4); } }
+      { const nv = Math.round((vb - base[p]) * 1e4) / 1e4; if (rigAuto.on && f > 0 && !out.anim?.tracks[c.char]?.[FIX + p]?.length) out = setKey(out, c.char, FIX + p, Math.min(f, Math.max(0, c.at)), 0, true); out = setKey(out, c.char, FIX + p, f, nv, rigAuto.on); } } }
   const A0 = before.anim;
   // Phase 0.5 Animate: the first key of a value made after frame 0 also keys the value it had at frame 0 (it changes FROM there, Cartoon Animator style)
-  const keyFirst = (s: Scene, id: Id, p: string, f: number, va: number | string | undefined, vb: number | string): Scene => (f > 0 && va !== undefined && !s.anim?.tracks[id]?.[p]?.length ? setKey(setKey(s, id, p, 0, va), id, p, f, vb) : setKey(s, id, p, f, vb));
+  const keyFirst = (s: Scene, id: Id, p: string, f: number, va: number | string | undefined, vb: number | string): Scene => (f > 0 && va !== undefined && !s.anim?.tracks[id]?.[p]?.length ? setKey(setKey(s, id, p, 0, va, true), id, p, f, vb, true) : setKey(s, id, p, f, vb, true));
   const fixed = (id: Id, p: string) => routed.has(id + "\u0000" + p) || !!clipEdit?.has(id);
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;

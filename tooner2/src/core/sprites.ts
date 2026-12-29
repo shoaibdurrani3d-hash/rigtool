@@ -8,12 +8,13 @@
 // meanwhile (extra.sprHid) and come back at 0.
 import type { Id, Paint, Scene, SceneNode, ShapeNode, Stroke } from "./types";
 import { svgToParts } from "../gen/svg";
+import { isMelt } from "./meltPass";
 import { HANDS_SVG } from "../data/handSprites";
 import { affApply, type Aff } from "./geom";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
-export interface SpriteItem { d: string; fill: Paint | null; stroke: Stroke | null; opacity?: number; evenodd?: boolean }
-export interface Sprite { name: string; items: SpriteItem[]; box: { x0: number; y0: number; x1: number; y1: number }; local?: boolean }
+export interface SpriteItem { d: string; fill: Paint | null; stroke: Stroke | null; opacity?: number; evenodd?: boolean; mask?: number; tag?: string; sk?: { f?: number[]; s?: number[] } }      // mask = seen only inside the item with this number; sk = how much darker than the skin it is (core/composer.ts)
+export interface Sprite { views?: Partial<Record<number, SpriteItem[]>>; from?: string; name: string; items: SpriteItem[]; box: { x0: number; y0: number; x1: number; y1: number }; local?: boolean }
 export type SpriteRef = { lib: "hands"; i: number } | { own: Sprite } | { sheet: string };      // 3D-7 sheet = one of the part's own element drawings (by name)
 export interface SpriteSet { list: SpriteRef[]; morph?: boolean; rot?: number; flip?: boolean; size?: number; dx?: number; dy?: number }      // 3D-7 dx / dy = Move (the Sprite Editor's Fit)      // rot (deg), flip, size (1 = as its own drawing)
 
@@ -59,6 +60,8 @@ export function placeSprite(set: SpriteSet, sp: Sprite, J: [number, number], dir
   if (c.size > 40) c.clear(); c.set(key, out); return out;
 }
 export const SLOT = (part: Id, k: number) => `${part}~sp${k}`;
+/** the item a slot shape shows (kept on the shape, so an edit of it is known as an edit of THAT drawing) */
+export const slotItem = (n: SceneNode | undefined): SpriteItem | undefined => (n?.extra as { it?: SpriteItem } | undefined)?.it;
 export const isSpriteSlot = (n: SceneNode | undefined) => (n?.extra as { sprSlot?: number } | undefined)?.sprSlot !== undefined;
 // a part's sprites (undefined = none); the part must be a group (a one-shape part is wrapped: the rig binds the group)
 export function setSprites(s: Scene, partId: Id, f: (q: SpriteSet) => SpriteSet | null): Scene {
@@ -70,7 +73,7 @@ export function setSprites(s: Scene, partId: Id, f: (q: SpriteSet) => SpriteSet 
 // the part's own drawing as a sprite (part space: shown as drawn) - the shapes of the part as they are now
 export function ownSprite(s: Scene, partId: Id, name: string): Sprite | null {
   const p = s.nodes[partId]; if (!p || p.kind !== "group") return null; const items: SpriteItem[] = [];
-  const walk = (id: Id, L: Aff) => { const n = s.nodes[id]; if (!n || isSpriteSlot(n) || !n.visible && !(n.extra as { sprHid?: number } | undefined)?.sprHid) return; const t = n.t, r = (t.rot * Math.PI) / 180, M: Aff = [Math.cos(r) * t.sx, Math.sin(r) * t.sx, -Math.sin(r) * t.sy, Math.cos(r) * t.sy, t.x, t.y], Ln: Aff = [L[0] * M[0] + L[2] * M[1], L[1] * M[0] + L[3] * M[1], L[0] * M[2] + L[2] * M[3], L[1] * M[2] + L[3] * M[3], L[0] * M[4] + L[2] * M[5] + L[4], L[1] * M[4] + L[3] * M[5] + L[5]];
+  const walk = (id: Id, L: Aff) => { const n = s.nodes[id]; if (!n || isSpriteSlot(n) || isMelt(n) || !n.visible && !(n.extra as { sprHid?: number } | undefined)?.sprHid) return; const t = n.t, r = (t.rot * Math.PI) / 180, M: Aff = [Math.cos(r) * t.sx, Math.sin(r) * t.sx, -Math.sin(r) * t.sy, Math.cos(r) * t.sy, t.x, t.y], Ln: Aff = [L[0] * M[0] + L[2] * M[1], L[1] * M[0] + L[3] * M[1], L[0] * M[2] + L[2] * M[3], L[1] * M[2] + L[3] * M[3], L[0] * M[4] + L[2] * M[5] + L[4], L[1] * M[4] + L[3] * M[5] + L[5]];
     if (n.kind === "group") { n.children.forEach((c) => walk(c, Ln)); return; }
     if (n.kind !== "shape") return; const sh = n as ShapeNode; items.push({ d: toD(mapPaths(geomPaths(sh), (x, y) => affApply(Ln, x, y))), fill: sh.fill, stroke: sh.stroke, ...(sh.opacity < 1 ? { opacity: sh.opacity } : {}), ...(sh.geom.type === "path" && sh.geom.evenodd ? { evenodd: true } : {}) }); };
   p.children.forEach((c) => walk(c, [1, 0, 0, 1, 0, 0]));

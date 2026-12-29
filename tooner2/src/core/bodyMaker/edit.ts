@@ -60,7 +60,8 @@ export function applyEdits(B: Body0, E: Edits | undefined, hand: number, kind: s
     for (const q of p.prims) front.set(`${p.key}/${q.key}`, q.v); const drop = new Set<Prim>();
     for (const q of [...p.prims]) {
       const k = editKey(p.key, q.key, hand, kind), e = E.ed[k];
-      if (p.sheet && p.key.startsWith("hand_") && q.key === "hand") p.sheet.forEach((c, i) => { const z = E.ed[editKey(p.key, "hand", i, kind)]; if (!z || !c.prims[0]) return; const f = carrier(z.a, c.prims[0].d), old = c.prims[0].d; c.prims[0] = { ...c.prims[0], d: carryPath(z.b, f), ...(z.fill ? { paint: z.fill } : {}) }; if (c.prims[1]?.line && z.ln) c.prims[1] = { ...c.prims[1], d: carryPath(z.ln, f) }; void old; });
+      if (p.sheet && p.key.startsWith("hand_") && q.fill) p.sheet.forEach((c, i) => { const z = E.ed[editKey(p.key, q.key, i, kind)], at = c.prims.findIndex((w) => w.key === q.key); if (!z || at < 0) return; const was = c.prims[at].d, f = carrier(z.a, was), mine = (w: { key?: string }) => !!w.key?.startsWith(q.key + "_line"); if (z.hid) { c.prims = c.prims.filter((w) => w.key !== q.key && !mine(w)); return; } c.prims[at] = { ...c.prims[at], d: carryPath(z.b, f), ...(z.fill ? { paint: z.fill } : {}) };
+        const l0 = c.prims.find(mine); if (z.ln !== undefined && (l0 || z.w)) { c.prims = c.prims.filter((w) => !mine(w)); if (z.ln) c.prims.splice(c.prims.findIndex((w) => w.key === q.key) + 1, 0, { key: q.key + "_line", d: carryPath(z.ln, f), line: z.w ?? l0?.line ?? 1 }); } });
       if (!e) continue;
       const ln = q.fill ? ownLines(p, q) : [], base = q.v; if (e.hid) { drop.add(q); ln.forEach((l) => drop.add(l)); continue; }
       const each = (d: string): DrawV => Object.fromEntries(SLOTS.map((s) => [s, base[s] ? carryPath(d, carrier(e.a, base[s]!)) : null])) as DrawV;

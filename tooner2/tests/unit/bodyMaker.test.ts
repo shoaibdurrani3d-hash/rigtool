@@ -19,7 +19,7 @@ describe("🧍 Body Creator", () => {
   it("random bodies, every hand and foot shape, every slider at both ends", () => {
     const all = (B: ReturnType<typeof drawBody>) => B.parts.flatMap((p) => [...p.prims.flatMap((q) => Object.values(q.v)), ...(p.sheet ?? []).flatMap((c) => c.prims.map((q) => q.d))]).filter((d): d is string => !!d);
     for (const s of STYLES) { const r = seeded(7); for (let i = 0; i < 12; i++) expect(all(drawBody(randomSpec(s.id, r))).some(bad)).toBe(false); for (const q of slidersOf(s.id)) for (const v of [0, 100]) expect(all(drawBody({ ...newSpec(s.id), sl: { [q.k]: v }, bottom: "skirt" })).some(bad), s.id + q.k + v).toBe(false); }
-    for (const [hk] of HAND_KINDS) for (const [fk] of FOOT_KINDS) { const B = drawBody({ ...newSpec("shapes"), hk, fk }); expect(all(B).some(bad)).toBe(false); expect(B.parts.find((p) => p.key === "hand_R")!.sheet!.length).toBe(14); expect(B.parts.find((p) => p.key === "foot_R")!.sheet!.length).toBe(6); }
+    for (const [hk] of HAND_KINDS) for (const [fk] of FOOT_KINDS) { const B = drawBody({ ...newSpec("shapes"), hk, fk }); expect(all(B).some(bad)).toBe(false); expect(B.parts.find((p) => p.key === "hand_R")!.sheet!.length).toBe(28); expect(B.parts.find((p) => p.key === "foot_R")!.sheet!.length).toBe(6); }
   });
   it("a change of the body keeps place, keys and pose; the spec opens again", () => {
     const a = addBody({ ...emptyScene(), anim: newAnim() }, newSpec("comic"), 100, 200); let s = setKey(a.scene, a.id, "rig.r.uaR", 5, 40); s = setRig(s, a.id, (r) => ({ ...r, pose: { faR: 30 } }));

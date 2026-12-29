@@ -8,18 +8,13 @@
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 import { setKey } from "./anim";
 import { elOfShape, elTag, partBind, rigOf, setRig, type HandOpts, type Rig } from "./rig";
-import { handLibrary, setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
+import { setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
 import { akey } from "./angle360";
 import { affInv } from "./geom";
 import { BH_COLS, BH_REST, FC_KEYS, FINGERS, JOINT_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls, type Finger, type Joints } from "./boneHand";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export const COLS = [0, 45, 90, 135, 180];
-// CTA's gesture styles over the 54-hand library (1-based numbers as the library shows them)
-export const GESTURES: Record<string, number[]> = {
-  Natural: [21, 22, 23, 40, 44, 45, 13, 41, 8], Number: [1, 52, 24, 12, 38, 32, 7, 27], Sign: [6, 28, 4, 30, 5, 29, 31, 34, 42, 16, 3],
-  Hold: [18, 48, 49, 25, 26, 39, 2, 51], Reach: [9, 10, 53, 15, 19, 35, 47, 20, 46], Open: [11, 14, 36, 37, 33, 43, 17, 50, 54],
-};
 export interface El { name: string; tag: string; ids: Id[]; angles: number[]; keys: string[] }
 const shapeKids = (s: Scene, part: Id): ShapeNode[] => { const g = s.nodes[part]; return g && g.kind === "group" ? g.children.map((c) => s.nodes[c]).filter((q): q is ShapeNode => q?.kind === "shape") : []; };
 const a3dOf = (n: SceneNode) => (n.extra as { a3d?: Record<string, string> } | undefined)?.a3d ?? {};
@@ -137,7 +132,6 @@ export function setAngleEl(s: Scene, part: Id, col: number, tag: string): Scene 
 }
 export const setHand = (s: Scene, char: Id, f: (h: HandOpts) => HandOpts): Scene => setRig(s, char, (r) => ({ ...r, hand: f(r.hand ?? {}) }));
 export const setHandPart = (s: Scene, char: Id, part: Id, k: "back" | "flip", on: boolean): Scene => setHand(s, char, (h) => { const q = { ...(h.p?.[part] ?? {}) }; if (on) q[k] = 1; else delete q[k]; return { ...h, p: { ...(h.p ?? {}), [part]: q } }; });
-export const libSprite = (i: number): Sprite | null => handLibrary()[i - 1] ?? null;
 // ---- 3D-5 bone hands (core/boneHand.ts draws them; rig.bh = which hands, rig.fc = the finger curls, keys "rig.fc.<part>.<k>" 0..100) ----
 export const isBoneHand = (s: Scene, char: Id, part: Id): boolean => !!rigOf(s.nodes[char])?.bh?.[part];
 // the hand's colours from its own drawing: skin = the light warm fill covering the most, crease = the next light fill darker than the skin, else

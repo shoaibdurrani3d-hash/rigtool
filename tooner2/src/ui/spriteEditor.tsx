@@ -15,11 +15,13 @@ import { register } from "./shortcuts";
 import { wm } from "./editorWindows";
 import { mkeChar } from "./rigKeyEditor";
 import { mke } from "./mkeState";
+import { partLibrary } from "../core/partLib";
+import { SpritePic } from "./partPanel";
 import { BH_GESTURES, drawBoneHand, type Curls, type CurlVals, type Template } from "../core/boneHand";
 
 const S = () => useApp.getState();
 type Sel = E.ElSel | null;
-export const useSPR = create<{ part: Id | null; sel: Sel; pickAngle: number | null; lib: boolean; add: boolean; rename: string | null; style: string; apply: "both" | "L" | "R" }>(() => ({ part: null, sel: null, pickAngle: null, lib: false, add: false, rename: null, style: "Sign", apply: "R" }));
+export const useSPR = create<{ part: Id | null; sel: Sel; pickAngle: number | null; lib: boolean; add: boolean; rename: string | null; style: string; apply: "both" | "L" | "R" }>(() => ({ part: null, sel: null, pickAngle: null, lib: false, add: false, rename: null, style: "", apply: "R" }));
 const commit = (next: Scene, label: string) => S().setScene(next, label);
 // ---- thumbnails ----
 type Th = { items: { d: string; fill: string }[]; box: [number, number, number, number] } | null;
@@ -89,14 +91,13 @@ export function SpriteEditorPanel() {
       {els.map((e) => tile("e" + e.tag, elThumb(sc, e.ids), e.name, isNow({ sheet: e.name }), { tag: e.tag }, <>{e.angles.length ? <b className="spr-ang">{e.angles.join(" ")}°</b> : null}{tr.some((k) => k.f === S().frame) && isNow({ sheet: e.name }) ? <b className="spr-kbadge">◆</b> : null}</>, { sheet: e.name }))}
       {list.map((ref, i) => ("sheet" in ref ? null : tile("l" + i, spThumb(spriteOf(ref)), E.refName(ref), isNow(ref), { idx: i + 1 }, null, ref)))}
       <button className="spr-el add" data-sprb="add" onClick={() => useSPR.setState({ add: !st.add })}>＋ Add ▾</button>
-      <button className={"spr-el add" + (st.lib ? " on" : "")} data-sprb="lib" onClick={() => useSPR.setState({ lib: !st.lib })}>📚 Hand library<br />54 {st.lib ? "▾" : "▸"}</button>
+      <button className="spr-el add" data-sprb="lib" title="The Part window: hands in five shapes, sleeves, shoes, your files" onClick={() => wm.open("part")}>📚 Library…</button>
     </div>
     {st.add ? <div className="spr-menu" data-spr="addmenu">
-      <button onClick={() => { useSPR.setState({ lib: true, add: false }); }}>From the Hand library (54)…</button>
+      <button onClick={() => { useSPR.setState({ add: false }); wm.open("part"); }}>From the library (Part window)…</button>
       <button onClick={() => { useSPR.setState({ add: false }); file.current?.setAttribute("data-replace", ""); file.current?.click(); }}>An SVG file… (each group = one drawing)</button>
       {selRef && !("sheet" in selRef) && els.length ? <button onClick={() => { settle(); const sp = spriteOf(selRef); if (!sp) return; const o = E.addElFromSprite(S().doc.scene, part, sp); commit(o.scene, "Make " + o.name + " a drawing of the hand"); useSPR.setState({ add: false, sel: { tag: E.elementsOf(o.scene, part).find((q) => q.name === o.name)?.tag ?? "" } }); }}>Draw from it: {E.refName(selRef)} as a drawing of {pname}</button> : null}
     </div> : null}
-    {st.lib ? <div className="spr-lib">{Array.from({ length: 54 }, (_, i) => <button key={i} className={"spr-gt" + (now && "lib" in now && now.i === i ? " on" : "")} data-sprlib={i + 1} title={`Hand ${i + 1}: click = a sprite key`} onClick={() => keyRef(char, part, { lib: "hands", i })} onPointerEnter={() => hoverOn(char, part, { lib: "hands", i })} onPointerLeave={hoverOff}><Pic t={spThumb(E.libSprite(i + 1))} size={40} /><i>{i + 1}</i></button>)}</div> : null}
     <input ref={file} type="file" accept=".svg,image/svg+xml" style={{ display: "none" }} onChange={(e) => { const rep = file.current?.getAttribute("data-replace") === "1"; void importFile(e.target.files?.[0], rep); e.target.value = ""; }} />
     <div className="row spr-btns">
       <button className="mini" data-sprb="replace" disabled={!sel} title="Replace the picked drawing with an SVG file (fitted into its place)" onClick={() => { file.current?.setAttribute("data-replace", "1"); file.current?.click(); }}>⇄ Replace…</button>
@@ -132,16 +133,17 @@ export function HandPosePanel() {
   const each = (f: (s: Scene, part: Id) => Scene, label: string) => { settle(); let s = S().doc.scene; for (const h of targets) s = f(s, h.node); commit(s, label); };
   const facing = (v: number) => each((s, p) => E.keyFacing(s, char, p, S().frame, Math.round(rigOf(s.nodes[char])?.hf?.[p] ?? 0) === v ? 0 : v), `Hands Facing: ${HF_NAMES[v]} at ${S().frame}`);
   const ownEl = (name: string) => each((s, p) => (E.elementsOf(s, p).some((e) => e.name === name) ? E.keyElement(s, char, p, S().frame, { sheet: name }) : s), `Hand: ${name} at ${S().frame}`);
-  const gesture = (i: number) => each((s, p) => E.keyElement(s, char, p, S().frame, { lib: "hands", i: i - 1 }), `Gesture ${i} at ${S().frame}`);
+  const lib = partLibrary(sc, char, first.node).filter((g) => g.id.startsWith("h-")), grp = lib.find((g) => g.id === st.style) ?? lib[0];
+  const useHand = (id: string) => each((s, p) => { const sp = partLibrary(s, char, p).flatMap((g) => g.items).find((q) => q.id === id)?.make(); if (!sp) return s; const i = (spriteSetOf(s.nodes[p])?.list ?? []).findIndex((q) => "own" in q && q.own.from === sp.from); return E.keyElement(s, char, p, S().frame, i >= 0 ? spriteSetOf(s.nodes[p])!.list[i] : { own: sp }); }, `Hand at ${S().frame}`);
   const nowRef = E.refNow(sc, char, first.node);
   if (E.isBoneHand(sc, char, first.node)) return <BonePose char={char} hands={hands} targets={targets} first={first.node} hf={hf} each={each} />;
   return <div className="spr-win hp-win" data-hpose={char}>
     <div className="row"><b>Hands Facing</b><span className="spr-gap" /><GuideButton id="ch-handpose" /></div>
     <div className="ced-seg hp-facing">{FACING.map(([n, v]) => <button key={v} data-hpf={n} className={hf === v ? "on" : ""} title={`${n}: palm ${v % 3 === 1 ? "up (the Palm drawing)" : "down (the Back drawing)"}${v >= 3 ? ", mirrored (thumb on the other side)" : ""} - a Hands Facing key; click again = off`} onClick={() => facing(v)}>{n}</button>)}</div>
     <p className="dim spr-note">A Hands Facing key on {targets.map((h) => h.label).join(" + ")} (Up = Palm drawing, Down = Back, Flip = mirrored).</p>
-    <h5>Gestures <span className="dim">(click = a sprite key)</span></h5>
-    <div className="ced-seg hp-styles">{Object.keys(E.GESTURES).map((k) => <button key={k} data-hps={k} className={st.style === k ? "on" : ""} onClick={() => useSPR.setState({ style: k })}>{k}</button>)}</div>
-    <div className="hp-grid">{E.GESTURES[st.style].map((i) => <button key={i} className={"spr-gt" + (nowRef && "lib" in nowRef && nowRef.i === i - 1 ? " on" : "")} data-hpg={i} title={`Hand ${i}`} onClick={() => gesture(i)} onPointerEnter={() => hoverOn(char, first.node, { lib: "hands", i: i - 1 })} onPointerLeave={hoverOff}><Pic t={spThumb(E.libSprite(i))} size={46} /><i>{i}</i></button>)}</div>
+    <h5>Hands <span className="dim">(click = a key)</span></h5>
+    <div className="ced-seg hp-styles">{lib.map((g) => <button key={g.id} data-hps={g.id} className={g === grp ? "on" : ""} onClick={() => useSPR.setState({ style: g.id })}>{g.n.split(",")[0]}</button>)}</div>
+    <div className="hp-grid hp-new">{grp?.items.map((q) => { const sp = q.make(); return sp ? <button key={q.id} className={"spr-gt" + (nowRef && "own" in nowRef && nowRef.own.from === sp.from ? " on" : "")} data-hpg={q.n} title={q.n} onClick={() => useHand(q.id)} onPointerEnter={() => hoverOn(char, first.node, { own: sp })} onPointerLeave={hoverOff}><SpritePic sp={sp} /></button> : null; })}</div>
     {own.length ? <><h5>{rigOf(sc.nodes[char])?.parts.length ? (sc.nodes[char]?.name ?? "The character") + "'s own hands" : "Own hands"}</h5>
       <div className="hp-grid">{own.map((n) => { const e = els.find((q) => q.name === n)!; return <button key={n} className={"spr-gt" + (nowRef && "sheet" in nowRef && nowRef.sheet === n ? " on" : "")} data-hpown={n} title={n} onClick={() => ownEl(n)}><Pic t={elThumb(sc, e.ids)} size={46} /><i>{n}</i></button>; })}</div></> : null}
     <h5>Apply To</h5>
