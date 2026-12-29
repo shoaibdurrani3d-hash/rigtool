@@ -19,9 +19,9 @@ let s=await st();ok('the hand drag keys the arm at frame 20 and keeps frame 0',J
 const h2=(await lines()).find(q=>q.id==='haR'),off=Math.hypot(h2.t[0]-hand.t[0]-50,h2.t[1]-hand.t[1]+90);ok('the hand stays under the pointer (within 8 px)',off<8,Math.round(off));
 await setF(0);await p.waitForTimeout(300);const h0=(await lines()).find(q=>q.id==='haR');ok('frame 0 is still the first pose',Math.hypot(h0.t[0]-hand.t[0],h0.t[1]-hand.t[1])<2);
 await setF(10);await p.waitForTimeout(300);const h10=(await lines()).find(q=>q.id==='haR'),d10=Math.hypot(h10.t[0]-hand.t[0],h10.t[1]-hand.t[1]);ok('frame 10 is in between',d10>15&&d10<95,Math.round(d10));
-// Sprite Editor: another hand drawing = a sprite key
-await setF(30);await p.click('[data-rp=spr]');await p.waitForSelector('.spr-win [data-sprel]',{timeout:8000});const els=await p.$$('.spr-win [data-sprel]');await els[Math.min(4,els.length-1)].click();await p.waitForTimeout(500);s=await st();
-const sk=Object.entries(s.tr).find(([k])=>k.startsWith('rig.p.'));ok('Sprite Editor: a hand drawing key at frame 30 (frame 0 kept)',!!sk&&JSON.stringify(sk[1].map(k=>k[0]))==='[0,30]',sk);
+// Part window: another hand drawing = a sprite key
+await setF(30);await p.click('[data-rp=part]');await p.waitForSelector('.pp');await p.locator('.pp [data-pppart=hand_R]').first().click();await p.waitForSelector('.pp [data-pptile]');await p.locator('.pp [data-pptile^="Fist"]').first().click();await p.waitForTimeout(500);s=await st();
+const sk=Object.entries(s.tr).find(([k])=>k.startsWith('rig.p.'));ok('Part window: a hand drawing key at frame 30 (frame 0 kept)',!!sk&&JSON.stringify(sk[1].map(k=>k[0]))==='[0,30]',sk);
 // Space: a tap plays / pauses (also right after a button click)
 await p.keyboard.press('Space');await p.waitForTimeout(500);ok('Space (tap) plays',(await st()).playing===true);await p.keyboard.press('Space');await p.waitForTimeout(300);ok('Space again pauses',(await st()).playing===false);
 await p.mouse.click(700,220);await p.keyboard.down('Space');await p.mouse.move(700,300);await p.mouse.down();await p.mouse.move(760,330,{steps:4});await p.mouse.up();await p.keyboard.up('Space');await p.waitForTimeout(200);ok('Space + drag pans (no play)',(await st()).playing===false);

@@ -1,7 +1,7 @@
 // 🔄 360 Turn › Head (2026-12-25): the head maker with real clicks on a ready-made builder character (29 checks: points, layouts, move, deform,
 // hide, order, masks, mirror, copy / paste, average, reset, keys G / R / S, preview, record, undo / redo).
 const {chromium}=require('playwright'),fs=require('fs');(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:1600,height:950}});p.on('pageerror',e=>console.log('ERR',e.message.slice(0,300)));p.on('console',m=>m.type()==='error'&&console.log('CON',m.text().slice(0,200)));await p.goto(process.env.URL||'http://localhost:5200/');await p.click('[role=tab][data-mode=character]');await p.waitForSelector('[data-ready=max]');await p.click('[data-ready=max]');await p.waitForFunction(()=>document.querySelectorAll('[data-card=this]').length>0,null,{timeout:90000});await p.waitForTimeout(1500);
-await p.click('[data-step=views]');await p.waitForTimeout(1200);
+await p.click('[data-turn360]');await p.waitForTimeout(1200);
 const fix=()=>p.evaluate(async()=>{const{useApp}={useApp:window.__t2.useApp};const s=useApp.getState().doc.scene;const n=Object.values(s.nodes).find(q=>q.extra&&q.extra.rig);return n.extra.rig.h360.fix??null});
 const pt=async k=>(await fix())?.pts?.[k];let fails=0;const ok=(n,c,v)=>{if(!c)fails++;console.log((c?'ok  ':'BAD ')+n+(c?'':' '+JSON.stringify(v)))};
 const shot=n=>process.env.SHOTS?p.screenshot({path:process.env.SHOTS+'/tw_'+n+'.png'}):Promise.resolve();const click=async(sel,o)=>{await p.locator(sel).first().click(o);await p.waitForTimeout(250)};const tip=()=>p.locator('#fc-ttip').textContent();

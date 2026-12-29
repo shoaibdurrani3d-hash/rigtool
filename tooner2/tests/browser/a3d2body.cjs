@@ -33,7 +33,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   ok(v.n === 0 && v.t === 0 && v.h === 0 && v.z === 300 && !v.zOn && v.back === "auto" && v.toe && v.bend === 60, "(6) ↺ Reset: offsets 0, Z off at 300, Back Auto, Toe Roll on at 60 %");
   await p.click(`${W} .m3-body [data-guide="m3-body"]`); await p.waitForSelector('[data-guide-open="m3-body"]', { timeout: 5000 });
   const gt = await p.textContent('[data-guide-open="m3-body"]'); ok(/Motion Offset/.test(gt) && /Toe Roll/.test(gt), "(7) 📖 opens the Body tab guide: " + gt.slice(0, 40)); await S(async () => (await import("/src/ui/guideView.tsx")).useGuide.setState({ id: null })); await wait(200);
-  await p.click(`${W} .m3-cancel`); await wait(300);
+  await S(async () => (await import("/src/ui/editorWindows.tsx")).wm.close("m3d")); await wait(300);
   // (8) a character without toes: Body says so, Bones › ＋ Add toe bones adds them (one undo)
   const nid = await S(async () => { const m = await import("/tests/fixtures/charExamples.ts"), a = window.__t2.useApp.getState(), r = m.addLayeredCharacter(a.doc.scene); a.setScene(r.scene, "add"); a.select([r.id]); (await import("/src/ui/motion3dPanel.tsx")).open3DMotion([r.id]); return r.id; });
   await wait(400); await p.click(`${W} .m3-tabs3 [data-tab="body"]`); await wait(200);

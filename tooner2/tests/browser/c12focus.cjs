@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "ok   " 
   await p.goto(URL); await p.waitForFunction(() => window.__t2 && window.__t2.useApp.getState().modeReady, null, { timeout: 20000 });
   const S = (f, a) => p.evaluate(f, a);
   await p.click('button[data-mode="character"]'); await p.waitForFunction(() => window.__t2.useApp.getState().modeReady);
-  await p.click('.char-example[data-ex="focus"]'); await p.waitForTimeout(1500);
+  await S(async () => { const m = await import("/tests/fixtures/charScenes.ts"), r = m.exampleDoc(m.CHAR_EXAMPLES.find((q) => q.id === "focus")); window.__t2.useApp.getState().loadDoc(r.doc); }); await p.waitForTimeout(1500);
   await S(() => { const a = window.__t2.useApp; a.setState({ playing: false }); a.getState().select([]); a.getState().setTool("select"); a.getState().setFrame(0); }); await p.waitForTimeout(700);
   const label = await p.$eval(".focus-stat", (e) => e.textContent).catch(() => null);
   ok(label && /Focus: 2 of 213/.test(label), `(1) status bar: "${label}"`);

@@ -4140,6 +4140,19 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Known**: a free gradient or a linear one lies in the part's front place at every angle; a side shade (edge) is one per part; feet are changed on the front drawing only; the page's test view shows free gradients roughly (the canvas is exact).
 
 
+## 2026-12-30 Clean-up: four steps, one editor per kind of character; 3D motions on our own bodies (owner video: "why are these screens there")
+- **Owner**: remove every redundant screen; our bodies and heads must work with 3D motion and poses as in Cartoon Animator; one character from simple to complex animation. Cartoon Animator mode stays. No VFX file changed.
+- **What broke the owner's character**: the old Body step (Look > Fill, "Draw it new", "Hide here") painted and blanked parts of a Body Creator character. Those screens are gone for good. A damaged body is repaired by Create > Change the body > "Change this body" (colours, side views, hands come back); a deleted head by "Add a head".
+- **Steps** (`ui/stepBar.tsx`): Create, Pose, Face, Motion. The Body and 360 steps, the Sprite Editor and Layer Editor windows and the old Face Creator page are deleted (`spriteEditor`, `spritePanel`, `layerEditor`, `faceCreatorUI`, `charExamples`). Their work is in the **Part window** (Alt+P; Alt+S / Alt+L open it too), the order list of all parts included. Tab = Create / Pose.
+- **Which editor opens** (`setEditorGuard`): Body Creator, Shapes builder or Cartoon Animator mode, by how the character was made. The Character Editor opens only for the owner's own art (`ownArt`). Head 360 is a button on the character's card.
+- **3D motion window** (`ui/motion3dPanel.tsx`): one click puts the motion on the character and plays it; another click replaces it; "Done" = the next one joins on after it; "Remove". No Link / Apply / Cancel. Works on `workChar()` = the picked, last picked or only character.
+- **Deleting**: single parts of a Body Creator character can't be deleted with the Delete key (`createState.deletable`). Object maps are not offered on characters.
+- **Bends** (`core/bend.ts`, `core/silhouette.ts`): the inside of a sharp bend is a crease (both halves meet in one line); a limb whose lower half points at / away from the camera or is folded shut (`BendChain.fold`) is drawn as ONE outline round both halves, and a hem hidden behind the upper half is not drawn. Such a limb is an outline in mesh mode too.
+- **Order**: `handsAtFace` (a hand at the face is over it), `feetOver` also for hands (a fist coming at you is over its own sleeve; `wrist` line in `bodyMaker/draw.ts`).
+- **Hands of a motion** (`core/motionHands.ts`): fist, open, point, thumb up by motion; the next motion takes them back. A hand chosen by the user wins.
+- **Tests**: `tests/unit/foldedLimb.test.ts`, `motionViews.test.ts` (no pop while turning). `faceModel.ts` and `skelVariants.ts` are used by tests only.
+- **Known**: a head seen exactly from the side is the 3/4 drawing turned on (no true profile drawing yet).
+
 ## 2026-12-29 (evening) Any part at any frame (Part window), new hands everywhere, one editor for every body AND face style
 - **Owner**: "every part of the character can be changed at any moment: position, scale, rotation, flip, order ... by replacing that part, edit it" (as Cartoon Animator); "don't use anything from the previous system" (hands); "make the editable options available on all profiles that this editor has with same UI". Nothing of these is optional; keep them when changing code.
 - **Part window** `ui/partPanel.tsx` (wm id `part`, Alt+P, guide `ch-part`), the bar beside a picked part, handles in `ui/partHandles.ts` (E = only this part). Engine: `core/partOps.ts` (`partDelta`, `setPartVal`, `restPart`, `useDrawing`, `copyDrawing`, `foldDrawings`), `core/partLib.ts` (what a part can be replaced with, SVG `fitDrawing`, picture `pictureDrawing`).

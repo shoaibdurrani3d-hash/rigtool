@@ -122,4 +122,8 @@ export function PartBar() {
     {B("replace", "⇄", "Replace this part (library, file)", () => { usePP.setState({ tab: "replace" }); wm.open("part"); })}{B("edit", "✎", mode === "animate" ? "Edit its drawing from this frame on" : "Edit its drawing", () => partActs.edit(char, mode === "animate" ? part : on, mode === "animate"))}{B("flip", "⇋", "Flip", () => partActs.flip(char, part), (rigOf(sc.nodes[char])?.flip?.[part] ?? 0) >= 0.5)}{B("front", "▲", "One step to the front", () => partActs.order(char, on, "front"))}{B("back", "▼", "One step to the back", () => partActs.order(char, on, "back"))}{B("rest", "↺", "Release: back to how it stands by itself", () => partActs.rest(char, part))}{B("more", "🧩", "All about this part", () => wm.open("part"))}
   </div>;
 }
-for (const m of ["character", "animate"]) register({ id: "part." + m, label: "Part (replace, edit, flip, order, move, turn, scale)", scope: m, defaults: ["Alt+P", "Alt+S", "Alt+L"], run: () => wm.open("part", false) });
+for (const m of ["character", "animate"]) {
+  register({ id: "part." + m, label: "Part (replace, edit, flip, order, move, turn, scale)", scope: m, defaults: ["Alt+P"], run: () => wm.open("part", false) });
+  register({ id: "part.replace." + m, label: "Part: replace its drawing", scope: m, defaults: ["Alt+S"], run: () => { usePP.setState({ tab: "replace" }); wm.open("part", false); } });
+  register({ id: "part.order." + m, label: "Part: its order (front, back)", scope: m, defaults: ["Alt+L"], run: () => { usePP.setState({ tab: "order" }); wm.open("part", false); } });
+}

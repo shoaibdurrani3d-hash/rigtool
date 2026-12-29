@@ -5,7 +5,7 @@ let fails=0;const ok=(n,c,v)=>{if(!c)fails++;console.log((c?'ok  ':'BAD ')+n+(c|
 await p.goto(process.env.URL||'http://localhost:5200/');
 const lab=await p.locator('.t2-build').textContent();ok('the build label shows a date and a commit',/^\d{4}-\d\d-\d\d · \w+$/.test(lab||''),lab);
 await p.click('[role=tab][data-mode=character]');await p.waitForSelector('[data-ready=theo]');await p.click('[data-ready=theo]');await p.waitForFunction(()=>document.querySelectorAll('[data-card=this]').length>0,null,{timeout:90000});await p.waitForTimeout(1500);
-await p.click('[data-step=views]');await p.waitForTimeout(3500);
+await p.click('[data-turn360]');await p.waitForTimeout(3500);
 const click=async(sel,o)=>{await p.locator(sel).first().click(o);await p.waitForTimeout(300)};
 const pt=k=>p.evaluate(k=>{const s=window.__t2.useApp.getState().doc.scene;const n=Object.values(s.nodes).find(q=>q.extra&&q.extra.rig);return n.extra.rig.h360.fix?.pts?.[k]??null},k);
 ok('the window has the Head | Body switch',await p.locator('[data-what=head]').count()===1&&await p.locator('[data-what=body]').count()===1);

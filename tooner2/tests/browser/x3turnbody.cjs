@@ -6,7 +6,7 @@ let fails=0;const ok=(n,c,v)=>{if(!c)fails++;console.log((c?'ok  ':'BAD ')+n+(c?
 await p.goto((process.env.URL||'http://localhost:5200/'));await p.click('[role=tab][data-mode=character]');await p.waitForSelector('[data-ready=max]');await p.click('[data-ready=max]');await p.waitForFunction(()=>document.querySelectorAll('.char-again').length>0,null,{timeout:60000});await p.waitForTimeout(2000);
 const fix=()=>p.evaluate(()=>{const s=window.__t2.useApp.getState().doc.scene;const n=Object.values(s.nodes).find(q=>q.extra&&q.extra.rig);return n.extra.rig.bfix??null});
 const rig=()=>p.evaluate(()=>{const s=window.__t2.useApp.getState().doc.scene;const n=Object.values(s.nodes).find(q=>q.extra&&q.extra.rig);return{view:n.extra.rig.view,kids:n.children.map(c=>s.nodes[c].name)}});
-await p.click('[data-step=views]');await p.waitForTimeout(2500);await p.click('[data-what=body]');await p.waitForTimeout(4000);
+await p.click('[data-turn360]');await p.waitForTimeout(2500);await p.click('[data-what=body]');await p.waitForTimeout(4000);
 ok('body window is open',await p.evaluate(()=>document.querySelector('[data-turn-window]')?.dataset.turnWhat==='body'));
 const pts=await p.evaluate(()=>[...document.querySelector('[data-turn-window]').shadowRoot.querySelectorAll('#fc-tpad .pt')].map(q=>q.dataset.k));ok('8 points on the pad',pts.length===8,pts);
 const cards=await p.evaluate(()=>[...document.querySelector('[data-turn-window]').shadowRoot.querySelectorAll('.tcard span')].map(q=>q.textContent));ok('8 cards with names',cards.length===8&&cards.includes('Side right')&&cards.includes('Back'),cards);
