@@ -6,15 +6,28 @@ import type { Edits } from "./edit";
 export type StyleId = "stick" | "manga" | "shapes" | "comic" | "real";
 export type Top = "tee" | "long" | "shirt" | "tank";
 export type Bottom = "trousers" | "shorts" | "skirt";
-export type Shoe = "sneaker" | "boot" | "flat";
-export interface BodyCols { skin: string; top: string; bottom: string; shoe: string; trim: string; ink: string }
+export type Shoe = "sneaker" | "boot" | "flat" | "sandal" | "bare";
+/** a pattern on a piece: c = its colour, s = how big (1 = normal) */
+export interface Pat { k: "stripes" | "vstripes" | "grid" | "checker" | "dots" | "hatch"; c: string; s?: number }
+/** a second piece over the top: jacket, vest, coat, robe... len = how far below the hips (of the leg, 0 = ends at the hip); front: open, closed or crossed */
+export interface Over { len: number; sleeve: number; wide?: number; front: "open" | "closed" | "cross"; collar: "none" | "lapel" | "stand" | "hood" | "fur" | "band"; buttons?: boolean; bands?: boolean }
+export type Bit = "tie" | "bow" | "scarf" | "sash" | "apron" | "braces" | "necklace" | "shawl" | "pocket" | "pouch" | "zip" | "yoke" | "border" | "number" | "gloves" | "socks" | "bib";
+/** the clothes beyond top / bottom / shoes: every value is one piece or one measure of a piece, all of them fit any body */
+export interface Wear {
+  sleeve?: number; sleeveW?: number;      // sleeve length (of the arm) and how wide it ends (1 = close)
+  neck?: "round" | "v" | "square" | "high"; hood?: boolean; crop?: number;      // crop = how much of the belly is bare
+  legLen?: number; cut?: "slim" | "straight" | "wide" | "balloon" | "flare";      // trouser length (of the leg) and cut
+  tail?: { len: number; flare: number; slit?: boolean };      // the top goes on below the hips, over the trousers (kameez, tunic, thobe, coat)
+  over?: Over; bits?: Bit[]; pat?: { top?: Pat; bottom?: Pat; over?: Pat };
+}
+export interface BodyCols { skin: string; top: string; bottom: string; shoe: string; trim: string; ink: string; over?: string; acc?: string; acc2?: string; glove?: string; sock?: string }
 /** how the hands are drawn: natural = 4 fingers; round = 3 fat round fingers; point = 3 slim pointed ones; block = square ends; mitt = 3 short fingers, one lump */
 export type HandKind = "natural" | "round" | "point" | "block" | "mitt";
 /** how the feet are drawn: shoe = a normal shoe seen from the front; loaf = a big round shoe, toes out; point = a small pointed one, toes out; block = square boots; oval = a flat oval, toes out */
 export type FootKind = "shoe" | "loaf" | "point" | "block" | "oval";
 export const HAND_KINDS: [HandKind, string][] = [["natural", "Natural"], ["round", "Round, 3 fingers"], ["point", "Pointed, 3 fingers"], ["block", "Square"], ["mitt", "Mitten"]];
 export const FOOT_KINDS: [FootKind, string][] = [["shoe", "Shoe"], ["loaf", "Round loaf"], ["point", "Pointed"], ["block", "Square"], ["oval", "Flat oval"]];
-export interface BodySpec { v: 1; style: StyleId; model?: string; hk?: HandKind; fk?: FootKind; sl: Record<string, number>; col: BodyCols; top: Top; bottom: Bottom; shoe: Shoe; tuck?: boolean; join?: boolean; hand: number; name?: string; ed?: Edits }
+export interface BodySpec { v: 1; style: StyleId; model?: string; hk?: HandKind; fk?: FootKind; sl: Record<string, number>; col: BodyCols; top: Top; bottom: Bottom; shoe: Shoe; tuck?: boolean; wear?: Wear; join?: boolean; hand: number; name?: string; ed?: Edits }
 
 /** the measures of a body (character units; w = half widths) */
 export interface Meas {

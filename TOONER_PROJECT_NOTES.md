@@ -4119,6 +4119,14 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Mockup source: `docs/mockups/mockchar3/` (needs faces rendered from the two engines; bodies are drawn with real bones and a real 3D projection). (Built the same day: see "Body Creator built" below.)
 
 
+## 2026-12-29 (day) Clothes library in the Body Creator
+- **Owner**: "Clothes library" (older wishes: modular pieces for any region, "not just premade templates", country dress, fits any character). Everything is drawn by our own code; no outside art.
+- **How it works**: an outfit is a list of settings (`Outfit` in `src/core/bodyMaker/outfits.ts`, 59 in 5 groups), never a drawing, so it is drawn new for every style, body type and slider. The settings are `BodySpec.wear` (`styles.ts`: sleeves, neck, hood, crop, trouser length / cut, `tail` = longer over the legs, `over` = jacket / coat / robe, `bits` = 17 extras, `pat` = patterns) and the optional colours over / acc / acc2 / glove / sock. `draw.ts` draws them (`wearMore`, `tailOn`); a coat adds the parts `outer` (chest) and `outer_low` (hips, over the legs).
+- **One piece only**: `dressIn(spec, outfit, take)`, `PIECE` says which settings and extras belong to a piece. `mixOutfit`, `outfitOf`, `sameClothes`; own outfits in localStorage `tooner2.outfits`. `bodyHost.sameWear`: another body type keeps the clothes you chose, not the ones a type comes with.
+- **Window**: Clothes tab in `builder/prof.js`; pattern fills on the page through `pfPat` (draw.js `fillOf`), cut-outs through `FrontPart.in`. Panel: 👗 Clothes on a picked body opens that tab.
+- **New outfit** = one line in `OUTFITS`. Tests: `tests/unit/bodyMaker.test.ts` (clothes library), `tests/browser/x10clothes.cjs`.
+- **Known**: patterns do not bend with an arm; no clothes on the Stickman; own SVG clothes cannot be loaded yet (draw on the piece with the tools instead). x8 / x9 / x10 browser tests: run one at a time, side by side they miss their timings.
+
 ## 2026-12-29 (night) Body Creator built; the builder's screen for every body style; Face Creator starts with the style
 - **Owner**: body and head are separate systems (as in Cartoon Animator); style first, then only its settings; melting (SDF) and shading off by default; free gradient with separate X / Y radius; "for shape character check with what shapes, proportions, hands and feet they are created ... and use this UI (the builder) with all the profiles for editing" (5 reference pictures: only looked at, nothing copied; they are not in the repo).
 - **Correction**: side drawings are NOT needed (an earlier note said so). arXiv 2502.17866 and our own test: ONE front drawing moved by the bones reads right from every side when hands, feet and front details show the direction, limbs swap sides from behind, and the order follows the joints' depth.

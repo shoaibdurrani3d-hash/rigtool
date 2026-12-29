@@ -32,7 +32,7 @@ export function shapesOf(s: Scene, id: Id) {
     const W = worldAff(s, n, false), sp = mapPaths(n.geom.type === "path" ? parseD(n.geom.d) : geomToPaths(n.geom), (x, y) => affApply(W, x, y) as [number, number]);
     for (const p of sp) for (const v of p.nodes) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
     const m = maskOf(q);
-    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity, ev: n.geom.type === "path" && !!n.geom.evenodd, ...(n.fill && (n.fill.type === "linear" || n.fill.type === "radial" || n.fill.type === "freeform") ? { paint: n.fill, W: [...W] as never } : {}), ...((n as { blur?: number }).blur ? { blur: (n as { blur?: number }).blur! * Math.hypot(W[0], W[1]) } : {}), ...(m ? { clip: outline(m.id), clipOut: !!m.invert } : {}) });
+    out.push({ d: toD(sp), fill: colorOf(n.fill), stroke: n.stroke?.color ?? "none", w: (n.stroke?.width ?? 0) * Math.hypot(W[0], W[1]), op: n.opacity, ev: n.geom.type === "path" && !!n.geom.evenodd, ...(n.fill && (n.fill.type === "linear" || n.fill.type === "radial" || n.fill.type === "freeform" || n.fill.type === "pattern") ? { paint: n.fill, W: [...W] as never } : {}), ...((n as { blur?: number }).blur ? { blur: (n as { blur?: number }).blur! * Math.hypot(W[0], W[1]) } : {}), ...(m ? { clip: outline(m.id), clipOut: !!m.invert } : {}) });
   }
   return { paths: out, box: x1 > x0 ? { x0, y0, x1, y1 } : null };
 }

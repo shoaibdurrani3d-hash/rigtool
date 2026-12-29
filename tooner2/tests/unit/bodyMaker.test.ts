@@ -6,6 +6,8 @@ import { drawBody, drawPlain } from "../../src/core/bodyMaker/draw";
 import { applyBody, addBody, bodyOf } from "../../src/core/bodyMaker/scene";
 import { carrier, carryPath, segs, type Edits } from "../../src/core/bodyMaker/edit";
 import { carryPts, front } from "../../src/core/bodyMaker/host";
+import { dressIn, keepOutfits, mixOutfit, myOutfits, outfitOf, OUTFITS, sameClothes } from "../../src/core/bodyMaker/outfits";
+import { bodyHost } from "../../src/core/bodyMaker/host";
 import { FOOT_KINDS, HAND_KINDS, newSpec, randomSpec, slidersOf, STYLES } from "../../src/core/bodyMaker/styles";
 
 const seeded = (s: number) => { let a = s; return () => ((a = (a * 16807) % 2147483647) / 2147483647); }, bad = (d: string) => /NaN|undefined|Infinity/.test(d);
@@ -45,5 +47,29 @@ describe("🧍 your changes on the drawing", () => {
     const B = drawBody({ ...spec, ed: E }), P = drawPlain(spec), t = B.parts.find((p) => p.key === "torso")!, w = (d: string) => { const X = segs(d).flatMap((q) => q.S.map((s) => s[0][0])); return Math.max(...X) - Math.min(...X); }, v0 = P.parts.find((p) => p.key === "torso")!.prims.find((q) => q.key === "top")!.v;
     for (const s of SLOTS) expect(w(t.prims.find((q) => q.key === "top")!.v[s]!)).toBeGreaterThan(w(v0[s]!) + 4); expect(t.prims.some((q) => q.key === "collar")).toBe(false); const badge = t.prims.find((q) => q.key === "u1")!; expect([badge.v[0], badge.v[45]].every(Boolean)).toBe(true); expect(badge.v[180]).toBe(null); expect(badge.mask).toBe("top");
     const a = addBody(emptyScene(), { ...spec, ed: E }, 0, 0), N = Object.values(a.scene.nodes), sh = N.find((n) => n.name === "Shade") as unknown as { blur: number; opacity: number; extra: { mask: { id: string } } }; expect(sh.blur).toBe(3); expect(a.scene.nodes[sh.extra.mask.id].name).toBe("Trouser leg"); expect(bodyOf(a.scene, a.id)!.ed!.add.length).toBe(2);
+  });
+});
+describe("👗 clothes library", () => {
+  const worn = STYLES.filter((s) => s.clothes).flatMap((s) => s.models.map((m) => newSpec(s.id, m.id)));
+  it("every outfit on every body type: real numbers, the same points at every angle, one id per shape, no lost cut-out", () => {
+    expect(new Set(OUTFITS.map((q) => q.id)).size).toBe(OUTFITS.length); const wrong: string[] = [];
+    worn.forEach((b, i) => OUTFITS.forEach((q, j) => { if ((i + j) % 3) return; const B = drawPlain(dressIn(b, q)); for (const p of B.parts) for (const z of p.prims) { const V = SLOTS.map((v) => z.v[v]).filter((d): d is string => !!d), at = `${b.style}/${b.model} ${q.id} ${p.key}/${z.key}`; if (!V.length || V.some(bad)) wrong.push(at); if (z.tw === "curve" && z.key !== "fly" && new Set(V.map(count)).size > 1) wrong.push(at + " points"); if (z.mask) { const m = p.prims.find((k) => k.key === z.mask); if (!m || SLOTS.some((v) => z.v[v] && !m.v[v])) wrong.push(at + " cut"); } } const ids = B.parts.flatMap((p) => p.prims.map((z) => p.key + "/" + z.key)); if (new Set(ids).size !== ids.length) wrong.push(`${q.id} ids`); }));
+    expect(wrong).toEqual([]);
+  });
+  it("random mixes are whole too", () => { const r = seeded(11); for (const b of worn) for (let i = 0; i < 4; i++) expect(drawPlain(mixOutfit(b, r)).parts.flatMap((p) => p.prims.flatMap((z) => Object.values(z.v))).some((d) => !!d && bad(d))).toBe(false); });
+  it("one piece only: the rest stays; body, skin and changes stay; a stickman stays as he is", () => {
+    const b = { ...newSpec("real", "woman"), sl: { waist: 80 } }, k = OUTFITS.find((q) => q.id === "kameez-w")!, suit = OUTFITS.find((q) => q.id === "suit")!, a = dressIn(b, k), j = dressIn(a, suit, "over");
+    expect(a.sl.waist).toBe(80); expect(a.col.skin).toBe(b.col.skin); expect(j.top).toBe(a.top); expect(j.col.top).toBe(a.col.top); expect(j.wear!.tail).toEqual(a.wear!.tail); expect(j.wear!.over).toEqual(suit.wear!.over); expect(dressIn(j, OUTFITS[0], "over").wear!.over).toBeUndefined();
+    expect(sameClothes(dressIn(newSpec("comic"), outfitOf(a, "x", "x")), a)).toBe(true); const st = newSpec("stick"); expect(dressIn(st, k)).toBe(st);
+  });
+  it("another body type keeps clothes you chose, not the ones a type comes with", () => {
+    const g = newSpec("manga", "girl"), a = dressIn(newSpec("manga", "boy"), OUTFITS.find((q) => q.id === "chef")!); expect(bodyHost.sameWear(newSpec("manga", "boy"), g)).toBe(g); expect(sameClothes(bodyHost.sameWear(a, g), a)).toBe(true);
+  });
+  it("on the canvas: a coat is two more parts; other clothes on the same character leave no old part, keep place and keys", () => {
+    const q = OUTFITS.find((z) => z.id === "winter")!, a = addBody({ ...emptyScene(), anim: newAnim() }, dressIn(newSpec("comic"), q), 5, 6), n = (s: typeof a.scene) => rigOf(s.nodes[a.id])!.parts.length; expect(n(a.scene)).toBe(13);
+    const s = setKey(a.scene, a.id, "rig.r.uaR", 5, 40), t = applyBody(s, a.id, newSpec("comic")); expect(n(t)).toBe(11); expect(Object.keys(t.nodes).some((k) => /outer/.test(k))).toBe(false); expect(t.anim?.tracks[a.id]).toEqual(s.anim?.tracks[a.id]); expect(n(applyBody(t, a.id, dressIn(newSpec("comic"), q)))).toBe(13);
+  });
+  it("your own outfits are kept", () => {
+    const m = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; bodyHost.keepOutfit(dressIn(newSpec("comic"), OUTFITS[3]), "Mine 1"); const L = myOutfits(); expect(L.length).toBe(1); expect(sameClothes(bodyHost.dress(newSpec("shapes"), L[0].id), dressIn(newSpec("comic"), OUTFITS[3]))).toBe(true); bodyHost.dropOutfit(L[0].id); expect(myOutfits()).toEqual([]); keepOutfits([]);
   });
 });

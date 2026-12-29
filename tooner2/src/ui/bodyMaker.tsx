@@ -14,18 +14,18 @@ import { useApp } from "./store";
 import { viewOnChars } from "./actions";
 
 const S = () => useApp.getState();
-const useBM = create<{ open: boolean; id: Id | null; spot: () => [number, number]; then?: (id: Id) => void }>(() => ({ open: false, id: null, spot: () => [0, 0] }));
-/** opens the Body Creator; id = a body to change (else a new one at `spot`); then = what "＋ Head" does with it */
-export const openBodyMaker = (spot: () => [number, number], id: Id | null = null, then?: (id: Id) => void) => useBM.setState({ open: true, id, spot, then });
+const useBM = create<{ open: boolean; id: Id | null; spot: () => [number, number]; then?: (id: Id) => void; at?: string }>(() => ({ open: false, id: null, spot: () => [0, 0] }));
+/** opens the Body Creator; id = a body to change (else a new one at `spot`); then = what "＋ Head" does with it; at = the page it opens on */
+export const openBodyMaker = (spot: () => [number, number], id: Id | null = null, then?: (id: Id) => void, at?: "pcloth") => useBM.setState({ open: true, id, spot, then, at });
 const close = () => useBM.setState({ open: false, id: null });
-interface Page extends Window { __tn?: { body: { open(h: BodyHost, s: BodySpec): void; get(): BodySpec; changed(): boolean } } }
+interface Page extends Window { __tn?: { body: { open(h: BodyHost, s: BodySpec, at?: string): void; get(): BodySpec; changed(): boolean } } }
 export function BodyMakerWindow() { const open = useBM((q) => q.open); return open ? <Win /> : null; }
 
 function Win() {
   const id = useBM((q) => q.id), fr = useRef<HTMLIFrameElement>(null), [html, setHtml] = useState(""), [msg, setMsg] = useState(""), [ready, setReady] = useState(false), [sure, setSure] = useState(false), had = useRef(id ? bodyOf(S().doc.scene, id) : null).current;
   useEffect(() => { let on = true; import("../../docs/prototypes/dexter/character-builder.html?raw").then((m) => { if (on) setHtml(m.default); }, (e) => { if (on) setMsg("⚠ " + String(e)); }); return () => { on = false; }; }, []);
   const page = () => (fr.current?.contentWindow as Page | null)?.__tn?.body;
-  const loaded = () => { try { const b = page(); if (!b) throw new Error("the page did not start"); b.open(bodyHost, structuredClone(had ?? newSpec("shapes"))); setReady(true); setMsg(had && id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Style and body type first, then the sliders, then draw on it"); } catch (e) { console.error(e); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
+  const loaded = () => { try { const b = page(); if (!b) throw new Error("the page did not start"); b.open(bodyHost, structuredClone(had ?? newSpec("shapes")), useBM.getState().at); setReady(true); setMsg(had && id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Style and body type first, then the sliders, then draw on it"); } catch (e) { console.error(e); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
   const put = (then?: (id: Id) => void, fresh = false) => { const b = page(); if (!b || !ready) return;
     try { const spec = b.get(), sc = S().doc.scene;
       if (!fresh && id && rigOf(sc.nodes[id])) { S().setScene(applyBody(sc, id, spec), "Change the body"); S().select([id]); S().say("The body is changed: its place, pose, keys and head stayed"); close(); then?.(id); }
