@@ -27,6 +27,8 @@ function bonesFrom(B: Body0): Bone[] {
 }
 interface Made { rig: Rig; nodes: SceneNode[]; kids: Id[]; skins: Record<Id, string[]> }
 /** the nodes of a body for character `cid` (ids are made from the part names, so a change keeps them) */
+// how a limb bends: a soft elbow / knee, the inside squashes to one clean crease (a sharper bend folds the outline over itself)
+const LIMB = (b: string[]) => ({ shape: "custom" as const, smooth: 0.6, keep: 0.1, mesh: { bend: 20, across: 8 }, zones: Object.fromEntries(b.map((q) => [q, { a: q.startsWith("fa") ? 0.3 : 0.4, b: 0.4 }])) });
 export function makeBody(spec: BodySpec, cid: Id): Made {
   const B = drawBody(spec), bones = bonesFrom(B), rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "biped", morph: "auto", autoTurn: false, endsFollow: true, footOver: true, olMerge: !!spec.join }, M0 = poseBones({ ...rig, view: 0 }, 0);
   const nodes: SceneNode[] = [], kids: Id[] = [], skins: Record<Id, string[]> = {}, idOf = (k: string) => `${cid}_${k}`, rest = new Map(bones.map((b) => [b.id, b.rest[0]!])), m = B.m;
@@ -46,7 +48,7 @@ export function makeBody(spec: BodySpec, cid: Id): Made {
 }
 /** elbows, knees and the waist bend as one skin; toes */
 function finish(s: Scene, cid: Id, skins: Record<Id, string[]>): Scene {
-  const sc = setRig(s, cid, (q) => ({ ...q, parts: q.parts.map((p) => { const b = skins[p.node]; return b ? { ...p, skin: { bones: b, soft: 0.5, ...bendPreset("round", [...new Set([p.bone, ...b])]), ...bendPreset(b[0] === "hips" ? "round" : "elbow", b) } } : p; }) })); return addToeBones(sc, cid);
+  const sc = setRig(s, cid, (q) => ({ ...q, parts: q.parts.map((p) => { const b = skins[p.node]; return b ? { ...p, skin: { bones: b, ...(b.length > 2 ? { soft: 0.35, cloth: true } : { soft: 0.5, ...(b[0] === "hips" ? bendPreset("round", b) : LIMB(b)) }) } } : p; }) })); return addToeBones(sc, cid);
 }
 /** the spec of a character made here, or null */
 export function bodyOf(s: Scene, id: Id | null | undefined): BodySpec | null { const x = id ? (s.nodes[id]?.extra as { body?: BodySpec; cmpSkin?: string } | undefined) : undefined; if (!x?.body) return null;

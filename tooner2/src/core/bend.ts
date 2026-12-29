@@ -54,7 +54,8 @@ const ap = (m: ArrayLike<number>, o: number, x: number, y: number): V => [m[o] *
 // curve's handles shrink with it, so an arm pointing at the camera does not loop / balloon at the elbow (owner 2026-12-07, jump f9)
 const dirOf = (m: ArrayLike<number>, o: number, ux: number, uy: number): V => { const x = m[o] * ux + m[o + 2] * uy, y = m[o + 1] * ux + m[o + 3] * uy, l = Math.hypot(x, y) || 1, k = Math.min(1, l); return [(x / l) * k, (y / l) * k]; };
 // a piece of the rest centre line: 0 = the ray before the first bone, 1 = a straight stretch of a bone, 2 = a joint curve, 3 = the ray after
-interface Piece { k: 0 | 1 | 2 | 3; bone: number; A: V; B: V; P?: V[]; Q?: V[] }
+// (fold = a joint bent nearly shut: [start angle, turn, how much 0..1] - there the curve is a hairpin, the drawing fans round the joint instead)
+interface Piece { k: 0 | 1 | 2 | 3; bone: number; A: V; B: V; P?: V[]; Q?: V[]; fold?: [number, number, number] }
 interface Prep { pieces: Piece[]; c: number[]; keep: number; key: string }
 const bez = (P: V[], t: number): V => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]]; };
 const bez1 = (P: V[], t: number): V => { const u = 1 - t; return [3 * u * u * (P[1][0] - P[0][0]) + 6 * u * t * (P[2][0] - P[1][0]) + 3 * t * t * (P[3][0] - P[2][0]), 3 * u * u * (P[1][1] - P[0][1]) + 6 * u * t * (P[2][1] - P[1][1]) + 3 * t * t * (P[3][1] - P[2][1])]; };
@@ -75,7 +76,8 @@ export function prepare(ch: BendChain): Prep {
       // posed: the same ends carried by their own bones, the handles along the posed bones
       const Q0 = ap(c, i * 10, s1[0], s1[1]), Q3 = ap(c, (i + 1) * 10, e[0], e[1]), pu = dirOf(c, i * 10, ui[0], ui[1]), pn = dirOf(c, (i + 1) * 10, un[0], un[1]);
       const Q: V[] = [Q0, [Q0[0] + pu[0] * ch.r * b, Q0[1] + pu[1] * ch.r * b], [Q3[0] - pn[0] * ch.r * bn, Q3[1] - pn[1] * ch.r * bn], Q3];
-      pieces.push({ k: 2, bone: i, A: s1, B: e, P, Q });
+      const a0 = Math.atan2(pu[1], pu[0]), dA = Math.atan2(pu[0] * pn[1] - pu[1] * pn[0], pu[0] * pn[0] + pu[1] * pn[1]), wf = Math.max(0, Math.min(1, (Math.abs(dA) - 1.9) / 0.7)), w = wf * wf * (3 - 2 * wf);
+      pieces.push({ k: 2, bone: i, A: s1, B: e, P, Q, ...(w > 0 ? { fold: [a0, dA, w] as [number, number, number] } : {}) });
     } else pieces.push({ k: 3, bone: i, A: T, B: [T[0] + ui[0], T[1] + ui[1]] });
   }
   const restKey = [ch.z.map((q) => q.toFixed(3)).join(","), ch.r.toFixed(3), ...Array.from({ length: n }, (_, i) => [h(i), t(i)].flat().map((q) => q.toFixed(3)).join(","))].join("|");
@@ -113,11 +115,15 @@ function project(pr: Prep, x: number, y: number): Proj {
 export function bendPoint(ch: BendChain, x: number, y: number): [number, number] {
   const pr = prepare(ch), j = project(pr, x, y), p = pr.pieces[j.i];
   if (p.k !== 2) return ap(pr.c, p.bone * 10, x, y);      // outside the zones: rigid with its bone
-  const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1, nx = -d1[1] / l, ny = d1[0] / l;
-  let n = j.n;
+  const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1; let nx = -d1[1] / l, ny = d1[0] / l, n = j.n;
   if (pr.keep < 1) {      // the inside of a sharp bend: squash instead of folding over (keep = how much of the width is kept)
     const d2 = bez2(Q, j.t), kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);
-    if (kap * n > 0) { const lim = 0.85 / Math.abs(kap); if (Math.abs(n) > lim) n = Math.sign(n) * (lim + (Math.abs(n) - lim) * pr.keep); }
+    // (soft: from half the limit on it closes in bit by bit, so a line there gets thinner instead of breaking into pieces)
+    if (kap * n > 0) { const h = 0.46 / Math.abs(kap), m = Math.abs(n); if (m > h) n = Math.sign(n) * (h + h * (1 - Math.exp(-(m - h) / h)) * (1 - pr.keep) + (m - h) * pr.keep); }
+  }
+  if (p.fold) {      // bent nearly shut: the outer side goes round the joint in an arc (a round elbow, not a flat cut); the inner side closes in
+    const [a0, dA, w] = p.fold, e = j.t * j.t * (3 - 2 * j.t), a = a0 + dA * e, x1 = nx * (1 - w) - Math.sin(a) * w, y1 = ny * (1 - w) + Math.cos(a) * w, k = Math.hypot(x1, y1); if (k > 1e-6) { nx = x1 / k; ny = y1 / k; }
+    if (dA * j.n > 0) n *= 1 - (1 - pr.keep) * w * Math.min(1, 6 * j.t * (1 - j.t));
   }
   return [q[0] + nx * n, q[1] + ny * n];
 }

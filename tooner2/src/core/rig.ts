@@ -779,10 +779,10 @@ export function depthOrder(rig: Rig, a: number, kids: Id[], nbs?: Rig[]): Id[] {
   const vote = nbs?.map((q) => depthClasses(q, a, kids)), cls = (id: Id, d: number) => { const c = side(id, Math.abs(d) > 0.15 ? Math.sign(d) : 0); if (!vote) return c; const [p, n] = vote.map((m) => side(id, m.get(id) ?? 0)); return p === n ? p : c; };
   const fade = new Set(rig.parts.filter((p) => p.swingFade).map((p) => p.node));      // these keep their place (they fade instead: swingBehind)
   for (const [i, id] of kids.entries()) { const b = bone.get(id); if (!b || fade.has(id)) continue; const d = b.side === "C" ? dOf(b) : limb.get(topOf(b)) ?? 0, c = cls(id, d); if (c && !(fb >= 0 && ((c < 0 && i < fb) || (c > 0 && i > lb)))) moved.set(id, c * Math.max(0.16, Math.abs(d))); }
-  if (!moved.size || !kids.some(body)) return coverLegs(rig, kids);
+  if (!moved.size || !kids.some(body)) return coverLegs(rig, a, kids);
   const rest = kids.filter((k) => !moved.has(k)), first = rest.findIndex(body), last = rest.length - 1 - [...rest].reverse().findIndex(body);
   const back = kids.filter((k) => (moved.get(k) ?? 0) < 0), front = kids.filter((k) => (moved.get(k) ?? 0) > 0);
-  return coverLegs(rig, [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)]);
+  return coverLegs(rig, a, [...rest.slice(0, first), ...back, ...rest.slice(first, last + 1), ...front, ...rest.slice(last + 1)]);
 }
 /** outline fix: how far each swingFade part has swung BEHIND the body at view a (0 = not behind .. 1 = fully behind), from the same limb
  *  depth the layering uses (a limb's bone furthest in front of / behind the body); only parts drawn after the body (kids order) fade */
@@ -796,18 +796,34 @@ export function swingBehind(rig: Rig, a: number, kids: Id[]): Map<Id, number> {
     const d = limb.get(topOf(b)) ?? 0, u = Math.max(0, Math.min(1, (-d - 0.02) / 0.7)); if (u > 0) out.set(p.node, u * u * (3 - 2 * u)); }
   return out;
 }
+/** a skirt over two thighs: its two edges follow the legs as they show on screen - the left edge the leg that points more to the left, the right edge the
+ *  other - so crossing legs (a stride seen from the side) open it like cloth instead of folding it over */
+function drape(bones: SkinBone[], own: string): SkinBone[] {
+  const legs = bones.filter((b) => b.id !== own); if (legs.length !== 2) return bones;
+  const len = Math.max(...legs.map((b) => Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]))), hx = (legs[0].h[0] + legs[1].h[0]) / 2, hy = (legs[0].h[1] + legs[1].h[1]) / 2, w = Math.max(Math.abs(legs[0].h[0] - legs[1].h[0]) / 2, len * 0.12);
+  const P = legs.map((b) => affApply(b.D, b.h[0], b.h[1])), px = (P[0][0] + P[1][0]) / 2, py = (P[0][1] + P[1][1]) / 2, dir = legs.map((b, i) => affApply(b.D, b.t[0], b.t[1])[0] - P[i][0] - (b.t[0] - b.h[0]));
+  const L = dir[0] <= dir[1] ? 0 : 1, body = bones.find((b) => b.id === own), hipM = body ? body.D : null;
+  return [...bones.filter((b) => b.id === own), ...([[L, -1], [1 - L, 1]] as const).map(([i, sd]) => {
+    const D = legs[i].D, h: [number, number] = [hx + sd * w, hy], t: [number, number] = [hx + sd * w * 1.6, hy + len], off = hipM ? [hipM[0] * sd * w, hipM[1] * sd * w] : [sd * w, 0];
+    return { id: legs[i].id, h, t, D: [D[0], D[1], D[2], D[3], px + off[0] - D[0] * h[0] - D[2] * h[1], py + off[1] - D[1] * h[0] - D[3] * h[1]] as Aff };
+  })];
+}
 /** cover "hem": the seat, neck and shirt of the body stay over a leg that swings (a stride must not lift the leg over the shirt); a thigh lifted
- *  higher than about 45 degrees is really in front of the body and goes over it */
-function coverHem(rig: Rig, kids: Id[]): Id[] {
+ *  toward the camera (higher than about 45 degrees seen from the side, nearly level seen from the front, where it only looks shorter) is really in front of the body: it goes over the shirt and over the standing leg */
+function coverHem(rig: Rig, a: number, kids: Id[]): Id[] {
   const hem = new Set(rig.parts.filter((p) => p.cover === "hem").map((p) => p.node)); if (!hem.size) return kids;
-  const by = new Map(rig.bones.map((b) => [b.id, b])), sg = sagittal(rig), thigh = (id: string): Bone | null => { for (let b = by.get(id); b; b = b.parent ? by.get(b.parent) : undefined) if (b.role === "thigh") return b; return null; }, low = new Set<Id>();
-  for (const p of rig.parts) { const t = thigh(p.bone); if (t && Math.cos((sg(t) * Math.PI) / 180) < 0.7) low.add(p.node); }
-  const own = kids.filter((k) => hem.has(k)), rest = kids.filter((k) => !hem.has(k)), first = kids.findIndex((k) => hem.has(k)); let at = kids.slice(0, first).length, last = -1; rest.forEach((k, i) => { if (low.has(k)) last = i; }); at = Math.max(at, last + 1);
-  return own.length ? [...rest.slice(0, at), ...own, ...rest.slice(at)] : kids;
+  const skirt = rig.parts.filter((p) => p.cover === "legs").map((p) => p.node); for (const k of skirt) hem.add(k);      // a skirt keeps its place among them (the belt over the shirt), and no leg goes over it
+  const by = new Map(rig.bones.map((b) => [b.id, b])), sg = sagittal(rig), ca = Math.cos((a * Math.PI) / 180), sa = Math.sin((a * Math.PI) / 180);
+  const thigh = (id: string): Bone | null => { for (let b = by.get(id); b; b = b.parent ? by.get(b.parent) : undefined) if (b.role === "thigh") return b; return null; }, low = new Set<Id>(), high = new Set<Id>();
+  for (const p of rig.parts) { const t = thigh(p.bone); if (!t) continue; const q = (sg(t) * Math.PI) / 180; if (skirt.length || Math.cos(q) <= 0 || Math.sin(q) > 0.71 - 0.44 * Math.abs(ca)) low.add(p.node); else if (depthZ(rig, t.id) * ca + (t.side === "R" ? 0.6 : -0.6) * sa > 0.15) high.add(p.node); }
+  const own = kids.filter((k) => hem.has(k)); if (!own.length) return kids;
+  const rest = kids.filter((k) => !hem.has(k) && !high.has(k)), up = kids.filter((k) => high.has(k)), first = kids.findIndex((k) => hem.has(k)); let last = -1; rest.forEach((k, i) => { if (low.has(k)) last = i; });
+  const at = Math.max(kids.slice(0, first).filter((k) => !high.has(k)).length, last + 1);
+  return [...rest.slice(0, at), ...own, ...up, ...rest.slice(at)];
 }
 /** C4: a part marked cover "legs" (a skirt / dress) is drawn after every leg part (thigh / shin / foot bones), wherever the legs swing */
-function coverLegs(rig: Rig, kids: Id[]): Id[] {
-  kids = coverHem(rig, kids);
+function coverLegs(rig: Rig, a: number, kids: Id[]): Id[] {
+  kids = coverHem(rig, a, kids);
   const cov = rig.parts.filter((p) => p.cover === "legs").map((p) => p.node); if (!cov.length) return kids;
   const roles = new Map(rig.bones.map((b) => [b.id, b.role])), leg = new Set(rig.parts.filter((p) => { const r = roles.get(p.bone); return r === "thigh" || r === "shin" || r === "foot"; }).map((p) => p.node));
   let out = kids;
@@ -1151,7 +1167,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const sb = (id: string): SkinBone | null => { const b = rig.bones.find((q) => q.id === id), m = M.get(id), r = RM.get(id); if (!b || !m || !r) return null; return { id, D: affMul(m, affInv(r)), h: [r[4], r[5]], t: boneTip(r, restAt(b, ev.get(id)?.a ?? a).len) }; };
       for (const p of rig.parts) {
         if (!p.skin?.bones.length) continue;
-        const bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q), bm = M.get(p.bone), br = RM.get(p.bone); if (!bm || !br || bones.length < 1) continue;
+        let bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q); if (p.skin.cloth) bones = drape(bones, p.bone);
+        const bm = M.get(p.bone), br = RM.get(p.bone); if (!bm || !br || bones.length < 1) continue;
         const F = ev.get(p.bone)?.mirror ? FLIP : ([1, 0, 0, 1, 0, 0] as Aff);
         // V3: bones that form one chain (upper arm + forearm...) bend along a curved centre line (core/bend.ts); others the old way
         const order = chainOf(rig.bones, bones.map((q) => q.id)), byId = new Map(bones.map((q) => [q.id, q])), o = bendOpts(p.skin);

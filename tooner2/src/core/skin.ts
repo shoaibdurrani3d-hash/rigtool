@@ -20,7 +20,8 @@ try { if (typeof localStorage !== "undefined" && localStorage.getItem("t2.bendMe
 // V3 (core/bend.ts): a part over a chain of bones bends along a curved centre line - shape (preset), zones (per joint, keyed by the
 // joint's lower bone: above / below as fractions of the bones), smooth (how round), keep (width kept in sharp bends), mesh (grid rows)
 // hideAway = a bone of the chain (the thigh too) pointing straight away from the camera shrinks into its joint (3D-A); hip = the part above its first bone's joint follows the parent bone (3D-A: the seat stays with the pelvis; fraction of the first bone); hipZone = the bend zone into the first bone seen from the side, hipZoneFront / hipZoneBack = from the front / the back (in between: blended by the view)
-export interface Skin { hideAway?: boolean; hip?: number; hipZone?: number; hipZoneFront?: number; hipZoneBack?: number; bones: string[]; soft: number; shape?: BendShape | "custom"; zones?: Record<string, { a: number; b: number }>; smooth?: number; keep?: number; mesh?: Partial<BendMesh> }
+// cloth = a skirt over two legs: its edges follow the legs as they show on screen (core/rig.ts drape)
+export interface Skin { cloth?: boolean; hideAway?: boolean; hip?: number; hipZone?: number; hipZoneFront?: number; hipZoneBack?: number; bones: string[]; soft: number; shape?: BendShape | "custom"; zones?: Record<string, { a: number; b: number }>; smooth?: number; keep?: number; mesh?: Partial<BendMesh> }
 export interface SkinBone { id: string; D: Aff; h: [number, number]; t: [number, number] }      // D = posed * rest^-1; h / t = the rest segment
 const SKINNED = new WeakSet<object>();
 export const isSkinned = (g: unknown) => typeof g === "object" && g !== null && SKINNED.has(g);
@@ -63,7 +64,9 @@ export function skinWarp(Lr: Aff, Lp: Aff, bones: SkinBone[], soft: number, len:
 export function bendWarp(Lr: Aff, Lp: Aff, chain: BendChain, mesh: BendMesh): BendWarp {
   const Li = affInv(Lp), Lri = affInv(Lr), c = chain.c, n = Math.floor(c.length / 10);
   const dx = c[(n - 1) * 10 + 8] - c[6], dy = c[(n - 1) * 10 + 9] - c[7], lx = Lri[0] * dx + Lri[2] * dy, ly = Lri[1] * dx + Lri[3] * dy, ax: 0 | 1 = Math.abs(lx) >= Math.abs(ly) ? 0 : 1;
-  const zs: number[] = []; for (const p of prepare(chain).pieces) if (p.k === 2) { const a = affApply(Lri, p.A[0], p.A[1])[ax], b = affApply(Lri, p.B[0], p.B[1])[ax]; zs.push(Math.min(a, b), Math.max(a, b)); }
+  // (a limb drawn at a slant: the zone's ends cross the rows at that slant, so the dense rows reach a little further)
+  const al = Math.abs(ax === 0 ? lx : ly), pad = Math.min(1, Math.abs(ax === 0 ? ly : lx) / (al || 1)) * (al / n) * 0.3;
+  const zs: number[] = []; for (const p of prepare(chain).pieces) if (p.k === 2) { const a = affApply(Lri, p.A[0], p.A[1])[ax], b = affApply(Lri, p.B[0], p.B[1])[ax]; zs.push(Math.min(a, b) - pad, Math.max(a, b) + pad); }
   return { kind: "bend", L: Lr, Li, c: chain.c, z: chain.z, r: chain.r, keep: chain.keep, g: { ax, zs, bend: mesh.bend, rest: mesh.rest, across: mesh.across } };
 }
 // bend every shape of a part. partRest / partPose = the part node's matrix in character space (rest pose / now). Returns the changed nodes
