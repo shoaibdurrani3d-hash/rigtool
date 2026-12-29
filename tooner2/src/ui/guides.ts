@@ -376,9 +376,9 @@ const G: Record<string, Guide> = {
   },
   "ch-look": { title: "Look", intro: "Colours of the selected character or part.", options: [["Fill / Line", "Fill and outline colour of every shape in it."], ["Opacity", "The whole character."], ["🖼 Picture into the shape…", "A picture fills the selected shapes, clipped to their outlines."]] },
   "ch-draw": { title: "Draw new art", intro: "Draw a new character on the canvas, then turn it into a rigged character.", options: [["Tools on the left", "Pens, brush, shapes."], ["＋ New character…", "Select the pieces, then Use art from the canvas in the Character Editor."]] },
-  "ch-turn": { title: "360 Turn", intro: "Step 4: how the picked character turns. Two makers - one for the head, one for the body - and the turn on the canvas.", options: [
+  "ch-turn": { title: "360 Turn", intro: "Step 4: how the picked character turns. The head has its own maker. A body from the Body Creator turns by itself from its front drawing, so it needs none.", options: [
     ["🔄 Head 360…", "Opens the maker for the head's turn: fix any part of the face at any angle, preview, record (📖 in its window). Examples: ① the far ear hidden at Right; ② the nose a little further out at the profile."],
-    ["🔄 Body 360…", "Opens the maker for the body's turn: at each of the 8 angles move, turn, size, hide or reorder a part (📖 in its window). Examples: ① the far arm behind the torso at ¾; ② the torso 90 % wide at the Side."],
+    ["Body parts…", "Characters with drawn bodies (the Shapes builder, your own art): the maker for the body's turn: at each of the 8 angles move, turn, size, hide or reorder a part (📖 in its window). Examples: ① the far arm behind the torso at ¾; ② the torso 90 % wide at the Side."],
     ["Turn", "The body's view on the canvas. Examples: 0 = front, 90 = its right side, 180 = back, 300 = turned 60° to its left.", { k: "char", who: "stick", vary: { p: "view", v: [0, 45, 90, 135, 180, 270], l: ["0 front", "45", "90 side", "135", "180 back", "270"] } }],
     ["Turntable preview", "Once round in 3 s and back - nothing is recorded or changed. Example: check the hair from every side."],
     ["Head looks", "Builder characters: where the head looks while the body faces you."]],
@@ -388,6 +388,7 @@ const G: Record<string, Guide> = {
     title: "Face Creator",
     intro: "Make a face with sliders like MetaHuman, in 2D: 12 sections (Head, Eyes, Brows, Nose, Mouth, Ears, Hair, Facial hair, Marks & accessories, Colour & shading) with hundreds of sliders, styles and colours, drag-able parts and handles on the face, start faces, 🎲 Random and Look-alikes. ▦ FFD bends any part that does not sit right. ✔ Apply puts the face on the character as a head of named layers (Hair back, Ear L / R, Face, Shading, Nose, Mouth, Eye L / R, Brow L / R, Beard, Hair front, Hat, Glasses...) with the eyes masked by their whites, ready for the 🔄 360 Turn window and the Facial Animation Setup. Open it from Face › 🙂 Face Creator.",
     options: [
+      ["The first page", "A new head starts with its style: Cartoon, Manga, Chibi, Comic book, Realistic, and four more under More. Who = woman, man, girl, boy and so on. The style you click opens with only its own sections and sliders. Shading is off until you switch it on (Colour & shading). Examples: ① Manga + Girl; ② Comic book + Man; ③ Stylised to have every slider."],
       ["Style: Cartoon, TV comedy, Chibi, Manga, Ghibli, Retro, Comic, Realistic…", "Each style is its own creator: click one and a new face in that look is made at once. 🎲 Random (all, and the 🎲 of one section), the start faces, the slider ranges and the choices then all stay inside it. The list next to it says who: woman, man, girl, boy, grandma, grandpa. ⇢ This face into the style keeps the person and changes the look. 🔒 Stay in the style off = every slider and choice again. 🎨 Stylised is open from the start. Creatures have their own mode at the top."],
       ["🙂 Human face / 🧟 Creature", "Human face = the main creator: only human settings, human start faces, and 🎲 Random makes a realistic human face. Creature = its own mode with its own settings (skin & rot, eyes FX, mouth & teeth, horns & ears, blood, ghost & aura), its own start faces (Zombie, Vampire, Demon, Ghost, Goblin, Ghoul) and its own 🎲; it keeps its own copy of the face, so creature changes never touch the human face. Examples: ① make a man in Human face, switch to Creature, pick Zombie = a zombie with his face; ② Creature › 🎲 a few times for monster ideas on the same face; ③ back to Human face: the man is unchanged."],
       ["Global (Age, Gender, Weight, Detail, Caricature)", "Move many sliders at once. Caricature pushes the face's own differences from the average further (the classic shape sliders only, kept in range). Examples: ① Age 0.9 = wrinkles, thinner lips, lower corners; ② Gender -0.8 = lashes, fuller lips, softer jaw; ③ Caricature 1.8 on a random face = a cartoon of it."],
@@ -420,11 +421,28 @@ const G: Record<string, Guide> = {
     ],
     tips: ["The turn is made in 🔄 360 Turn and goes onto the character with ✔ Put on; on the timeline turn it with the Face Puppet or the Face Key Editor (Head row).", "Expressions next: Face › 🙂 Facial Animation Setup finds Eye L / R, Brow L / R, Nose and Mouth by their names.", "Save face / Open face keep the sliders (and FFD bends) as a .json file; Export SVG saves the picture."],
   },
+  "ch-bodymaker": {
+    title: "🧍 Body Creator",
+    intro: "Makes a body without a head: you draw only the front. The bones move and turn that one drawing, and the hands, feet and front details show which way it faces. The head has its own creator and joins at the neck. The screen and the tools are the ones of the builder.",
+    options: [
+      ["1. Style", "Comic, Manga, Shapes, Realistic or Stickman. Each style has its own body types and its own sliders; only those are on screen. Examples: ① Stickman for a quick test of a motion; ② Shapes for a flat cartoon; ③ Comic for a hero."],
+      ["2. Body type", "The proportions to start from. Shapes has ten: Classic, Wedge, Vase, Big vase, Barrel, Pear, Box, Noodle, Bell legs, Little one. Examples: ① Barrel for a big boss on tiny legs; ② Vase for a tall lady; ③ Little one for a child with a big head."],
+      ["Body (sliders)", "Torso, shoulders, waist, hips, arms, legs, hands, feet, line. Double-click a slider = back. What you drew on the body moves along with the sliders. Examples: ① Barrel with Waist 90; ② Noodle with Arm length 80; ③ Pear with Skirt length 30."],
+      ["Clothes", "Top, bottom, shoes, tucked in with a belt, colours. Joining: Off = every part has its own line; One outline = the line between shoulder and body goes away. It can be switched any time, also just before rendering. Examples: ① a T-shirt with One outline; ② a shirt with a belt; ③ a red skirt."],
+      ["Hands, feet", "The shape of the hands (natural, 3 round fingers, 3 pointed ones, square, mitten) and of the feet. The sheet has 14 hands. Pick one and change its drawing: only that drawing of the sheet changes. Examples: ① 3 round fingers for a Barrel; ② square boots for a Wedge; ③ a longer finger on Point."],
+      ["The tools on the left", "Move, Curvature, Smooth / Sharp, Points, Smooth brush, Pen, Freehand, FFD cage, Gradient, Draw shade. Pick a part, then draw. A change on one arm, leg, hand or foot is made on the other one too (Look › Both sides). It goes to all angles by itself. Examples: ① Curvature: pull the belly out; ② Freehand: a badge on the shirt; ③ FFD: wide trouser legs."],
+      ["Fill · Shades · Look", "Fill: flat, linear, radial or free gradient; every colour point of a free gradient has its own X radius, Y radius and Turn. Shades: your own shades, cut to the part. Look › Shading is Off until you switch it on. Examples: ① a wide flat glow on the shirt: X radius 3, Y radius 0.5; ② a drawn shade under the arm; ③ Soft shading for one scene."],
+      ["Front · 3/4 · Side · 3/4 back · Back, and the pose list", "Only for looking: the same drawing moved by the bones. ✎ Back to drawing returns to the front. Examples: ① Side + Walk to see the legs; ② Front + Sit; ③ Back to check the shirt."],
+      ["✔ Put on the canvas · ✔ and add a head", "The body gets its bones, hand sheet and foot sheet. The second button also opens the Face Creator for the head. On a body you picked: ✔ Change this body keeps its place, poses, keys, motions and head."],
+    ],
+    tips: ["A part in the wrong order while it moves: go to that frame, click the part, open the ⧉ Layer Editor (Alt+L) and send it to front or back. ↺ Release gives the order back.", "Hands, feet and hips are posed in Animate with P: drag them, every change is a key on top of the 3D motion. 🖐 Sprite Editor changes the hand or foot drawing at the playhead."],
+  },
   "ch-dexter": {
     title: "🎭 Dexter cartoon builder",
     intro: "Characters with thick outlines and big angular heads. This style has its own builder with its own settings. ✔ puts the character on the canvas with bones, the 360 turn, expressions, lip-sync and 14 hands.",
     options: [
-      ["Open", "Character › Create › ＋ New character, or ✎ Change this character for the picked one."],
+      ["Open", "Character › Create › 🎭 Shapes builder, or ✎ Change this character for the picked one."],
+      ["Blend › Body joints", "Off = clean lines. Melt together = arms, neck and trousers run into each other. Off by default; switch it on to try it."],
       ["Face and Body", "The two buttons at the top of the builder. Face: head shape, eyes, brows, nose, mouth, hair in layers. Body: type, clothes, hands and feet. Every part can also be changed with the pen, the points and FFD."],
       ["✔ Put into Tooner", "Makes the rigged character on the canvas. If you only made a face, it gets a body. Then use it like any other character: Pose, motions, keys, props."],
       ["✔ Change this character · ➕ Add as new", "When you opened the builder with a character: the first changes the same one (place, poses, keys, motions and your 360 changes stay), the second makes another."],
@@ -1062,10 +1080,11 @@ const G: Record<string, Guide> = {
   },
   "ch-char": {
     title: "Characters",
-    intro: "Two ways to make a character - the builder (sliders, pen, FFD) and Cartoon Animator mode (drawn parts) - or click a ready-made one, or bring your own drawing. Every character from the builder has bones, a full 360 turn, expressions, lip-sync mouths and 14 hands.",
+    intro: "Make a body, then a head, or both in one place, or click a ready-made person, or bring your own drawing. Every character from the builder has bones, a full 360 turn, expressions, lip-sync mouths and 14 hands.",
     options: [
-      ["＋ New character", "Opens the builder: face, hair, body and clothes with sliders, points, pen and FFD. ✔ Put into Tooner puts it on the canvas. Examples: ① a hero from scratch; ② a woman with a bun and a dress; ③ only a face - it gets a body by itself."],
-      ["Style", "The style of the builder. Each style has its own builder, because each has its own sliders. Now: 🎭 Dexter cartoon."],
+      ["🧍 New body", "Opens the Body Creator: style first (Comic, Manga, Shapes, Realistic, Stickman), then a body type, sliders and all drawing tools. No head. Examples: ① a big barrel man; ② a stickman to test a motion; ③ a manga girl."],
+      ["🙂 New head", "Opens the Face Creator: style first, then only its settings. With a body picked the head goes onto its neck. Without one it is an object of its own."],
+      ["🎭 Shapes builder", "Head, hair, body and clothes in one place, with sliders, points, pen and FFD. ✔ Put into Tooner puts it on the canvas. Examples: ① a hero from scratch; ② a woman with a bun and a dress; ③ only a face - it gets a body by itself."],
       ["🧩 Cartoon Animator mode", "The other way to make a character: a face from the Face Creator, then drawn clothes, shoes and hands swapped onto the skeleton, recoloured and saved as your own parts (📖 in its window). Examples: ① a new person from drawn parts; ② pick a character and swap only its shoes."],
       ["Ready-made", "13 people of the builder, a stick person and grey dummies. One click = on the canvas, ready. Examples: ① Max and Mia face each other for a talk; ② Zara as a start, then ✎ Change; ③ the stick person to block a scene fast."],
       ["🧍 3D Motion dummies", "Plain grey stick people at one of the 5 angles, or all 5 in a row. Pick a character with a 3D motion clip first and All 5 gives every dummy that clip at its own angle. Examples: ① check a walk from 5 sides; ② fix a kneel seen from the side."],
@@ -1103,6 +1122,7 @@ const G: Record<string, Guide> = {
     title: "This character",
     intro: "The character you picked on the canvas: change it, size it, save it. The card's name is the character's name.",
     options: [
+      ["🧍 Change the body · 🙂 Add / Change the head", "For a body from the Body Creator: its two parts are changed apart. Place, poses, keys and motions stay."],
       ["✎ Change this character", "Opens the builder with this character. ✔ changes the same one: its place, poses, keys and your 360 changes stay. Examples: ① new hair in the middle of a finished scene; ② a jacket for scene 2 (➕ Add as new keeps the old one too)."],
       ["Character Editor", "For a character made from your own art: its parts, skeleton and bends, step by step."],
       ["Size", "Scale of the whole character. Examples: ① 70 % for a child next to Max; ② 130 % for a giant."],

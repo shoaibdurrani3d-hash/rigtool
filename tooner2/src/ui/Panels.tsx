@@ -266,7 +266,8 @@ export function FillEditor({ shapes, edit }: { shapes: ShapeNode[]; edit: (field
         <GradSpread shapes={shapes} />
       </div> : null}
       {f?.type === "freeform" ? <><Num label="Smoothness" min={0} max={2} step={0.1} value={f.smooth ?? 0.5} onSet={(v) => setF("smoothness", (p) => (p.type === "freeform" ? { ...p, smooth: v } : p))} />
-        <p className="dim">{f.points.length} colour points. Gradient tool (G): click in the shape to add a point with the current colour, drag to move, Alt+click removes.</p></> : null}
+        <p className="dim">{f.points.length} colour points. Gradient tool (G): click in the shape to add a point with the current colour, drag to move, Alt+click removes.</p>
+        {f.points.map((q, i) => { const put = (o: Partial<typeof q>) => setF("free gradient point", (p) => (p.type === "freeform" ? { ...p, points: p.points.map((z, k) => (k === i ? { ...z, ...o } : z)) } : p)); return <div className="ff-pt" key={i}><Color label={`Colour ${i + 1}`} value={q.color} onSet={(c) => put({ color: c })} /><Num label="X radius" min={0.1} max={6} step={0.1} value={q.rx ?? 1} onSet={(v) => put({ rx: v })} /><Num label="Y radius" min={0.1} max={6} step={0.1} value={q.ry ?? 1} onSet={(v) => put({ ry: v })} /><Num label="Turn" min={-90} max={90} step={1} value={q.rot ?? 0} onSet={(v) => put({ rot: v })} /></div>; })}</> : null}
       {f?.type === "pattern" ? <>
         <label className="prop"><span>Pattern</span><select value={f.kind} onChange={(e) => setF("pattern", (p) => (p.type === "pattern" ? { ...p, kind: e.target.value as typeof p.kind } : p))}>{["dots", "stripes", "hatch", "grid", "checker"].map((k) => <option key={k}>{k}</option>)}</select></label>
         <Color label="Ink" value={f.color} onSet={(c) => setF("pattern ink", (p) => (p.type === "pattern" ? { ...p, color: c } : p))} />
