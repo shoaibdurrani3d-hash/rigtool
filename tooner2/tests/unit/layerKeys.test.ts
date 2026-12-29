@@ -31,7 +31,7 @@ describe("3D-8 layer keys", () => {
     expect(nm(applyPose(s, 30), b.id).indexOf("arm_L")).toBeLessThan(nm(applyPose(s, 30), b.id).indexOf("body"));      // held after it
     const t = setRig(applyPose(s, 30), b.id, (r) => ({ ...r, view: 45 })); expect(nm(t, b.id).indexOf("hand_R")).toBeLessThan(nm(t, b.id).indexOf("body"));      // another view: still behind
     const rel = L.layerMove(applyPose(s, 30), b.id, aL, "release", 30, true).scene; expect(nm(rel, b.id).indexOf("arm_L")).toBeGreaterThan(nm(rel, b.id).indexOf("body"));
-    expect(L.describeLay(s, rigOf(s.nodes[b.id])!.lay!)).toBe("arm_L + hand_L: Bottom · arm_R + hand_R: Bottom");
+    expect(L.describeLay(s, rigOf(s.nodes[b.id])!.lay!)).toBe("Left arm + Left hand: Bottom · Right arm + Right hand: Bottom");
   });
   it("Send to Front / Back step past the next part; a dragged row goes exactly there; one part alone when 'whole limb' is off", () => {
     const b = ben(), hR = part(b.s, b.id, "hand_R"), aR = part(b.s, b.id, "arm_R"), o0 = nm(b.s, b.id);

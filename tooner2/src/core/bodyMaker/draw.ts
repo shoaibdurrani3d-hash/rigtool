@@ -83,12 +83,14 @@ export function drawPlain(spec: BodySpec): Body0 {
     if (plain && m.dots) for (const [n, t] of [["shoulder", 0], ["elbow", A * 0.52]] as const) { const o = J[j][0], d = dir(S, 0, LEAN_A); add(p, n + "_dot", "Joint dot", same(circle(o[0] + d[0] * t, o[1] + d[1] * t, a0 * (1.1 + 1.1 * m.dots))), { fill: "dot" }); }
   }
   // ---- hands
+  const bareHand = !(sleeved && longS) && !(over && over.sleeve > 0.8);
   const hk: HandKind = spec.hk ?? "natural", fk = spec.fk ?? "shoe";
   // the hand on the wrist: thumb 1 = toward the inner side of the front drawing; the wrist takes the width of the arm
   const hs = m.hand * 1.12, hl = Math.max(ln * 0.6, Math.min(ln, 4.4 * m.hand)), handD = (S: "R" | "L", i: number, thumb: 1 | -1): { key: string; name: string; d?: string; ln: string[]; k: number }[] => {
     const o = J["wrist_" + S][0], d = dir(S, 0, LEAN_A), inn: XY = S === "R" ? [d[1], -d[0]] : [-d[1], d[0]], fit = (y: number) => { const u = Math.max(0, Math.min(1, (y + 2) / 26)), e = u * u * (3 - 2 * u); return L2(a2 / hs / 11.4, 1, e); }, H = handShapes(i, m, hk), at = (x: number, y: number): XY => { const X = -x * hs * fit(y) * thumb, Y = y * hs; return [o[0] + d[0] * Y + inn[0] * X, o[1] + d[1] * Y + inn[1] * X]; }, pts = (L: P[]) => L.map(([x, y, r]) => [...at(x, Math.max(y, -4 / hs)), r] as P);
     const one = (q: HandPiece, key = q.key) => { const full = curve(pts(q.p)), n = q.p.length, seg = (l: P[] | undefined): string[] => (l ? [l.length > n || (l.length === n && l !== q.p && l[0] === l[n]) ? full : curve(pts(l), false)] : []); return { key, name: q.n, d: full, ln: [...seg(q.line), ...seg(q.line2)], k: 1 }; };
-    return [one(H.palm, "palm"), ...H.folds.map((f, j) => ({ key: "crease_" + j, name: "Crease", ln: [curve(pts(f as P[]), false)], k: 0.55 })), ...H.over.map((q) => one(q))]; };
+    const palm = one(H.palm, "palm"); if (!bareHand) palm.ln.push(curve(pts([[-11.4, -17, 0], [0, -17], [11.4, -17, 0]]), false));      // (where the hand comes out of the sleeve: hidden under it, seen when the fist is held in front of its sleeve)
+    return [palm, ...H.folds.map((f, j) => ({ key: "crease_" + j, name: "Crease", ln: [curve(pts(f as P[]), false)], k: 0.55 })), ...H.over.map((q) => one(q))]; };
   for (const S of ["R", "L"] as const) {
     const p = part("hand_" + S, "hand_" + S, "ha" + S), side: Record<Slot, 1 | -1> = S === "R" ? { 0: 1, 45: 1, 90: 1, 135: -1, 180: -1 } : { 0: 1, 45: 1, 90: -1, 135: -1, 180: -1 }, H = Object.fromEntries(SLOTS.map((s) => [s, handD(S, spec.hand | 0, side[s])])) as Record<Slot, ReturnType<typeof handD>>, v = (f: (h: ReturnType<typeof handD>) => string | undefined): DrawV => Object.fromEntries(SLOTS.map((s) => [s, f(H[s]) ?? null])) as DrawV;
     H[0].forEach((q, i) => { if (q.d) add(p, q.key, q.name, v((h) => h[i].d), { fill: handF, tw: "snap" }); if (ln) q.ln.forEach((_, j) => add(p, q.d ? `${q.key}_line${j || ""}` : q.key, q.d ? q.name + " line" : q.name, v((h) => h[i].ln[j]), { line: hl * q.k, ink: "ink", tw: "snap" })); });
@@ -228,7 +230,7 @@ export function drawPlain(spec: BodySpec): Body0 {
     function B0(k: string): Part0 { return parts.get(k)!; }
   }
   // ---- who is in front, at each angle (left and right trade places from behind; the far arm behind the body)
-  const bareHand = !(sleeved && longS) && !(over && over.sleeve > 0.8), limbA = (S: string) => (bareHand ? ["arm_" + S, "hand_" + S] : ["hand_" + S, "arm_" + S]), limbL = (S: string) => ["foot_" + S, "leg_" + S], legs = (a: string, b: string) => (spec.bottom === "trousers" || plain ? [...limbL(a), ...limbL(b)] : ["leg_" + a, "foot_" + a, "leg_" + b, "foot_" + b]);
+  const limbA = (S: string) => (bareHand ? ["arm_" + S, "hand_" + S] : ["hand_" + S, "arm_" + S]), limbL = (S: string) => ["foot_" + S, "leg_" + S], legs = (a: string, b: string) => (spec.bottom === "trousers" || plain ? [...limbL(a), ...limbL(b)] : ["leg_" + a, "foot_" + a, "leg_" + b, "foot_" + b]);
   const ord = (s: Slot): string[] => (s === 0 || s === 180 ? [...legs(s ? "L" : "R", s ? "R" : "L"), ...order, ...limbA(s ? "L" : "R"), ...limbA(s ? "R" : "L")] : [...limbA("L"), ...legs("L", "R"), ...order, ...limbA("R")]);
   return { m, parts: [...parts.values()], order: Object.fromEntries(SLOTS.map((s) => [s, ord(s)])) as Body0["order"], J, chin };
 }

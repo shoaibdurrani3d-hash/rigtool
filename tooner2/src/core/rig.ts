@@ -1198,14 +1198,11 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
         if (order) {
           // 3D-A (skin.hideAway): a bone of the chain (thigh too: a knee pointing away seen from behind) pointing (almost) straight away from the camera is behind its joint - its stretch of the
           // outline shrinks into the joint instead of showing its end (the cuff) edge-on beside the knee / elbow
-          let cap = 0; const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw0 = FA.get(q)?.tow ?? 0, tw = p.skin?.hideAway ? tw0 : 0, up = i > 0 && i === order.length - 1 && tw0 < -0.3 ? byId.get(order[i - 1])! : null, dir = (z: SkinBone): [number, number] => { const x = z.t[0] - z.h[0], y = z.t[1] - z.h[1], u = z.D[0] * x + z.D[2] * y, v = z.D[1] * x + z.D[3] * y, l = Math.hypot(u, v) || 1; return [u / l, v / l]; };
-            // the last bone folded up BEHIND the one before it (a shin in a run seen from the front): nothing of it shows, the thigh ends in a round knee
-            const back = up ? Math.max(0, Math.min(1, (-tw0 - 0.3) / 0.2)) * Math.max(0, Math.min(1, (-0.84 - (dir(up)[0] * dir(sbn)[0] + dir(up)[1] * dir(sbn)[1])) / 0.1)) : 0;
-            if (back > cap) cap = back;
+          const cb = order.map((q, i) => { const sbn = byId.get(q)!, tw = p.skin?.hideAway ? FA.get(q)?.tow ?? 0 : 0;
             const c = Math.max(0, Math.min(1, (-tw - 0.7) / 0.25), i === order.length - 1 && i > 0 ? Math.min(1, (tw - 0.9) / 0.05) : 0); if (c <= 0) return sbn;      /* the last bone (a shin) pointing straight AT the camera folds too: its cuff seen edge-on would be a sliver - the foot's sole covers the knee */
-            const sc = 1 - 0.97 * c * c * (3 - 2 * c), P = affApply(sbn.D, sbn.h[0], sbn.h[1]); return { ...sbn, D: affMul([sc, 0, 0, sc, P[0] - sc * P[0], P[1] - sc * P[1]], sbn.D) }; }), lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
+            const sc = 1 - 0.97 * c * c * (3 - 2 * c), P = affApply(sbn.D, sbn.h[0], sbn.h[1]); return { ...sbn, D: affMul([sc, 0, 0, sc, P[0] - sc * P[0], P[1] - sc * P[1]], sbn.D) }; }), lt = order.length > 1 ? FA.get(order[order.length - 1])?.tow ?? 0 : 0, fold: 1 | -1 | 0 = lt < -0.25 ? -1 : lt > 0.45 ? 1 : 0, lens = cb.map((q) => Math.hypot(q.t[0] - q.h[0], q.t[1] - q.h[1]));
           if (cb.every((q, i) => i === 0 || Math.hypot(cb[i - 1].t[0] - q.h[0], cb[i - 1].t[1] - q.h[1]) <= Math.max(1, 0.03 * lens[i])) && lens.every((q) => q > 1e-6))
-            chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep, ...(cap > 0 ? { cap } : {}) };
+            chain = { c: cb.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(lens, order.slice(1).map((q) => o.zones[q])), r: roundOf(o.smooth), keep: o.keep, ...(fold ? { fold } : {}) };
           // 3D-A hip / shoulder joint (skin.hip = the part above the joint, as a fraction of the first bone): that top follows the PARENT
           // bone (the seat stays with the pelvis, the shoulder cap with the chest) and the first bone bends round the joint like a knee
           const first = rig.bones.find((q) => q.id === order[0]), par = p.skin.hip && first?.parent ? sb(first.parent) : null;
@@ -1213,7 +1210,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
             const f = cb[0], k = p.skin.hip!, fb = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), wb = Math.max(0, Math.min(1, (-fb - 0.75) / 0.2)), wb2 = wb * wb * (3 - 2 * wb), synD = par.D.map((v, i) => v + (f.D[i] - v) * wb2) as Aff;      // from straight behind the thigh points away (folds to nothing on screen): the link fades out there
             const syn = { D: synD, h: [f.h[0] - (f.t[0] - f.h[0]) * k, f.h[1] - (f.t[1] - f.h[1]) * k] as [number, number], t: f.h };
             const c2 = [syn, ...cb], l2 = [lens[0] * k, ...lens], hzS = p.skin.hipZone ?? 0.3, hzF = p.skin.hipZoneFront ?? hzS, hzB = p.skin.hipZoneBack ?? hzF, fc = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), hz = hzS + (hzF - hzS) * Math.max(0, fc) + (hzB - hzS) * Math.max(0, -fc);      // its own width seen from the front, the side (the seat's corner) and the back
-            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep, ...(cap > 0 ? { cap } : {}) };
+            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep, ...(fold ? { fold } : {}) };
           }
         }
         const inn = innerOf(p, partBind(rig, p), partXf(rig0, p.node)); skinPart(get, put, p.node, affMul(affMul(br, inn), F), affMul(affMul(bm, inn), F), bones, p.skin.soft, chain, o.mesh, melted.has(p.node) || (!!chain && creased(chain)));
@@ -1449,7 +1446,7 @@ export function handsAtFace(rig: Rig, M: Map<string, Aff>, a: number, kids: Id[]
 // shin points toward the camera goes just above its leg part (the parts the views order puts behind the leg stay there otherwise)
 export function feetOver(rig: Rig, a: number, kids: Id[]): Id[] {
   const F = boneFacing(rig, a); let out = kids;
-  for (const ft of rig.bones.filter((b) => b.role === "foot")) {
+  for (const ft of rig.bones.filter((b) => b.role === "foot" || b.role === "hand")) {      // (a fist coming at you in a run / a punch: over its own sleeve, not behind it)
     const sh = rig.bones.find((b) => b.id === ft.parent); if (!sh || (F.get(sh.id)?.tow ?? 0) < 0.3) continue;
     const feet = rig.parts.filter((p) => p.bone === ft.id).map((p) => p.node), legs = rig.parts.filter((p) => p.bone === sh.id || p.bone === sh.parent || p.skin?.bones.includes(sh.id)).map((p) => p.node);
     const li = Math.max(...legs.map((q) => out.indexOf(q))); if (li < 0) continue;
