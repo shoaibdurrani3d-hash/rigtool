@@ -218,7 +218,10 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
     const aim: Record<string, Aim> = {}, lk = c.look ? (c.look[f] ?? 0) + yawRaw[f] - yaw[f] : 0, DG = 180 / Math.PI;
     for (const [bid, [p0, p1]] of Object.entries(PAIR)) { const A = pos(p0), B = pos(p1); if (!A || !B || bid === "hips") continue; const d = sub(body(B), body(A)), l = len3(d); if (l < 1e-6) continue; const v = d.map((q) => q / l);
       if (bid === "ftR" || bid === "ftL") aim[bid] = { pitch: Math.max(-60, Math.min(95, Math.atan2(v[1], Math.hypot(v[0], v[2]) * (v[2] < -0.5 && v[1] > 0.5 ? -1 : 1)) * DG - flat[bid === "ftR" ? "R" : "L"])) };
-      else if (bid === "head" && c.look) { const P = ownLean(c), t = (lk * Math.PI) / 180, lean = (q: number[]) => [Math.atan2(q[0], -q[1]) * DG, Math.atan2(q[2], -q[1]) * DG], h = lean(v); const s1 = h[0] * Math.cos(t) - h[1] * Math.sin(t), f1 = h[1] * Math.cos(t) + h[0] * Math.sin(t); aim.head = { turn: [(s1 - P.side) * 0.8, f1 - (c.post ? c.post.head : P.fwd), lk] }; }
+      else if (bid === "head" && c.look) { const P = ownLean(c), t = (lk * Math.PI) / 180, lean = (q: number[]) => [Math.atan2(q[0], -q[1]) * DG, Math.atan2(q[2], -q[1]) * DG], h = lean(v); const s1 = h[0] * Math.cos(t) - h[1] * Math.sin(t), f1 = h[1] * Math.cos(t) + h[0] * Math.sin(t); 
+        // a head goes only as far from the chest as a neck lets it (the marks on a cap slip: a head was seen lying on its back)
+        const nk = pos("neck"), ch = pos("chest"), cv = nk && ch ? sub(body(nk), body(ch)) : null, cl = cv ? lean(cv) : [0, 0], cs = cl[0] * Math.cos(t) - cl[1] * Math.sin(t), cf = cl[1] * Math.cos(t) + cl[0] * Math.sin(t), soft = (v: number, lo: number, hi: number) => { const w = wrapD(v), m = w < 0 ? lo : hi, a = Math.abs(w), k = m * 0.6; return a <= k ? w : Math.sign(w) * (k + (m - k) * Math.tanh((a - k) / (m - k))); };
+        aim.head = { turn: [(cs + soft(s1 - P.side - cs, 32, 32)) * 0.8, cf + soft(f1 - (c.post ? c.post.head : P.fwd) - cf, 34, 48), lk] }; }
       else if (bid === "neck" || bid === "head") { const p = (post[bid] * Math.PI) / 180; aim[bid] = { dir: [v[0], v[1] * Math.cos(p) - v[2] * Math.sin(p), v[2] * Math.cos(p) + v[1] * Math.sin(p)] }; }
       else aim[bid] = { dir: [v[0], v[1], v[2]] }; }
     const dh = sub(hc, h0);
