@@ -71,7 +71,11 @@ export function fanTris(cs: { pts: Pt[] }[], out: number[]) {
   for (const c of cs) { const P = c.pts; for (let i = 1; i + 1 < P.length; i++) out.push(P[0][0], P[0][1], P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]); }
 }
 // stroke: a quad per segment, a round fan where the line turns (and at open ends)
-export function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: number[]) {
+export function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, out: number[], pen?: [number, number, number, number]) {
+  if (pen) {      // a pen that is an ellipse here (a circle on screen): drawn with a round one in its own space, then carried back
+    const [a, b, c, d] = pen, k = a * d - b * c || 1, t: number[] = []; strokeTris(cs.map((q) => ({ closed: q.closed, pts: q.pts.map(([x, y]): Pt => [(d * x - c * y) / k, (-b * x + a * y) / k]) })), half, t);
+    for (let i = 0; i < t.length; i += 2) out.push(a * t[i] + c * t[i + 1], b * t[i] + d * t[i + 1]); return;
+  }
   const disc = (x: number, y: number) => { const n = Math.max(8, Math.min(32, Math.ceil(half * 1.6))); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2; out.push(x, y, x + Math.cos(a) * half, y + Math.sin(a) * half, x + Math.cos(b) * half, y + Math.sin(b) * half); } };
   for (const c of cs) {
     const P = c.pts, n = P.length; if (!n) continue;
@@ -79,8 +83,9 @@ export function strokeTris(cs: { pts: Pt[]; closed: boolean }[], half: number, o
     if (n === 1 || P.every((q) => Math.abs(q[0] - P[0][0]) < 1e-6 && Math.abs(q[1] - P[0][1]) < 1e-6)) continue;
     const segs = c.closed ? n : n - 1;
     for (let i = 0; i < segs; i++) {
-      const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
+      let a = P[i], b = P[(i + 1) % n]; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
       const nx = (-dy / L) * half, ny = (dx / L) * half;
+      const ex = Math.min(0.35, half * 0.5) * (dx / L), ey = Math.min(0.35, half * 0.5) * (dy / L), in0 = c.closed || i > 0, in1 = c.closed || i < segs - 1; if (in0) { a = [a[0] - ex, a[1] - ey]; } if (in1) { b = [b[0] + ex, b[1] + ey]; }      // (the pieces overlap a hair: no light crack between them)
       out.push(a[0] + nx, a[1] + ny, b[0] + nx, b[1] + ny, b[0] - nx, b[1] - ny, a[0] + nx, a[1] + ny, b[0] - nx, b[1] - ny, a[0] - nx, a[1] - ny);
     }
     for (let i = 0; i < n; i++) {      // joins: only where the direction changes enough to open a gap (flattened curves turn a little at each point)
@@ -163,7 +168,7 @@ export class GpuRaster {
     for (const g of parts) {
       const cs = flatten(pathsOfGeom(g), X);
       if (fill && fill[3] > 0 && (g.type !== "bezier" || g.closed)) { const t: number[] = []; fanTris(cs, t); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: g.type === "path" && g.evenodd ? "evenodd" : "nonzero", col: fill, cover }); for (const v of t) verts.push(v); } }
-      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * q.k) / 2, t); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: "stroke", col: sc, cover }); for (const v of t) verts.push(v); } } }
+      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * q.k) / 2, t, j.stroke.pen); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: "stroke", col: sc, cover }); for (const v of t) verts.push(v); } } }
     }
     return out;
   }

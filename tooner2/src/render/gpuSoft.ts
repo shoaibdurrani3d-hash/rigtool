@@ -136,7 +136,7 @@ export class GpuSoft {
     else if (F?.type === "linear" || F?.type === "radial") { const st = stopsOf(F), cs = new Float32Array(STOPS * 4), at = new Float32Array(STOPS), g = F.type === "linear" ? [...X(F.x0, F.y0), ...X(F.x1, F.y1)] : [...X(F.cx, F.cy), Math.max(0.001, F.r) * k, 0]; st.forEach((q, i) => { cs.set(parseColor(q.color)!, i * 4); at[i] = Math.max(0, Math.min(1, q.at)); });
       u = (gl) => { gl.uniform1i(this.u(this.paint, "uT"), F.type === "linear" ? 1 : 2); gl.uniform1i(this.u(this.paint, "uN"), st.length); gl.uniform4f(this.u(this.paint, "uG"), g[0], g[1], g[2], g[3]); gl.uniform4fv(this.u(this.paint, "uSC[0]"), cs); gl.uniform1fv(this.u(this.paint, "uSA[0]"), at); }; }
     for (const g of j.geom.type === "multi" ? j.geom.parts : [j.geom]) { const cs = flatten(pathsOfGeom(g), X); if (u && (g.type !== "bezier" || g.closed)) { const t: number[] = []; fanTris(cs, t); this.push(t, verts, g.type === "path" && g.evenodd ? "evenodd" : "nonzero", cover, u, out); }
-      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * k) / 2, t); this.push(t, verts, "stroke", cover, this.one4(sc), out); } } }
+      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * k) / 2, t, j.stroke.pen); this.push(t, verts, "stroke", cover, this.one4(sc), out); } } }
     return out;
   }
   private masks(job: GpuJob, p: Piece, items: MaskItem[], verts: number[]): Draw[] {

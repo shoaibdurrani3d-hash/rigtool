@@ -12,7 +12,7 @@ import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
 import { expDisp, type ExprOut } from "./faceSetup";
 import { h360Hook, sameWarp, type Warp } from "./warp";
-import { volAt, volCut, volFade, volOrder, volOwn, volPoint, type HeadVol, type VolAt, type VolEl } from "./headVol";
+import { sst, volAt, volCut, volFade, volOrder, volOwn, volPoint, type HeadVol, type VolAt, type VolEl } from "./headVol";
 import type { Geom } from "./types";
 
 export type HLayout = "quick" | "9" | "25" | "full";
@@ -416,7 +416,7 @@ function volShow(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => 
   for (const id of [...Object.keys(v.el), ...Object.keys(v.own)]) {
     const n = get(id); if (!n || n.kind !== "shape") continue; const e = v.el[id], x = n.extra as { h3v?: { o: number } } | undefined, o0 = x?.h3v ? x.h3v.o : n.opacity; let k = hide.has(id) ? 0 : 1;
     if (e && k) { if (e.k === "s") k = volFade(V, "wing"); else if (e.k === "o" && e.ln) k = Math.abs(V.a) > 100 ? 0 : 1; else if (e.k === "h" && !e.hat) k = volFade(V, e.ln ? "line" : "front"); else if (e.k === "b") k = v.under?.[id] !== undefined || n.stroke ? volFade(V, "back") : Math.abs(V.a) < 0.05 ? 0 : 1;
-      if (k && (e.k === "f" || e.k === "n" || e.k === "m") && vS.has(id)) { const b = geomBox(baseGeom(n)), M = toHead(id); if (M) { const w = b.x1 - b.x0, h = b.y1 - b.y0, seen = [0.1, 0.5, 0.9].some((ux) => [0.25, 0.5, 0.75].some((uy) => { const [X, Y] = affApply(M, b.x0 + w * ux, b.y0 + h * uy); return !volPoint(V, e, X, Y)[2]; })); if (!seen) k = 0; } } }
+      if (k && (e.k === "f" || e.k === "n" || e.k === "m") && vS.has(id)) { const b = geomBox(baseGeom(n)), M = toHead(id); if (M) { const w = b.x1 - b.x0, h = b.y1 - b.y0, seen = [0.1, 0.5, 0.9].some((ux) => [0.25, 0.5, 0.75].some((uy) => { const [X, Y] = affApply(M, b.x0 + w * ux, b.y0 + h * uy); return !volPoint(V, e, X, Y)[2]; })); if (!seen) k = 0; else if (e.k === "f" && Math.abs(V.a) > 30) { const [X, Y] = affApply(M, b.x0 + w / 2, b.y0 + h / 2), wide = Math.abs(volPoint(V, e, X + 0.7, Y)[0] - volPoint(V, e, X - 0.7, Y)[0]) / 1.4; k *= sst(0.26, 0.4, wide); } } } }      // (the far eye and brow close to the edge: slivers a hair wide read as marks on the face)
     const o = o0 * k; if (Math.abs(n.opacity - o) < 1e-4 && (k === 1) === !x?.h3v) continue;
     if (k === 1) put({ ...n, opacity: o0, extra: dropKey(n.extra as Record<string, unknown>, "h3v") as never }); else put({ ...n, opacity: o, extra: { ...((n.extra as object) ?? {}), h3v: { o: o0 } } as never });
   }

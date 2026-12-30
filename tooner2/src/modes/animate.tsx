@@ -19,7 +19,7 @@ import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
-import { registerEditors, registerOverlays } from "../ui/editorWindows";
+import { wm, registerEditors, registerOverlays } from "../ui/editorWindows";
 import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
 import { MotionPilotPanel, motionPilotTool } from "../ui/motionPilot";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
@@ -28,6 +28,7 @@ import { LipsPanel } from "../ui/lips";
 import { MotionClipPanel } from "../ui/motionClipUI";
 import { RigKeyPanel } from "../ui/rigKeyEditor";
 import { poseAnyTool } from "../ui/poseAny";
+import { SmootherPanel } from "../ui/smoother";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -46,6 +47,7 @@ registerEditors("animate", [
   // 3D-4: the picked motion clip's settings (Cartoon Animator's motion clip: speed, loop, trim, blend, align, break, flatten)
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
+  { id: "smooth", title: "Smoother", icon: "✨", guide: "smoother", Body: () => <SmootherPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 330, h: 330 },
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "fb3d", title: "3D Motion (free bones)", icon: "🎥", guide: "fb-3d", Body: () => <Fb3dPanel />, tool: false, at: "right", off: [-380, 50], rail: true, w: 340, h: 680 },      // 3D-B: 3D motion on a free-bone character
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)
@@ -71,6 +73,7 @@ function Panel() {
       <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - pose a character or any bones (FK / IK keys, lock a hand / foot, layer order keys)</button>
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
       <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Mask Editor (Shift+M) - mask a picture layer (Duplicate Layer + Remove Background)</button>
+      <button data-open-smooth onClick={() => wm.open("smooth", false)}>✨ Smoother - clean shapes, even lines and a calmer motion for the characters</button>
     </div>
     <p className="dim">Open the timeline (under the canvas) to see the keys; Space plays.</p>
   </>;

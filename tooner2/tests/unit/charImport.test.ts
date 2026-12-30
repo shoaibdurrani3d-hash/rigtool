@@ -1,5 +1,6 @@
 // B1: SVG character import (parts by name, whole limbs bend), Attach (no jump; loose objects pulled in; animated ones keep their motion),
 // layer order per view.
+import { isBent } from "../../src/core/skin";
 import { describe, expect, it } from "vitest";
 import { emptyScene, addNodes } from "../../src/core/doc";
 import { applyPose, newAnim, setKey } from "../../src/core/anim";
@@ -42,7 +43,7 @@ describe("B1 character import + attach", () => {
     const r = importCharacter(base(), SAMPLE_CHARACTER_SVG, "biped"), id = r.id!, arm = byName(r.scene, id, "arm_r").id;
     const w0 = worldAff(r.scene, r.scene.nodes[arm]), j = attachAtJoint(r.scene, id, arm, "uaR", "faR"), p = rigOf(j.nodes[id])!.parts.find((q) => q.node === arm)!;
     expect(p.bone).toBe("uaR"); expect(p.skin!.bones).toEqual(["uaR", "faR"]); worldAff(j, j.nodes[arm]).forEach((v, i) => expect(v).toBeCloseTo(w0[i], 4));
-    const bent = setRig(j, id, (q) => ({ ...q, pose: { faR: 60 } })); expect((bent.nodes[arm] as ShapeNode).warp ?? (bent.nodes[bent.nodes[arm].kind === "group" ? (bent.nodes[arm] as { children: string[] }).children[0] : arm] as ShapeNode).warp).toBeTruthy();
+    const bent = setRig(j, id, (q) => ({ ...q, pose: { faR: 60 } })); const shape = bent.nodes[bent.nodes[arm].kind === "group" ? (bent.nodes[arm] as { children: string[] }).children[0] : arm] as ShapeNode; expect(shape.warp || isBent(shape)).toBeTruthy();
     const d = detachPart(j, id, arm); expect(isAttached(d, id, arm)).toBe(false);
     const ft = fitTemplate(j, id, "biped"); expect(rigOf(ft.nodes[id])!.parts.length).toBe(0);
   });

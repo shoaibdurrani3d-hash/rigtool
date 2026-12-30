@@ -18,6 +18,7 @@ import { settleClips } from "../core/motionClipOps";
 import { charThumb } from "../core/myChars";
 import { affApply, worldAff } from "../core/geom";
 import { loadLib, loadMine } from "./motion3dPanel";
+import { recordedOf } from "../core/recorded";
 import { selectBone, targetOf, useBoneEd } from "./boneEditor";
 import { wm } from "./editorWindows";
 import { GuideButton } from "./guideView";
@@ -88,7 +89,7 @@ export function openFb3d(target: Id, clipId?: string) {
 }
 async function sourceOf(c: MClip): Promise<M3Source | null> {
   if (c.src.kind === "lib") { const L = await loadLib(), id = c.src.id, a = toLib3D(L.lib).anims.find((q) => q.id === id) ?? L.lib.anims.find((q) => q.id === id); return a ? { kind: "lib", anim: a } : null; }
-  if (c.src.kind === "bvh") { const id = c.src.id, b = loadMine().find((q) => q.id === id); return b ? { kind: "bvh", clip: b } : null; }
+  if (c.src.kind === "bvh") { await loadLib(); const id = c.src.id, b = recordedOf(id) ?? loadMine().find((q) => q.id === id); return b ? { kind: "bvh", clip: b } : null; }
   return null;
 }
 const refOf = (p: Pick) => (p.src.kind === "lib" ? { kind: "lib" as const, id: p.src.anim.id, d3: true } : { kind: "bvh" as const, id: p.src.clip.id, name: p.src.clip.name });

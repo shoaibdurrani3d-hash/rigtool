@@ -117,7 +117,7 @@ function boxOfMulti(g: { parts: Geom[] }): Box {
   multiBox.set(g, b);
   return b;
 }
-export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? (s.brush ? s.width * (0.72 + (s.brush.r.scat?.on ? s.brush.r.scat.scatter * 0.5 : 0)) + 1 : s.width / 2 + 1) : 1);      // a brush stroke: its dabs (square tips, scatter) reach further
+export const strokePad = (s: Stroke | null) => (s && s.width > 0 ? (s.brush ? s.width * (0.72 + (s.brush.r.scat?.on ? s.brush.r.scat.scatter * 0.5 : 0)) + 1 : (s.width / 2) * (s.pen ? Math.hypot(...s.pen) : 1) + 1) : 1);      // a brush stroke: its dabs (square tips, scatter) reach further
 
 // ---- drawing -----------------------------------------------------------------
 type P2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, e: number, f: number): void; closePath(): void; ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void; roundRect?(x: number, y: number, w: number, h: number, r: number): void; rect(x: number, y: number, w: number, h: number): void };
@@ -248,7 +248,7 @@ export function paintShape(ctx: Ctx, g: Geom, fill: Paint | null, stroke: Stroke
   if (g.type === "text") { paintText(ctx, g, fill, stroke); if (blurPx > 0) ctx.filter = "none"; return; }
   const p = pathOf(g), box = geomBox(g);
   if (fill && (g.type !== "bezier" || g.closed)) paintFill(ctx, p, fill, box, g.type === "path" && g.evenodd ? "evenodd" : "nonzero");
-  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; if (stroke.dash) ctx.setLineDash([stroke.dash, stroke.dash * 0.8]); ctx.stroke(strokePathOf(g)); if (stroke.dash) ctx.setLineDash([]); }
+  if (stroke && stroke.width > 0) { ctx.strokeStyle = stroke.color; ctx.lineWidth = stroke.width; ctx.lineJoin = "round"; ctx.lineCap = "round"; if (stroke.dash) ctx.setLineDash([stroke.dash, stroke.dash * 0.8]); if (stroke.pen) { const [a, b, c, d] = stroke.pen, k = a * d - b * c || 1, q = new Path2D(); q.addPath(strokePathOf(g), new DOMMatrix([d / k, -b / k, -c / k, a / k, 0, 0])); ctx.save(); ctx.transform(a, b, c, d, 0, 0); ctx.stroke(q); ctx.restore(); } else ctx.stroke(strokePathOf(g)); if (stroke.dash) ctx.setLineDash([]); }
   if (blurPx > 0) ctx.filter = "none";
 }
 function paintText(ctx: Ctx, g: Extract<Geom, { type: "text" }>, fill: Paint | null, stroke: Stroke | null) {

@@ -8,7 +8,7 @@ import { decodeAsset, decoded } from "./audioDecode";
 const sceneFpsOf = (s: Scene) => s.anim?.fps ?? 24;
 
 export type ExportFormat = "png" | "webm" | "mp4";
-export interface ExportOpts { from: number; to: number; fps: number; scale: number; format: ExportFormat }
+export interface ExportOpts { from: number; to: number; fps: number; scale: number; format: ExportFormat; fine?: boolean }      // fine = drawn twice as large and made small again (finer edges)
 export interface ExportJob { cancel: boolean; onProgress?: (done: number, total: number) => void; audio?: "with" | "none" | "unsupported" }      // audio = what the last video export did with the sound
 export const videoSupported = () => typeof (globalThis as { VideoEncoder?: unknown }).VideoEncoder === "function";
 
@@ -34,13 +34,15 @@ async function drawFrame(rd: Renderer, scene: Scene, f: number, w: number, h: nu
 // renders every frame and hands its canvas to `take` straight after drawing (the WebGL picture is only readable in the same task)
 export async function renderFrames(scene: Scene, o: ExportOpts, job: ExportJob, take: (cv: HTMLCanvasElement, i: number, n: number) => Promise<void> | void) {
   const A = scene.anim, sceneFps = A?.fps ?? 24, { w, h } = outSize(scene, o.scale), n = frameCount(o, sceneFps);
-  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  const cv = document.createElement("canvas"), k = o.fine && Math.max(w, h) * 2 <= 4096 ? 2 : 1; cv.width = w * k; cv.height = h * k;
+  const small = k > 1 ? document.createElement("canvas") : null; if (small) { small.width = w; small.height = h; }
   const rd = new Renderer(cv), dirty = { v: false };
   rd.showFrame = false; rd.onDirty = () => { dirty.v = true; };
   try {
     for (let i = 0; i < n && !job.cancel; i++) {
-      await drawFrame(rd, scene, srcFrame(i, o.from, sceneFps, o.fps), w, h, sceneFps, dirty);
-      await take(cv, i, n);
+      await drawFrame(rd, scene, srcFrame(i, o.from, sceneFps, o.fps), w * k, h * k, sceneFps, dirty);
+      if (small) { const x = small.getContext("2d")!; x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(cv, 0, 0, w, h); }
+      await take(small ?? cv, i, n);
       job.onProgress?.(i + 1, n);
       if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0));      // keep the window responsive
     }

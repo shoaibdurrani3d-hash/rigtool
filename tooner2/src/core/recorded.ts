@@ -4,7 +4,7 @@
 // scripts/recorded/. Ids rec_k_*: not recorded but made by an animator for cartoon characters (KayKit Character Animations, Kay Lousberg, CC0;
 // scripts/recorded/kay.cjs). Loaded the first time the 3D motions open.
 import type { BvhClip } from "./motion3d";
-export interface RecClip extends BvhClip { cat: string }
+export interface RecClip extends BvhClip { cat: string; around?: boolean }
 interface Raw { joints: string[]; unit: number; clips: { id: string; n: string; c: string; h: string; f: number; l?: 1; s?: 1; a?: string; j: string[] }[] }
 let all: RecClip[] | null = null, wait: Promise<RecClip[]> | null = null;
 const decode = (t: string, unit: number): number[] => { const v = t.split(",").map(Number), o = new Array<number>(v.length), p = [0, 0, 0]; for (let i = 0; i < v.length; i++) { p[i % 3] += v[i]; o[i] = p[i % 3] * unit; } return o; };
@@ -17,7 +17,10 @@ export async function loadRecorded(): Promise<RecClip[]> { if (all) return all; 
 /** made by an animator, not recorded */
 export const isToon = (c: { id: string }): boolean => c.id.startsWith("rec_k_");
 export const recordedNow = (): RecClip[] => all ?? [];
-export const recordedOf = (id: string): RecClip | null => all?.find((c) => c.id === id) ?? null;
+export const recordedOf = (id: string): RecClip | null => all?.find((c) => c.id === id) ?? big.get(id) ?? null;
+const big = new Map<string, RecClip>();
+/** a motion of the 📚 big library that was read in (core/bigLib.ts) */
+export const putRecorded = (c: RecClip): RecClip => { const was = big.get(c.id); if (was) return was; big.set(c.id, c); return c; };
 /** a little stick picture of a recorded motion at its liveliest frame, seen from 3/4 */
 export function recordedThumb(c: RecClip): string {
   const hit = THUMB.get(c.id); if (hit) return hit; const J = (k: string, f: number) => c.j[k].slice(f * 3, f * 3 + 3);

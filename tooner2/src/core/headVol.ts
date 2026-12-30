@@ -15,7 +15,7 @@ export interface HeadVol {
   under?: Record<string, number>;      // the hair's outlines (their width)
   near?: [string[], string[]]; tails?: [string[], string[], string[]]; cover?: boolean; back?: string[];      // ears left / right; tails left / right / in the middle (behind the head, or over it when they are on our side); ears stay under the hair
 }
-const D2 = Math.PI / 180, sst = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const D2 = Math.PI / 180; export const sst = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export interface VolAt { v: HeadVol; s: number; c: number; sp: number; cp: number; a: number }
 export const volAt = (v: HeadVol, yaw: number, pitch: number): VolAt => { const w = ((yaw + 540) % 360) - 180, a = w * D2, p = pitch * D2; return { v, s: Math.sin(a), c: Math.cos(a), sp: Math.sin(p), cp: Math.cos(p), a: w }; };
 const at = (t: VolTab, y: number): [number, number, number] => { const n = t.f.length - 1, u = (Math.acos(1 - 2 * Math.max(0, Math.min(1, (y - t.y0) / (t.y1 - t.y0)))) / Math.PI) * n, i = Math.min(n - 1, Math.floor(u)); return [i, u - i, n]; };

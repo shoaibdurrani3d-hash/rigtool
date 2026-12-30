@@ -229,6 +229,16 @@ function bezValue(a: Key & { v: number }, b: Key & { v: number }, t: number): nu
   return (1 - s) ** 3 * y0 + 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3 * y3;
 }
 // one node posed at frame f (Stagger: an object's keyframes evaluated a few frames later)
+/** the pose at f evened out with its neighbours: joints, body turn and place (the drawings, the order and the face keep their own keys) */
+function evenPose(s: Scene, base: SceneNode, n: SceneNode, f: number, m: number): SceneNode {
+  const r = rigOf(n)!, R = Math.max(1, Math.round(1 + 4 * m)), sg = 0.6 + 2.2 * m, near: { w: number; n: SceneNode; r: NonNullable<ReturnType<typeof rigOf>> }[] = [], end = s.anim?.frames ?? 0; let W = 1;
+  for (let k = 1; k <= R; k++) { const w = Math.exp(-(k * k) / (2 * sg * sg)); if (f - k < 0 || f + k > end) break; const L = [f - k, f + k].map((g) => poseNode(s, base, g)); if (L.some((q) => !rigOf(q))) break; for (const q of L) near.push({ w, n: q, r: rigOf(q)! }); W += 2 * w; } if (!near.length) return n;
+  const ang = (v: number, get: (q: (typeof near)[number]) => number | undefined) => { let d = 0; for (const q of near) { const x = (get(q) ?? 0) - v; d += q.w * (((x % 360) + 540) % 360 - 180); } return v + d / W; }, num = (v: number, get: (q: (typeof near)[number]) => number | undefined) => { let d = 0; for (const q of near) d += q.w * ((get(q) ?? v) - v); return v + d / W; };
+  const all = (k: "pose" | "fw" | "vo") => { const o = r[k] as Record<string, number> | undefined; return o ? Object.fromEntries(Object.entries(o).map(([b, v]) => [b, typeof v === "number" ? ang(v, (q) => (q.r[k] as Record<string, number> | undefined)?.[b]) : v])) : o; };
+  // (seen from the front the body may swing from +1 to -1 degree: the middle of that is fine; across the back it counts on)
+  const rig = { ...r, pose: all("pose")!, ...(r.fw ? { fw: all("fw")! } : {}), ...(r.vo ? { vo: all("vo")! } : {}), view: ang(r.view, (q) => q.r.view), ...(r.root ? { root: { ...r.root, x: num(r.root.x ?? 0, (q) => q.r.root?.x), y: num(r.root.y ?? 0, (q) => q.r.root?.y) } } : {}) };
+  return { ...n, t: { ...n.t, x: num(n.t.x, (q) => q.n.t.x), y: num(n.t.y, (q) => q.n.t.y), sx: num(n.t.sx, (q) => q.n.t.sx), sy: num(n.t.sy, (q) => q.n.t.sy), rot: ang(n.t.rot, (q) => q.n.t.rot) }, extra: { ...(n.extra as object), rig } as never } as SceneNode;
+}
 export function poseNode(s: Scene, n: SceneNode, f: number): SceneNode {
   const A = s.anim; if (!A) return n; const out = tracksPose(A, n, f), cl = A.mclips?.filter((c) => c.char === n.id);
   return cl?.length ? clipPose(A, n.id, cl, out, f) : out;
@@ -360,6 +370,8 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
   // MP-2 picture sequences: the group's layers follow its keyed / clip-driven "seq"
   { const sq = new Set<Id>(); for (const id in A.tracks) if (A.tracks[id].seq) sq.add(id); for (const c of A.mclips ?? []) if (c.keys.seq) sq.add(c.char);
     for (const id of sq) { const nn = seqApply(out, id, nodes ?? undefined); if (nn) nodes = nn; } }
+  // ✨ Smoother: a character's motion evened out (rig.smooth.motion): each frame is the middle of the frames round it
+  for (const id in (A.mclips?.length || Object.keys(A.tracks).length ? nodes ?? {} : {})) { const n = nodes![id], r = rigOf(n), m = r?.smooth?.motion ?? 0; if (r && m > 0.01 && !r.step && (A.tracks[id] || mcl.has(id)) && !(keep && !keep.has(rootOf(out, id)))) nodes = { ...nodes!, [id]: evenPose(s, s.nodes[id], n, fOf(id), m) }; }
   return applyRigs(applyFollow(posePaths(nodes ? { ...out, nodes } : out, f)), keep);      // objects on a converted path sit on it (MP-2); callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)

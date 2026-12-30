@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { exportPNGs, exportVideo, frameCount, outSize, videoSupported, type ExportFormat, type ExportJob } from "../render/exporter";
 import { saveBinary, saveFrames } from "../platform";
 import { useApp } from "../ui/store";
+import { SmootherCard } from "../ui/smoother";
 import type { ModeModule } from "./registry";
 
 const SIZES = [0.25, 0.5, 1, 1.5, 2];
@@ -15,12 +16,12 @@ export const exportLog: { format: ExportFormat; frames: number; bytes: number; w
 function Panel() {
   const scene = useApp((s) => s.doc.scene), docName = useApp((s) => s.doc.meta.name) || "scene";
   const A = scene.anim, sceneFps = A?.fps ?? 24, last = A?.frames ?? 120;
-  const [from, setFrom] = useState(0), [to, setTo] = useState(last), [fps, setFps] = useState(sceneFps), [scale, setScale] = useState(1);
+  const [from, setFrom] = useState(0), [to, setTo] = useState(last), [fps, setFps] = useState(sceneFps), [scale, setScale] = useState(1), [fine, setFine] = useState(true);
   const [format, setFormat] = useState<ExportFormat>(videoSupported() ? "mp4" : "png");
   const [prog, setProg] = useState<[number, number] | null>(null), [msg, setMsg] = useState("");
   const job = useRef<ExportJob | null>(null);
   const f0 = Math.max(0, Math.min(from, last)), f1 = Math.max(f0, Math.min(to, last));
-  const o = { from: f0, to: f1, fps: Math.max(1, Math.min(120, fps)), scale, format }, { w, h } = outSize(scene, scale), n = frameCount(o, sceneFps);
+  const o = { from: f0, to: f1, fps: Math.max(1, Math.min(120, fps)), scale, format, fine }, { w, h } = outSize(scene, scale), n = frameCount(o, sceneFps);
   const run = async () => {
     const j: ExportJob = { cancel: false, onProgress: (d, t) => setProg([d, t]) };
     job.current = j; setProg([0, n]); setMsg("");
@@ -50,6 +51,8 @@ function Panel() {
       <label className="prop" data-k="fps"><span>Frame rate</span><input type="number" min={1} max={120} value={fps} disabled={busy} onChange={(e) => setFps(Math.round(+e.target.value))} /></label>
       <label className="prop" data-k="scale"><span>Size</span>
         <select value={scale} disabled={busy} onChange={(e) => setScale(+e.target.value)}>{SIZES.map((s) => <option key={s} value={s}>{s * 100}% ({outSize(scene, s).w}×{outSize(scene, s).h})</option>)}</select></label>
+      <label className="chk" title="Every frame is drawn twice as large and made small again: finer edges. Takes about twice as long"><input type="checkbox" data-k="fine" checked={fine} disabled={busy} onChange={(e) => setFine(e.target.checked)} /> Fine edges (drawn double, made small)</label>
+      <SmootherCard all />
       <p className="dim export-info">{w}×{h} px, {n} frames, {(n / o.fps).toFixed(2)} s{fps !== sceneFps ? ` (scene plays at ${sceneFps} fps)` : ""}</p>
       {busy ? (
         <div className="export-progress"><progress max={prog![1]} value={prog![0]} /><span>{prog![0]} / {prog![1]}</span>

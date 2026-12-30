@@ -39,7 +39,8 @@ export function chainOf(bones: { id: string; parent: string | null }[], ids: str
 // ---- the packed chain (plain numbers, so it lives in the warp and clones / compares cheaply) ----
 // c: per bone D (6, posed * rest^-1), rest head (2), rest tip (2); z: per joint above / below (absolute rest lengths); r: curve handle
 // factor (0.3 round .. 1 tight); keep 0..1; fold = the last bone points away from you (-1) or toward you (1), so it can lie behind / in front of the one before it: the limb is drawn as ONE outline round both (core/silhouette.ts)
-export interface BendChain { c: number[]; z: number[]; r: number; keep: number; fold?: 1 | -1 }
+// clean = the outline is made new round the bend (core/limbClean.ts; the number = how round inside): nothing is pressed onto a fold line here; line = how much of the fold line shows
+export interface BendChain { c: number[]; z: number[]; r: number; keep: number; fold?: 1 | -1; clean?: number; line?: number }
 export const roundOf = (smooth: number) => 1 - 0.7 * Math.max(0, Math.min(1, smooth));
 // fractions -> absolute zone lengths, never more than 95 % of a bone in all (a bone between two joints shares itself)
 export function zoneLengths(lens: number[], fr: { a: number; b: number }[]): number[] {
@@ -145,7 +146,7 @@ export function pastJoint(ch: BendChain, x: number, y: number): number { const c
 // a rest point (character space) -> where the bent part puts it (character space, posed)
 export function bendPoint(ch: BendChain, x: number, y: number): [number, number] {
   const pr = prepare(ch), j = project(pr, x, y), p = pr.pieces[j.i];
-  if (p.k !== 2) { let q = ap(pr.c, p.bone * 10, x, y); q = crease(pr, p.bone, true, q); return crease(pr, p.bone - 1, false, q); }      // outside the zones: rigid with its bone
+  if (p.k !== 2) { let q = ap(pr.c, p.bone * 10, x, y); if (ch.clean) return q; q = crease(pr, p.bone, true, q); return crease(pr, p.bone - 1, false, q); }      // outside the zones: rigid with its bone
   const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1; let nx = -d1[1] / l, ny = d1[0] / l, n = j.n;
   if (pr.keep < 1) {      // the inside of a sharp bend: squash instead of folding over (keep = how much of the width is kept)
     const d2 = bez2(Q, j.t), kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);
@@ -155,7 +156,7 @@ export function bendPoint(ch: BendChain, x: number, y: number): [number, number]
   if (p.fold && p.fold[1] * j.n <= 0) {      // bent nearly shut: the outer side goes round the joint in an arc (a round elbow, not a flat cut)
     const [a0, dA, w] = p.fold, e = j.t * j.t * (3 - 2 * j.t), a = a0 + dA * e, x1 = nx * (1 - w) - Math.sin(a) * w, y1 = ny * (1 - w) + Math.cos(a) * w, k = Math.hypot(x1, y1); if (k > 1e-6) { nx = x1 / k; ny = y1 / k; }
   }
-  const o: [number, number] = [q[0] + nx * n, q[1] + ny * n], C = creaseOf(pr, p.bone); if (!C) return o;
+  const o: [number, number] = [q[0] + nx * n, q[1] + ny * n], C = ch.clean ? null : creaseOf(pr, p.bone); if (!C) return o;
   return crease(pr, p.bone, (q[0] - C.J[0]) * C.q[0] + (q[1] - C.J[1]) * C.q[1] > 0, o);
 }
 /** is a joint bent so far that its inside is a crease (the outline is drawn then, not a stretched picture: a clean line) */

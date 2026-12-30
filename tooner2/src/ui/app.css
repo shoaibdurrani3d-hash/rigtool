@@ -571,7 +571,7 @@ button.char-studio { width: 100%; margin: 4px 0; font-weight: 600; }
 /* V5 3D Motion -> 2D window (ui/motion3dPanel.tsx) */
 /* V5.1 3D Motion on the main canvas: the sidebar panel, the floating 3D widget, the bands on the timeline */
 .char-panel.cmode-m3 { display: flex; flex-direction: column; min-height: 0; height: 100%; }    
-.m3-srctab button { padding: 4px 0; font-weight: 600; } .m3-srctab button.on, .m3-follow button.on, .m3-ikfk2 button.on, .m3-recrate button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.m3-credit { font-size: 9.5px; line-height: 1.3; margin: 4px 0; } .m3-srctab { flex-wrap: wrap; } .m3-srctab button { padding: 4px 0; font-weight: 600; } .m3-srctab button[data-src=big] { flex: 1 0 100%; } .m3-biggrid { max-height: 52vh; } .m3-biggrid .m3-tile b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; min-height: 23px; } .m3-srctab button.on, .m3-follow button.on, .m3-ikfk2 button.on, .m3-recrate button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .m3-srctab button:not(.on):hover { background: #323746; border-color: #4c9dff; }    .m3-search { width: 100%; }
 .m3-chips { display: flex; flex-wrap: wrap; gap: 4px; } .m3-chips button { padding: 3px 8px; font-size: 11.5px; } .m3-chips button.on { background: #2a3550; border-color: var(--accent); }     .m3-del { margin-left: auto; padding: 1px 6px; }
 .m3-msg { margin: 0; font-size: 11.5px; color: #f3dfb4; }

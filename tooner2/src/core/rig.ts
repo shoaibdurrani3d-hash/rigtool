@@ -9,8 +9,9 @@
 // nothing changed (the renderer caches by node identity). A shape edited while the view sits exactly on a drawn slot writes back into it.
 import { applyStage } from "./stage";
 import { applyFaces } from "./face";
+import { evenLines } from "./evenLine";
 import { meltPass, type Blend } from "./meltPass";
-import { isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
+import { isBent, isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain, creased } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
 import { bodyHidden, bodyMats } from "./turnBody";
@@ -79,7 +80,9 @@ export interface IkOpts { on?: boolean; eeRot?: boolean; keepAngle?: boolean; st
 export const ikOn = (r: Rig) => r.ik?.on !== false;
 export const keepBendOn = (r: Rig) => r.ik?.keepBend !== false;
 // hl = where the head looks while the body faces the front (degrees, + = the picture's right): Dexter-style characters are drawn with the head in 3/4; it goes away over the first 45 degrees of the body's turn
-export interface Rig { blend?: Blend[]; bfix?: import("./turnBody").BodyFix; hl?: number; olMerge?: boolean; pa?: Record<string, number>; pt?: Record<string, number>; bs?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
+/** ✨ Smoother (ui/smoother.tsx): shape = bent limbs with a clean outline, line = equally thick lines, fold = how much of the fold line of a limb folded over itself shows (0..1), round = how round a bent elbow is inside (0..1), motion = how much a motion is evened out (0..1) */
+export interface Smooth { shape?: boolean; line?: boolean; fold?: number; round?: number; motion?: number }
+export interface Rig { smooth?: Smooth; blend?: Blend[]; bfix?: import("./turnBody").BodyFix; hl?: number; olMerge?: boolean; pa?: Record<string, number>; pt?: Record<string, number>; bs?: Record<string, number>; a360?: Record<Id, import("./angle360").APad>; a3ed?: import("./angle360").A3Ed; a3chk?: Record<string, string>; libMap?: Record<string, string>; h360?: Head360; hx?: number; hy?: number; fx?: FaceFx; fv?: Record<string, number>; fk?: Record<string, number>; lip?: number; voice?: import("./lips").VoiceLink; autoTurn?: boolean; endsFollow?: boolean; headViews?: boolean; footOver?: boolean; sprite?: Record<Id, number>; flip?: Record<Id, number>; clip?: Partial<Record<Slot, Record<Id, ViewClip>>>; m3?: { bands: import("./motion3d").M3Band[] }; m3cam?: number; pitch?: number; vt?: ViewTable; root?: { x: number; y: number; z?: number }; pins?: Record<string, Pin>; pinv?: Record<string, Pin>; ik?: IkOpts; bendDir?: Record<string, number>; fh?: number; lay?: string; hf?: Record<Id, number>; hand?: HandOpts; bh?: Record<Id, BoneHandOpts>; fc?: Record<string, number>; mv?: Record<string, [number, number]>; ls?: Record<string, number>; bones: Bone[]; parts: RigPart[]; view: number; pose: Record<string, number>; fw?: Record<string, number>; z?: Record<string, number>; vo?: Record<string, number>; shape?: Record<Id, number>; order?: Partial<Record<Slot, Id[]>>; template?: string; stage?: import("./stage").Stage; step?: number; morph?: "auto" | "swap"; turn?: "switch" | "morph" }
 export type Views = Partial<Record<Slot, Geom | null>>;
 // a shape's drawings: views = base set (right side), sets = more sets (hand shapes...), viewsL = own drawings for the LEFT side (details that
 // (tw = how it turns between its drawn angles: "curve" = every point on one smooth curve through all the angles, no change of speed at a drawn
@@ -1092,7 +1095,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const auto = !!P && frontOnly(d) && Math.abs(pa.a) > 0.5, autoG = auto ? (() => { const g0 = drawingAt(dd, pa.a, sv, left, rig.morph !== "swap"); if (!g0) return g0; const b = xBounds(Ln, g0), y = yBounds(Ln, g0); return turnGeom({ L: Ln, g: g0, bx0: b[0], bx1: b[1], by0: y[0], by1: y[1] }, P!, pa.a); })() : undefined;
       const isAuto = (x: Geom) => !!autoG && (x === autoG || (x.type === "path" && autoG.type === "path" && x.d === autoG.d));      // the turn's own drawing (also after a reload: same outline) is not an edit
       const own = baseGeom(n);      // (an expression's bend is not an edit: the drawing it was bent from counts)
-      if (cur && n.visible && !DERIVED.has(own) && !isAuto(own) && !isSkinned(own) && !allGeoms(d).includes(own) && !sameAsADrawing(d, own, headJ)) {      // edited on its slot: keep it there
+      if (cur && n.visible && !DERIVED.has(own) && !isAuto(own) && !isBent(n) && !allGeoms(d).includes(own) && !sameAsADrawing(d, own, headJ)) {      // edited on its slot: keep it there
         const mine: Geom = mirJ !== null && !(left && ownLeft(d)) ? { ...mirrorGeom(own, mirJ) } : own;      // (a head turned left shows its drawing mirrored: the edit goes back the right way round)
         const nd: ShapeDraw = cur.key === "sets" ? { ...d, sets: d.sets!.map((q, i) => (i === cur.i ? { ...q, [pa.a]: mine } : q)) } : { ...d, [cur.key]: { ...(d[cur.key] ?? {}), [pa.a]: mine } };
         put({ ...n, extra: { ...(n.extra as object), ...nd } as never }); return;
@@ -1266,7 +1269,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
             chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep, ...(fold ? { fold } : {}) };
           }
         }
-        const inn = innerOf(p, partBind(rig, p), partXf(rig0, p.node)); skinPart(get, put, p.node, affMul(affMul(br, inn), F), affMul(affMul(bm, inn), F), bones, p.skin.soft, chain, o.mesh, melted.has(p.node) || (!!chain && creased(chain)));
+        const sharp = !!chain && creased({ ...chain }); if (chain && rig0.smooth?.shape !== false) { chain.clean = 0.25 + 0.75 * (rig0.smooth?.round ?? 0.4); chain.line = rig0.smooth?.fold ?? 1; }
+        const inn = innerOf(p, partBind(rig, p), partXf(rig0, p.node)); skinPart(get, put, p.node, affMul(affMul(br, inn), F), affMul(affMul(bm, inn), F), bones, p.skin.soft, chain, o.mesh, melted.has(p.node) ? 3 : sharp ? 2 : chain?.clean ? 1 : 0);
       }
     }
     // 3D-A (360 Angle Creator): each part with a pad takes the drawing / lattice / Transform of ITS place on the pad - its bone's own
@@ -1346,6 +1350,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     }
     if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, rig0.hy ?? 0, rig0.fx ? twinsToo(mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk), rig0.fx.twin) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
     if (rig0.blend) meltPass(get, put, id, rig0.blend, rig0.view);      // 🫧 parts that melt together: one outline, from the posed shapes
+    evenLines(get, put, id, rig0.smooth?.line !== false);      // ✨ lines equally thick on a part that is drawn shorter
   }
   return applyFaces(nodes ? { ...s, nodes } : s);      // face rigs (C6): their shapes are made from their sliders + the head's view
 }
