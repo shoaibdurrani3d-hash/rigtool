@@ -14,6 +14,7 @@ import { boneMap } from "./boneMap";
 import { noSlots, packCharacter, placeCharacter, shapesOf, type SavedChar } from "./myChars";
 import { ensureFx } from "./faceSetup";
 import type { FaceParams } from "./faceCreator";
+import { makeVolume } from "./headVolMake";
 import { engine } from "./faceCreator";
 import { faceToLayers, fillFace, turnOnChar } from "./faceCreator/toScene";
 import { ensure360 } from "./head360Edit";
@@ -148,7 +149,8 @@ function faceSpot(s: Scene, charId: Id): { x: number; chin: number; w: number } 
 }
 // the back of the head (seen from 3/4 back and back): the Face Creator draws a front, so the skull, the ears and the hair's own outline
 // (cap + long hair, one shape, no fringe) are put together from its layers; a hat and horns come along
-function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams): Record<Id, SceneNode> {
+const NO_BACK = new Set(["ponytail", "pigtails", "bun", "man bun", "double buns", "side braid"]);      // (their tails and buns are pieces of their own)
+function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams, vol = false): Record<Id, SceneNode> {
   const out: Record<Id, SceneNode> = {}, layer = (n: string) => kidsOf(s, hid).find((q) => s.nodes[q].name === n), kids: Id[] = [], T0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
   const put = (name: string, d: string, fill: string | null, stroke: ShapeNode["stroke"]) => { const id = uid("s"); out[id] = { id, kind: "shape", name, parent: bid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, geom: { type: "path", d }, fill: fill ? { type: "solid", color: fill } : null, stroke } as ShapeNode; kids.push(id); };
   const copy = (id: Id) => { const map = new Map(subtree(s, id, []).map((q) => [q, uid("s")])), re = (v: unknown): unknown => typeof v === "string" ? map.get(v) ?? v : Array.isArray(v) ? v.map(re) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, q]) => [k, re(q)])) : v; for (const [a, b] of map) out[b] = { ...(re(JSON.parse(JSON.stringify(s.nodes[a]))) as SceneNode), ...(a === id ? { parent: bid } : {}) }; kids.push(map.get(id)!); };
@@ -164,7 +166,7 @@ function backOfHead(s: Scene, hid: Id, bid: Id, P: FaceParams): Record<Id, Scene
   const solid = (id: Id | undefined) => (id ? shapesIn(s, id).filter((n) => n.fill?.type === "solid" && !(n.extra as { isMask?: boolean } | undefined)?.isMask && n.geom.type === "path") : []);
   const front = solid(layer("Hair front")), back = solid(layer("Hair back"));
   if (front.length || back.length) {
-    const top = Math.max(0, ...front.map(area)), main = front.filter((n) => area(n) > top * 0.3), bt = Math.max(0, ...back.map(area)), long = back.filter((n) => area(n) > bt * 0.5).slice(0, 1);
+    const top = Math.max(0, ...front.map(area)), main = front.filter((n) => area(n) > top * 0.3), bt = Math.max(0, ...back.map(area)), long = vol && NO_BACK.has(String(P.hairStyle)) ? [] : back.filter((n) => area(n) > bt * 0.5).slice(0, 1);
     const hc = own("hairCol", "#4a3022"), dark = P.lineCol === "black" ? line : hex(rgb(hc)!.map((v) => v * 0.55)), ds = [skull(W * 0.03, 0.74, 0.05), ...[...main, ...long].map((n) => (n.geom as { d: string }).d)];
     for (const d of ds) put("Hair outline", d, dark, { color: dark, width: lw * 2 });
     for (const d of ds) put("Hair", d, hc, null);
@@ -214,13 +216,24 @@ function addSideHeads(s0: Scene, charId: Id, hid: Id, P: FaceParams, width: numb
   for (const q of [sid, kid]) { sc = bindPart(sc, charId, q, hb); if (size !== 1) sc = fitPart(sc, charId, q, { x: 0, y: 0, r: 0, s: size }); }
   return sc;
 }
-/** A character made before its head had a side and a 3/4 back: they are added (its pose, view and keys stay). `only` = just this one. */
+/** The head as a volume (core/headVol.ts): one part that turns smoothly all the way round, in place of a front, a side and two backs. */
+function volumeHead(s0: Scene, charId: Id, hid: Id, P: FaceParams, width: number): Scene | null {
+  const heads = slotParts(s0, charId, "head").map((p) => p.node), nm = (n: string) => heads.find((q) => s0.nodes[q].name === n), bid = nm("head_back"), hairB = nm("hair_back"), old = [nm("head_side"), nm("head_back34"), bid].filter((q): q is Id => !!q);
+  const r = makeVolume(s0, P, width, { hid, bid, hairB, neck: neckOf(s0, charId, hid) }); if (!r) return null; let sc = r.scene; if (hairB && !sc.nodes[hairB]) old.push(hairB); sc = deleteNodes(sc, old.filter((q) => sc.nodes[q])); const gone = new Set(old), mine = new Set([...old, hid, ...(hairB ? [hairB] : [])]), keep = (l: Id[]) => l.filter((q) => !gone.has(q));
+  sc = { ...sc, nodes: { ...sc.nodes, [charId]: { ...(sc.nodes[charId] as G), children: keep(kidsOf(sc, charId)) } } };
+  return setRig(sc, charId, (q) => ({ ...q, parts: q.parts.filter((p) => !gone.has(p.node)), order: q.order && (Object.fromEntries(Object.entries(q.order).map(([v, l]) => [v, keep(l!)])) as Rig["order"]), vt: q.vt && Object.fromEntries(Object.entries(q.vt).map(([v, o]) => [v, Object.fromEntries(Object.entries(o).filter(([id]) => !mine.has(id)))])), fx: q.fx && { ...q.fx, twin: undefined }, h360: { layout: "full", frame: hid, pts: {}, vol: r.vol } }));
+}
+/** A character made before its head was a volume (a front only, or a front, a side and two backs): it gets one, its pose, view and keys
+ *  stay. Not when its face has 360 points of your own: those rule. `only` = just this one. */
 export function sideHeadsToo(s0: Scene, only?: Id): Scene {
-  let out = s0; for (const id of only ? [only] : Object.keys(s0.nodes)) { const r = rigOf(s0.nodes[id]), hb = r && boneMap(r).head; if (!r || !hb || r.headViews) continue; const heads = slotParts(s0, id, "head"), nm = (n: string) => heads.find((p) => s0.nodes[p.node].name === n), h = nm(FC_NAME), P = h && (s0.nodes[h.node].extra as { faceCreator?: FaceParams } | undefined)?.faceCreator; if (!h || !P || !nm("head_back") || nm("head_side")) continue;
+  let out = s0; for (const id of only ? [only] : Object.keys(s0.nodes)) { const r = rigOf(s0.nodes[id]), hb = r && boneMap(r).head; if (!r || !hb || r.headViews || r.h360?.vol || r.h360?.fix) continue; const heads = slotParts(s0, id, "head"), nm = (n: string) => heads.find((p) => s0.nodes[p.node].name === n), h = nm(FC_NAME), P = h && (s0.nodes[h.node].extra as { faceCreator?: FaceParams } | undefined)?.faceCreator, old = nm("head_back"); if (!h || !P || !old || ownTurn(P)) continue;
     const ex = s0.nodes[h.node].extra as { cmpFace?: { w: number }; fcW?: number }, w = ex.cmpFace?.w ?? ex.fcW; if (!w) continue;
-    try { const sc = addSideHeads(atRest(out, id), id, h.node, P, w, hb, h.fit?.s ?? 1); out = applyRigs(setRig(sc, id, (q) => ({ ...q, view: r.view, pitch: r.pitch, pose: r.pose, fw: r.fw, z: r.z, vo: r.vo, root: r.root, pins: r.pins, m3: r.m3, hx: r.hx, hy: r.hy, fv: r.fv, lip: r.lip }))); } catch (e) { console.warn("side views of a head", e); } }
+    try { let sc = atRest(out, id); const back = backOfHead(sc, h.node, old.node, P, true); if (back[old.node]) { const kids = kidsOf({ ...sc, nodes: back } as Scene, old.node); for (const c of kids) back[c] = { ...back[c], parent: old.node }; const gone = new Set(kidsOf(sc, old.node)); sc = deleteNodes(sc, [...gone]); sc = { ...sc, nodes: { ...sc.nodes, ...back, [old.node]: { ...(sc.nodes[old.node] as G), children: kids } } }; }
+      const v = volumeHead(sc, id, h.node, P, w); if (v) out = applyRigs(setRig(v, id, (q) => ({ ...q, view: r.view, pitch: r.pitch, pose: r.pose, fw: r.fw, z: r.z, vo: r.vo, root: r.root, pins: r.pins, m3: r.m3, hx: r.hx, hy: r.hy, fv: r.fv, lip: r.lip }))); } catch (e) { console.warn("a head as a volume", e); } }
   return out;
 }
+/** the face has 360 points of its own (made in the Face Creator's 360 turn) */
+const ownTurn = (P: FaceParams) => !!Object.keys((P.turn as { ed?: object } | undefined)?.ed ?? {}).length;
 /** Puts a Face Creator face on the character as its whole head (named layers that turn in 360); the body takes the face's skin colour. */
 export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number; chin: number; w: number }): Scene {
   let sc = atRest(s0, charId); const r0 = rigOf(sc.nodes[charId]); if (!r0) return s0; const hb = boneMap(r0).head; if (!hb) return s0;
@@ -234,7 +247,7 @@ export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number
   sc = { ...sc, nodes: { ...sc.nodes, [hid]: { ...sc.nodes[hid], t: { ...sc.nodes[hid].t, y: at.chin - down } } } };
   sc = setRig(sc, charId, (r) => ({ ...r, parts: r.parts.filter((p) => !gone.has(p.node)), order: r.order && (Object.fromEntries(Object.entries(r.order).map(([v, l]) => [v, swap(l!)])) as Rig["order"]), turn: turnMode(r), headViews: undefined, h360: undefined, fx: undefined, fv: undefined }));
   // long hair behind the body from the front; from behind the face gives way to the back of the head (drawn from the same layers)
-  const bid = uid("fcback"), backs = backOfHead(sc, hid, bid, P), hairB = kidsOf(sc, hid).filter((q) => /^(Hair|Hat) back$/.test(sc.nodes[q].name)), hb2 = uid("fchair");
+  const bid = uid("fcback"), own360 = ownTurn(P), backs = backOfHead(sc, hid, bid, P, !own360), hairB = kidsOf(sc, hid).filter((q) => /^(Hair|Hat) back$/.test(sc.nodes[q].name)), hb2 = uid("fchair");
   const addTo = (l: Id[]): Id[] => { const o = l.flatMap((q) => (q === hid ? [hid, ...(backs[bid] ? [bid] : [])] : [q])); return hairB.length ? [hb2, ...o] : o; };
   if (hairB.length) sc = { ...sc, nodes: { ...sc.nodes, [hid]: { ...(sc.nodes[hid] as G), children: kidsOf(sc, hid).filter((q) => !hairB.includes(q)) }, ...Object.fromEntries(hairB.map((q) => [q, { ...sc.nodes[q], parent: hb2 }])), [hb2]: { id: hb2, kind: "group", name: "hair_back", parent: charId, visible: true, locked: false, opacity: 1, depth: 1, t: { ...sc.nodes[hid].t }, children: hairB } as SceneNode } };
   if (backs[bid]) sc = { ...sc, nodes: { ...sc.nodes, ...backs, [bid]: { ...backs[bid], parent: charId } } };
@@ -250,7 +263,8 @@ export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number
   const skin1 = typeof P.skin === "string" ? P.skin.toLowerCase() : null;
   if (skin0 && skin1) { for (const k of PART_SLOTS) if (k.id !== "head") for (const p of slotParts(sc, charId, k.id)) sc = tintSkin(sc, charId, p.node, skin0, skin1); sc = { ...sc, nodes: { ...sc.nodes, [charId]: { ...sc.nodes[charId], extra: { ...(sc.nodes[charId].extra as object), cmpSkin: skin1 } as never } } }; }
   sc = ensureFx(applyRigs(sc), charId).scene;
-  if (backs[bid]) sc = addSideHeads(sc, charId, hid, P, at.w, hb, size);
+  const vol = own360 ? null : volumeHead(sc, charId, hid, P, at.w);      // (your own 360 points on the face: they rule, with the drawn sides)
+  if (vol) sc = vol; else if (backs[bid]) sc = addSideHeads(sc, charId, hid, P, at.w, hb, size);
   // back to the pose and view it had
   const keep = rigOf(s0.nodes[charId])!; sc = setRig(sc, charId, (r) => ({ ...r, view: keep.view, pitch: keep.pitch, pose: keep.pose, fw: keep.fw, z: keep.z, vo: keep.vo, root: keep.root, pins: keep.pins, m3: keep.m3, hx: keep.hx ?? 0, hy: keep.hy ?? 0 }));
   return applyRigs(sc);

@@ -19,6 +19,8 @@ import { wm } from "./editorWindows";
 import { workChar } from "./charMode";
 import { worldToClient } from "./Viewport";
 import { useOrbit } from "./orbit3d";
+import { fixReach, mclipsOf, mend } from "../core/motionClips";
+import { backToClip } from "./motionClipUI";
 import { partBox, pickedPart, setWhole, usePartUI } from "./partHandles";
 
 const S = () => useApp.getState();
@@ -112,14 +114,19 @@ export function PartPanel() {
 }
 // ---- the small bar beside the picked part ----
 let shown = false;
+const useReach = create<{ reach: "on" | "here" }>(() => ({ reach: "on" })), setReach = (v: "on" | "here") => { fixReach.mode = v; useReach.setState({ reach: v }); };
 export function PartBar() {
+  const frame = useApp((s) => s.frame), reach = useReach((q) => q.reach);
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), view = useApp((s) => s.view), tool = useApp((s) => s.tool), playing = useApp((s) => s.playing), mode = useApp((s) => s.mode), ready = useApp((s) => s.modeReady), busy = usePartUI((q) => q.busy), o3 = useOrbit((q) => q.on); void view;
   const P = pickedPart(sc, sel); if (!P || busy || playing || o3 || !ready || tool !== "select" || !(mode === "animate" || mode === "character")) return null;
   if (mode === "animate" && !shown) { shown = true; setTimeout(() => wm.open("part"), 0); }      // the first part you click in Animate: its window opens too
-  const b = partBox(sc, P.shown), el = document.querySelector(".t2-viewport")?.getBoundingClientRect(); if (!b || !el) return null; const [x, y] = worldToClient((b[0] + b[2]) / 2, b[1]), [, y2] = worldToClient(0, b[3]), W = 236, left = Math.max(6, Math.min(el.width - W - 6, x - el.left - W / 2)), top = y - el.top - 52 > 4 ? y - el.top - 52 : Math.min(el.height - 40, y2 - el.top + 40), { char, part, shown: on } = P;
+  const b = partBox(sc, P.shown), el = document.querySelector(".t2-viewport")?.getBoundingClientRect(); if (!b || !el) return null; const [x, y] = worldToClient((b[0] + b[2]) / 2, b[1]), [, y2] = worldToClient(0, b[3]), W = 236, { char, part, shown: on } = P, clip = mode === "animate" && mclipsOf(sc, char).some((c) => frame >= c.at && frame < mend(c)), H = clip ? 66 : 36, all = partBox(sc, char), low = !!all && (b[1] + b[3]) / 2 > (all[1] + all[3]) / 2, over = y - el.top - H - 16, under = y2 - el.top + 22;
+  const [ax] = all ? worldToClient(all[0], 0) : [x], [bx] = all ? worldToClient(all[2], 0) : [x], L0 = ax - el.left - W - 44, R0 = bx - el.left + 44, right = x > (ax + bx) / 2, roomL = L0 > 6, roomR = R0 + W < el.width - 6, side = right ? (roomR ? R0 : roomL ? L0 : null) : roomL ? L0 : roomR ? R0 : null;      // beside the character, on the part's side: nothing of it is covered
+  const left = side ?? Math.max(6, Math.min(el.width - W - 6, x - el.left - W / 2)), top = side !== null ? Math.max(6, Math.min(el.height - H - 6, (y + y2) / 2 - el.top - H / 2)) : low ? (under + H < el.height - 4 ? under : Math.max(4, over)) : over > 4 ? over : Math.min(el.height - H - 4, under);
   const B = (id: string, ic: string, t: string, f: () => void, on = false) => <button key={id} data-pbar={id} className={on ? "on" : ""} title={t} onClick={f}>{ic}</button>;
-  return <div className="pbar" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+  return <div className={"pbar" + (clip ? " two" : "")} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
     {B("replace", "⇄", "Replace this part (library, file)", () => { usePP.setState({ tab: "replace" }); wm.open("part"); })}{B("edit", "✎", mode === "animate" ? "Edit its drawing from this frame on" : "Edit its drawing", () => partActs.edit(char, mode === "animate" ? part : on, mode === "animate"))}{B("flip", "⇋", "Flip", () => partActs.flip(char, part), (rigOf(sc.nodes[char])?.flip?.[part] ?? 0) >= 0.5)}{B("front", "▲", "One step to the front", () => partActs.order(char, on, "front"))}{B("back", "▼", "One step to the back", () => partActs.order(char, on, "back"))}{B("rest", "↺", "Release: back to how it stands by itself", () => partActs.rest(char, part))}{B("more", "🧩", "All about this part", () => wm.open("part"))}
+    {clip ? <div className="pbar-fix"><span title="What you change here rides on the 3D motion, as keys on its ✎ Motion layer row">Fix from {frame}</span><button data-pbar="fixon" className={reach === "on" ? "on" : ""} title="It holds from this frame on, until you end it" onClick={() => setReach("on")}>on</button><button data-pbar="fixhere" className={reach === "here" ? "on" : ""} title="Only about this frame: the motion goes on as it was after it" onClick={() => setReach("here")}>only here</button><button data-pbar="fixend" title="From this frame the motion plays as it was recorded again" onClick={() => backToClip(char, frame)}>■ end</button></div> : null}
   </div>;
 }
 for (const m of ["character", "animate"]) {

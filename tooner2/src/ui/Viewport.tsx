@@ -37,7 +37,7 @@ import { gridLines, warpPoint } from "../core/warp";
 
 type Drag =
   | { kind: "pan"; x: number; y: number; cx: number; cy: number }
-  | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean; alt?: boolean; orig?: Scene }
+  | { kind: "move"; base: Scene; wx: number; wy: number; ids: string[]; moved: boolean; alt?: boolean; orig?: Scene; tap?: string[] }
   | { kind: "marquee"; wx: number; wy: number; x1: number; y1: number; add: boolean }
   | { kind: "fx"; base: Scene; h: FxHandle; from: FxParams; wx: number; wy: number; moved: boolean }
   | { kind: "tool" }
@@ -304,6 +304,7 @@ export default function Viewport() {
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && partHandles.down(wx, wy, s.view.zoom)) { drag.current = { kind: "part" }; return; }      // 🧩 the picked part's turn / scale handles
     const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && partHandles.inside(wx, wy, hit)) { setHover([]); drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: s.selection, moved: false, tap: hit ? pickIds(s.doc.scene, hit, { alt: false, deep: false }) : [] }; return; }      // inside the picked part's yellow box: a drag is that part's (a foot under its trouser leg; not when a smaller part is under the pointer); a click without a drag picks what is there
     if (hit) {
       const cr = useCreate.getState(), inChar = !!charOf(s.doc.scene, hit) && !(e.ctrlKey || e.metaKey || cr.on);
       const item = pickIds(s.doc.scene, hit, { alt: e.altKey, deep: e.ctrlKey || e.metaKey || cr.on });      // Phase 0.5: on a character a click = the part, Alt+click = the whole character (ui/pick.ts)
@@ -335,7 +336,7 @@ export default function Viewport() {
       const h = handler();
       if (!h) {      // Phase 0.5: the Select tool's hover = the outline of what a click picks (part / Alt = character / Ctrl = shape)
         if (!d) { const s = useApp.getState(); if (s.playing) return; const [wx, wy] = clientToWorld(e.clientX, e.clientY), hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
-          if (setHover(hit ? pickIds(s.doc.scene, hit, { alt: e.altKey, deep: e.ctrlKey || e.metaKey || useCreate.getState().on }) : [])) overlayOnly(); }
+          if (setHover(partHandles.inside(wx, wy, hit) && !e.altKey && !e.ctrlKey && !e.metaKey ? [] : hit ? pickIds(s.doc.scene, hit, { alt: e.altKey, deep: e.ctrlKey || e.metaKey || useCreate.getState().on }) : [])) overlayOnly(); }
         return;
       }
       const ne = e.nativeEvent as PointerEvent, list = ne.getCoalescedEvents ? ne.getCoalescedEvents() : [];
@@ -363,6 +364,7 @@ export default function Viewport() {
     drag.current = null; snapRef.scene = null; snapRef.exclude = new Set(); snapRef.hit = null;
     if (!d) return;
     if (d.kind === "part") { partHandles.up(); redraw(); return; }
+    if (d.kind === "move" && d.tap && !d.moved) { if (!d.tap.length || !d.tap.some((q) => s.selection.includes(q))) s.select(d.tap); redraw(); return; }
     if (d.kind === "move") { if (d.moved) { s.commitFrom(d.orig ?? d.base, d.orig ? "Copy (Alt + drag)" : "Move"); if (d.orig) s.say(`Copied ${d.ids.length} item${d.ids.length > 1 ? "s" : ""} (Alt + drag)`); } }
     else if (d.kind === "fx") { if (d.moved) s.commitFrom(d.base, d.h.h === "move" ? "Move FX layer" : "FX layer handle"); redraw(); }
     else if (d.kind === "marquee") {

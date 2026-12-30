@@ -197,6 +197,24 @@ export function solvePose(rig: Rig, aim: Record<string, Aim>, view: number, prev
     W.set(b.id, w); return w; };
   rig.bones.forEach(go); return { pose, fw };
 }
+/** A hand or a foot moved by (dx, dy) as you see it: the arm / leg follows in 3D (the elbow / knee stays on its side), the hand / foot keeps the way it
+ *  points. The parts drag, the hips drag (the feet stay) and the fixes on a motion use it. */
+export function moveEnd(r0: Rig, endId: string, dx: number, dy: number): Rig {
+  const { a, mirror } = viewSide(r0.view), id = mirror ? counterparts(r0).get(endId) ?? endId : endId, r = mirror ? twinRig(r0) : r0, c = ikChain(r, id), back = (q: Rig) => (mirror ? twinRig(q) : q); if (!c || (!dx && !dy)) return r0; if (mirror) dx = -dx;
+  const by = new Map(r.bones.map((b) => [b.id, b])), M0 = poseBones(r, a), seen = (M: Map<string, Aff>) => boneAngle(M.get(id)!), end0 = seen(M0), eb = by.get(id)!, low = by.get(c[1])!, rel0 = wrapD(end0 - boneAngle(M0.get(low.id)!)), keep = (q: Rig): Rig => {      // the foot keeps its angle; a hand too, as far as a wrist goes
+    const M = poseBones(q, a), lo = boneAngle(M.get(low.id)!); let want = end0; if (eb.role === "hand") want = lo + rel0 + Math.max(-35, Math.min(35, wrapD(end0 - lo - rel0))); const d = wrapD(want - seen(M)); if (Math.abs(d) < 1e-3) return q;
+    if (!q.endsFollow || !twoAngles(q)) return turnBone(q, id, d, a); const e = (effView(q, a).get(id)!.a * Math.PI) / 180; return { ...q, pose: { ...q.pose, [id]: (q.pose[id] ?? 0) + d * Math.cos(e) }, fw: { ...(q.fw ?? {}), [id]: (q.fw?.[id] ?? 0) + d * Math.sin(e) * fwSign(eb) } }; }, at = (q: Rig): [number, number] => { const m = poseBones(q, a).get(id)!; return [m[4], m[5]]; }, p0: [number, number] = [M0.get(id)![4], M0.get(id)![5]], tx = p0[0] + dx, ty = p0[1] + dy;
+  if (!twoAngles(r)) return back(keep(solveIK2(r, c[0], c[1], tx, ty, a)));
+  const ev = effView(r, a), D = Math.PI / 180, W = new Map<string, M3>(), wOf = (b: Bone): M3 => { let w = W.get(b.id); if (w) return w; const P = b.parent ? by.get(b.parent) : undefined; w = P ? next3(wOf(P), r, b) : rootPitch(r); W.set(b.id, w); return w; };
+  const dirOf = (q: string) => { const b = by.get(q)!, e = ev.get(q)!, rho = restEff(b, e).ang * D, w = (e.mirror ? -e.a : e.a) * D, u = [Math.cos(rho) * Math.cos(w), Math.sin(rho), Math.cos(rho) * Math.sin(w)], m = wOf(b); return [m[0] * u[0] + m[1] * u[1] + m[2] * u[2], m[3] * u[0] + m[4] * u[1] + m[5] * u[2], m[6] * u[0] + m[7] * u[1] + m[8] * u[2]]; }, L = (q: string) => restAt(by.get(q)!, ev.get(q)!.a).len * (r.ls?.[q] ?? 1);
+  const l1 = L(c[0]), l2 = L(c[1]), t0 = dirOf(c[0]), s0 = dirOf(c[1]), ca = Math.cos(a * D), sa = Math.sin(a * D), D0 = [0, 1, 2].map((i) => t0[i] * l1 + s0[i] * l2), k0 = (() => { const l = Math.hypot(...D0) || 1, n = D0.map((v) => v / l), al = t0.reduce((x, v, i) => x + v * n[i], 0); return t0.map((v, i) => v - al * n[i]); })(), kl = Math.hypot(...k0), leg = by.get(c[0])!.role === "thigh", hint = kl > 0.04 ? k0.map((v) => v / kl) : [0, 0, leg ? 1 : -1];
+  let best = r, bd = Infinity, ax = dx, ay = dy; for (let i = 0; i < 6; i++) {      // (the drawings of an angle are not a perfect 3D body: aimed again until the hand / foot is under the pointer)
+    let T = [D0[0] + ax * ca, D0[1] + ay, D0[2] + ax * sa]; const depth = -T[0] * sa + T[2] * ca, X = T[0] * ca + T[2] * sa, reach = (l1 + l2) * 0.9995, flat = Math.hypot(X, T[1]); if (Math.hypot(flat, depth) > reach) { const f = Math.min(1, reach / flat), z = Math.sqrt(Math.max(0, reach * reach - (flat * f) ** 2)) * Math.sign(depth || 1), x1 = X * f; T = [x1 * ca - z * sa, T[1] * f, x1 * sa + z * ca]; }      // too far: first straight in the picture plane
+    const len = Math.max(Math.abs(l1 - l2) + 0.01, Math.min(reach, Math.hypot(...T))), n = T.map((v) => v / (Math.hypot(...T) || 1)), hd = hint.reduce((x, v, j) => x + v * n[j], 0); let kn = hint.map((v, j) => v - hd * n[j]); const nl = Math.hypot(...kn); kn = nl > 1e-3 ? kn.map((v) => v / nl) : [0, 0, 1];
+    const cs = (l1 * l1 + len * len - l2 * l2) / (2 * l1 * len), sn = Math.sqrt(Math.max(0, 1 - cs * cs)), t1 = n.map((v, j) => v * cs + kn[j] * sn), e1 = n.map((v, j) => (v * len - t1[j] * l1) / l2), q = solvePose({ ...r, view: a }, { [c[0]]: { dir: t1 as [number, number, number] }, [c[1]]: { dir: e1 as [number, number, number] } }, a, { pose: r.pose, fw: r.fw ?? {} }), z: Rig = { ...r, pose: q.pose, fw: q.fw }, now = at(z), ex = tx - now[0], ey = ty - now[1], er = Math.hypot(ex, ey);
+    if (er < bd) { bd = er; best = z; } if (er < 0.05) break; ax += ex; ay += ey; }
+  return back(keep(best));
+}
 // one bone's 3D-projected screen angle + length factor in view a (its non-root ancestors' turns included)
 function screenOf(rig: Rig, b: Bone, a: number): [number, number] {
   const by = new Map(rig.bones.map((q) => [q.id, q])), chain: Bone[] = [];
@@ -994,9 +1012,9 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const hb = rig0.h360 ? rig.bones.find((b) => b.role === "head") : undefined, he = hb ? ev.get(hb.id) : undefined, h3o9 = !!rig0.h360?.over, h3f = !!he && (he.a <= (h3o9 ? 112.5 : 90) || rig0.h360?.layout === "full");      /* Full 360: all the way round (2 = the back) */
     // two = a head with its own drawings for both sides (never a mirror picture): in a body turned left (drawn mirrored) it is put on the right
     // way round and turned as it is seen, so face, parting and light stay on their side when the body crosses the front
-    const two9 = mirror && h3f && !!rig0.headViews && !!rig0.h360?.two;
+    const hVol = !!rig0.h360?.vol && !!he, two9 = hVol ? mirror !== he!.mirror : mirror && h3f && !!rig0.headViews && !!rig0.h360?.two;      // (a volume head turns either way as it is seen: never a mirror picture)
     const hOwn = !!hb && !!rig0.vt && rig.parts.some((p) => p.bone === hb.id && get(p.node)?.name === "head_side");      // a head with its own side and back drawings: the front one turns fully by 60 deg, the side one takes over at 67
-    const hxE = (rig0.hx ?? 0) + (h3f ? ((he!.mirror !== two9 ? -1 : 1) * (hOwn ? Math.min(90, he!.a * 1.45) : he!.a)) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
+    const hxE = hVol ? (rig0.hx ?? 0) + ((two9 ? -1 : 1) * he!.a) / 90 + (rig0.hl ?? 0) / 90 : (rig0.hx ?? 0) + (h3f ? ((he!.mirror !== two9 ? -1 : 1) * (hOwn ? Math.min(90, he!.a * 1.45) : he!.a)) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     // a head with its own side and back drawings (head_side, head_back34, head_back): the drawing follows the HEAD's own view (the body's + its own turn), the one looking left is the right one mirrored

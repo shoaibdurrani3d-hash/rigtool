@@ -135,8 +135,8 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
   for (const p of new Set(drivenProps(list).map((q) => (q.startsWith(TKO) ? "t." + q.slice(TKO.length) : q)))) {      // a walk's stride correction (tko.x) plays on its Position X row
     const own = tracks?.[p]?.length ? tracks[p] : null, addP = ADD.has(p) || MUL.has(p);
     const t0 = first.t0, b0 = p === "t.x" ? t0?.x ?? 0 : p === "t.y" ? t0?.y ?? 0 : p === "t.sx" ? t0?.sx ?? 1 : p === "t.sy" ? t0?.sy ?? 1 : 0, baseOf = () => b0;      // the place on the ground: where it stood when the first clip was made
-    if (p.startsWith("rig.p.")) {      // a hand drawing switches: a key of yours rules from its frame on, else the clip that plays (or played last) says which
-      const mine = own && own[0].f <= f, c = [...list].reverse().find((q) => q.keys[p] && f >= q.at) ?? null; out[p] = mine ? kv(own, f) : c ? clipValue(c, p, Math.min(f, mend(c) - 1), 0) : first.pre?.[p] ?? 0; continue;
+    if (p.startsWith("rig.p.")) {      // a hand drawing switches: a key of yours rules from its frame on (-1 = the clip's again), else the clip that plays (or played last) says which
+      const mine = own && own[0].f <= f && kv(own, f) >= 0, c = [...list].reverse().find((q) => q.keys[p] && f >= q.at) ?? null; out[p] = mine ? kv(own, f) : c ? clipValue(c, p, Math.min(f, mend(c) - 1), 0) : first.pre?.[p] ?? 0; continue;
     }
     let v: number | undefined;
     if (own) v = kv(own, f);      // its own keys (outside the clips they rule; a clip fades in over them)
@@ -186,10 +186,23 @@ export function edgeMClip(c: MClip, mode: "loop" | "speed" | "left", d: number, 
   const nd = Math.max(1, n0 + Math.round(d));
   return mode === "loop" ? { loop: Math.max(1 / L, (nd * sp) / L) } : { speed: Math.max(0.1, Math.min(10, (L * (base.loop ?? 1)) / nd)) };
 }
+/** How far a fix reaches: "on" = from this frame on (until you end it), "here" = only about this frame. It comes in over `ease` frames, so nothing jumps
+ *  (owner 2026-12-31: "stop at the frame the issue starts, change the position or flip it, and the changes record on the motion layer"). */
+export const fixReach: { mode: "on" | "here"; ease: number } = { mode: "on", ease: 4 };
+/** one value's fix keys after a change to `nv` at frame f: where nothing was fixed yet it starts at f, not at the clip's start */
+export function fixKeysAt(old: Key[] | undefined, f: number, nv: number, from: number, to: number): { f: number; v: number }[] {
+  const ks = old ?? [], at = (x: number) => kv(ks, x), out: { f: number; v: number }[] = [], e = fixReach.ease, a = Math.max(from, f - e), was = at(f), running = Math.abs(was) > 1e-6 && !ks.some((k) => k.f === f), b = f + e;
+  if (f > from && (!running || fixReach.mode === "here") && !ks.some((k) => k.f >= a && k.f < f)) out.push({ f: a, v: at(a) });      // (a fix that is on already changes from its last key to this one)
+  out.push({ f, v: nv }); if (fixReach.mode === "here" && b < to && !ks.some((k) => k.f > f && k.f <= b)) out.push({ f: b, v: at(b) }); return out;
+}
+/** end every fix at f: held until just before, then the clip as it is */
+export const fixEndKeys = (old: Key[], f: number, from: number): { f: number; v: number }[] => { const a = Math.max(from, f - fixReach.ease), v = kv(old, a); return [...(Math.abs(v) > 1e-6 && a < f && !old.some((k) => k.f >= a && k.f < f) ? [{ f: a, v }] : []), { f, v: 0 }]; };
+/** the switches of a character that are on the motion layer too: flip, layer order, another drawing, a part moved on its own */
+export const fixSwitch = (p: string) => /^rig\.(x|p|t|mx|my|bs|ls)\./.test(p) || p === "rig.lay";
 // fix keys: the frames with a fix (any mfix prop) on a character, and whether all its values there are 0 ("back to the clip")
 export function fixFrames(tracks: Record<string, Key[]> | undefined): { f: number; zero: boolean }[] {
   const by = new Map<number, boolean>();
-  for (const [p, ks] of Object.entries(tracks ?? {})) if (p.startsWith(FIX)) for (const k of ks) by.set(k.f, (by.get(k.f) ?? true) && Math.abs(Number(k.v)) < 1e-6);
+  for (const [p, ks] of Object.entries(tracks ?? {})) if (p.startsWith(FIX)) { for (const k of ks) by.set(k.f, (by.get(k.f) ?? true) && Math.abs(Number(k.v)) < 1e-6); } else if (fixSwitch(p)) for (const k of ks) if (k.f > 0) by.set(k.f, (by.get(k.f) ?? true) && (k.v === "" || k.v === -1 || Number(k.v) === (/\.(w|h)$|^rig\.(bs|ls)\./.test(p) ? 1 : 0)));
   return [...by].map(([f, zero]) => ({ f, zero })).sort((a, b) => a.f - b.f);
 }
 // what the character's clips give at f WITHOUT the fixes (null = no clip plays there): a pose made there is stored as the difference

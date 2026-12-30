@@ -13,7 +13,7 @@ const at = (s: Scene, nm: string) => { const n = byName(s, nm); return affApply(
 describe("rig core", () => {
   it("a stick person: parts follow their bones; feet on the ground at the character's position", () => {
     const { scene, id } = make(), r = rigOf(scene.nodes[id])!;
-    expect(r.bones.length).toBe(16); expect(r.parts.length).toBe(15);
+    expect(r.bones.length).toBe(16); expect(r.parts.length).toBe(16);
     const [fx, fy] = at(scene, "Shin R");
     expect(fy).toBeGreaterThan(900 - 300 * 0.3); expect(fy).toBeLessThan(900);
     const [hx, hy] = at(scene, "Head"); expect(hx).toBeCloseTo(960, 0); expect(hy).toBeLessThan(900 - 300 * 0.75);

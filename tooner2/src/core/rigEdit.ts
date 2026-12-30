@@ -33,7 +33,9 @@ function sameRigBut(a: Rig | null | undefined, b: Rig | null | undefined): boole
   for (const k of ka) { if (k === "parts") continue; if ((a as unknown as Record<string, unknown>)[k] !== (b as unknown as Record<string, unknown>)[k]) return false; }
   return a.parts.length === b.parts.length && a.parts.every((p, i) => { const q = b.parts[i]; return p === q || (p.node === q.node && p.bone === q.bone && p.bind === q.bind && p.skin === q.skin && p.fit === q.fit); });
 }
-const sameNodeBut = (a: SceneNode | undefined, b: SceneNode | undefined) => !!a && !!b && (a === b || (a.kind === "group" && b.kind === "group" && a.children === b.children && sameRigBut(rigOf(a), rigOf(b))));
+// (the same parts; their order may differ: a pose can put an arm behind the body, and a drag's previews are each built from its start)
+const sameKids = (a: Id[], b: Id[]) => a === b || (a.length === b.length && (() => { const S = new Set(a); return b.every((q) => S.has(q)); })());
+const sameNodeBut = (a: SceneNode | undefined, b: SceneNode | undefined) => !!a && !!b && (a === b || (a.kind === "group" && b.kind === "group" && sameKids(a.children, b.children) && sameRigBut(rigOf(a), rigOf(b))));
 // animate = Animate (keys): a part move goes into its keyable values (rig.pa -> keys at the playhead) instead of the base (adj)
 export function foldRigEdits(prev: Scene, next: Scene, animate = false): Scene {
   if (prev === next) return next;

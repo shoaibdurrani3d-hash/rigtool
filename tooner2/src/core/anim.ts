@@ -15,7 +15,7 @@ import { applyFollow, calloutOf } from "./callout";
 import { PHYS, posePaths } from "./mods";
 import { parseD, toD } from "./paths";
 import { clipVals, type FClip } from "./faceClips";
-import { byTime, camTurn, clipBase, clipWeight, FIX, maskKey, mclipVals, mend, type MClip } from "./motionClips";
+import { byTime, camTurn, clipBase, clipWeight, FIX, fixKeysAt, fixReach, fixSwitch, maskKey, mclipVals, mend, type MClip } from "./motionClips";
 
 export type Ease = "linear" | "ease" | "hold" | "auto";      // auto = one smooth curve through all the keys: no stop at the keys in between, soft at the first and the last, never past a key
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
@@ -477,22 +477,22 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   // 3D-4: while a motion clip plays, a value it drives that changed becomes a FIX on top (mfix.<value> = the difference, added to the clip)
   // (when the clips themselves changed - moved, looped, removed... - the pose changed because of them: nothing is keyed on those characters)
   const routed = new Set<string>(), clipEdit = before.anim?.mclips !== after.anim?.mclips ? new Set([...(before.anim?.mclips ?? []), ...(after.anim?.mclips ?? [])].map((c) => c.char)) : null;
-  const bases = new Map<Id, Record<string, number> | null>();
+  const bases = new Map<Id, Record<string, number> | null>(), A00 = before.anim;
   for (const c of after.anim?.mclips ?? []) { if (clipEdit || f < c.at || f >= mend(c)) continue; const a = before.nodes[c.char], b = after.nodes[c.char]; if (!a || !b) continue;
     if (!bases.has(c.char)) bases.set(c.char, clipBase(after, c.char, f)); const base = bases.get(c.char);
     for (const p of Object.keys(c.keys)) { const k = c.char + "\u0000" + p; if (routed.has(k)) continue; routed.add(k); if (a === b) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof va !== "number" || typeof vb !== "number" || Math.abs(va - vb) < 1e-9 || base?.[p] === undefined) continue;
       if (p.startsWith("rig.p.")) { out = setKey(out, c.char, p, f, vb, true); continue; }      // another drawing (a hand): the drawing itself is the key - from this frame on it rules over the clip's
-      { const nv = Math.round((vb - base[p]) * 1e4) / 1e4; if (rigAuto.on && f > 0 && !out.anim?.tracks[c.char]?.[FIX + p]?.length) out = setKey(out, c.char, FIX + p, Math.min(f, Math.max(0, c.at)), 0, true); out = setKey(out, c.char, FIX + p, f, nv, rigAuto.on); } } }
+      { const nv = Math.round((vb - base[p]) * 1e4) / 1e4, old = A00?.tracks[c.char]?.[FIX + p]; for (const k of fixKeysAt(old, f, nv, Math.max(0, c.at), mend(c))) out = setKey(out, c.char, FIX + p, k.f, k.v, true); } } }
   const A0 = before.anim;
   // Phase 0.5 Animate: the first key of a value made after frame 0 also keys the value it had at frame 0 (it changes FROM there, Cartoon Animator style)
-  const keyFirst = (s: Scene, id: Id, p: string, f: number, va: number | string | undefined, vb: number | string): Scene => (f > 0 && va !== undefined && !s.anim?.tracks[id]?.[p]?.length ? setKey(setKey(s, id, p, 0, va, true), id, p, f, vb, true) : setKey(s, id, p, f, vb, true));
+  const keyFirst = (s: Scene, id: Id, p: string, f: number, va: number | string | undefined, vb: number | string): Scene => (f > 0 && va !== undefined && !s.anim?.tracks[id]?.[p]?.length ? setKey(setKey(s, id, p, fixSwitch(p) && !holds(s, p) && (s.anim?.mclips ?? []).some((c) => c.char === id && f > c.at && f < mend(c)) ? Math.max(0, f - fixReach.ease) : 0, va, true), id, p, f, vb, true) : setKey(s, id, p, f, vb, true));
   const fixed = (id: Id, p: string) => routed.has(id + "\u0000" + p) || !!clipEdit?.has(id);
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
     for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
       if (fixed(id, p)) continue;
-      const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) out = keyFirst(out, id, p, f, va, vb);
+      const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) { const had = out.anim?.tracks[id]?.[p]?.some((k) => k.f > f && k.f <= f + fixReach.ease + 1); out = keyFirst(out, id, p, f, va, vb); if (fixReach.mode === "here" && !had && fixSwitch(p) && va !== undefined && (out.anim?.mclips ?? []).some((c) => c.char === id && f >= c.at && f < mend(c))) out = setKey(out, id, p, f + fixReach.ease + 1, va as number, true); }
     }
   }
   if (rigAuto.on) for (const id in after.nodes) {      // Phase 0.5 Animate: a shape / part of a character recoloured or faded = a key (the colour / opacity before stays at frame 0)

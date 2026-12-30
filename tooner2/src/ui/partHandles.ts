@@ -29,6 +29,11 @@ export const partHandles = {
     const p = active(), s = S().doc.scene, q = p ? spots(s, p.shown, zoom) : null; if (!p || !q) return false; const near = (a: readonly [number, number] | readonly number[], r: number) => Math.hypot(a[0] - x, a[1] - y) < r / zoom, kind = near(q.rot, 11) ? "rot" : q.sc.some((c) => near(c, 9)) ? "scale" : null; if (!kind) return false;
     drag = { base: s, part: p.shown, kind, jx: q.j.x, jy: q.j.y, a0: Math.atan2(y - q.j.y, x - q.j.x), r0: Math.hypot(x - q.j.x, y - q.j.y) || 1, moved: false }; usePartUI.setState({ busy: true }); return true;
   },
+  /** the press is inside the picked part's box, and nothing smaller (another part) is under it */
+  inside(x: number, y: number, hit: Id | null): boolean {
+    const p = active(), s = S().doc.scene, b = p ? partBox(s, p.shown) : null; if (!p || !b || x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false;
+    const h = hit ? pickedPart(s, [hit]) : null; if (!h) return !hit; if (h.shown === p.shown) return true; const o = partBox(s, h.shown); return h.char === p.char && !!o && (o[2] - o[0]) * (o[3] - o[1]) > (b[2] - b[0]) * (b[3] - b[1]);
+  },
   move(x: number, y: number, shift: boolean) {
     const d = drag; if (!d) return; d.moved = true; let deg = ((Math.atan2(y - d.jy, x - d.jx) - d.a0) * 180) / Math.PI; deg = ((deg % 360) + 540) % 360 - 180; if (shift) deg = Math.round(deg / 15) * 15; const k = Math.max(0.05, Math.hypot(x - d.jx, y - d.jy) / d.r0);
     const n = d.kind === "rot" ? roundJoint(d.base, d.base, d.part, deg, 1, 1) : roundJoint(d.base, d.base, d.part, 0, k, k); if (n) S().preview(n);

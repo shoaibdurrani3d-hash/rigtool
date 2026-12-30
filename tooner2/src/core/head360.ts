@@ -12,6 +12,7 @@ import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
 import { geomToPaths, mapPaths, toD } from "./paths";
 import { expDisp, type ExprOut } from "./faceSetup";
 import { h360Hook, sameWarp, type Warp } from "./warp";
+import { volAt, volCut, volFade, volOrder, volOwn, volPoint, type HeadVol, type VolAt, type VolEl } from "./headVol";
 import type { Geom } from "./types";
 
 export type HLayout = "quick" | "9" | "25" | "full";
@@ -39,7 +40,7 @@ export function fixPlace(f: TurnFix, hx: number, hy: number): [number, number] {
 }
 /** ... and back: a place on the pad -> the head turn */
 export const padToTurn = (f: TurnFix, x: number): number => (f.layout === "full" ? x : (x * Math.max(1, x >= 0 ? f.quick.r : f.quick.l)) / 90);
-export interface Head360 { two?: boolean;      /* its own drawings for both sides: never mirrored, also not in a body turned left */ pit?: [number, number];      /* how far it looks up / down (degrees) */ fix?: TurnFix; sets?: Record<string, Id[]>; fw?: number;      /* sets = the layers a name stands for (an eye = its white, lids and iris), fw = the head's width */ over?: number;      /* how far past the last pad column the turn goes on (a head with a drawn back keeps turning until the back takes over) */ layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
+export interface Head360 { vol?: HeadVol;      /* the head as a volume: every angle worked out from one drawing (core/headVol.ts) */ two?: boolean;      /* its own drawings for both sides: never mirrored, also not in a body turned left */ pit?: [number, number];      /* how far it looks up / down (degrees) */ fix?: TurnFix; sets?: Record<string, Id[]>; fw?: number;      /* sets = the layers a name stands for (an eye = its white, lids and iris), fw = the head's width */ over?: number;      /* how far past the last pad column the turn goes on (a head with a drawn back keeps turning until the back takes over) */ layout: HLayout; frame: Id; pts: Record<string, HPoint>; quick?: QuickSet; grid?: Record<Id, HGrid>; wrap?: { face: Id; layers: Id[] }; el?: Record<Id, FaceEl>; auto?: boolean; smooth?: number }      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)      // frame = the head part holding the Face (the moves are in its space); grid = each layer's lattice (4×4 when not set)
 export const QUICK_DEFAULT: QuickSet = { r: 40, u: 30, l: 40, d: 15, mask: true, layer: true, hair: true };
 // the ball model: a cartoon face is flatter than a ball - the slide round it is 0.8 of a ball's (up / down 0.5: with 0.8 the eyes went
 // under the bangs at Up 30 on the owner's base character)
@@ -223,14 +224,22 @@ interface H3G { geom: Geom; d: string }      // a shape's own drawing under a De
 export const baseGeom = (n: SceneNode & { kind: "shape" }): Geom => { const g = (n.extra as { h3g?: H3G } | undefined)?.h3g; return g && n.geom.type === "path" && n.geom.d === g.d ? g.geom : n.geom; };
 const SUBDIV = 8;
 // a head-turn bend as plain data (so a picture can carry it in its mesh warp): lattice (Deform tab), wrap (Quick setup's hair), expression
-export type BendD = { t: "ball"; cx: number; R: number; d: number; z: number; s?: [number, number] } | { t: "lat"; x0: number; y0: number; bw: number; bh: number; g: HGrid; D: number[] } | { t: "wrap"; cx: number; cy: number; R: number; Ry: number; yaw: number; pitch: number } | { t: "exp"; cx: number; cy: number; bw: number; bh: number; eb: { w: number; area: number; dv32: number[] }[] };
+export type BendD = { t: "vol"; q: VolAt; e: VolEl } | { t: "ball"; cx: number; R: number; d: number; z: number; s?: [number, number] } | { t: "lat"; x0: number; y0: number; bw: number; bh: number; g: HGrid; D: number[] } | { t: "wrap"; cx: number; cy: number; R: number; Ry: number; yaw: number; pitch: number } | { t: "exp"; cx: number; cy: number; bw: number; bh: number; eb: { w: number; area: number; dv32: number[] }[] };
 export function bendD(b: BendD, X: number, Y: number): [number, number] {
+  if (b.t === "vol") { const p = volPoint(b.q, b.e, X, Y); return [p[0], p[1]]; }
   if (b.t === "ball") return ballYaw(b.cx, b.R, b.d, b.z, b.s, X, Y);
   if (b.t === "lat") { const d = latticeAt(b.g, b.D, (X - b.x0) / b.bw, (Y - b.y0) / b.bh); return [X + d[0] * b.bw, Y + d[1] * b.bh]; }
   if (b.t === "wrap") { const [u, v] = wrapPoint((X - b.cx) / b.R, (Y - b.cy) / b.Ry, b.yaw, b.pitch); return [b.cx + u * b.R, b.cy + v * b.Ry]; }
   let dx = 0, dy = 0; for (const q of b.eb) { const w = b.bw * q.area, hh = b.bh * q.area, d = expDisp(q.dv32, (X - (b.cx - w / 2)) / w, (Y - (b.cy - hh / 2)) / hh); dx += d[0] * w * q.w; dy += d[1] * hh * q.w; } return [X + dx, Y + dy];
 }
 h360Hook.f = (bs, X, Y) => { let p: [number, number] = [X, Y]; for (const b of bs as BendD[]) p = bendD(b, p[0], p[1]); return p; };
+// an outline as points (6 to a curve) in the head's space, kept while the drawing and its place stay the same
+const flatCache = new WeakMap<object, { k: string; v: { pts: [number, number][]; closed: boolean }[] }>();
+function flatPts(g: Geom, M: Aff): { pts: [number, number][]; closed: boolean }[] {
+  const k = M.join(), c = flatCache.get(g); if (c?.k === k) return c.v;
+  const v = geomToPaths(g).map((sp) => { const o: [number, number][] = [], ns = sp.nodes, n = ns.length, m = sp.closed ? n : n - 1; for (let i = 0; i < m; i++) { const a = ns[i], b = ns[(i + 1) % n], line = !a.ox && !a.oy && !b.ix && !b.iy && Math.hypot(b.x - a.x, b.y - a.y) < 3, N = line ? 1 : 6; for (let j = 0; j < N; j++) { const t = j / N, u = 1 - t, q = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; o.push(affApply(M, a.x * q[0] + (a.x + a.ox) * q[1] + (b.x + b.ix) * q[2] + b.x * q[3], a.y * q[0] + (a.y + a.oy) * q[1] + (b.y + b.iy) * q[2] + b.y * q[3])); } } if (!sp.closed && n) o.push(affApply(M, ns[n - 1].x, ns[n - 1].y)); return { pts: o, closed: sp.closed }; });
+  flatCache.set(g, { k, v }); return v;
+}
 const isPicture = (s: SceneNode & { kind: "shape" }) => s.fill?.type === "texture" && baseGeom(s).type === "rect";
 function unWarp(s: SceneNode & { kind: "shape" }, put: (n: SceneNode) => void) { const hw = (s.extra as { h3w?: { w: Warp | null } } | undefined)?.h3w; if (hw) put({ ...s, warp: hw.w ?? undefined, extra: dropKey(s.extra as Record<string, unknown>, "h3w") as never }); }
 const shapesUnder = (get: (id: Id) => SceneNode | undefined, id: Id): (SceneNode & { kind: "shape" })[] => { const out: (SceneNode & { kind: "shape" })[] = []; const walk = (q: Id, d: number) => { const n = get(q); if (!n || d > 12) return; if (n.kind === "shape") out.push(n); else if (n.kind === "group") n.children.forEach((c) => walk(c, d + 1)); }; walk(id, 0); return out; };
@@ -240,6 +249,7 @@ export function restoreHead(get: (id: Id) => SceneNode | undefined, put: (n: Sce
   const walk = (id: Id, d: number) => {
     const n = get(id); if (!n || d > 14) return; let ex = n.extra as Record<string, unknown> | undefined, m: SceneNode = n, hit = false;
     const h3 = ex?.h3 as H3 | undefined; if (h3 && !keep?.xf.has(id)) { m = { ...m, t: sameT(n.t, h3.at) ? h3.t : n.t, opacity: h3.o }; ex = dropKey(ex, "h3"); hit = true; }
+    const hv = ex?.h3v as { o: number } | undefined; if (hv && !keep) { m = { ...m, opacity: hv.o }; ex = dropKey(ex, "h3v"); hit = true; }
     const hf = ex?.h3f as { fill: Paint | null } | undefined; if (hf && n.kind === "shape" && !keep) { m = { ...m, fill: hf.fill } as SceneNode; ex = dropKey(ex, "h3f"); hit = true; }
     const g = ex?.h3g as H3G | undefined; if (g && n.kind === "shape" && !keep?.dv.has(id)) { m = { ...m, geom: baseGeom(n) } as SceneNode; ex = dropKey(ex, "h3g"); hit = true; }
     const hw = ex?.h3w as { w: Warp | null } | undefined; if (hw && n.kind === "shape" && !keep?.dv.has(id)) { m = { ...m, warp: hw.w ?? undefined } as SceneNode; ex = dropKey(ex, "h3w"); hit = true; }
@@ -283,6 +293,7 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     if (!get(id) || id === h.frame || id === h.wrap.face || elTurn(h, id) !== "ball") continue;
     if (e.r === "hairF") { if (!myDv.has(id)) wrapIds.add(id); } else if (!mine.has(id)) autoSmall.add(id);
   }
+  const V = h.vol ? volAt(h.vol, hx * 90, Math.max(-1, Math.min(1, hy)) * (hy > 0 ? h.pit?.[0] ?? 28 : h.pit?.[1] ?? 24)) : null, flat = !V || (Math.abs(V.a) < 0.05 && !V.sp), vS = new Map<Id, BendD>(), vHide = new Set<Id>();      // a volume head: every shape's own bend (nothing to do while it looks straight at us)
   const yaw = h.auto ? yawA : q ? Math.max(-1, Math.min(1, hx)) * (hx > 0 ? q.r : q.l) : 0, pitch = h.auto ? pitchA : q ? Math.max(-1, Math.min(1, hy)) * (hy > 0 ? q.u : q.d) : 0;
   let ball: { cx: number; cy: number; R: number; Ry: number } | null = null;
   if ((wrapIds.size || autoSmall.size) && h.wrap?.face && (Math.abs(yaw) > 1e-6 || Math.abs(pitch) > 1e-6)) { const f = get(h.wrap!.face), F = f && toHead(f.parent), b = f && F ? boxInParent(get, f, baseT(f)) : null; if (b && F) { const P = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => affApply(F, x, y)), xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); ball = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, R: (x1 - x0) / 2 || 1, Ry: (y1 - y0) / 2 || 1 }; } }
@@ -309,6 +320,8 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
   for (const id of wrapIds) dvs.add(id);
   for (const id of autoSmall) xfs.add(id);
   // layers whose settings were removed: back to their own (only nodes that still carry a head-turn mark are touched)
+  if (V) for (const [id, e] of Object.entries(h.vol!.el)) { const n = get(id); if (!n || n.kind !== "shape") continue; if (!flat || h.vol!.under?.[id] !== undefined || e.k === "b") { dvs.add(id); vS.set(id, { t: "vol", q: V, e }); } }
+  if (V) for (const id of Object.keys(h.vol!.own)) if (get(id)) dvs.add(id);
   const keepDv = new Set<Id>(); for (const id of dvs) for (const s of shapesUnder(get, id)) keepDv.add(s.id);
   restoreHead(get, put, charId, { xf: xfs, dv: keepDv, spr: sprs, ord: new Set(ords) });
   // Deform: every bend of a layer, in the head's space on its box as drawn: the expressions' (F3) first, then the head turn's (F2b);
@@ -317,6 +330,7 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
   const exB = new Map<Id, Bend>(), hB = new Map<Id, Bend>(), wB = new Map<Id, Bend>();
   for (const id of wrapIds) { const B = ball!; wB.set(id, { t: "wrap", cx: B.cx, cy: B.cy, R: B.R, Ry: B.Ry, yaw: h.auto ? Math.max(-88, Math.min(88, yaw)) : yaw, pitch }); }
   for (const id of dvs) {
+    if (vS.has(id) || h.vol?.own[id]) continue;
     const L = get(id); if (!L || id === h.frame) continue; const F = frameOf(L); if (!F) continue;
     const b = boxInParent(get, L, baseT(L)); if (!b) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
@@ -326,15 +340,22 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     const eb = ex?.bends.get(id); if (eb?.length) exB.set(id, { t: "exp", cx, cy, bw, bh, eb: eb.map((q) => ({ w: q.w, area: q.area, dv32: Array.from(q.dv32) })) });
   }
   const bentShapes = new Set<Id>(); for (const id of [...exB.keys(), ...wB.keys(), ...hB.keys()]) for (const s of shapesUnder(get, id)) bentShapes.add(s.id);
+  for (const id of vS.keys()) bentShapes.add(id); if (V) for (const id of Object.keys(h.vol!.own)) if (get(id)) bentShapes.add(id);
   for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape" && (s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: baseGeom(s), extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); }      // nothing bends it now
   for (const id of keepDv) { if (bentShapes.has(id)) continue; const s = get(id); if (s?.kind === "shape") unWarp(s, put); }
   for (const sid of bentShapes) {
     const s = get(sid); if (!s || s.kind !== "shape") continue; const M = toHead(sid); if (!M) continue; const Mi = affInv(M);
     const chain: Id[] = []; for (let q: SceneNode | undefined = s, d = 0; q && q.id !== h.frame && q.id !== charId && d < 14; q = q.parent ? get(q.parent) : undefined, d++) chain.push(q.id);      // the shape, then up
-    const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => wB.get(q)), ...chain.map((q) => hB.get(q))].filter((q): q is Bend => !!q);
+    const fns = [...chain.map((q) => exB.get(q)), ...chain.map((q) => wB.get(q)), ...chain.map((q) => hB.get(q)), vS.get(sid)].filter((q): q is Bend => !!q);
     if (isPicture(s)) {      // a picture (CTA: PSD layers): its bitmap bends on a mesh, the rect stays
       const e3 = s.extra as { h3w?: { w: Warp | null } } | undefined, w0 = e3?.h3w ? e3.h3w.w ?? undefined : s.warp, w: Warp = { kind: "h360", ...(w0 ? { base: w0 } : {}), M, Mi, bs: fns };
       if (!sameWarp(s.warp, w)) put({ ...s, warp: w, extra: { ...((s.extra as object) ?? {}), h3w: { w: w0 ?? null } } as never }); continue;
+    }
+    const own = V ? h.vol!.own[sid] : undefined;
+    if (own) { const o = own === "skin" || own === "line" ? (flat ? "" : volOwn(V!, own)) : volOwn(V!, own), b0 = baseGeom(s), g: Geom = o ? { type: "path", d: Mi[0] === 1 && !Mi[1] && !Mi[2] && Mi[3] === 1 && !Mi[4] && !Mi[5] ? o : toD(mapPaths(geomToPaths({ type: "path", d: o }), (x, y) => affApply(Mi, x, y))) } : b0; if (o === null) vHide.add(sid); if (o === "" || o === null) { if ((s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: b0, extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); continue; } if (g.type === "path" && s.geom.type === "path" && s.geom.d === g.d) continue; put({ ...s, geom: g, extra: { ...((s.extra as object) ?? {}), h3g: { geom: b0, d: (g as { d: string }).d } } as never }); continue; }
+    const ve = h.vol?.el[sid]; if (V && ve && (ve.k === "h" || ve.k === "b") && vS.has(sid)) {      // hair: cut where it goes round the edge
+      const b0 = baseGeom(s), id = Mi[0] === 1 && !Mi[1] && !Mi[2] && Mi[3] === 1 && !Mi[4] && !Mi[5], cut = volCut(V, ve, flatPts(b0, M)), P = (p: [number, number]) => { const [x, y] = id ? p : affApply(Mi, p[0], p[1]); return `${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100}`; };
+      if (!cut.length) { vHide.add(sid); if ((s.extra as { h3g?: H3G } | undefined)?.h3g) put({ ...s, geom: b0, extra: dropKey(s.extra as Record<string, unknown>, "h3g") as never }); continue; } const d = cut.map((q) => `M ${q.pts.map(P).join(" L ")}${q.closed ? " Z" : ""}`).join(" "); if (s.geom.type === "path" && s.geom.d === d) continue; put({ ...s, geom: { type: "path", d, ...(b0.type === "path" && b0.evenodd ? { evenodd: true } : {}) }, extra: { ...((s.extra as object) ?? {}), h3g: { geom: b0, d } } as never }); continue;
     }
     const base = baseGeom(s), d = toD(mapPaths(geomToPaths(base), (x, y) => { let [X, Y] = affApply(M, x, y); for (const f of fns) [X, Y] = bendD(f, X, Y); return affApply(Mi, X, Y); }, SUBDIV));
     if (s.geom.type === "path" && s.geom.d === d) continue;
@@ -372,21 +393,32 @@ export function applyHead360(get: (id: Id) => SceneNode | undefined, put: (n: Sc
     if (isZero(o) && isZero(oe) && fade >= 1 && !fm) { if (e3?.h3) { const { h3: _h, ...rest } = e3; void _h; put({ ...n, t: base, opacity: baseO, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
     const F = frameOf(n); if (!F) continue;
     const b = boxInParent(get, n, base); if (!b) continue;
-    const [px, py] = affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);      // the pivot: the layer's centre (in the head's space)
+    let [px, py] = affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2); if (V && !flat) { const p = volPoint(V, { k: "f" }, px, py); px = p[0]; py = p[1]; }      // the pivot: the layer's centre (in the head's space), where the turn has put it
     const O0 = affMul(xfAff(o, px, py), xfAff(oe, px, py)), O = fm ? affMul(fm.M, O0) : O0;
     const t = decomposeT(affMul(affMul(affMul(affInv(F), O), F), affOf(base))), op = o.h >= 0.5 || fm?.hide ? 0 : baseO * fade;      // hide switches (half way between the points), never a see-through fade (Ben's fringe was half transparent at 3/4)
     if (sameT(t, n.t) && near(op, n.opacity) && e3?.h3) continue;      // (fade: the back hair coming over the face, Phase 0.8)
     put({ ...n, t, opacity: op, extra: { ...(e3 ?? {}), h3: { t: base, at: t, o: baseO } } as never });
   }
+  if (V) volShow(get, put, h.vol!, V, vS, vHide, toHead);
   // layer order inside head parts (the character's own children: applyRigs orders them with headPartOrder)
-  for (const c of new Set([...ords, ...(h.auto || fix?.order ? [h.frame] : [])])) {
+  for (const c of new Set([...ords, ...(h.auto || h.vol || fix?.order ? [h.frame] : [])])) {
     if (c === charId) continue;
     const g = get(c); if (!g || g.kind !== "group") continue;
     const ex = g.extra as { h3o?: { base: Id[]; at: Id[] } } | undefined, same = (a: Id[], b: Id[] | undefined) => !!b && a.length === b.length && a.every((q, i) => q === b[i]);
-    const base = ex?.h3o && same(g.children, ex.h3o.at) ? ex.h3o.base : g.children, want0 = orderAt(h, c, hx, hy) ?? (c === h.frame && backHair.length && behind ? [...base.filter((q) => !backHair.includes(q)), ...backHair] : null), want = c === h.frame && fix?.order ? fixOrder(get, h, refillOrder(base, want0 ?? base), fix.order, fix.was ?? fix.order) : want0;
+    const base = ex?.h3o && same(g.children, ex.h3o.at) ? ex.h3o.base : g.children, volO = V && c === h.frame && !flat ? volOrder(V, base) : null, want0 = volO && !same(volO, base) ? volO : orderAt(h, c, hx, hy) ?? (c === h.frame && backHair.length && behind ? [...base.filter((q) => !backHair.includes(q)), ...backHair] : null), want = c === h.frame && fix?.order ? fixOrder(get, h, refillOrder(base, want0 ?? base), fix.order, fix.was ?? fix.order) : want0;
     if (!want) { if (ex?.h3o) { const { h3o: _o, ...rest } = ex; void _o; put({ ...g, children: base, extra: (Object.keys(rest).length ? rest : undefined) as never }); } continue; }
     const next = refillOrder(base, want); if (same(next, g.children) && ex?.h3o) continue;
     put({ ...g, children: next, extra: { ...(ex ?? {}), h3o: { base, at: next } } as never });
+  }
+}
+/** a volume head: what has gone behind the edge is not drawn (its lines would lie on the outline), the back hair's outline grows in */
+function volShow(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, v: HeadVol, V: VolAt, vS: Map<Id, BendD>, hide: Set<Id>, toHead: (id: Id) => Aff | null) {
+  for (const id of [...Object.keys(v.el), ...Object.keys(v.own)]) {
+    const n = get(id); if (!n || n.kind !== "shape") continue; const e = v.el[id], x = n.extra as { h3v?: { o: number } } | undefined, o0 = x?.h3v ? x.h3v.o : n.opacity; let k = hide.has(id) ? 0 : 1;
+    if (e && k) { if (e.k === "s") k = volFade(V, "wing"); else if (e.k === "o" && e.ln) k = Math.abs(V.a) > 100 ? 0 : 1; else if (e.k === "h" && !e.hat) k = volFade(V, e.ln ? "line" : "front"); else if (e.k === "b") k = v.under?.[id] !== undefined || n.stroke ? volFade(V, "back") : Math.abs(V.a) < 0.05 ? 0 : 1;
+      if (k && (e.k === "f" || e.k === "n" || e.k === "m") && vS.has(id)) { const b = geomBox(baseGeom(n)), M = toHead(id); if (M) { const w = b.x1 - b.x0, h = b.y1 - b.y0, seen = [0.1, 0.5, 0.9].some((ux) => [0.25, 0.5, 0.75].some((uy) => { const [X, Y] = affApply(M, b.x0 + w * ux, b.y0 + h * uy); return !volPoint(V, e, X, Y)[2]; })); if (!seen) k = 0; } } }
+    const o = o0 * k; if (Math.abs(n.opacity - o) < 1e-4 && (k === 1) === !x?.h3v) continue;
+    if (k === 1) put({ ...n, opacity: o0, extra: dropKey(n.extra as Record<string, unknown>, "h3v") as never }); else put({ ...n, opacity: o, extra: { ...((n.extra as object) ?? {}), h3v: { o: o0 } } as never });
   }
 }
 /** the head's layers in the order you set at a point */

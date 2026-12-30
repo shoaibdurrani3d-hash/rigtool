@@ -57,10 +57,10 @@ describe("3D-4 motion clips", () => {
   it("fixes on top: posing during a clip writes a fix (the difference), it rides on the clip until the next fix key", () => {
     const b = ben(), s0 = clipOn(b.s, b.id, "walk"), f = 10, before = applyPose(s0, f), n = before.nodes[b.id], v0 = Number(getProp(n, "rig.r.uaR"));
     const after = { ...before, nodes: { ...before.nodes, [b.id]: setRigProp(n, "rig.r.uaR", v0 + 30) } }, keyed = autoKey(before, after, f);
-    expect(keyed.anim!.tracks[b.id]?.["rig.r.uaR"]).toBeUndefined(); expect(keyed.anim!.tracks[b.id][FIX + "rig.r.uaR"][0].v).toBeCloseTo(30, 3);
+    expect(keyed.anim!.tracks[b.id]?.["rig.r.uaR"]).toBeUndefined(); expect(keyed.anim!.tracks[b.id][FIX + "rig.r.uaR"].map((k) => [k.f, Math.round(Number(k.v))])).toEqual([[f - 4, 0], [f, 30]]);      // it comes in over 4 frames: what was before stays
     expect(Number(getProp(applyPose(keyed, f).nodes[b.id], "rig.r.uaR"))).toBeCloseTo(v0 + 30, 3);
     const g = 30, plain = Number(getProp(applyPose(s0, g).nodes[b.id], "rig.r.uaR")); expect(Number(getProp(applyPose(keyed, g).nodes[b.id], "rig.r.uaR"))).toBeCloseTo(plain + 30, 3);
-    expect(fixFrames(keyed.anim!.tracks[b.id])).toEqual([{ f, zero: false }]);
+    expect(fixFrames(keyed.anim!.tracks[b.id])).toEqual([{ f: f - 4, zero: true }, { f, zero: false }]); expect(Number(getProp(applyPose(keyed, f - 4).nodes[b.id], "rig.r.uaR"))).toBeCloseTo(Number(getProp(applyPose(s0, f - 4).nodes[b.id], "rig.r.uaR")), 3);
     expect(Number(getProp(poseNode(keyed, keyed.nodes[b.id], g), "rig.r.uaR"))).toBeCloseTo(plain + 30, 3);      // poseNode sees clips + fixes too
   });
   it("Flatten and Collect keep the poses", () => {

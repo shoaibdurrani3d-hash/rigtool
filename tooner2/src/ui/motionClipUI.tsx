@@ -9,7 +9,7 @@ import { useApp } from "./store";
 import { applyPose, removeKeys, setKey, valueAt } from "../core/anim";
 import type { Id, Scene } from "../core/types";
 import { register } from "./shortcuts";
-import { baked, breakMClip, clipWeight, edgeMClip, FIX, fixFrames, MCURVES, mclipsOf, mdur, mend, mfadeIn, mfadeOut, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
+import { baked, breakMClip, clipWeight, edgeMClip, FIX, fixEndKeys, fixFrames, fixReach, fixSwitch, MCURVES, mclipsOf, mdur, mend, mfadeIn, mfadeOut, newMClipId, ownAt, putMClips, setMClip, type MAlign, type MClip, type MCurve } from "../core/motionClips";
 import { allMask, MASK_PRESETS, partBones, presetMask, presetOfMask, remakeLibClip } from "../core/libClips";
 import { editBand as _eb, loadLib, rebakeClip as _rb } from "./motion3dPanel";
 import { presetsOf } from "./presetStore";
@@ -104,10 +104,12 @@ export async function multiAngleCopies(c: MClip, angles: number[], flip: boolean
   S().say(`⧉ ${made.length} copies of ${node.name}, each with "${c.name}" at its own projection - move them, then a camera move (Camera mode) for the multi-angle shot`);
 }
 // fixes on top: "back to the clip" (a 0 key on every fixed value) / remove the fix keys at a frame / move them
-const fixProps = (s: Scene, char: Id) => Object.keys(s.anim?.tracks[char] ?? {}).filter((p) => p.startsWith(FIX));
-export function backToClip(char: Id, f = S().frame) { const s = S().doc.scene, ps = fixProps(s, char); if (!ps.length) { S().say("No fixes on this character yet: pose it while a clip plays and the change rides on the clip"); return; }
-  let out = s; for (const p of ps) out = setKey(out, char, p, f, 0); S().setScene(applyPose(out, f), "Back to the clip", null, true); S().say(`From frame ${f} the clip plays as it is again (a grey key on the ✎ Fixes row)`); }
-export function removeFixAt(char: Id, f: number) { const s = S().doc.scene, sel = fixProps(s, char).filter((p) => s.anim!.tracks[char][p].some((k) => k.f === f)).map((p) => ({ id: char, p, f })); if (sel.length) S().setScene(applyPose(removeKeys(s, sel), S().frame), "Delete fix", null, true); }
+const fixProps = (s: Scene, char: Id) => Object.keys(s.anim?.tracks[char] ?? {}).filter((p) => p.startsWith(FIX)), fixAll = (s: Scene, char: Id) => Object.keys(s.anim?.tracks[char] ?? {}).filter((p) => p.startsWith(FIX) || fixSwitch(p));
+export function backToClip(char: Id, f = S().frame) { const s = S().doc.scene, ps = fixProps(s, char); if (!fixAll(s, char).length) { S().say("No fixes on this character yet: pose it while a clip plays and the change rides on the clip"); return; }
+  let out = s; const from = Math.max(0, ...mclipsOf(s, char).filter((c) => f >= c.at && f < mend(c)).map((c) => c.at)); for (const p of ps) for (const k of fixEndKeys(s.anim!.tracks[char][p], f, from)) out = setKey(out, char, p, k.f, k.v);
+  const tr = s.anim!.tracks[char]; for (const p of Object.keys(tr)) if (fixSwitch(p) && tr[p].some((k) => k.f > 0 && k.f <= f)) { const none = p === "rig.lay" ? "" : p.startsWith("rig.p.") ? -1 : /\.(w|h)$|^rig\.(bs|ls)\./.test(p) ? 1 : 0; if (/^rig\.(t|mx|my|bs|ls)\./.test(p)) out = setKey(out, char, p, Math.max(0, f - fixReach.ease), valueAt(tr[p], Math.max(0, f - fixReach.ease))); out = setKey(out, char, p, f, none); }
+  S().setScene(applyPose(out, f), "Fixes end here", null, true); S().say(`From frame ${f} the clip plays as it is again (a grey key on the ✎ Motion layer row)`); }
+export function removeFixAt(char: Id, f: number) { const s = S().doc.scene, sel = fixAll(s, char).filter((p) => s.anim!.tracks[char][p].some((k) => k.f === f)).map((p) => ({ id: char, p, f })); if (sel.length) S().setScene(applyPose(removeKeys(s, sel), S().frame), "Delete fix", null, true); }
 
 // ---- the 🎥 Motion row (Timeline): bars + gestures ----
 type LaneCtx = { X: (f: number) => number; pxF: number; scene: Scene; laneDown: (e: React.PointerEvent) => void; frameAt: (cx: number) => number };
@@ -160,14 +162,14 @@ export function mweightLane(id: Id, k: LaneCtx) {
 // ---- the ✎ Fixes row: red = a fix, grey = back to the clip; drag = move it, click = go there, right-click = menu ----
 export function mfixLane(id: Id, k: LaneCtx, frameNow: number) {
   const tr = k.scene.anim?.tracks[id];
-  const drag = (e: React.PointerEvent, f: number) => { e.stopPropagation(); if (e.button !== 0) return; const base = S().doc.scene, x0 = e.clientX, sel = fixProps(base, id).filter((p) => base.anim!.tracks[id][p].some((q) => q.f === f)); let df = 0;
+  const drag = (e: React.PointerEvent, f: number) => { e.stopPropagation(); if (e.button !== 0) return; const base = S().doc.scene, x0 = e.clientX, sel = fixAll(base, id).filter((p) => base.anim!.tracks[id][p].some((q) => q.f === f)); let df = 0;
     const mv = (ev: PointerEvent) => { const d = Math.round((ev.clientX - x0) / k.pxF); if (d === df) return; df = d; let out = removeKeys(base, sel.map((p) => ({ id, p, f })));
-      for (const p of sel) { const kk = base.anim!.tracks[id][p].find((q) => q.f === f)!; out = setKey(out, id, p, Math.max(0, f + df), Number(kk.v)); } S().preview(out); S().setFrame(S().frame); };
+      for (const p of sel) { const kk = base.anim!.tracks[id][p].find((q) => q.f === f)!; out = setKey(out, id, p, Math.max(0, f + df), kk.v); } S().preview(out); S().setFrame(S().frame); };
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, "Move fix"); else S().setFrame(f); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); };
   return <div key={"mfix" + id} className="tl-lane tlprop mfix-lane" data-mfixlane={id} onPointerDown={k.laneDown}>
     {fixFrames(tr).map(({ f, zero }) => <span key={f} className={"kf mfix" + (zero ? " zero" : "") + (f === frameNow ? " now" : "")} data-mfix={f} style={{ left: k.X(f) }}
-      title={zero ? `Frame ${f}: back to the clip (the fixes end here)` : `Frame ${f}: a fix on top of the clip (${fixProps(k.scene, id).filter((p) => tr![p].some((q) => q.f === f)).length} values) - drag = move, right-click = menu`}
+      title={zero ? `Frame ${f}: back to the clip (the fixes end here)` : `Frame ${f}: a fix on top of the clip (${fixAll(k.scene, id).filter((p) => tr![p].some((q) => q.f === f)).length} values) - drag = move, right-click = menu`}
       onPointerDown={(e) => drag(e, f)} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); useMC.setState({ fixMenu: { x: e.clientX, y: e.clientY, char: id, f } }); }} />)}
   </div>;
 }
@@ -248,7 +250,7 @@ export function MotionClipPanel() {
     <ClipBlend key={"bl" + c.id} c={c} frame={frame} />
     <h4 className="mc-h">✎ Fixes on top (Motion layer keys)</h4>
     <p className="dim">{fixes.length ? `${fixes.length} fix key(s) in this clip. Pose the character at any frame inside it: the change rides on the clip.` : "Pose the character at a frame inside the clip: the change is a fix on top of it (red key on the ✎ Fixes row)."}</p>
-    <div className="row"><button className="mini" data-mcw="back" disabled={!fixProps(scene, c.char).length} onClick={() => backToClip(c.char, frame)}>Back to the clip at {frame}</button></div>
+    <div className="row"><button className="mini" data-mcw="back" disabled={!fixAll(scene, c.char).length} onClick={() => backToClip(c.char, frame)}>Back to the clip at {frame}</button></div>
     <ProjKeys c={c} frame={frame} />
     <h4 className="mc-h">Clip</h4>
     <div className="row wrap"><button className="mini" data-mcw="break" disabled={frame <= c.at || frame >= mend(c)} onClick={() => breakClip(c)}>✂ Break at playhead</button><button className="mini" data-mcw="flatten" onClick={() => flattenClip(c)}>⇩ Flatten to keys</button></div>

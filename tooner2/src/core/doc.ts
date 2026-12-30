@@ -43,7 +43,8 @@ export function updateNodes(s: Scene, ids: Id[], f: (n: SceneNode) => SceneNode)
   return nodes ? { ...s, nodes } : s;
 }
 
-export const moveBy = (s: Scene, ids: Id[], dx: number, dy: number) => { const free = ids.filter((id) => !isLocked(s, id)); return updateNodes(s, free, (n) => ({ ...n, t: { ...n.t, x: n.t.x + dx, y: n.t.y + dy } })); };
+/** moved by what is SEEN (scene units): inside a scaled / turned group and under a zoomed camera a node still stays under the pointer */
+export const moveBy = (s: Scene, ids: Id[], dx: number, dy: number) => { const free = ids.filter((id) => !isLocked(s, id)); return updateNodes(s, free, (n) => { const m = affMul(worldAff(s, n), affInv(affOf(n.t))), k = m[0] * m[3] - m[1] * m[2], same = Math.abs(k) < 1e-9 || (m[0] === 1 && m[3] === 1 && !m[1] && !m[2]); return { ...n, t: { ...n.t, x: n.t.x + (same ? dx : (m[3] * dx - m[2] * dy) / k), y: n.t.y + (same ? dy : (m[0] * dy - m[1] * dx) / k) } }; }); };
 
 // a node and everything under it
 export function subtree(s: Scene, id: Id, out: Id[] = []): Id[] {

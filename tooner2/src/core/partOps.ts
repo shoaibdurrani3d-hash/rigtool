@@ -6,7 +6,7 @@
 //   flip: rig.x.<part>   drawing: rig.p.<part> (the part's list, core/sprites.ts)   order: rig.lay (core/layerKeys.ts)
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, worldAff, type Aff } from "./geom";
-import { counterparts, decompose, drawOf, restAt, drawnRig, moveRoot, pairPart, partBind, partXf, personalPairs, rigOf, SLOTS, turnBone, twinRig, twoAngles, viewSide, withXf, paAff, nearestSlot, type PartXf, type Rig, type Slot } from "./rig";
+import { counterparts, decompose, drawOf, restAt, drawnRig, isIkEnd, moveEnd, moveRoot, pairPart, partBind, partXf, personalPairs, rigOf, SLOTS, turnBone, twinRig, twoAngles, viewSide, withXf, paAff, nearestSlot, type PartXf, type Rig, type Slot } from "./rig";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 import { carrier, carryPath } from "./bodyMaker/edit";
 import { isMelt } from "./meltPass";
@@ -33,6 +33,8 @@ export function turnSeen(r: Rig, bone: string, deg: number): Rig {
   const d = drawnRig(r), { a, mirror } = viewSide(d.view); if (!mirror || !twoAngles(d)) return { ...turnBone(d, bone, mirror ? -deg : deg, a), view: r.view };
   return { ...twinRig(turnBone(twinRig(d), counterparts(d).get(bone) ?? bone, -deg, a)), view: r.view };
 }
+/** the hand / foot at the end of an arm / leg bone (null = not a limb) */
+function endOf(r: Rig, bone: string): string | null { const b = r.bones.find((q) => q.id === bone); if (!b || !["upperArm", "forearm", "thigh", "shin"].includes(b.role)) return null; let at: string | undefined = bone; for (let k = 0; at && k < 4; k++) { const q: Rig["bones"][number] | undefined = r.bones.find((z) => z.parent === at && ["forearm", "hand", "shin", "foot"].includes(z.role)); if (!q) return null; if (isIkEnd(r, q)) return q.id; at = q.id; } return null; }
 /** a part changed by hand on the canvas: from = its matrix where the rig put it, to = where it is now -> the rig that shows it there */
 export function partDelta(s: Scene, char: Id, r: Rig, part: Id, from: Aff, to: Aff, whole = partMode.whole): Rig {
   const p = r.parts.find((q) => q.node === part), sb = shownBone(s, r, part); if (!p || !sb) return r;
@@ -43,7 +45,9 @@ export function partDelta(s: Scene, char: Id, r: Rig, part: Id, from: Aff, to: A
   const k = whole ? Math.sqrt(h * w) : 1, now: PartXf = partXf(out, me) ?? { x: 0, y: 0, r: 0, w: 1, h: 1 }, near1 = (v: number) => Math.abs(v - 1) < 1e-3, set: Partial<PartXf> = {};
   if (whole) {
     const b = out.bones.find((z) => z.id === sb.bone); if (!b) return out;
-    if (dx || dy) { if (!b.parent) out = moveRoot(out, dx, dy, 0); else { const o = out.mv?.[b.id] ?? [0, 0]; out = { ...out, mv: { ...(out.mv ?? {}), [b.id]: [o[0] + dx, o[1] + dy] } }; } }
+    if (dx || dy) { if (!b.parent || b.role === "spine") { const legs = out.bones.filter((z) => z.role === "foot" && isIkEnd(out, z)).map((z) => z.id); out = moveRoot(out, dx, dy, 0); for (const f of legs) out = moveEnd(out, f, -dx, -dy); }      // the hips or the body: all of it goes, the feet stay where they stand, the knees bend
+      else if (isIkEnd(out, b) || endOf(out, b.id)) out = moveEnd(out, isIkEnd(out, b) ? b.id : endOf(out, b.id)!, dx, dy);      // a hand / foot (or the arm / leg it is on, never pulled out of the shoulder): the arm / leg follows
+      else { const o = out.mv?.[b.id] ?? [0, 0]; out = { ...out, mv: { ...(out.mv ?? {}), [b.id]: [o[0] + dx, o[1] + dy] } }; } }
     if (Math.abs(turn) > 1e-3) out = turnSeen(out, b.id, turn);
     if (!near1(k)) out = { ...out, bs: { ...(out.bs ?? {}), [b.id]: Math.max(0.05, (out.bs?.[b.id] ?? 1) * k) } };
   } else { if (dx || dy) { set.x = now.x + (sb.mirror ? -dx : dx); set.y = now.y + dy; } if (Math.abs(turn) > 1e-3) set.r = now.r + (sb.mirror ? -turn : turn); }
