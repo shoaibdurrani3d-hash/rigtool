@@ -169,6 +169,34 @@ function proj3(W: M3, rho: number, a: number, from = a): [number, number] {     
   return [(Math.atan2(vy, X) * 180) / Math.PI, Math.hypot(X, vy)];
 }
 const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
+/** A real 3D pose for a rig (a recording: owner 2026-12-30 "hand and leg positioning issues"). `aim` = where each bone points or how it is turned, in the
+ *  BODY's frame (x = its left, y = down, z = its front): `dir` a unit vector, or `turn` = a turn from its rest [to the side, forward, round (deg)].
+ *  Every bone's two angles are solved so that, seen in `view`, it shows exactly that: direction and length. (Angles read off the front and the side
+ *  picture on their own are right for small swings only: a boxer's raised forearms hung down.) `prev` = the frame before: the angles go on from it. */
+export type Aim = { dir: [number, number, number] } | { turn: [number, number, number] } | { pitch: number };      // pitch: a foot, its toes down (deg): seen from the side it turns by all of it, from the front it keeps its drawing
+export function solvePose(rig: Rig, aim: Record<string, Aim>, view: number, prev?: { pose: Record<string, number>; fw: Record<string, number> }): { pose: Record<string, number>; fw: Record<string, number> } {
+  const { a, mirror } = viewSide(view); if (mirror) {      // a mirrored view draws the twin: solved as the twin, then back
+    const cp = counterparts(rig), m = (id: string) => cp.get(id) ?? id, am: Record<string, Aim> = {}; for (const k in aim) { const q = aim[k]; am[m(k)] = "dir" in q ? { dir: [-q.dir[0], q.dir[1], q.dir[2]] } : "turn" in q ? { turn: [-q.turn[0], q.turn[1], -q.turn[2]] } : q; }
+    const tw = (p: { pose: Record<string, number>; fw: Record<string, number> }) => ({ pose: Object.fromEntries(Object.entries(p.pose).map(([k, v]) => [m(k), -v])), fw: Object.fromEntries(Object.entries(p.fw).map(([k, v]) => [m(k), v])) });
+    return tw(solvePose(twinRig(rig), am, a, prev && tw(prev))); }
+  const pose = { ...rig.pose }, fw = { ...(rig.fw ?? {}) }, by = new Map(rig.bones.map((b) => [b.id, b])), W = new Map<string, M3>(), ev = effView(rig, a), D = Math.PI / 180, up = (A: M3, v: number[]) => [A[0] * v[0] + A[3] * v[1] + A[6] * v[2], A[1] * v[0] + A[4] * v[1] + A[7] * v[2], A[2] * v[0] + A[5] * v[1] + A[8] * v[2]], on = (A: M3, v: number[]) => [A[0] * v[0] + A[1] * v[1] + A[2] * v[2], A[3] * v[0] + A[4] * v[1] + A[5] * v[2], A[6] * v[0] + A[7] * v[1] + A[8] * v[2]];
+  const go = (b: Bone): M3 => { const had = W.get(b.id); if (had) return had; const P = b.parent ? by.get(b.parent) : undefined; let w: M3;
+    if (!P) w = rootPitch({ ...rig, pose, fw }); else {
+      const wp = go(P), sp = spin3(rig, b), Wp = sp ? mul3(wp, sp) : wp, q = aim[b.id];
+      if (q && rig.endsFollow && P.parent && (b.role === "hand" || b.role === "foot")) {      // a hand / foot that follows its limb as drawn: its own turn = what is left to the wanted one
+        const e = ev.get(b.id)!, rho = restEff(b, e).ang, pe = ev.get(P.id)!, pr = restEff(P, pe).ang, pt = wrapD(proj3(wp, pr, a, pe.mirror ? -pe.a : pe.a)[0] - pr), c = Math.cos(e.a * D), s1 = Math.sin(e.a * D); let want = pt;
+        if ("pitch" in q) want = q.pitch * Math.sin((e.mirror ? -e.a : e.a) * D); else if ("dir" in q) { const X = q.dir[0] * Math.cos(a * D) + q.dir[2] * Math.sin(a * D), l = Math.hypot(X, q.dir[1]), u0 = Math.max(0, Math.min(1, (l - 0.3) / 0.4)), k = u0 * u0 * (3 - 2 * u0); want = pt + Math.max(-75, Math.min(75, wrapD(Math.atan2(q.dir[1], X) / D - rho - pt))) * k; }
+        const d = wrapD(want - pt); pose[b.id] = d * c; fw[b.id] = d * s1 * fwSign(b);
+      } else if (q) { const e = ev.get(b.id)!, rho = restEff(b, e).ang * D, at = (e.mirror ? -e.a : e.a) * D, u = [Math.cos(rho) * Math.cos(at), Math.sin(rho), Math.cos(rho) * Math.sin(at)], sg = fwSign(b);
+        let g: number[]; if ("dir" in q) g = q.dir; else if ("pitch" in q) { const d = q.pitch * Math.sin(at) * D, ca = Math.cos(at), sa = Math.sin(at), p = u[0] * ca + u[2] * sa, n = -u[0] * sa + u[2] * ca, p1 = p * Math.cos(d) - u[1] * Math.sin(d); g = [p1 * ca - n * sa, p * Math.sin(d) + u[1] * Math.cos(d), p1 * sa + n * ca]; }
+        else { const T0 = turn3(q.turn[0], q.turn[1]), c = Math.cos(q.turn[2] * D), s = Math.sin(q.turn[2] * D); g = on(mul3([c, 0, s, 0, 1, 0, -s, 0, c], T0), u); }
+        const t = up(Wp, g), R = Math.hypot(u[1], u[2]) || 1e-9, ph = Math.atan2(u[1], u[2]), k = Math.acos(Math.max(-1, Math.min(1, t[2] / R))), s0 = prev?.pose[b.id] ?? 0, f0 = (prev?.fw[b.id] ?? 0) * sg; let best = Infinity, S = 0, F = 0;
+        for (const r of [k - ph, -k - ph]) { const y = u[1] * Math.cos(r) + u[2] * Math.sin(r), flat = Math.hypot(t[0], t[1]), sd = flat > 0.02 ? (Math.atan2(t[1], t[0]) - Math.atan2(y, u[0])) / D : s0, fd = r / D, s1 = s0 + wrapD(sd - s0), f1 = f0 + wrapD(fd - f0), cost = Math.abs(s1 - s0) * Math.max(0.15, flat) + Math.abs(f1 - f0) + 0.12 * (Math.abs(wrapD(s1)) + Math.abs(wrapD(f1))); if (cost < best) { best = cost; S = s1; F = f1; } }
+        pose[b.id] = S; fw[b.id] = F * sg; }
+      w = mul3(Wp, turn3(pose[b.id] ?? 0, (fw[b.id] ?? 0) * fwSign(b))); }
+    W.set(b.id, w); return w; };
+  rig.bones.forEach(go); return { pose, fw };
+}
 // one bone's 3D-projected screen angle + length factor in view a (its non-root ancestors' turns included)
 function screenOf(rig: Rig, b: Bone, a: number): [number, number] {
   const by = new Map(rig.bones.map((q) => [q.id, q])), chain: Bone[] = [];
