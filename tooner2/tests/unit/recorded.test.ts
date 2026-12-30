@@ -1,13 +1,14 @@
 // ● Recorded motions (owner 2026-12-30: real motion instead of a few typed poses): flat feet that stay put, loops that meet, one of each opens on a character
 import { describe, expect, it } from "vitest";
 import { unpackRecorded } from "../../src/core/recorded";
-import { contactsOf, ends, M3_DEFAULT, type BvhClip } from "../../src/core/motion3d";
+import { jointOf } from "../../src/core/partOps";
+import { contactsOf, ends, M3_DEFAULT, steadyClip, type BvhClip } from "../../src/core/motion3d";
 import { bakeMClip, settleClips } from "../../src/core/motionClipOps";
 import { mclipsOf, mend, putMClips } from "../../src/core/motionClips";
 import { applyPose, newAnim } from "../../src/core/anim";
 import { affApply, affOf } from "../../src/core/geom";
 import { emptyScene } from "../../src/core/doc";
-import { rigOf } from "../../src/core/rig";
+import { rigOf, viewSide } from "../../src/core/rig";
 import { addBody } from "../../src/core/bodyMaker/scene";
 import { newSpec } from "../../src/core/bodyMaker/styles";
 import { putFace } from "../../src/core/composer";
@@ -45,4 +46,20 @@ describe("recorded motions", () => {
       for (let f = 0; f < c.n; f++) { const q = applyPose(s, f), k = (q.nodes[b.id] as { children: string[] }).children.filter((x) => /^head/.test(q.nodes[x].name) && q.nodes[x].visible).map((x) => q.nodes[x].name); expect(k.length, `${i} frame ${f}`).toBeGreaterThan(0); const r = rigOf(q.nodes[b.id])!, v = ((r.view + (Object.values(r.vo ?? {})[0] ?? 0)) % 360 + 540) % 360 - 180; D.push(k.at(-1)! + (/side|34/.test(k.at(-1)!) ? (v < 0 ? " left" : " right") : "")); }
       for (let a = 0; a < D.length; ) { let e = a; while (e < D.length && D[e] === D[a]) e++; if (a > 0 && e < D.length && D[a - 1] === D[e]) expect(e - a, `${i} frame ${a} ${D[a]}`).toBeGreaterThan(8); a = e; } }
   });
+  // owner 2026-12-31: "why is there vibration in characters", "the shot where the character is turning his legs are not right"
+  const joint = (q: ReturnType<typeof on>, f: number, bone: string) => { const s = applyPose(q.s, f), r = rigOf(s.nodes[q.id])!, p = r.parts.find((z) => z.bone === bone)!; return jointOf(s, p.node)!; };
+  it("no trembling: a person who hardly moves is drawn still, hips do not swap in a frame", () => {
+    const q = on(clip("69_16"), 0), turns = (b: string) => { let n = 0, d0 = 0, a0: number | null = null; for (let f = 0; f < 90; f++) { const j = joint(q, f, b), a = (Math.atan2(j.dy, j.dx) * 180) / Math.PI; if (a0 !== null) { const d = ((a - a0 + 540) % 360) - 180; if (Math.abs(d) > 0.35 && Math.abs(d0) > 0.35 && d * d0 < 0) n++; d0 = d; } a0 = a; } return n; };
+    expect(turns("ftR")).toBeLessThan(6); expect(turns("ftL")).toBeLessThan(6); expect(turns("haR")).toBeLessThan(3);
+    const w = on(clip("Neutral_FW"), 45), X = Array.from({ length: 32 }, (_, f) => joint(w, f, "thR").x); for (let f = 1; f < 31; f++) expect(Math.abs(X[f + 1] - 2 * X[f] + X[f - 1]), `hip at ${f}`).toBeLessThan(3.5);
+  });
+  it("turning on the spot: the feet stay under their own hips, never on one point", () => {
+    const q = on(clip("69_16"), 0); for (const f of [74, 80, 86, 92, 98]) { const a = joint(q, f, "ftR"), b = joint(q, f, "ftL"), h = joint(q, f, "hips"); expect(Math.abs(a.x - b.x), `feet at ${f}`).toBeGreaterThan(10); expect(Math.abs((a.x + b.x) / 2 - h.x), `under the hips at ${f}`).toBeLessThan(16); }
+  });
+  it("a walk seen from the front or the back: the feet keep their own side, no jump at the loop, no mirrored frame", () => {
+    for (const view of [0, 180]) { const q = on(clip("Neutral_FW"), view), n = mend(mclipsOf(q.s, q.id)[0]), X = (b: string) => Array.from({ length: n + 1 }, (_, f) => joint(q, f, b).x - joint(q, f, "hips").x), R = X("ftR"), L = X("ftL"), sg = Math.sign(R[0] - L[0]);
+      for (let f = 0; f <= n; f++) expect((R[f] - L[f]) * sg, `${view} at ${f}`).toBeGreaterThan(8); for (const P of [R, L]) { for (let f = 1; f <= n; f++) expect(Math.abs(P[f] - P[f - 1])).toBeLessThan(3); expect(Math.abs(P[n] - P[0])).toBeLessThan(2); }
+      const side = new Set(Array.from({ length: n + 1 }, (_, f) => viewSide(rigOf(applyPose(q.s, f).nodes[q.id])!.view).mirror)); expect(side.size).toBe(1); }
+  });
+  it("smoothing keeps a punch's reach and a loop's ends", () => { const c = clip("144_20"), d = steadyClip(c), far = (q: BvhClip) => Math.max(...Array.from({ length: q.n }, (_, f) => Math.hypot(...[0, 1, 2].map((i) => q.j.wR[f * 3 + i] - q.j.sR[f * 3 + i])))); expect(far(d) / far(c)).toBeGreaterThan(0.96); const w = steadyClip(clip("Neutral_FW")), g = (f: number) => [0, 1, 2].map((i) => w.j.aL[f * 3 + i] - w.j.hips[f * 3 + i]), a = g(0), b = g(w.n - 1); expect(Math.hypot(...a.map((v, i) => v - b[i]))).toBeLessThan(2.5); expect(steadyClip(d)).toBe(d); });
 });

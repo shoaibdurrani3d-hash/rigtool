@@ -385,7 +385,8 @@ function uncrossLegs(rig: Rig, a: number, out: Map<string, Aff>) {
   const r = (gR[2] - gL[2]) / hd; if (r >= 0.5) return;
   const F = poseBones(rig, 0), fR = geo(F, R, lr.ft), fL = geo(F, L, ll.ft);
   if (fR && fL && Math.abs(fR[0] - fL[0]) >= 1 && (fR[2] - fL[2]) / (fR[0] - fL[0]) < 0.5) return;      // crossed on purpose
-  const k = 1 + w * (Math.max(-1, Math.min(1, 2 * r)) - 1), c = (gR[0] + gL[0]) / 2;
+  // over the whole step, not in the frame the feet pass each other: in 2 frames both legs jumped sideways at every step (owner 2026-12-31: "why is there vibration")
+  const leg = Math.max(Math.hypot(gR[2] - gR[0], gR[3] - gR[1]), Math.hypot(gL[2] - gL[0], gL[3] - gL[1])), far = (0.42 * leg) / Math.abs(hd), t = Math.max(0, Math.min(1, (0.5 - r) / (0.5 + far))), k = 1 - 2 * w * t * t * (3 - 2 * t), c = (gR[0] + gL[0]) / 2;
   const below = new Set<string>([lr.ft.id, ll.ft.id]); for (let grow = true; grow; ) { grow = false; for (const b of rig.bones) if (b.parent && below.has(b.parent) && !below.has(b.id)) { below.add(b.id); grow = true; } }
   for (const [g, ids] of [[gR, lr.ids], [gL, ll.ids]] as const) {
     const dx = (k - 1) * (g[0] - c), span = g[3] - g[1], len = Math.hypot(g[2] - g[0], g[3] - g[1]); if (Math.abs(dx) < 1e-3) continue;

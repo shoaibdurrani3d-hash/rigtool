@@ -114,12 +114,12 @@ export function parsedToClip(P: { joints: BJ[]; frames: number[][]; dt: number; 
 }
 
 // ---------------- the motion as per-frame values on a rig ----------------
-interface Fr { pose: Record<string, number>; fw: Record<string, number>; rx: number; ry: number; fwd: number; lat: number; yaw: number; look?: number; aim?: Record<string, Aim> }      // look = the head turned from the way the hips face (deg, + = its left)
+interface Fr { pose: Record<string, number>; fw: Record<string, number>; rx: number; ry: number; fwd: number; lat: number; yaw: number; look?: number; aim?: Record<string, Aim>; feet?: { R: [number, number]; L: [number, number] } }      // feet = where the toes are from the hips on the ground (sideways, forward, as lat / fwd); look = the head turned from the way the hips face (deg, + = its left)
 const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
 const lerpAim = (a: Record<string, Aim>, b: Record<string, Aim>, u: number): Record<string, Aim> => Object.fromEntries(Object.entries(a).map(([k, p]) => { const q = b[k]; if (!q) return [k, p]; if ("dir" in p && "dir" in q) { const v = [0, 1, 2].map((i) => p.dir[i] + (q.dir[i] - p.dir[i]) * u), l = Math.hypot(v[0], v[1], v[2]) || 1; return [k, { dir: [v[0] / l, v[1] / l, v[2] / l] }]; } if ("pitch" in p && "pitch" in q) return [k, { pitch: p.pitch + (q.pitch - p.pitch) * u }]; return "turn" in p && "turn" in q ? [k, { turn: [0, 1, 2].map((i) => p.turn[i] + wrapD(q.turn[i] - p.turn[i]) * u) as [number, number, number] }] : [k, p]; }));
 const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
   const mix = (p: Record<string, number>, q: Record<string, number>) => { const o: Record<string, number> = {}; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) o[k] = (p[k] ?? 0) + ((q[k] ?? 0) - (p[k] ?? 0)) * u; return o; };
-  return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u, ...(a.look !== undefined && b.look !== undefined ? { look: a.look + (b.look - a.look) * u } : {}), ...(a.aim && b.aim ? { aim: lerpAim(a.aim, b.aim, u) } : {}) };
+  return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u, ...(a.look !== undefined && b.look !== undefined ? { look: a.look + (b.look - a.look) * u } : {}), ...(a.aim && b.aim ? { aim: lerpAim(a.aim, b.aim, u) } : {}), ...(a.feet && b.feet ? { feet: { R: [0, 1].map((i) => a.feet!.R[i] + (b.feet!.R[i] - a.feet!.R[i]) * u) as [number, number], L: [0, 1].map((i) => a.feet!.L[i] + (b.feet!.L[i] - a.feet!.L[i]) * u) as [number, number] } } : {}) };
 };
 export const legOf = (r: Rig) => { const m = boneMap(r), th = r.bones.find((b) => b.id === (m.thR ?? m.thL)), sh = r.bones.find((b) => b.id === (m.shR ?? m.shL)); return th ? restAt(th, 90).len + (sh ? restAt(sh, 90).len : 0) : 150; };
 // a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
@@ -174,6 +174,21 @@ function flatFeet(c: BvhClip): { R: number; L: number } {
     if (q.length < 3) return null; q.sort((a, b) => a - b); return q[Math.floor(q.length * 0.35)]; };      // (a heel that lifts makes the slope steeper: take a flat one)
   const R = one("R"), L = one("L"); return { R: Math.max(-10, Math.min(65, R ?? L ?? 25)), L: Math.max(-10, Math.min(65, L ?? R ?? 25)) };
 }
+/** A recording without its tremor: markers shake a little in every frame, and a drawn outline shows it (owner 2026-12-31: "why is there vibration").
+ *  Every joint is laid on a smooth curve (a parabola through the frames round it): over 11 frames while it is slow, over 5 while it is fast, so a punch keeps
+ *  its snap. The ends of a loop still meet. */
+const STEADY = new WeakMap<BvhClip, BvhClip>(), SG = (m: number) => Array.from({ length: 2 * m + 1 }, (_, i) => { const k = i - m; return (3 * (3 * m * m + 3 * m - 1 - 5 * k * k)) / ((4 * m * m - 1) * (2 * m + 3)); });
+export function steadyClip(c: BvhClip): BvhClip {
+  const had = STEADY.get(c); if (had) return had; const n = c.n, H = c.j.hips; if (n < 8 || !H) return c;
+  const run = (P: number[], d: number, off: number[], m: number): number[] => { const w = SG(m), o = new Array<number>(P.length), at = (f: number, i: number): number => { if (f >= 0 && f < n) return P[f * d + i]; if (c.loop) { const t = f < 0 ? -1 : 1; return P[(f - t * (n - 1)) * d + i] + t * off[i]; } const e = f < 0 ? 0 : n - 1, q = 2 * e - f; return 2 * P[e * d + i] - P[Math.max(0, Math.min(n - 1, q)) * d + i]; }; for (let f = 0; f < n; f++) for (let i = 0; i < d; i++) { let v = 0; for (let k = -m; k <= m; k++) v += w[k + m] * at(f + k, i); o[f * d + i] = v; } return o; };
+  const T = [0, 1, 2].map((i) => H[(n - 1) * 3 + i] - H[i]), leg = legCm(c), j: Record<string, number[]> = {};
+  for (const [key, P] of Object.entries(c.j)) { if (P.length < n * 3) { j[key] = P; continue; } const slow = run(run(P, 3, T, 5), 3, T, 3), fast = run(P, 3, T, 2), mid = run(P, 3, T, 4), o = new Array<number>(P.length), rel = (f: number, i: number) => mid[f * 3 + i] - (key === "hips" ? 0 : H[f * 3 + i]);
+    const v = Array.from({ length: n }, (_, f) => { const a = Math.max(0, f - 2), b = Math.min(n - 1, f + 2); return Math.hypot(rel(b, 0) - rel(a, 0), rel(b, 1) - rel(a, 1), rel(b, 2) - rel(a, 2)) / (b - a) / leg; });
+    for (let f = 0; f < n; f++) { let u = 0, z = 0; for (let k = Math.max(0, f - 3); k <= Math.min(n - 1, f + 3); k++) { u = Math.max(u, v[k]); z++; } void z; const t = Math.max(0, Math.min(1, (u - 0.012) / 0.05)), w = t * t * (3 - 2 * t); for (let i = 0; i < 3; i++) o[f * 3 + i] = slow[f * 3 + i] + (fast[f * 3 + i] - slow[f * 3 + i]) * w; }
+    j[key] = o; }
+  const out: BvhClip = { ...c, j, ...(c.look ? { look: run(run(c.look, 1, [c.look[n - 1] - c.look[0]], 6), 1, [c.look[n - 1] - c.look[0]], 4) } : {}) }; STEADY.set(c, out); STEADY.set(out, out); return out;
+}
+const legCm = (c: BvhClip): number => { const g = (k: string) => c.j[k]?.slice(0, 3), d = (p?: number[], q?: number[]) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) : 0), h = g("hR"), k = g("kR"), a = g("aR"); return d(h, k) + d(k, a) || 80; };
 function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; len: number; keys: number[] } {
   const J = (k: string, f: number) => { const a = c.j[k]; return a ? [a[f * 3], a[f * 3 + 1], a[f * 3 + 2]] : null; };
   const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len3 = (a: number[]) => Math.hypot(a[0], a[1], a[2]);
@@ -224,8 +239,9 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
         aim.head = { turn: [(cs + soft(s1 - P.side - cs, 32, 32)) * 0.8, cf + soft(f1 - (c.post ? c.post.head : P.fwd) - cf, 34, 48), lk] }; }
       else if (bid === "neck" || bid === "head") { const p = (post[bid] * Math.PI) / 180; aim[bid] = { dir: [v[0], v[1] * Math.cos(p) - v[2] * Math.sin(p), v[2] * Math.cos(p) + v[1] * Math.sin(p)] }; }
       else aim[bid] = { dir: [v[0], v[1], v[2]] }; }
-    const dh = sub(hc, h0);
-    frames.push({ aim, pose, fw: fwv, rx: 0, ry: -(hc[1] - y0) * K, fwd: (dh[0] * fw0[0] + dh[2] * fw0[2]) * K, lat: -(dh[0] * r0[0] + dh[2] * r0[2]) * K, yaw: yaw[f] - yaw[0], ...(c.look ? { look: (c.look[f] ?? 0) + yawRaw[f] - yaw[f] } : {}) });
+    for (const S of ["R", "L"] as const) { const h = aim["ha" + S], a = aim["fa" + S]; if (!h || !a || !("dir" in h) || !("dir" in a)) continue; const w = [0, 1, 2].map((i) => a.dir[i] + (h.dir[i] - a.dir[i]) * 0.7), l = len3(w) || 1, u = w.map((q) => q / l), c0 = Math.max(-1, Math.min(1, u[0] * a.dir[0] + u[1] * a.dir[1] + u[2] * a.dir[2])), g = Math.acos(c0), mx = 0.7; const k = g > mx ? mx / g : 1, d = u.map((q, i) => a.dir[i] + (q - a.dir[i]) * k), m = len3(d) || 1; h.dir = [d[0] / m, d[1] / m, d[2] / m]; }      // (a wrist bends so far and no further; hand markers are the least sure ones)
+    const dh = sub(hc, h0), toeAt = (k: string): [number, number] | null => { const q = J("t" + k, f) ?? J("a" + k, f); if (!q) return null; const d = sub(q, hc); return [-(d[0] * r0[0] + d[2] * r0[2]) * K, (d[0] * fw0[0] + d[2] * fw0[2]) * K]; }, tR = toeAt("R"), tL = toeAt("L");
+    frames.push({ aim, ...(tR && tL ? { feet: { R: tR, L: tL } } : {}), pose, fw: fwv, rx: 0, ry: -(hc[1] - y0) * K, fwd: (dh[0] * fw0[0] + dh[2] * fw0[2]) * K, lat: -(dh[0] * r0[0] + dh[2] * r0[2]) * K, yaw: yaw[f] - yaw[0], ...(c.look ? { look: (c.look[f] ?? 0) + yawRaw[f] - yaw[f] } : {}) });
   }
   const at = (t: number): Fr => { const i = Math.max(0, Math.min(c.n - 1, t)), a = Math.floor(i), u = i - a; return u < 1e-6 ? frames[a] : lerpFr(frames[a], frames[Math.min(c.n - 1, a + 1)], u); };
   return { at, len: c.n - 1, keys: frames.map((_, i) => i) };
@@ -250,7 +266,8 @@ function reach(r: Rig, up: string, lo: string, x: number, y: number): Rig {
   const cp = counterparts(r), t = solveIK2(viewRig(r), cp.get(up) ?? up, cp.get(lo) ?? lo, -x, y, a); return twinRig(t);
 }
 const groundY = (r: Rig) => { let y = -Infinity; const M = poseBones({ ...r, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, 0); for (const b of r.bones) { const m = M.get(b.id); if (m) y = Math.max(y, m[5], boneTip(m, restAt(b, 0).len)[1]); } return y; };
-export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): { scene: Scene; start: number; end: number; turns: boolean } {
+export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts): { scene: Scene; start: number; end: number; turns: boolean } {
+  const src: M3Source = src0.kind === "bvh" ? { kind: "bvh", clip: steadyClip(src0.clip) } : src0;
   const ch0 = s0.nodes[charId], r0 = rigOf(ch0); if (!ch0 || !r0) return { scene: s0, start: o.start, end: o.start, turns: false };
   const fps = s0.anim?.fps ?? 24, k = fps / 24 / Math.max(0.1, o.speed), st = Math.max(0, Math.round(o.start)), m0 = st + Math.max(0, Math.round(o.blend));
   const M = trimFrames(src.kind === "lib" ? libFrames(r0, src.anim, o.flip) : bvhFrames(r0, src.clip, o), o.mIn, o.mOut), loops = src.kind === "lib" && src.anim.loop ? Math.max(1, Math.round(o.loops)) : Math.max(1, Math.round(o.loops));
@@ -284,7 +301,13 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   const gOff = -(o.ground / 100) * H;
   // a recording: the pose solved exactly for the view each frame is seen in (its aims on this rig's own bones; flipped = the mirror person)
   const swapS = (q: string) => (/R$/.test(q) ? q.slice(0, -1) + "L" : /L$/.test(q) ? q.slice(0, -1) + "R" : q), aimOf = (v: Fr): Record<string, Aim> | null => { if (!v.aim || !twoAngles(r0)) return null; const o2: Record<string, Aim> = {}; for (const [sl, q] of Object.entries(v.aim)) { const id = (bm as Record<string, string | undefined>)[o.flip ? swapS(sl) : sl]; if (id) o2[id] = !o.flip ? q : "dir" in q ? { dir: [-q.dir[0], q.dir[1], q.dir[2]] } : "turn" in q ? { turn: [-q.turn[0], q.turn[1], -q.turn[2]] } : q; } return o2; };
-  const viewAt = (f: number, v: Fr) => fold((camOn || pk ? vAt(f) : vBase) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)), lookOf = (v: Fr) => Math.round(Math.max(-75, Math.min(75, o.flip ? -(v.look ?? 0) : v.look ?? 0)) * 10) / 10;
+  const viewRaw = (f: number, v: Fr) => fold((camOn || pk ? vAt(f) : vBase) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0));
+  // a body that sways a few degrees past exactly front (or back) would show its mirrored drawing for a moment: the jacket's buttons and the shoes jump
+  // to the other side and back. Such a small swing stops at the front; a real turn goes through (owner 2026-12-31: "why is there vibration")
+  const still = new Map<number, number>(); if (src.kind === "bvh") { const Z = 9, d: number[] = [], back: boolean[] = []; for (let f = m0; f <= end; f++) { const q = viewRaw(f, sampleT((f - m0) / k)); const w = Math.round(q / 180); d.push(q - 180 * w); back.push(w % 2 !== 0); }
+    for (let a = 0; a < d.length; ) { if (Math.abs(d[a]) >= Z) { a++; continue; } let b = a; while (b + 1 < d.length && Math.abs(d[b + 1]) < Z) b++; const A = a ? Math.sign(d[a - 1]) : 0, B = b + 1 < d.length ? Math.sign(d[b + 1]) : 0; let sum = 0; for (let i = a; i <= b; i++) sum += d[i];
+      const side = A && B ? (A === B ? A : 0) : A || B || (sum < 0 ? -1 : 1); if (side) for (let i = a; i <= b; i++) { const lo = (side > 0) !== back[i] ? 0 : 0.05; if (d[i] * side < lo) still.set(m0 + i, side * lo - d[i]); } a = b + 1; } }
+  const viewAt = (f: number, v: Fr) => viewRaw(f, v) + (still.get(f) ?? 0), lookOf = (v: Fr) => Math.round(Math.max(-75, Math.min(75, o.flip ? -(v.look ?? 0) : v.look ?? 0)) * 10) / 10;
   const solved = (v: Fr, view: number, prev?: { pose: Record<string, number>; fw: Record<string, number> }, am = aimOf(v)) => { return am ? solvePose({ ...r0, pose: { ...v.pose }, fw: { ...v.fw }, z: {}, root: undefined, pins: undefined, vo: bm.head && v.look !== undefined ? { [bm.head]: lookOf(v) } : {} }, am, view, prev) : { pose: v.pose, fw: v.fw }; };
   let was: { pose: Record<string, number>; fw: Record<string, number> } | undefined;
   for (const t of [...kts].sort((x, y) => x - y)) {
@@ -371,20 +394,33 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     function plantFeet(clip: BvhClip) {
       const C = contactsOf(clip), Lp = Math.max(1e-6, M.len), srcF = (i: number) => { const t = i / k, u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / Lp) * Lp; return Math.max(0, Math.min(clip.n - 1, Math.round((o.mIn ?? 0) + u))); };
       const all = Array.from({ length: N + 1 }, (_, i) => ends(info[i].r, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).view), R0 = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, rest = ends(R0, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).side;
+      const legs: { up: string; lo: string; ft?: string; on: number[]; ank: [number, number][]; dx: number[]; dy: number[] }[] = [];
       for (const S of ["R", "L"] as const) {
         const up = bm["th" + S], lo = bm["sh" + S], ft = bm["ft" + S]; if (!up || !lo) continue; const on = Array.from({ length: N + 1 }, (_, i) => C[o.flip ? (S === "R" ? "L" : "R") : S][srcF(i)]);
         const ank = Array.from({ length: N + 1 }, (_, i) => toW(i, all[i][lo])), toe = Array.from({ length: N + 1 }, (_, i) => (ft && all[i][ft] ? toW(i, all[i][ft]) : ank[i])), gA = (i: number) => toW(i, [0, rest[lo][1]])[1], gT = (i: number) => (ft && rest[ft] ? toW(i, [0, rest[ft][1]])[1] : gA(i));
         const deepAt = (i: number) => Math.max(ank[i][1] - gA(i), toe[i][1] - gT(i));
+        // seen from the front or the back a drawn foot points to one side and turns over as the body passes that view: its ankle counts there, not its toes
         // a loop is looked at with the pass before and after it, so its last frame hands over to its first one
         const ring = !!clip.loop && loops === 1 && N > 4, E0 = ring ? -N : 0, E1 = ring ? 2 * N : N, T = info[N].w[4] - info[0].w[4], at = (e: number): [number, number] => { if (!ring) return [e, 0]; const q = Math.floor(e / N); return e === E1 ? [N, T] : [e - q * N, q * T]; };
-        const on2 = (e: number) => on[at(e)[0]] === 1, tx = (e: number) => { const [i, q] = at(e); return toe[i][0] + q; }, deep = (e: number) => deepAt(at(e)[0]), len = E1 - E0 + 1, X = (e: number) => e - E0, dxe = new Array<number>(len).fill(0), dye = new Array<number>(len).fill(0), known = new Array<boolean>(len).fill(false);
+        const on2 = (e: number) => on[at(e)[0]] === 1, tx = (e: number) => { const [i, q] = at(e), z = Math.min(1, Math.abs(Math.sin((info[i].r.view * Math.PI) / 180)) / 0.5); return ank[i][0] + (toe[i][0] - ank[i][0]) * z * z * (3 - 2 * z) + q; }, deep = (e: number) => deepAt(at(e)[0]), len = E1 - E0 + 1, X = (e: number) => e - E0, dxe = new Array<number>(len).fill(0), dye = new Array<number>(len).fill(0), known = new Array<boolean>(len).fill(false);
         for (let a = E0; a <= E1; ) { if (!on2(a)) { a++; continue; } let b = a; while (b < E1 && on2(b + 1)) b++;
-          if (o.root) { const xs: number[] = []; for (let i = a; i <= b; i++) xs.push(tx(i)); xs.sort((p, q) => p - q); const X0 = xs[xs.length >> 1]; for (let i = a; i <= b; i++) dxe[X(i)] = X0 - tx(i); }
+          if (o.root) {      // it stands where the recorded foot stood: still when that one is still, turning on the ball when that one turns. A drawn body is not as wide at the hips as a person: while the body turns, that difference goes slowly along with it (held fast it pulled both legs onto one spot)
+            const er: number[] = [], vw: number[] = []; for (let e = a; e <= b; e++) { const [i, q] = at(e), v = sampleT(i / k), pr = (pAt(m0 + i) * Math.PI) / 180, ft2 = v.feet ? (o.flip ? { R: [-v.feet.L[0], v.feet.L[1]], L: [-v.feet.R[0], v.feet.R[1]] } : v.feet)[S] : null; er.push(ft2 ? info[i].w[4] + q + (ft2[0] * Math.cos(pr) + ft2[1] * Math.sin(pr)) * Math.abs(info[i].w[0]) - tx(e) : -tx(e)); vw.push(info[i].r.view); }
+            const n = er.length, range = Math.max(...vw) - Math.min(...vw), w = range < 12 ? n : Math.max(5, Math.round((n * 12) / range)), sorted = [...er].sort((p, q) => p - q), med = sorted[n >> 1]; for (let i = 0; i < n; i++) { let m = med; if (w < n) { let z = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { const h = 1 + Math.cos((Math.PI * (j - i)) / (w + 1)); z += er[j] * h; c += h; } m = z / c; } dxe[X(a + i)] = er[i] - m; } }
           for (let i = a; i <= b; i++) { dye[X(i)] = -deep(i); known[X(i)] = true; } a = b + 1; }
         const soft = Math.max(3, Math.round(5 * k)), ease = (t: number) => t * t * (3 - 2 * t), dx = new Array<number>(N + 1).fill(0), dy = new Array<number>(N + 1).fill(0);
         for (let i = 0; i <= N; i++) { if (known[X(i)]) { dx[i] = dxe[X(i)]; dy[i] = dye[X(i)]; continue; } let a = i, b = i; while (a >= E0 && !known[X(a)]) a--; while (b <= E1 && !known[X(b)]) b++; const g = b - a, wa = a >= E0 ? ease(Math.max(0, 1 - (i - a) / Math.min(soft * 2, g))) : 0, wb = b <= E1 ? ease(Math.max(0, 1 - (b - i) / Math.min(soft * 2, g))) : 0;
           dx[i] = (a >= E0 ? dxe[X(a)] * wa : 0) + (b <= E1 ? dxe[X(b)] * wb : 0); dy[i] = (a >= E0 ? dye[X(a)] * wa : 0) + (b <= E1 ? dye[X(b)] * wb : 0); if (deep(i) + dy[i] > 0) dy[i] = -deep(i); }
-        for (let i = 0; i <= N; i++) { if (Math.hypot(dx[i], dy[i]) < 0.15) continue; if (aims[i]) { const A = toL(i, ank[i]), B = toL(i, [ank[i][0] + dx[i], ank[i][1] + dy[i]]); moveFoot(i, up, lo, B[0] - A[0], B[1] - A[1]); continue; }
+        for (const q of [dx, dy]) for (let pass = 0; pass < 2; pass++) { const o0 = [...q], g = (i: number) => (i >= 0 && i <= N ? o0[i] : ring ? o0[(i + N * 2) % N] : o0[i < 0 ? 0 : N]); for (let i = 0; i <= N; i++) q[i] = 0.12 * g(i - 2) + 0.23 * g(i - 1) + 0.3 * g(i) + 0.23 * g(i + 1) + 0.12 * g(i + 2); }      // (a step comes down softly: a corner here is a knee that twitches)
+        legs.push({ up, lo, ft, on, ank, dx, dy });
+      }
+      // drawn legs are thicker than a person's: feet that stand as close as recorded lie on one another, and seen from the front or the back the two legs
+      // look like one. Standing, they keep most of the drawn body's own stance; a foot put across on purpose stays across
+      if (o.root && legs.length === 2) { const [R, L] = legs, z = ends({ ...R0, view: 0 } as unknown as Rig, [R.lo, L.lo]).view, st0 = z[R.lo][0] - z[L.lo][0], need = new Array<number>(N + 1).fill(0), both = need.map((_, i) => { let q = 0, c = 0; for (let j = Math.max(0, i - 8); j <= Math.min(N, i + 8); j++) { const h = 1 + Math.cos((Math.PI * (j - i)) / 9); q += R.on[j] && L.on[j] ? h : 0; c += h; } return Math.max(0.7, q / c); });
+        for (let i = 0; i <= N; i++) { const own = st0 * Math.cos((info[i].r.view * Math.PI) / 180) * Math.abs(info[i].w[0]), sg = Math.sign(own) || 1, sep = (R.ank[i][0] + R.dx[i] - L.ank[i][0] - L.dx[i]) * sg, t = Math.max(0, Math.min(1, sep / Math.max(1e-6, Math.abs(st0 * info[i].w[0])) / 0.5 + 1)); need[i] = sg * Math.max(0, 0.95 * Math.abs(own) - sep) * t * t * (3 - 2 * t) * both[i]; }
+        for (let i = 0; i <= N; i++) { let q = 0, c = 0; for (let j = Math.max(0, i - 4); j <= Math.min(N, i + 4); j++) { const h = 1 + Math.cos((Math.PI * (j - i)) / 5); q += need[j] * h; c += h; } R.dx[i] += q / c / 2; L.dx[i] -= q / c / 2; } }
+      for (const { up, lo, ft, ank, dx, dy } of legs) {
+        for (let i = 0; i <= N; i++) { if (Math.hypot(dx[i], dy[i]) < 0.15 && !aims[i]) continue; if (aims[i]) { const A = toL(i, ank[i]), B = toL(i, [ank[i][0] + dx[i], ank[i][1] + dy[i]]); moveFoot(i, up, lo, B[0] - A[0], B[1] - A[1]); continue; }
           const keep = ft ? angOf(out[i], ft) : null, L = toL(i, [ank[i][0] + dx[i], ank[i][1] + dy[i]]); let nr = reach(out[i], up, lo, L[0], L[1]); if (ft && keep !== null) nr = turnTo(nr, ft, keep); out[i] = nr; }
       }
     }

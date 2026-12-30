@@ -26,7 +26,8 @@ export function meltPass(get: Get, put: Put, char: Id, groups: Blend[] | undefin
   const ch = get(char); if (!ch || ch.kind !== "group") return; const want = new Set<Id>(), lines = new Map<Id, { id: Id; w: number }>();
   /** where a shape's group is in the character, and its place in the drawing order; null = hidden */
   const up = (id: Id): { M: Aff; at: number[] } | null => { let M: Aff = [1, 0, 0, 1, 0, 0], c = id; const at: number[] = []; for (let k = 0; k < 12; k++) { const p = get(get(c)?.parent ?? ""); if (!p || p.kind !== "group") return null; at.unshift(p.children.indexOf(c)); if (p.id === char) return { M, at }; if (!p.visible) return null; M = affMul(affOf(p.t), M); c = p.id; } return null; };
-  const drop = (gid: Id) => { const g = get(gid); if (g?.kind === "group") { const k = g.children.filter((c) => !isMelt(get(c)) || want.has(c)); if (k.length !== g.children.length) put({ ...g, children: k }); } };
+  const drop = (gid: Id) => { const g = get(gid); if (g?.kind === "group") { const k = g.children.filter((c) => !isMelt(get(c)) || (want.has(c) && get(c)!.parent === gid));      // (in one part only: with the arm in front / behind, the lowest shape of the group is in another part)
+    if (k.length !== g.children.length) put({ ...g, children: k }); } };
   for (const g0 of groups ?? []) { if (!g0.on) continue; const g = side > 0 ? { ...g0, r: Math.round(g0.r * (1 - 0.65 * side) * 4) / 4, keep: Math.round((g0.keep + (1 - g0.keep) * side) * 100) / 100 } : g0; const on = new Set(g.parts), J: { n: ShapeNode; part: Id; M: Aff; at: number[] }[] = [];
     for (const c of on) { const n = get(c); if (n?.kind !== "shape" || !n.visible || !n.fill) continue; const u = up(c); if (u) J.push({ n, part: n.parent!, M: affMul(u.M, affOf(n.t)), at: u.at }); }
     J.sort((a, b) => { for (let i = 0; i < Math.min(a.at.length, b.at.length); i++) if (a.at[i] !== b.at[i]) return a.at[i] - b.at[i]; return a.at.length - b.at.length; });
