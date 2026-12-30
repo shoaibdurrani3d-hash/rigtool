@@ -44,7 +44,7 @@ export function alignClips(s: Scene, charId: Id): Scene {
     if (c.pin) continue;      // MP-1: a pilot take stays where it was piloted
     if (!prev || !c.align || c.align === "off") { if (c.ax || c.av || c.ay) out = putMClips(out, mclipsOf(out).map((q) => (q.id === c.id ? { ...q, ax: undefined, ay: undefined, av: undefined } : q))); continue; }
     const sp = solo(out, prev, first), pe = mend(prev) - 1, vEnd = Number(getProp(poseNode(sp, sp.nodes[charId], pe), "rig.view") ?? 0), vSt = Number(getProp(poseNode(sp, sp.nodes[charId], prev.at), "rig.view") ?? 0);
-    const av = (prev.av ?? 0) + (Number.isFinite(vEnd - vSt) ? vEnd - vSt : 0);
+    const turned = (prev.av ?? 0) + (Number.isFinite(vEnd - vSt) ? vEnd - vSt : 0), av = prev.src.kind === "bvh" && prev.src.id.startsWith("rec_") ? 360 * Math.round(turned / 360) : turned;      // (a dancer or a boxer never stops exactly as he began: after a recorded motion the next one is seen from the angle you gave it)
     const c0 = { ...c, ax: 0, ay: 0, av }, sc = solo(out, c0, first);
     const xEnd = poseNode(sp, sp.nodes[charId], pe).t.x, xSt = poseNode(sc, sc.nodes[charId], c.at).t.x;
     let ax = xEnd - xSt;

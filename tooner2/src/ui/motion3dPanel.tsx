@@ -38,19 +38,20 @@ import { applyMyMotion } from "./motionClipUI";
 import { openFb3d } from "./fbHumanUI";
 import { motionInfo, type MyMotion } from "../core/myMotions";
 import { USER_CAT, type Preset } from "../core/presets";
+import { loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
 
 const S = () => useApp.getState();
 type Tab = "proj" | "body" | "hand" | "bones";
-type Src = "lib" | "mine" | "file" | "my";
+type Src = "rec" | "lib" | "mine" | "file" | "my";
 type Sess = { band: string; isNew: boolean; before: Scene; prev: Scene; fresh?: boolean };      // before = the scene without this clip, prev = the scene before the change being made (one undo step each), fresh = added in this window: another motion takes its place
 export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o: M3Opts; tab: Tab; srcTab: Src; sess: Sess | null; range: [number, number]; turns: boolean; note: string;
   wid: { x: number; y: number; fold: boolean; psi: number; ik: boolean }; rec: { rate: number; countIn: boolean; loop: boolean; reduce: number; state: "" | "count" | "run" };
   v3: { zoom: number; px: number; py: number; tool: "rotate" | "pan" | "zoom" | "pose" }; play: { on: boolean; rate: number; loop: boolean }; auto: boolean; info: boolean; cur: string | null; fresh: { before: Scene; start: number } | null }>(() => ({
-  open: false, ids: [], src: null, o: { ...M3_DEFAULT }, tab: "proj", srcTab: "lib", sess: null, range: [0, 0], turns: false, note: "",
+  open: false, ids: [], src: null, o: { ...M3_DEFAULT }, tab: "proj", srcTab: "rec", sess: null, range: [0, 0], turns: false, note: "",
   wid: { x: 14, y: -14, fold: false, psi: -35, ik: true }, rec: { rate: 0.5, countIn: true, loop: true, reduce: 60, state: "" },
   v3: { zoom: 1, px: 0, py: 0, tool: "rotate" }, play: { on: false, rate: 1, loop: true }, auto: false, info: false, cur: null, fresh: null }));
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
-export const loadLib = async () => { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json")]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; };
+export const loadLib = async () => { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json"), loadRecorded()]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; };
 const MINE = "t2.m3mine";
 export const loadMine = (): BvhClip[] => { try { return JSON.parse(localStorage.getItem(MINE) || "[]") as BvhClip[]; } catch { return []; } };
 const saveMine = (l: BvhClip[]) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch { S().say("Your motions are too big to keep on this computer (the newest one stays until you close)"); } };
@@ -65,7 +66,7 @@ async function readMotionFile(f: File): Promise<{ clip: BvhClip; missing: string
 }
 const bandsOf = (s: Scene, id: Id): M3Band[] => rigOf(s.nodes[id])?.m3?.bands ?? [];
 const camKeys = (s: Scene, id: Id) => (s.anim?.tracks[id]?.[CAM3] ?? []) as Key[];
-const resolve = (b: { src: M3Band["src"] }): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
+const resolve = (b: { src: M3Band["src"] }): M3Source | null => b.src.kind === "lib" ? (() => { const a = (libCache ? (b.src.d3 ? toLib3D(libCache.lib) : libCache.lib).anims.find((q) => q.id === b.src.id) : undefined) ?? myAnimsNow().find((q) => q.id === b.src.id); return a ? { kind: "lib", anim: a } : null; })() : (() => { const c = recordedOf(b.src.id) ?? loadMine().find((q) => q.id === b.src.id); return c ? { kind: "bvh", clip: c } : null; })();
 // K5: your own animations (presets "anim": saved from a character's keys) - in the Library under "User Created"
 const myAnim = (p: Preset<LibAnim>): LibAnim => ({ ...p.data, id: p.id, n: p.name, cat: USER_CAT });
 const myAnimsNow = (): LibAnim[] => presetsOf<LibAnim>("anim").map(myAnim);
@@ -96,9 +97,9 @@ function startSession(band: string | null) {
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
   const id = st.ids[0], sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
   const made = !band && st.src?.kind === "lib" ? st.src.anim : null;      // 3D-L: a motion made for one camera (walk toward the camera) brings it; one that does not loop plays once
-  const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 20 ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
+  const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 30 ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
   const old = st.fresh, start = old ? old.start : S().frame;      // another motion clicked: it takes the place of the one just added
-  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}) }, auto: auto && made?.cam === undefined });
+  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}), ...(!band && st.src?.kind === "bvh" ? { loops: st.src.clip.loop ? 3 : 1 } : {}) }, auto: auto && made?.cam === undefined });
 }
 /** the window lets go of the clip: it stays on the timeline as it is */
 export function endSession() { if (raf) { cancelAnimationFrame(raf); recompute(); } stopPlay(); useM3.setState({ sess: null, fresh: null, cur: null }); }
@@ -258,7 +259,7 @@ function m3CharAt(wx: number, wy: number, zoom: number): Id | null {
   return null;
 }
 function srcById(ref: string): M3Source | null {
-  if (ref.startsWith("bvh:")) { const c = loadMine().find((q) => q.id === ref.slice(4)); return c ? { kind: "bvh", clip: c } : null; }
+  if (ref.startsWith("bvh:")) { const c = recordedOf(ref.slice(4)) ?? loadMine().find((q) => q.id === ref.slice(4)); return c ? { kind: "bvh", clip: c } : null; }
   const a = libCache ? [...toLib3D(libCache.lib).anims, ...myAnimsNow()].find((q) => q.id === ref) : undefined; return a ? { kind: "lib", anim: a } : null;
 }
 
@@ -379,7 +380,7 @@ export function Import3DPanel() {
       <button className={"mini" + (info ? " on" : "")} data-m3b="info" title="About this motion" onClick={() => useM3.setState({ info: !info })}>ⓘ</button>
       <button className="mini" data-m3b="more" title="More motions: step 4 · 3D Motion" onClick={() => { try { localStorage.setItem("t2.poseTab", "3d"); localStorage.setItem("t2.charStep", "motion"); } catch { /* */ } window.dispatchEvent(new Event("t2-posetab")); }}>＋</button>
       <input ref={file} type="file" accept=".bvh,.fbx" className="m3-file" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></div>
-    {info && src ? <p className="m3-info dim">{sourceName(src)} · {src.kind === "lib" ? src.anim.cat : "BVH file"} · {len} frames (24 fps){o.mIn || o.mOut ? ` · used ${o.mIn ?? 0} - ${o.mOut ?? len}` : ""}{sess ? ` · on the timeline ${range[0]} - ${range[1]}` : ""}</p> : null}
+    {info && src ? <p className="m3-info dim">{sourceName(src)} · {src.kind === "lib" ? src.anim.cat : recordedOf(src.clip.id)?.cat ?? "BVH file"} · {len} frames (24 fps){o.mIn || o.mOut ? ` · used ${o.mIn ?? 0} - ${o.mOut ?? len}` : ""}{sess ? ` · on the timeline ${range[0]} - ${range[1]}` : ""}</p> : null}
     {note ? <p className="m3-msg">{note}</p> : null}
     <View3D />
     <div className="row m3-playbar">
@@ -518,7 +519,7 @@ function Bands({ id }: { id: Id }) {
 }
 let poseClip: ReturnType<typeof capturePose> | null = null;
 export function Anim3DCards({ id }: { id: Id }) {
-  const [data, setData] = useState(libCache), [q, setQ] = useState(""), [cat, setCat] = useState(""), [mine, setMine] = useState(loadMine), srcTab = useM3((x) => x.srcTab), src = useM3((x) => x.src), file = useRef<HTMLInputElement>(null);
+  const [data, setData] = useState(libCache), [q, setQ] = useState(""), [cat, setCat] = useState(""), [rcat, setRcat] = useState(""), [mine, setMine] = useState(loadMine), srcTab = useM3((x) => x.srcTab), src = useM3((x) => x.src), file = useRef<HTMLInputElement>(null);
   const my3 = usePresetList<MyMotion>("m3"), wid = useM3((x) => x.wid), rec = useM3((x) => x.rec), setRec = (p: Partial<typeof rec>) => useM3.setState((s) => ({ rec: { ...s.rec, ...p } })), mine3 = usePresetList<LibAnim>("anim");
   useEffect(() => { if (!data) void loadLib().then(setData); }, [data]);
   const importFile = async (f: File) => {
@@ -534,8 +535,13 @@ export function Anim3DCards({ id }: { id: Id }) {
     onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; dragStart(e, { kind: "m3", ref }, name, "🎥"); }}>{thumb ? <img src={thumb.startsWith("data:") ? thumb : "data:image/png;base64," + thumb} alt="" draggable={false} /> : <i className="m3-bvh">{badge}</i>}<span className="m3-3dbadge">3D</span><b>{name}</b><em>{sub}</em>{extra}</div>;
   return <>
     <div className="ced-card m3-libcard"><h4><GuideButton id="m3-lib" />3D Motions <span className="ced-h-note">click or drag onto the character</span></h4>
-      <div className="ced-seg m3-srctab">{([["lib", "Library"], ["mine", "Imported (BVH / FBX)"], ["my", `★ My 3D motions${my3.length ? " " + my3.length : ""}`]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
-      {srcTab === "lib" ? <>
+      <div className="ced-seg m3-srctab">{([["rec", "● Recorded"], ["lib", "Simple"], ["mine", "Imported"], ["my", `★ Mine${my3.length ? " " + my3.length : ""}`]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
+      {srcTab === "rec" ? <>
+        <input className="m3-search" placeholder="Search: walk, dance, kick…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        <div className="m3-chips"><button className={!rcat ? "on" : ""} onClick={() => setRcat("")}>All {recordedNow().length}</button>{[...new Set(recordedNow().map((c) => c.cat))].map((c) => <button key={c} data-rcat={c} className={rcat === c ? "on" : ""} onClick={() => setRcat(c)}>{c}</button>)}</div>
+        <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : recordedNow().filter((c) => (!rcat || c.cat === rcat) && (!ql || (c.name + " " + c.cat).toLowerCase().includes(ql))).map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.cat} · ${(c.n / 24).toFixed(1)} s${c.loop ? " · loops" : ""}`, recordedThumb(c), () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id))}</div>
+        <p className="dim m3-credit">Real people, recorded: CMU Graphics Lab Motion Capture Database (NSF EIA-0196217) · 100STYLE, Ian Mason (CC BY 4.0)</p>
+      </> : srcTab === "lib" ? <>
         <input className="m3-search" placeholder="Search: walk, turn, sit…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button><button data-cat="__own" className={cat === "__own" ? "on" : ""} title="Our own true 3D motions (3D-L): turns, walks made for a camera, kneel / sit, dance, gestures" onClick={() => setCat("__own")}>★ Ours {all.filter((a) => a.own).length}</button>{CH.filter((c) => cats.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}
           <select className="m3-catmore" value={CH.includes(cat) || cat === "__own" ? "" : cat} onChange={(e) => setCat(e.target.value)}><option value="">More…</option>{cats.filter((c) => !CH.includes(c)).map((c) => <option key={c} value={c}>{c}</option>)}</select></div>

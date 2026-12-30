@@ -30,7 +30,7 @@ export interface M3Band { id: string; name: string; src: { kind: "lib"; id: stri
 export const CAM3 = "rig.m3cam";      // V5.1: the keyable 3D camera (the projection angle) - a track on the character
 export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
 // a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)
-export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]>; fc?: Record<string, number[]>; from?: string }      // 3D-9 fc: finger joint bends per frame ("L.index" -> [b1, b2, b3] x frames, 0..1 = 0..90 deg from rest); from = "fbx"
+export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]>; fc?: Record<string, number[]>; from?: string; post?: { neck: number; head: number }; loop?: 1; hands?: string }      // post = how far this recording's neck and head lean forward in a person who just stands (its markers, not its acting); loop = first and last frame meet; hands = the hand shapes of this motion (a library motion's name) · 3D-9 fc: finger joint bends per frame ("L.index" -> [b1, b2, b3] x frames, 0..1 = 0..90 deg from rest); from = "fbx"
 export type M3Source = { kind: "lib"; anim: LibAnim } | { kind: "bvh"; clip: BvhClip };
 export const sourceName = (s: M3Source) => (s.kind === "lib" ? s.anim.n : s.clip.name);
 
@@ -141,6 +141,30 @@ function bvhFrames(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; len:
   const m = boneMap(r); if (isIdentity(r, m)) return bvhFramesStd(r, c, o);
   const R = bvhFramesStd(aliasRig(r, m), c, o); return { ...R, at: (t) => { const f = R.at(t); return { ...f, pose: toReal(r, m, f.pose), fw: toReal(r, m, f.fw) }; } };
 }
+/** when each foot of a recording stands on the ground: low and (nearly) still (1 / 0 per frame) */
+export function contactsOf(c: BvhClip): { R: number[]; L: number[] } {
+  const hit = CONTACT.get(c); if (hit) return hit; const leg = (() => { const g = (k: string) => c.j[k]?.slice(0, 3); const h = g("hR"), k = g("kR"), a = g("aR"), d = (p?: number[], q?: number[]) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) : 0); return d(h, k) + d(k, a) || 80; })();
+  const one = (S: "R" | "L"): number[] => { const A = c.j["a" + S], T = c.j["t" + S] ?? A; if (!A || !T) return new Array(c.n).fill(0); const y = (P: number[], f: number) => P[f * 3 + 1], v = (P: number[], f: number) => { const a = Math.max(0, f - 1), b = Math.min(c.n - 1, f + 1); return Math.hypot(P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]) / Math.max(1, b - a); };
+    const low = (P: number[]) => { const q = Array.from({ length: c.n }, (_, f) => y(P, f)).sort((a, b) => a - b); return q[Math.floor(q.length * 0.06)]; }, lA = low(A), lT = low(T);
+    const o = Array.from({ length: c.n }, (_, f) => ((y(T, f) < lT + 0.045 * leg && v(T, f) < 0.022 * leg) || (y(A, f) < lA + 0.045 * leg && v(A, f) < 0.022 * leg) ? 1 : 0));
+    for (let f = 1; f < c.n - 1; f++) if (!o[f] && o[f - 1] && o[f + 1]) o[f] = 1; for (let f = 0; f < c.n; ) { let e = f; while (e < c.n && o[e] === o[f]) e++; if (o[f] && e - f < 3 && f > 0 && e < c.n) for (let k = f; k < e; k++) o[k] = 0; f = e; } return o; };
+  const out = { R: one("R"), L: one("L") }; CONTACT.set(c, out); return out;
+}
+const CONTACT = new WeakMap<BvhClip, { R: number[]; L: number[] }>();
+/** a recording whose head hangs forward all the time (head markers sit on the forehead): most of that is taken off; a real nod stays */
+export function postureOf(c: BvhClip): { neck: number; head: number } {
+  const lean = (a: string, b: string): number => { const A = c.j[a], B = c.j[b], R = c.j.hR, L = c.j.hL, H = c.j.hips, C = c.j.neck; if (!A || !B || !R || !L || !H || !C) return 0; const q: number[] = [];
+    for (let f = 0; f < c.n; f++) { const i = f * 3; let rx = R[i] - L[i], rz = R[i + 2] - L[i + 2]; const l = Math.hypot(rx, rz) || 1; rx /= l; rz /= l; const ux = C[i] - H[i], uy = C[i + 1] - H[i + 1], uz = C[i + 2] - H[i + 2]; if (uy < 0.8 * Math.hypot(ux, uy, uz)) continue;      // (only while the body is upright)
+      q.push((Math.atan2((B[i] - A[i]) * rz - (B[i + 2] - A[i + 2]) * rx, B[i + 1] - A[i + 1]) * 180) / Math.PI); }
+    if (q.length < 6) return 0; q.sort((x, y) => x - y); const m = q[q.length >> 1]; return m > 10 ? (m - 8) * 0.8 : m < -8 ? (m + 6) * 0.8 : 0; };
+  return { neck: lean("neck", "head"), head: lean("head", "top") };
+}
+function flatFeet(c: BvhClip): { R: number; L: number } {
+  const C = contactsOf(c), one = (S: "R" | "L"): number | null => { const A = c.j["a" + S], T = c.j["t" + S + "2"] ?? c.j["t" + S]; if (!A || !T) return null;
+    const q: number[] = []; for (let f = 0; f < c.n; f++) { if (!C[S][f]) continue; const dx = T[f * 3] - A[f * 3], dy = T[f * 3 + 1] - A[f * 3 + 1], dz = T[f * 3 + 2] - A[f * 3 + 2]; q.push((Math.atan2(-dy, Math.hypot(dx, dz)) * 180) / Math.PI); }
+    if (q.length < 3) return null; q.sort((a, b) => a - b); return q[Math.floor(q.length * 0.35)]; };      // (a heel that lifts makes the slope steeper: take a flat one)
+  const R = one("R"), L = one("L"); return { R: Math.max(-10, Math.min(65, R ?? L ?? 25)), L: Math.max(-10, Math.min(65, L ?? R ?? 25)) };
+}
 function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; len: number; keys: number[] } {
   const J = (k: string, f: number) => { const a = c.j[k]; return a ? [a[f * 3], a[f * 3 + 1], a[f * 3 + 2]] : null; };
   const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len3 = (a: number[]) => Math.hypot(a[0], a[1], a[2]);
@@ -153,6 +177,7 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
   const yaw = o.lockHip ? yawRaw : yawRaw.map((_, f) => { const w = Math.min(6, f, c.n - 1 - f); let s = 0, n = 0; for (let k = f - w; k <= f + w; k++) { s += yawRaw[k]; n++; } return s / n; });      // the window shrinks evenly at the ends: the first / last frame keep their own turn      // not locked: the hips' sway smoothed away
   const byId = new Map(r.bones.map((b) => [b.id, b])), fs = (b: Bone) => (Math.sin((restAt(b, 90).ang * Math.PI) / 180) < -0.3 ? 1 : -1);
   const PAIR: Record<string, [string, string]> = { hips: ["hips", "chest"], chest: ["chest", "neck"], neck: ["neck", "head"], head: ["head", "top"], uaR: ["sR", "eR"], faR: ["eR", "wR"], haR: ["wR", "fR"], uaL: ["sL", "eL"], faL: ["eL", "wL"], haL: ["wL", "fL"], thR: ["hR", "kR"], shR: ["kR", "aR"], ftR: ["aR", "tR2"], thL: ["hL", "kL"], shL: ["kL", "aL"], ftL: ["aL", "tL2"] };
+  const flat = flatFeet(c), post = c.post ?? postureOf(c);      // the recorded foot's slope when it stands flat (its toe joint lies lower than its ankle): that is the drawn foot's rest
   const prevF: Record<string, number> = {}, prevS: Record<string, number> = {}, frames: Fr[] = [];
   const y0 = J("hips", 0)![1], h0 = hipsC(0), r0 = rightDir(0), fw0 = [r0[2], 0, -r0[0]];      // forward = up x right
   for (let f = 0; f < c.n; f++) {
@@ -170,6 +195,8 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
       S[bid] = sd > 0.3 * L ? (Math.atan2(d[1], d[2]) * 180) / Math.PI : prevS[bid] ?? restAt(bn, 90).ang;
       if (prevF[bid] !== undefined) F[bid] = prevF[bid] + wrapD(F[bid] - prevF[bid]); if (prevS[bid] !== undefined) S[bid] = prevS[bid] + wrapD(S[bid] - prevS[bid]);
       prevF[bid] = F[bid]; prevS[bid] = S[bid];
+      if (bid === "neck" || bid === "head") S[bid] -= post[bid];
+      if (bid === "ftR" || bid === "ftL") { F[bid] = restAt(bn, 0).ang; S[bid] -= flat[bid === "ftR" ? "R" : "L"]; }      // (prevS keeps the recorded angle, so it stays continuous)
     }
     const pose: Record<string, number> = {}, fwv: Record<string, number> = {};
     for (const b of r.bones) {
@@ -247,9 +274,11 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   if (src.kind === "bvh" && src.clip.fc) s = fingerKeys(s, charId, r0, bm, src.clip, o, (f) => { const t = (f - m0) / k, L = Math.max(1e-6, M.len), u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / L) * L; return Math.round((o.mIn ?? 0) + u); }, m0, end);
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
-    const gy = groundY(r0); let lowMax = -Infinity;
-    for (let t = 0; t <= total; t += Math.max(1, total / 60)) { const v = sampleT(t), rr: Rig = { ...r0, pose: v.pose, fw: v.fw, root: { x: 0, y: v.ry } }, e = ends(rr, [bm.ftR, bm.ftL, legEnd.R, legEnd.L].filter((q): q is string => !!q)).side; lowMax = Math.max(lowMax, ...Object.values(e).map((q) => q[1])); }
-    const dy = gy - lowMax; if (Number.isFinite(dy) && Math.abs(dy) > 1e-6) { const T = s.anim!.tracks[charId]["rig.root.y"]; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [charId]: { ...s.anim!.tracks[charId], "rig.root.y": T.map((q) => (q.f >= m0 ? { ...q, v: (q.v as number) + dy } : q)) } } } }; }
+    const gy = groundY(r0), idsF = [bm.ftR, bm.ftL, legEnd.R, legEnd.L].filter((q): q is string => !!q); let lowMax = -Infinity; const C = contactsOf(src.clip), restS = ends({ ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, idsF).side, deepS: number[] = [];
+    for (let t = 0; t <= total; t += Math.max(1, total / 90)) { const v = sampleT(t), rr: Rig = { ...r0, pose: v.pose, fw: v.fw, root: { x: 0, y: v.ry } }, e = ends(rr, idsF).side; lowMax = Math.max(lowMax, ...Object.values(e).map((q) => q[1]));
+      const fi = Math.min(src.clip.n - 1, Math.round((o.mIn ?? 0) + (t % Math.max(1e-6, M.len || 1)))); if (C.R[fi] || C.L[fi]) deepS.push(Math.max(...idsF.map((q) => (e[q] && restS[q] ? e[q][1] - restS[q][1] : -Infinity)))); }
+    deepS.sort((x, y) => x - y);      // the standing foot (of most of its stands) is what the ground is: one pointed toe does not lift or sink the whole body
+    const dy = deepS.length > 2 ? -deepS[Math.floor(deepS.length * 0.6)] : gy - lowMax; if (Number.isFinite(dy) && Math.abs(dy) > 1e-6) { const T = s.anim!.tracks[charId]["rig.root.y"]; s = { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [charId]: { ...s.anim!.tracks[charId], "rig.root.y": T.map((q) => (q.f >= m0 ? { ...q, v: (q.v as number) + dy } : q)) } } } }; }
   }
   // root motion: where the body goes (forward / sideways in its own frame) seen from the camera, and its depth (Z)
   const legL = legOf(r0), nodeAt = (f: number) => poseNode(s, s.nodes[charId], f), N = end - m0;
@@ -286,7 +315,9 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     for (let i = 0; i <= N; i++) { const r = rigOf(nodeAt(m0 + i))!, e = ends(r, limbs.map((q) => q[1])); info.push({ r, w: W(m0 + i), e: e.view, side: e.side }); }
     const toW = (i: number, p: [number, number]) => affApply(info[i].w, p[0], p[1]) as [number, number], toL = (i: number, p: [number, number]) => affApply(affInv(info[i].w), p[0], p[1]) as [number, number];
     const out: Rig[] = info.map((q) => q.r);
+    if (src.kind === "bvh" && o.footContact) plantFeet(src.clip);
     for (const [up, lo, kind] of limbs) {
+      if (src.kind === "bvh" && kind === "foot" && o.footContact) continue;
       const foot = kind === "foot", lowS = Math.max(...info.map((q) => q.side[lo]?.[1] ?? -Infinity));
       let anchor: [number, number] | null = null, still = 0;
       for (let i = 0; i <= N; i++) {
@@ -307,6 +338,30 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
         out[i] = nr;
       }
     }
+    // a recording says itself when a foot stands: over each stand the toes (or the heel) keep one place on the ground, and the small correction
+    // this takes comes and goes softly before and after it, so no knee jumps
+    function plantFeet(clip: BvhClip) {
+      const C = contactsOf(clip), Lp = Math.max(1e-6, M.len), srcF = (i: number) => { const t = i / k, u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / Lp) * Lp; return Math.max(0, Math.min(clip.n - 1, Math.round((o.mIn ?? 0) + u))); };
+      const all = Array.from({ length: N + 1 }, (_, i) => ends(info[i].r, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).view), R0 = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, rest = ends(R0, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).side;
+      for (const S of ["R", "L"] as const) {
+        const up = bm["th" + S], lo = bm["sh" + S], ft = bm["ft" + S]; if (!up || !lo) continue; const on = Array.from({ length: N + 1 }, (_, i) => C[o.flip ? (S === "R" ? "L" : "R") : S][srcF(i)]);
+        const ank = Array.from({ length: N + 1 }, (_, i) => toW(i, all[i][lo])), toe = Array.from({ length: N + 1 }, (_, i) => (ft && all[i][ft] ? toW(i, all[i][ft]) : ank[i])), gA = (i: number) => toW(i, [0, rest[lo][1]])[1], gT = (i: number) => (ft && rest[ft] ? toW(i, [0, rest[ft][1]])[1] : gA(i));
+        const deepAt = (i: number) => Math.max(ank[i][1] - gA(i), toe[i][1] - gT(i));
+        // a loop is looked at with the pass before and after it, so its last frame hands over to its first one
+        const ring = !!clip.loop && loops === 1 && N > 4, E0 = ring ? -N : 0, E1 = ring ? 2 * N : N, T = info[N].w[4] - info[0].w[4], at = (e: number): [number, number] => { if (!ring) return [e, 0]; const q = Math.floor(e / N); return e === E1 ? [N, T] : [e - q * N, q * T]; };
+        const on2 = (e: number) => on[at(e)[0]] === 1, tx = (e: number) => { const [i, q] = at(e); return toe[i][0] + q; }, deep = (e: number) => deepAt(at(e)[0]), len = E1 - E0 + 1, X = (e: number) => e - E0, dxe = new Array<number>(len).fill(0), dye = new Array<number>(len).fill(0), known = new Array<boolean>(len).fill(false);
+        for (let a = E0; a <= E1; ) { if (!on2(a)) { a++; continue; } let b = a; while (b < E1 && on2(b + 1)) b++;
+          if (o.root) { const xs: number[] = []; for (let i = a; i <= b; i++) xs.push(tx(i)); xs.sort((p, q) => p - q); const X0 = xs[xs.length >> 1]; for (let i = a; i <= b; i++) dxe[X(i)] = X0 - tx(i); }
+          for (let i = a; i <= b; i++) { dye[X(i)] = -deep(i); known[X(i)] = true; } a = b + 1; }
+        const soft = Math.max(3, Math.round(5 * k)), ease = (t: number) => t * t * (3 - 2 * t), dx = new Array<number>(N + 1).fill(0), dy = new Array<number>(N + 1).fill(0);
+        for (let i = 0; i <= N; i++) { if (known[X(i)]) { dx[i] = dxe[X(i)]; dy[i] = dye[X(i)]; continue; } let a = i, b = i; while (a >= E0 && !known[X(a)]) a--; while (b <= E1 && !known[X(b)]) b++; const g = b - a, wa = a >= E0 ? ease(Math.max(0, 1 - (i - a) / Math.min(soft * 2, g))) : 0, wb = b <= E1 ? ease(Math.max(0, 1 - (b - i) / Math.min(soft * 2, g))) : 0;
+          dx[i] = (a >= E0 ? dxe[X(a)] * wa : 0) + (b <= E1 ? dxe[X(b)] * wb : 0); dy[i] = (a >= E0 ? dye[X(a)] * wa : 0) + (b <= E1 ? dye[X(b)] * wb : 0); if (deep(i) + dy[i] > 0) dy[i] = -deep(i); }
+        for (let i = 0; i <= N; i++) { if (Math.hypot(dx[i], dy[i]) < 0.15) continue;
+          const keep = ft ? angOf(out[i], ft) : null, L = toL(i, [ank[i][0] + dx[i], ank[i][1] + dy[i]]); let nr = reach(out[i], up, lo, L[0], L[1]); if (ft && keep !== null) nr = turnTo(nr, ft, keep); out[i] = nr; }
+      }
+    }
+    function angOf(q: Rig, id0: string): number | null { const { a, mirror } = viewSide(q.view), id = mirror ? counterparts(q).get(id0) ?? id0 : id0, m = poseBones(withPins(viewRig(q), a), a).get(id); return m ? boneAngle(m) : null; }
+    function turnTo(q: Rig, id0: string, ang: number): Rig { const { a, mirror } = viewSide(q.view), id = mirror ? counterparts(q).get(id0) ?? id0 : id0, now = angOf(q, id0); if (now === null) return q; const d = wrapD(ang - now); return mirror ? twinRig(turnBone(viewRig(q), id, d, a)) : turnBone(q, id, d, a); }
     const bonesTouched = limbs.flatMap(([u, l, kd]) => (kd === "foot" && footOf(l) ? [u, l, footOf(l)!] : [u, l]));
     for (const b of bonesTouched) for (let i = 0; i <= N; i++) { s = setKey(s, charId, "rig.r." + b, m0 + i, out[i].pose[b] ?? 0); s = setKey(s, charId, "rig.f." + b, m0 + i, out[i].fw?.[b] ?? 0); }
   }
@@ -326,7 +381,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     let cx = cam0.x, cy = cam0.y; s = setKey(s, CAMK, "x", st, cx); if (o.follow === "xy") s = setKey(s, CAMK, "y", st, cy);
     for (let f = st + 1; f <= end; f++) { const p = X(f), q = X(f - 1), lead = (o.lead / 100) * H * Math.sign(p[0] - q[0]); cx += (cam0.x + p[0] - a0[0] + lead - cx) * al; s = setKey(s, CAMK, "x", f, cx); if (o.follow === "xy") { cy += (cam0.y + p[1] - a0[1] - cy) * al; s = setKey(s, CAMK, "y", f, cy); } }
   }
-  if (src.kind === "lib") s = motionHands(s, charId, src.anim.id, st, end, loops, o.flip);
+  if (src.kind === "lib") s = motionHands(s, charId, src.anim.id, st, end, loops, o.flip); else if (src.clip.hands) s = motionHands(s, charId, src.clip.hands, st, end, loops, o.flip);
   if (s.anim && s.anim.frames < end) s = { ...s, anim: { ...s.anim, frames: end } };
   return { scene: setRig(s, charId, (q) => q), start: st, end, turns };
 }
