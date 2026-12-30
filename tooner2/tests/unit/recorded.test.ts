@@ -61,5 +61,11 @@ describe("recorded motions", () => {
       for (let f = 0; f <= n; f++) expect((R[f] - L[f]) * sg, `${view} at ${f}`).toBeGreaterThan(8); for (const P of [R, L]) { for (let f = 1; f <= n; f++) expect(Math.abs(P[f] - P[f - 1])).toBeLessThan(3); expect(Math.abs(P[n] - P[0])).toBeLessThan(2); }
       const side = new Set(Array.from({ length: n + 1 }, (_, f) => viewSide(rigOf(applyPose(q.s, f).nodes[q.id])!.view).mirror)); expect(side.size).toBe(1); }
   });
+  it("Cartoon motions (KayKit): enough of them, a walk goes forward on feet that do not slide, a jump stays in reach, standing arms hang down", () => {
+    const K = R.filter((c) => c.id.startsWith("rec_k_")), k = (id: string) => K.find((c) => c.id === "rec_k_" + id)!; expect(K.length).toBeGreaterThan(65); const J = (c: BvhClip, b: string, f: number) => c.j[b].slice(f * 3, f * 3 + 3);
+    const w = k("Walking_A"); expect(J(w, "hips", w.n - 1)[2] - J(w, "hips", 0)[2]).toBeGreaterThan(80); expect(contactsOf(w).R.filter(Boolean).length).toBeGreaterThan(6);
+    for (const id of ["Jump_Full_Long", "Skeletons_Taunt"]) { const c = k(id), y = Array.from({ length: c.n }, (_, f) => J(c, "hips", f)[1]); expect(Math.max(...y) - y[0], id).toBeLessThan(110); }
+    const s = k("Idle_A"), a = J(s, "sL", 5), e = J(s, "eL", 5); expect(Math.atan2(Math.hypot(e[0] - a[0], e[2] - a[2]), a[1] - e[1]) * 57.3).toBeLessThan(35);
+  });
   it("smoothing keeps a punch's reach and a loop's ends", () => { const c = clip("144_20"), d = steadyClip(c), far = (q: BvhClip) => Math.max(...Array.from({ length: q.n }, (_, f) => Math.hypot(...[0, 1, 2].map((i) => q.j.wR[f * 3 + i] - q.j.sR[f * 3 + i])))); expect(far(d) / far(c)).toBeGreaterThan(0.96); const w = steadyClip(clip("Neutral_FW")), g = (f: number) => [0, 1, 2].map((i) => w.j.aL[f * 3 + i] - w.j.hips[f * 3 + i]), a = g(0), b = g(w.n - 1); expect(Math.hypot(...a.map((v, i) => v - b[i]))).toBeLessThan(2.5); expect(steadyClip(d)).toBe(d); });
 });

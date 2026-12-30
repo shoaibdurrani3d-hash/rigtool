@@ -39,7 +39,7 @@ import { applyMyMotion } from "./motionClipUI";
 import { openFb3d } from "./fbHumanUI";
 import { motionInfo, type MyMotion } from "../core/myMotions";
 import { USER_CAT, type Preset } from "../core/presets";
-import { loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
+import { isToon, loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
 
 const S = () => useApp.getState();
 /** the recordings whose body turns all the way round */
@@ -49,10 +49,10 @@ type Src = "rec" | "lib" | "mine" | "file" | "my";
 type Sess = { band: string; isNew: boolean; before: Scene; prev: Scene; fresh?: boolean };      // before = the scene without this clip, prev = the scene before the change being made (one undo step each), fresh = added in this window: another motion takes its place
 export const useM3 = create<{ open: boolean; ids: Id[]; src: M3Source | null; o: M3Opts; tab: Tab; srcTab: Src; sess: Sess | null; range: [number, number]; turns: boolean; note: string;
   wid: { x: number; y: number; fold: boolean; psi: number; ik: boolean }; rec: { rate: number; countIn: boolean; loop: boolean; reduce: number; state: "" | "count" | "run" };
-  v3: { zoom: number; px: number; py: number; tool: "rotate" | "pan" | "zoom" | "pose" }; play: { on: boolean; rate: number; loop: boolean }; auto: boolean; info: boolean; cur: string | null; fresh: { before: Scene; start: number } | null }>(() => ({
+  v3: { zoom: number; px: number; py: number; tool: "rotate" | "pan" | "zoom" | "pose" }; play: { on: boolean; rate: number; loop: boolean }; auto: boolean; info: boolean; cur: string | null; fresh: { before: Scene; start: number } | null; ap: number | null }>(() => ({
   open: false, ids: [], src: null, o: { ...M3_DEFAULT }, tab: "proj", srcTab: "rec", sess: null, range: [0, 0], turns: false, note: "",
   wid: { x: 14, y: -14, fold: false, psi: -35, ik: true }, rec: { rate: 0.5, countIn: true, loop: true, reduce: 60, state: "" },
-  v3: { zoom: 1, px: 0, py: 0, tool: "rotate" }, play: { on: false, rate: 1, loop: true }, auto: false, info: false, cur: null, fresh: null }));
+  v3: { zoom: 1, px: 0, py: 0, tool: "rotate" }, play: { on: false, rate: 1, loop: true }, auto: false, info: false, cur: null, fresh: null, ap: null }));
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
 export const loadLib = async () => { if (!libCache) { const [l, t] = await Promise.all([import("../data/stickrigLib.json"), import("../data/stickrigThumbs.json"), loadRecorded()]); libCache = { lib: (l.default ?? l) as unknown as MotionLib, thumbs: (t.default ?? t) as unknown as Record<string, string> }; } return libCache; };
 const MINE = "t2.m3mine";
@@ -99,12 +99,12 @@ function startSession(band: string | null) {
   const st = useM3.getState(); if (st.sess) return;
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
   const id = st.ids[0]; if (id) { const s0 = S().doc.scene, up = sideHeadsToo(s0, id); if (up !== s0) S().setScene(up, "Side views of the head"); }
-  const sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
+  const sc = S().doc.scene, was = st.fresh, own = !!was && st.ap !== null && Math.abs(st.o.proj - st.ap) > 0.5, r = id ? rigOf(applyPose(was ? was.before : sc, was ? was.start : S().frame).nodes[id]) : null, auto = !band && !own && !!r && !camKeys(sc, id).length;      // another motion in the same place: the angle from before the first one (not the one the last motion turned to), or the one set by hand
   const made = !band && st.src?.kind === "lib" ? st.src.anim : null;      // 3D-L: a motion made for one camera (walk toward the camera) brings it; one that does not loop plays once
   const rec = !band && st.src?.kind === "bvh" ? recordedOf(st.src.clip.id) : null, round = rec?.cat === AROUND;      // a recording that turns and walks around starts facing you, and comes nearer (bigger) and goes away (smaller)
   const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 30 && !round ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
   const old = st.fresh, start = old ? old.start : S().frame;      // another motion clicked: it takes the place of the one just added
-  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z || rec ? { zOn: true, ...(rec ? { zAmount: 500 } : {}) } : {}), ...(made && !made.loop ? { loops: 1 } : {}), ...(!band && st.src?.kind === "bvh" ? { loops: st.src.clip.loop ? 3 : 1 } : {}) }, auto: auto && made?.cam === undefined });
+  useM3.setState({ ap: band ? null : proj, fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z || rec ? { zOn: true, ...(rec ? { zAmount: 500 } : {}) } : {}), ...(made && !made.loop ? { loops: 1 } : {}), ...(!band && st.src?.kind === "bvh" ? { loops: st.src.clip.loop ? 3 : 1 } : {}) }, auto: auto && made?.cam === undefined });
 }
 /** the window lets go of the clip: it stays on the timeline as it is */
 export function endSession() { if (raf) { cancelAnimationFrame(raf); recompute(); } stopPlay(); useM3.setState({ sess: null, fresh: null, cur: null }); }
@@ -543,9 +543,9 @@ export function Anim3DCards({ id }: { id: Id }) {
       <div className="ced-seg m3-srctab">{([["rec", "● Recorded"], ["lib", "Simple"], ["mine", "Imported"], ["my", `★ Mine${my3.length ? " " + my3.length : ""}`]] as [Src, string][]).map(([k, l]) => <button key={k} data-src={k} className={srcTab === k ? "on" : ""} onClick={() => useM3.setState({ srcTab: k })}>{l}</button>)}</div>
       {srcTab === "rec" ? <>
         <input className="m3-search" placeholder="Search: walk, dance, kick…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
-        <div className="m3-chips"><button className={!rcat ? "on" : ""} onClick={() => setRcat("")}>All {recordedNow().length}</button>{[...new Set(recordedNow().map((c) => c.cat))].map((c) => <button key={c} data-rcat={c} className={rcat === c ? "on" : ""} onClick={() => setRcat(c)}>{c}</button>)}</div>
-        <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : recordedNow().filter((c) => (!rcat || c.cat === rcat) && (!ql || (c.name + " " + c.cat).toLowerCase().includes(ql))).map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.cat} · ${(c.n / 24).toFixed(1)} s${c.loop ? " · loops" : ""}`, recordedThumb(c), () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id))}</div>
-        <p className="dim m3-credit">Real people, recorded: CMU Graphics Lab Motion Capture Database (NSF EIA-0196217) · 100STYLE, Ian Mason (CC BY 4.0)</p>
+        <div className="m3-chips"><button className={!rcat ? "on" : ""} onClick={() => setRcat("")}>All {recordedNow().length}</button><button data-rcat="__toon" className={rcat === "__toon" ? "on" : ""} title="Made by an animator for cartoon characters: clear poses, quick, and they loop (KayKit)" onClick={() => setRcat("__toon")}>✏️ Cartoon {recordedNow().filter(isToon).length}</button>{[...new Set(recordedNow().map((c) => c.cat))].map((c) => <button key={c} data-rcat={c} className={rcat === c ? "on" : ""} onClick={() => setRcat(c)}>{c}</button>)}</div>
+        <div className="m3-grid">{!data ? <p className="dim">Loading the 3D motions…</p> : recordedNow().filter((c) => (!rcat || c.cat === rcat || (rcat === "__toon" && isToon(c))) && (!ql || (c.name + " " + c.cat).toLowerCase().includes(ql))).map((c) => tile(c.id, "bvh:" + c.id, c.name, `${c.cat} · ${(c.n / 24).toFixed(1)} s${c.loop ? " · loops" : ""}`, recordedThumb(c), () => open3DMotion([id], { kind: "bvh", clip: c }), src?.kind === "bvh" && src.clip.id === c.id))}</div>
+        <p className="dim m3-credit">Real people, recorded: CMU Graphics Lab Motion Capture Database (NSF EIA-0196217) · 100STYLE, Ian Mason (CC BY 4.0). ✏️ Cartoon: KayKit Character Animations, Kay Lousberg, www.kaylousberg.com (CC0)</p>
       </> : srcTab === "lib" ? <>
         <input className="m3-search" placeholder="Search: walk, turn, sit…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
         <div className="m3-chips"><button className={!cat ? "on" : ""} onClick={() => setCat("")}>All {all.length}</button><button data-cat="__own" className={cat === "__own" ? "on" : ""} title="Our own true 3D motions (3D-L): turns, walks made for a camera, kneel / sit, dance, gestures" onClick={() => setCat("__own")}>★ Ours {all.filter((a) => a.own).length}</button>{CH.filter((c) => cats.includes(c)).map((c) => <button key={c} data-cat={c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>{LAB[c] ?? c}</button>)}

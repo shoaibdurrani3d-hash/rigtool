@@ -1,7 +1,8 @@
 // ● Recorded motions (owner 2026-12-30: "why are you not able to create a good animation setup"): real people, captured. The library of
 // typed poses joined by straight lines had no weight and no timing of its own; these have. Carnegie Mellon University's motion capture
 // database (mocap.cs.cmu.edu, funded by NSF EIA-0196217) and the 100STYLE dataset (Ian Mason, CC BY 4.0), cut, looped and made small by
-// scripts/recorded/. Loaded the first time the 3D motions open.
+// scripts/recorded/. Ids rec_k_*: not recorded but made by an animator for cartoon characters (KayKit Character Animations, Kay Lousberg, CC0;
+// scripts/recorded/kay.cjs). Loaded the first time the 3D motions open.
 import type { BvhClip } from "./motion3d";
 export interface RecClip extends BvhClip { cat: string }
 interface Raw { joints: string[]; unit: number; clips: { id: string; n: string; c: string; h: string; f: number; l?: 1; s?: 1; a?: string; j: string[] }[] }
@@ -13,6 +14,8 @@ export const unpackRecorded = (raw: Raw): RecClip[] => raw.clips.map((c) => ({ i
 function lazy(raw: Raw, packed: string[]): ProxyHandler<Record<string, number[]>> { const got: Record<string, number[]> = {}; const get = (k: string) => { const i = raw.joints.indexOf(k); return i < 0 ? undefined : (got[k] ??= decode(packed[i], raw.unit)); };
   return { get: (_, k) => (typeof k === "string" ? get(k) : undefined), has: (_, k) => raw.joints.includes(String(k)), ownKeys: () => raw.joints, getOwnPropertyDescriptor: (_, k) => (raw.joints.includes(String(k)) ? { enumerable: true, configurable: true, writable: true, value: get(String(k)) } : undefined) }; }
 export async function loadRecorded(): Promise<RecClip[]> { if (all) return all; return (wait ??= import("../data/recorded.json").then((m) => (all = unpackRecorded((m.default ?? m) as unknown as Raw)))); }
+/** made by an animator, not recorded */
+export const isToon = (c: { id: string }): boolean => c.id.startsWith("rec_k_");
 export const recordedNow = (): RecClip[] => all ?? [];
 export const recordedOf = (id: string): RecClip | null => all?.find((c) => c.id === id) ?? null;
 /** a little stick picture of a recorded motion at its liveliest frame, seen from 3/4 */
