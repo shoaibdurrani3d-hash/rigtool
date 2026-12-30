@@ -9,6 +9,7 @@
 // source + settings + range): click it on the timeline to change it live, or remove it. The 3D camera (projection) is keyable (track
 // rig.m3cam on the character). Pose tab: pose with the widget (FK / IK) + the Pose mode cards + Copy / Paste; Motion record keys bone
 // drags while the timeline plays.
+import { sideHeadsToo } from "../core/composer";
 import { HandTab } from "./handTab";
 import { GuideButton } from "./guideView";
 import React, { useEffect, useRef, useState } from "react";
@@ -41,6 +42,8 @@ import { USER_CAT, type Preset } from "../core/presets";
 import { loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
 
 const S = () => useApp.getState();
+/** the recordings whose body turns all the way round */
+const AROUND = "Turn & Walk around";
 type Tab = "proj" | "body" | "hand" | "bones";
 type Src = "rec" | "lib" | "mine" | "file" | "my";
 type Sess = { band: string; isNew: boolean; before: Scene; prev: Scene; fresh?: boolean };      // before = the scene without this clip, prev = the scene before the change being made (one undo step each), fresh = added in this window: another motion takes its place
@@ -95,11 +98,13 @@ export function open3DMotion(ids: Id[], src?: LibAnim | M3Source) {
 function startSession(band: string | null) {
   const st = useM3.getState(); if (st.sess) return;
   // 3D-1 click-saver: a new motion is seen from the angle the character is drawn at now (CTA makes you pick it every time)
-  const id = st.ids[0], sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
+  const id = st.ids[0]; if (id) { const s0 = S().doc.scene, up = sideHeadsToo(s0, id); if (up !== s0) S().setScene(up, "Side views of the head"); }
+  const sc = S().doc.scene, r = id ? rigOf(applyPose(sc, S().frame).nodes[id]) : null, auto = !band && !!r && !camKeys(sc, id).length;
   const made = !band && st.src?.kind === "lib" ? st.src.anim : null;      // 3D-L: a motion made for one camera (walk toward the camera) brings it; one that does not loop plays once
-  const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 30 ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
+  const rec = !band && st.src?.kind === "bvh" ? recordedOf(st.src.clip.id) : null, round = rec?.cat === AROUND;      // a recording that turns and walks around starts facing you, and comes nearer (bigger) and goes away (smaller)
+  const proj = made?.cam !== undefined ? made.cam : auto ? ((v) => (Math.abs(v) < 30 && !round ? 45 : v))(Math.round(((((r!.view % 360) + 540) % 360) - 180))) : st.o.proj;      // (a character that faces you turns to 3/4: a step or a punch seen from the front does not read)
   const old = st.fresh, start = old ? old.start : S().frame;      // another motion clicked: it takes the place of the one just added
-  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z ? { zOn: true } : {}), ...(made && !made.loop ? { loops: 1 } : {}), ...(!band && st.src?.kind === "bvh" ? { loops: st.src.clip.loop ? 3 : 1 } : {}) }, auto: auto && made?.cam === undefined });
+  useM3.setState({ fresh: null, sess: { band: band ?? newBandId(), isNew: !band, before: !band && old ? old.before : sc, prev: sc, fresh: !band }, o: band ? st.o : { ...st.o, start, proj, ...(made?.z || rec ? { zOn: true, ...(rec ? { zAmount: 500 } : {}) } : {}), ...(made && !made.loop ? { loops: 1 } : {}), ...(!band && st.src?.kind === "bvh" ? { loops: st.src.clip.loop ? 3 : 1 } : {}) }, auto: auto && made?.cam === undefined });
 }
 /** the window lets go of the clip: it stays on the timeline as it is */
 export function endSession() { if (raf) { cancelAnimationFrame(raf); recompute(); } stopPlay(); useM3.setState({ sess: null, fresh: null, cur: null }); }

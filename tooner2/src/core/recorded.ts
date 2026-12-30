@@ -4,10 +4,11 @@
 // scripts/recorded/. Loaded the first time the 3D motions open.
 import type { BvhClip } from "./motion3d";
 export interface RecClip extends BvhClip { cat: string }
-interface Raw { joints: string[]; unit: number; clips: { id: string; n: string; c: string; h: string; f: number; l?: 1; s?: 1; j: string[] }[] }
+interface Raw { joints: string[]; unit: number; clips: { id: string; n: string; c: string; h: string; f: number; l?: 1; s?: 1; a?: string; j: string[] }[] }
 let all: RecClip[] | null = null, wait: Promise<RecClip[]> | null = null;
 const decode = (t: string, unit: number): number[] => { const v = t.split(",").map(Number), o = new Array<number>(v.length), p = [0, 0, 0]; for (let i = 0; i < v.length; i++) { p[i % 3] += v[i]; o[i] = p[i % 3] * unit; } return o; };
-export const unpackRecorded = (raw: Raw): RecClip[] => raw.clips.map((c) => ({ id: "rec_" + c.id, name: c.n, cat: c.c, hands: c.h, n: c.f, ...(c.l ? { loop: 1 as const } : {}), ...(c.s ? { post: { neck: 23, head: 19 } } : {}), j: new Proxy({} as Record<string, number[]>, lazy(raw, c.j)) }));
+const sums = (t: string): number[] => { let v = 0; return t.split(",").map((q) => (v += +q)); };
+export const unpackRecorded = (raw: Raw): RecClip[] => raw.clips.map((c) => ({ id: "rec_" + c.id, name: c.n, cat: c.c, hands: c.h, n: c.f, ...(c.l ? { loop: 1 as const } : {}), ...(c.s ? { post: { neck: 23, head: 19 } } : {}), ...(c.a ? { look: sums(c.a) } : {}), j: new Proxy({} as Record<string, number[]>, lazy(raw, c.j)) }));
 // (a clip's joints are read out the first time it is used)
 function lazy(raw: Raw, packed: string[]): ProxyHandler<Record<string, number[]>> { const got: Record<string, number[]> = {}; const get = (k: string) => { const i = raw.joints.indexOf(k); return i < 0 ? undefined : (got[k] ??= decode(packed[i], raw.unit)); };
   return { get: (_, k) => (typeof k === "string" ? get(k) : undefined), has: (_, k) => raw.joints.includes(String(k)), ownKeys: () => raw.joints, getOwnPropertyDescriptor: (_, k) => (raw.joints.includes(String(k)) ? { enumerable: true, configurable: true, writable: true, value: get(String(k)) } : undefined) }; }

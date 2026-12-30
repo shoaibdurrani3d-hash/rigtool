@@ -9,8 +9,13 @@ function clip(id,a=0,z=1e9){const b=glb(id),n=b.readUInt32LE(12),J=JSON.parse(b.
  const an=J.animations[0],ch={},T={};for(const c of an.channels){const s=an.samplers[c.sampler];(ch[c.target.node]??={})[c.target.path]={t:acc(s.input),v:acc(s.output)};}const par={};J.nodes.forEach((q,i)=>(q.children||[]).forEach(c=>par[c]=i));const roots=J.nodes.map((_,i)=>i).filter(i=>par[i]===undefined),ord=[];const go=i=>{ord.push(i);(J.nodes[i].children||[]).forEach(go)};roots.forEach(go);
  const at=(c,t,k)=>{const {t:tt,v}=c;let i=0,lo=0,hi=tt.length-1;while(hi-lo>1){const m=(lo+hi)>>1;tt[m]<=t?lo=m:hi=m}i=lo;const u=Math.max(0,Math.min(1,(t-tt[i])/((tt[i+1]??tt[i]+1)-tt[i]))),A=[...v.subarray(i*k,i*k+k)],Q=i+1<tt.length?[...v.subarray((i+1)*k,(i+1)*k+k)]:A;let s=1;if(k===4&&A.reduce((q,x,j)=>q+x*Q[j],0)<0)s=-1;const r=A.map((x,j)=>x+(s*Q[j]-x)*u);if(k===4){const l=Math.hypot(...r);return r.map(x=>x/l)}return r};
  const dur=Math.max(...Object.values(ch).flatMap(c=>Object.values(c).map(q=>q.t[q.t.length-1]))),t0=Math.max(0,a),t1=Math.min(dur,z),N=Math.floor((t1-t0)*24)+1,out={};
+ // where the face points (degrees from the way the hips face, + = to its left): the head's turn from the resting pose
+ const world=(t)=>{const W={};for(const i of ord){const nd=J.nodes[i],c=t===null?{}:ch[i]||{},tr=c.translation?at(c.translation,t,3):nd.translation||[0,0,0],ro=c.rotation?at(c.rotation,t,4):nd.rotation||[0,0,0,1],p=par[i]!==undefined?W[par[i]]:{p:[0,0,0],q:[0,0,0,1]},v=qr(p.q,tr);W[i]={p:[p.p[0]+v[0],p.p[1]+v[1],p.p[2]+v[2]],q:qm(p.q,ro)}}return W};
+ const ix=k=>J.nodes.findIndex(q=>MAP(q.name)===k),hd=ix('head'),hr=ix('hR'),hl=ix('hL'),R0=world(null),fwdOf=W=>{const a=W[hr].p,b=W[hl].p,x=a[0]-b[0],z=a[2]-b[2],l=Math.hypot(x,z)||1;return[z/l,0,-x/l]},inv=q=>[-q[0],-q[1],-q[2],q[3]],hf0=qr(inv(R0[hd].q),fwdOf(R0)),look=[];
+ for(let f=0;f<N;f++){const W=world(t0+f/24),a=fwdOf(W),b=qr(W[hd].q,hf0);look.push(Math.atan2(a[2]*b[0]-a[0]*b[2],a[0]*b[0]+a[2]*b[2])*180/Math.PI)}
+ for(let f=1;f<N;f++)look[f]=look[f-1]+(((look[f]-look[f-1])%360+540)%360-180);
  for(let f=0;f<N;f++){const t=t0+f/24,W={};for(const i of ord){const nd=J.nodes[i],c=ch[i]||{},tr=c.translation?at(c.translation,t,3):nd.translation||[0,0,0],ro=c.rotation?at(c.rotation,t,4):nd.rotation||[0,0,0,1],p=par[i]!==undefined?W[par[i]]:{p:[0,0,0],q:[0,0,0,1]},v=qr(p.q,tr);W[i]={p:[p.p[0]+v[0],p.p[1]+v[1],p.p[2]+v[2]],q:qm(p.q,ro)};const k=MAP(nd.name);if(k)(out[k]??=[]).push(...W[i].p.map(x=>Math.round(x*1000)/10))}}
 const st=/_/.test(id)&&!/^\d/.test(id)?{post:{neck:23,head:19}}:{};
- return{...st,id:'rec_'+id,name:find(id)[1].title,n:N,j:out,names:J.nodes.map(q=>q.name)}}
+ return{...st,id:'rec_'+id,name:find(id)[1].title,n:N,j:out,look,names:J.nodes.map(q=>q.name)}}
 module.exports={clip,find,META};
 if(require.main===module){for(const id of process.argv.slice(2)){const c=clip(id);console.log(id,c.name,c.n,Object.keys(c.j).length,c.j.hips.slice(0,3),process.env.V?c.names.join():'')}}

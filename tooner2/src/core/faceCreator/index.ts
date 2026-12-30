@@ -13,16 +13,22 @@ import { install as beard } from "./parts/beard";
 import { install as extras } from "./parts/extras";
 import { install as shades } from "./parts/shades";
 import { install as hairlocks } from "./parts/hairlocks";
+import { install as sideView } from "./parts/side";
 import { fragBox, latticeUsed, unionBox, warpFrag, type Box, type Lattice } from "./ffdWarp";
 
 export type FaceParams = Record<string, any> & { kind?: "human" | "creature"; ffd?: Record<string, Lattice> };
 export interface Ctl { k: string; l?: string; t: "r" | "s" | "c" | "art" | "pad" | "hair" | "lashpad" | "lashdata" | "lippad" | "skinpts" | "shades" | "hairpad"; grp: string; a?: number; b?: number; a0?: number; b0?: number; d: any; lo?: string; hi?: string; h?: string; o?: string[]; sw?: string[]; auto?: number; vis?: (P: FaceParams) => boolean; raw?: number; min?: number; max?: number; step?: number; macro?: number }
+export interface SideSpots { a: number; eye: { x: number; sx: number }; brow: { x: number; sx: number }; mouth: { x: number; sx: number }; ear: { x: number; sx: number; hide: boolean } }
 export interface Engine {
   S: Ctl[]; BY: Record<string, Ctl>; GROUPS: string[]; ICON: Record<string, string>; HAIR: { n: string; sex: string; lvl: string }[];
   POS: Record<string, string[]>; POS_NAME: Record<string, string>; POS_GROUP: Record<string, string>; BROW_DEFAULT: number[][][];
   CLASSIC: Set<string>; CREATURE_KEYS: string[]; CREATURE_OPTS: Record<string, string[]>;
   defaults(): FaceParams; derive(P: FaceParams): FaceParams;
   render(P: FaceParams, opt?: { id?: string | number; w?: number | string; h?: number | string; vb?: string; layers?: boolean }): { svg: string; G: any; P: FaceParams };
+  /** the head from the side / from 3/4 back (parts/side.ts), and where the front's own eye, brow, mouth and ear go there */
+  renderSide(P: FaceParams, opt?: { neck?: [number, number]; neckW?: number; neckCol?: string; id?: string | number; w?: number | string; h?: number | string; vb?: string }): { svg: string; G: any; P: FaceParams };
+  renderBack34(P: FaceParams, opt?: { neck?: [number, number]; neckW?: number; neckCol?: string; id?: string | number; w?: number | string; h?: number | string; vb?: string }): { svg: string; G: any; P: FaceParams };
+  sideSpots(P: FaceParams): SideSpots; back34Spots(P: FaceParams): SideSpots;
   handles(P: FaceParams): { id: string; at: [number, number]; x: [string, number] | null; y: [string, number] | null; tip: string }[];
   gauss(r: () => number): number; adj(hex: string, dl: number, dh?: number, ds?: number): string;
   ffd(P: FaceParams, part: string, body: string): string; lashWidthAt(stops: { t: number; w: number }[], t: number): number; ffdFix?(P: FaceParams, part: string, bodies: string[]): void;
@@ -33,7 +39,7 @@ let X: Engine | null = null;
 export function engine(): Engine {
   if (X) return X;
   const E: any = {};
-  for (const inst of [lib, core, eyes, lashes, brows, nose, mouth, ears, hair, hairlocks, beard, extras, shades]) inst(E);
+  for (const inst of [lib, core, eyes, lashes, brows, nose, mouth, ears, hair, hairlocks, beard, extras, shades, sideView]) inst(E);
   E.finalize();
   E.WANT_BOX = false; E.FFD_BOX = {}; E.FFD_FIX = {};
   E.ffdFix = (P: FaceParams, part: string, bodies: string[]) => { if (!latticeUsed(P.ffd?.[part]) && !E.WANT_BOX) return; let b: Box | null = null; for (const s of bodies) if (s) b = unionBox(b, fragBox(s)); if (b) E.FFD_FIX[part] = b; };

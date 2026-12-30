@@ -28,6 +28,8 @@ export function featureOf(name: string): Feature | null {
 // the side in its name (camelCase too: EyeL, browR)
 const sideOf = (name: string): "L" | "R" | null => { const v = sideOfName(name.replace(/([a-z])([LR])$/, "$1 $2")); return v === "L" || v === "R" ? v : null; };
 
+/** the head's other drawings (from the side, 3/4 back, back): their eye and mouth follow the front's, they are no features of their own */
+const SIDE_HEAD = /^head_(side|back)/;
 export interface HeadLayer {
   id: Id; part: Id; depth: 0 | 1; name: string; feature: Feature | null; side: "L" | "R" | null;
   bound: boolean;      // the part rides the Head bone (false = a part named like a feature that is loose or on another bone: ● puts it on the Head)
@@ -47,7 +49,7 @@ export function headLayers(s: Scene, charId: Id): HeadLayer[] {
   const bound = new Set(r.parts.filter((p) => p.bone === hb).map((p) => p.node));
   const head = partOrderNow(s, charId).filter((id) => s.nodes[id] && (bound.has(id) || !!featureOf(s.nodes[id].name))).reverse();
   const out: HeadLayer[] = [];
-  const row = (id: Id, part: Id, depth: 0 | 1, kids: number): HeadLayer => { const n = s.nodes[id]; return { id, part, depth, name: n.name, feature: featureOf(n.name), side: sideOf(n.name), bound: bound.has(part), count: shapesOf(s, id).length, kids }; };
+  const row = (id: Id, part: Id, depth: 0 | 1, kids: number): HeadLayer => { const n = s.nodes[id]; return { id, part, depth, name: n.name, feature: SIDE_HEAD.test(s.nodes[part].name) ? null : featureOf(n.name), side: sideOf(n.name), bound: bound.has(part), count: shapesOf(s, id).length, kids }; };
   for (const p of head) {
     const n = s.nodes[p], kids = n.kind === "group" ? n.children.filter((c) => !!s.nodes[c]) : [];
     const own = kids.length > 1 ? kids : [];
@@ -61,7 +63,7 @@ const area = (s: Scene, id: Id) => { let a = 0; for (const n of shapesOf(s, id))
 // holding the others - a parent cannot cut its own children)
 export function faceLayer(s: Scene, charId: Id, rows = headLayers(s, charId)): Id | null {
   const named = rows.find((q) => q.feature === "face" && !q.kids); if (named) return named.id;
-  const cand = rows.filter((q) => !q.feature && !q.kids && q.bound && q.count); let best: Id | null = null, ba = 0;
+  const cand = rows.filter((q) => !SIDE_HEAD.test(s.nodes[q.part].name) && !q.feature && !q.kids && q.bound && q.count); let best: Id | null = null, ba = 0;
   for (const q of cand) { const a = area(s, q.id); if (a > ba) { ba = a; best = q.id; } }
   return best;
 }

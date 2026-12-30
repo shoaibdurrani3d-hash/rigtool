@@ -1,9 +1,9 @@
 // 🧩 Composer (core/composer.ts): a drawn part from one character onto another - same joint in every view, skeleton / motion / keys kept
 import { beforeAll, describe, expect, it } from "vitest";
-import { emptyScene, subtree } from "../../src/core/doc";
+import { deleteNodes, emptyScene, subtree } from "../../src/core/doc";
 import { newAnim } from "../../src/core/anim";
-import { affApply, geomBox, type Aff } from "../../src/core/geom";
-import { atRest, faceOf, isStick, openPart, packPart, parsePart, PART_SLOTS, putFace, recolorSlot, skinOf, slotColors, slotParts, swapParts, type PartSlot } from "../../src/core/composer";
+import { affApply, geomBox, worldAff, type Aff } from "../../src/core/geom";
+import { atRest, faceOf, isStick, sideHeadsToo, openPart, packPart, parsePart, PART_SLOTS, putFace, recolorSlot, skinOf, slotColors, slotParts, swapParts, type PartSlot } from "../../src/core/composer";
 import { applyRigs, poseBones, rigOf, setRig, SLOTS } from "../../src/core/rig";
 import { applyLibAnim, type MotionLib } from "../../src/core/motionLib";
 import { applyPose } from "../../src/core/anim";
@@ -80,15 +80,30 @@ describe("composer", () => {
   const at = (s: Scene, id: Id, v: number) => applyRigs(setRig(s, id, (r) => ({ ...r, view: v })));
   it("a Face Creator face replaces the head: the face from the front, the back of the head from behind, long hair behind the body", () => {
     for (const c of [max, mia, svg]) { const s = putFace(c.scene, c.id, P(5)), id = c.id; sound(s, id); expect(faceOf(s, id)!.hairStyle).toBe(P(5).hairStyle); expect(fcHeadOf(s, id)).toBe(by(s, id, "head"));
-      for (const v of [0, 45, 90, -45, -90, 100]) { const q = at(s, id, v); expect([vis(q, by(q, id, "head")), vis(q, by(q, id, "hair_back")), vis(q, by(q, id, "head_back"))], `view ${v}`).toEqual([true, true, false]); }
-      for (const v of [135, 180, -135, 225, 120]) { const q = at(s, id, v); expect([vis(q, by(q, id, "head")), vis(q, by(q, id, "hair_back")), vis(q, by(q, id, "head_back"))], `view ${v}`).toEqual([false, false, true]); }
+      const NM = ["head", "hair_back", "head_side", "head_back34", "head_back"], seen = (v: number, look = 0) => { const q = at(look ? setRig(s, id, (r) => ({ ...r, vo: { ...(r.vo ?? {}), [r.bones.find((b) => b.role === "head")!.id]: look } })) : s, id, v); return NM.filter((n) => vis(q, by(q, id, n))).join(); };
+      // a real side face and a 3/4 back between them (owner 2026-12-30: "the face is also just looking at front"), on both sides
+      for (const v of [0, 45, 60, -45, -60]) expect(seen(v), `view ${v}`).toBe("head,hair_back"); for (const v of [75, 90, 105, -75, -90]) expect(seen(v), `view ${v}`).toBe("head_side");
+      for (const v of [120, 135, 150, -135, 225]) expect(seen(v), `view ${v}`).toBe("head_back34"); for (const v of [165, 180, -170]) expect(seen(v), `view ${v}`).toBe("head_back");
+      // a head that looks aside shows the drawing of ITS view, the body its own
+      expect(seen(0, 80)).toBe("head_side"); expect(seen(45, -45)).toBe("head,hair_back"); expect(seen(90, 60)).toBe("head_back34"); expect(seen(-90, -60)).toBe("head_back34");
       const k = kids(s, id); expect(k.indexOf(by(s, id, "hair_back"))).toBe(0); }
   });
   it("another face in the same place and size, again and again; the body has the face's skin colour; expressions work", () => {
     let s = max.scene; const box = () => { const h = s.nodes[by(s, max.id, "head")], skin = subtree(s, h.id).map((q) => s.nodes[q]).find((n) => n.name === "Skin")!; return geomBox((skin as SceneNode & { geom: Parameters<typeof geomBox>[0] }).geom); }, ws: number[] = [];
     for (const i of [0, 2, 8, 12, 0]) { s = putFace(s, max.id, P(i)); sound(s, max.id); ws.push(box().x1 - box().x0); expect(slotColors(s, max.id, "hands")[0]).toBe(String(P(i).skin).toLowerCase()); expect(rigOf(s.nodes[max.id])!.fx).toBeTruthy(); }
-    for (const w of ws) expect(w).toBeCloseTo(ws[0], 0); expect(kids(s, max.id).filter((q) => /head|hair/.test(s.nodes[q].name)).length).toBeLessThanOrEqual(3);
+    for (const w of ws) expect(w).toBeCloseTo(ws[0], 0); expect(kids(s, max.id).filter((q) => /head|hair/.test(s.nodes[q].name)).length).toBeLessThanOrEqual(5);
     expect(Object.values(rigOf(s.nodes[max.id])!.vt ?? {}).flatMap((o) => Object.keys(o)).every((q) => s.nodes[q])).toBe(true);
+  });
+  it("the side face blinks, looks and speaks with the front one, and points the way it goes on both sides", () => {
+    const s = putFace(mia.scene, mia.id, P(1)), id = mia.id, r = rigOf(s.nodes[id])!, tw = r.fx!.twin!, eye = subtree(s, by(s, id, "head_side")).find((q) => s.nodes[q].name === "Eye L")!, front = Object.keys(tw).find((q) => tw[q][0] === eye)!; expect(s.nodes[front].name).toBe("Eye L");
+    const T = (q: Scene) => JSON.stringify(subtree(q, by(q, id, "head_side")).map((n) => [q.nodes[n].t, (q.nodes[n] as { geom?: unknown }).geom, q.nodes[n].visible])), rest = T(at(s, id, 90));
+    for (const k of ["eyeL.Blink", "mouth.Smile", "browL.Raise"]) { const list = r.fx!.exp[k.split(".")[0] as "eyeL"]; if (!list?.[k.split(".")[1]]) continue; expect(T(at(setRig(s, id, (q) => ({ ...q, fv: { [k]: 1 } })), id, 90)), k).not.toBe(rest); }
+    const nose = (v: number) => { const q = at(s, id, v), h = by(q, id, "head_side"), W = (n: string) => { const g = subtree(q, h).find((c) => q.nodes[c].name === n)!, sh = subtree(q, g).map((c) => q.nodes[c]).find((c) => c.kind === "shape")! as SceneNode & { geom: Parameters<typeof geomBox>[0] }, b = geomBox(sh.geom), a = worldAff(q, sh); return affApply(a, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)[0]; }; return W("Eye L") - W("Face"); };
+    expect(nose(90)).toBeGreaterThan(0); expect(nose(-90)).toBeLessThan(0);
+  });
+  it("a character made before the side views gets them, its pose and view stay", () => {
+    const s = putFace(max.scene, max.id, P(3)), id = max.id, gone = [by(s, id, "head_side"), by(s, id, "head_back34")], old = setRig(deleteNodes(s, gone), id, (r) => ({ ...r, view: 90, pose: { ...r.pose, uaL: 20 }, fx: { ...r.fx!, twin: undefined }, parts: r.parts.filter((p) => !gone.includes(p.node)), order: r.order && Object.fromEntries(Object.entries(r.order).map(([v, l]) => [v, l!.filter((q) => !gone.includes(q))])) }));
+    const t = sideHeadsToo(old); sound(t, id); expect(rigOf(t.nodes[id])!.view).toBe(90); expect(rigOf(t.nodes[id])!.pose.uaL).toBe(20); expect(vis(at(t, id, 90), by(t, id, "head_side"))).toBe(true); expect(vis(at(t, id, 90), by(t, id, "head"))).toBe(false); expect(sideHeadsToo(t)).toBe(t);
   });
   it("every start face and 20 random ones go on without an error, with finite drawings", () => {
     const all = [...HUMAN_STARTS.map((_, i) => P(i)), ...CREATURE_STARTS.map((q) => ({ ...engine().defaults(), ...q.p, kind: "creature" as const })), ...Array.from({ length: 20 }, () => randomHuman())];

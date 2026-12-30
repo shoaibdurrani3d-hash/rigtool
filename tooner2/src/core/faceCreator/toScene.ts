@@ -28,13 +28,13 @@ const withA = (c: string, a: number) => (a < 0.999 ? c.slice(0, 7) + h2(a * 255 
 const box = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); } return { x0, y0, x1, y1 }; };
 
 /** Tooner layer name for each engine layer (and the side groups inside it). */
-const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", Moustache: "Moustache", "Hair strands": "Hair strands", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
+const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", Moustache: "Moustache", "Hair strands": "Hair strands", "Hair tail": "Hair tail", "Hair fall": "Hair fall", Glasses: "Glasses", Hat: "Hat", Horns: "Horns", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
 const PART_NAME: Record<string, string> = { hat: "Hat", glasses: "Glasses", horns: "Horns" };
 
 export interface FaceLayers { nodes: Record<Id, SceneNode>; kids: Id[]; textures: Texture[]; names: string[]; blend?: Blend[] }
 /** The face as named layers in head space: the face shape `width` wide, its middle at (0, dy). */
-export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts: { body?: boolean } = {}): FaceLayers {
-  const E = engine(), r = E.render(P, { id: "ap", layers: true }), G = r.G;
+export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts: { body?: boolean; view?: "side" | "back34"; neck?: [number, number]; neckW?: number; neckCol?: string } = {}): FaceLayers {      // view: the head from the side / from 3/4 back (parts/side.ts), in the front's size and place
+  const E = engine(), r = opts.view === "side" ? E.renderSide(P, { ...opts, id: "ap" }) : opts.view ? E.renderBack34(P, { ...opts, id: "ap" }) : E.render(P, { id: "ap", layers: true }), G = r.G;
   let fx0 = Infinity, fx1 = -Infinity, fy0 = Infinity, fy1 = -Infinity;
   for (const [x, y] of G.dense as [number, number][]) { fx0 = Math.min(fx0, x); fx1 = Math.max(fx1, x); fy0 = Math.min(fy0, y); fy1 = Math.max(fy1, y); }
   const k = width / Math.max(1, fx1 - fx0), root: M = [k, 0, 0, k, -((fx0 + fx1) / 2) * k, -((fy0 + fy1) / 2) * k + dy];
@@ -132,12 +132,12 @@ export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts
     } else if (base === "Face") {      // the skin, its shading and lines in ONE "Face" layer: the head shape (it stays when the head turns and masks the features)
       const g = top("Face");
       for (const q of L.el.kids) visit(q, L.m, L.op, {}, {}, g);
-      const first = g.children.find((c) => nodes[c]?.kind === "shape" && (nodes[c] as ShapeNode).fill); if (first) nodes[first] = { ...nodes[first], name: "Skin" };
+      const first = g.children.find((c, i) => (i || !opts.neck) && nodes[c]?.kind === "shape" && (nodes[c] as ShapeNode).fill); if (first) nodes[first] = { ...nodes[first], name: "Skin" };
     } else { const g = top(base); for (const q of L.el.kids) visit(q, L.m, L.op, {}, {}, g); }
   }
   // drop empty layers
   for (const id of [...kids]) { const q = nodes[id]; if (q?.kind === "group" && !q.children.length) { delete nodes[id]; const i = kids.indexOf(id); kids.splice(i, 1); names.splice(i, 1); } }
-  const L: FaceLayers = { nodes, kids, textures, names }; if (P.ed) L.blend = applyFaceEdits(L, P.ed as Edits, width, dy); return L;      // your own changes on the drawing (core/faceCreator/edit.ts)
+  const L: FaceLayers = { nodes, kids, textures, names }; if (P.ed && !opts.view) L.blend = applyFaceEdits(L, P.ed as Edits, width, dy); return L;      // your own changes on the drawing (core/faceCreator/edit.ts)
 }
 
 const R = 33;      // the stick person's head radius (quickFace)

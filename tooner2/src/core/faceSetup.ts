@@ -20,7 +20,7 @@ export const FEAT_LABEL: Record<FFeat, string> = { browL: "Brow L", browR: "Brow
 export type FMode = "sprite" | "smooth";
 export interface ExpLayer { dv?: number[]; xf?: HXf; spr?: number }      // dv = the 12 border handles' moves (dx, dy in box units)
 export interface Exp { layers: Record<Id, ExpLayer>; area?: number }
-export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>> }
+export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>>; twin?: Record<Id, [Id, number]> }      // twin: the same layer in the side view's head (and how narrow it is there): it follows every expression, look and mouth shape
 
 export { VISEMES };      // the lip-sync set's mouths (12)
 // Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
@@ -90,6 +90,13 @@ export function exprOut(fx: FaceFx, fv: Record<string, number>): ExprOut | null 
         if (L.spr !== undefined && w >= 0.5 && w > (best.get(id) ?? 0)) { best.set(id, w); out.spr.set(id, L.spr); }
       } } }
   return any ? out : null;
+}
+
+/** The side view's head has the front's own eye, brow and mouth: what moves one moves the other. */
+export function twinsToo(ex: ExprOut | null, tw: FaceFx["twin"]): ExprOut | null {
+  if (!ex || !tw) return ex; const out: ExprOut = { bends: new Map(ex.bends), xf: new Map(ex.xf), spr: new Map(ex.spr) };
+  for (const [id, [to, k]] of Object.entries(tw)) { const b = ex.bends.get(id), x = ex.xf.get(id), s = ex.spr.get(id); if (b) out.bends.set(to, b); if (x) out.xf.set(to, { ...x, x: x.x * k }); if (s !== undefined) out.spr.set(to, s); }
+  return out;
 }
 
 // F4 (Face Key Editor › Transform / Deform): per-frame keys on top of the expressions, to push one moment further - stored in rig.fk as

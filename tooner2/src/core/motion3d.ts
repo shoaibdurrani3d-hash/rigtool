@@ -30,7 +30,7 @@ export interface M3Band { id: string; name: string; src: { kind: "lib"; id: stri
 export const CAM3 = "rig.m3cam";      // V5.1: the keyable 3D camera (the projection angle) - a track on the character
 export const M3_DEFAULT: M3Opts = { proj: 45, turnWith: true, lockHip: false, start: 0, loops: 2, blend: 4, ground: 0, footContact: true, handContact: false, root: true, flip: false, speed: 1, neck: 100, torso: 100, hip: 100, zOn: false, zAmount: 300, footRot: true, backChar: false, track: false, follow: "x", smooth: 0.4, lead: 0 };
 // a BVH clip, kept as the world positions of the joints the person skeleton needs (24 fps, BVH units, Y up)
-export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]>; fc?: Record<string, number[]>; from?: string; post?: { neck: number; head: number }; loop?: 1; hands?: string }      // post = how far this recording's neck and head lean forward in a person who just stands (its markers, not its acting); loop = first and last frame meet; hands = the hand shapes of this motion (a library motion's name) · 3D-9 fc: finger joint bends per frame ("L.index" -> [b1, b2, b3] x frames, 0..1 = 0..90 deg from rest); from = "fbx"
+export interface BvhClip { id: string; name: string; n: number; j: Record<string, number[]>; fc?: Record<string, number[]>; from?: string; look?: number[]; post?: { neck: number; head: number }; loop?: 1; hands?: string }      // post = how far this recording's neck and head lean forward in a person who just stands (its markers, not its acting); loop = first and last frame meet; hands = the hand shapes of this motion (a library motion's name) · 3D-9 fc: finger joint bends per frame ("L.index" -> [b1, b2, b3] x frames, 0..1 = 0..90 deg from rest); from = "fbx"
 export type M3Source = { kind: "lib"; anim: LibAnim } | { kind: "bvh"; clip: BvhClip };
 export const sourceName = (s: M3Source) => (s.kind === "lib" ? s.anim.n : s.clip.name);
 
@@ -114,11 +114,11 @@ export function parsedToClip(P: { joints: BJ[]; frames: number[][]; dt: number; 
 }
 
 // ---------------- the motion as per-frame values on a rig ----------------
-interface Fr { pose: Record<string, number>; fw: Record<string, number>; rx: number; ry: number; fwd: number; lat: number; yaw: number }
+interface Fr { pose: Record<string, number>; fw: Record<string, number>; rx: number; ry: number; fwd: number; lat: number; yaw: number; look?: number }      // look = the head turned from the way the hips face (deg, + = its left)
 const wrapD = (d: number) => ((d % 360) + 540) % 360 - 180;
 const lerpFr = (a: Fr, b: Fr, u: number): Fr => {
   const mix = (p: Record<string, number>, q: Record<string, number>) => { const o: Record<string, number> = {}; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) o[k] = (p[k] ?? 0) + ((q[k] ?? 0) - (p[k] ?? 0)) * u; return o; };
-  return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u };
+  return { pose: mix(a.pose, b.pose), fw: mix(a.fw, b.fw), rx: a.rx + (b.rx - a.rx) * u, ry: a.ry + (b.ry - a.ry) * u, fwd: a.fwd + (b.fwd - a.fwd) * u, lat: a.lat + (b.lat - a.lat) * u, yaw: a.yaw + wrapD(b.yaw - a.yaw) * u, ...(a.look !== undefined && b.look !== undefined ? { look: a.look + (b.look - a.look) * u } : {}) };
 };
 export const legOf = (r: Rig) => { const m = boneMap(r), th = r.bones.find((b) => b.id === (m.thR ?? m.thL)), sh = r.bones.find((b) => b.id === (m.shR ?? m.shL)); return th ? restAt(th, 90).len + (sh ? restAt(sh, 90).len : 0) : 150; };
 // a library animation: its keys (each a pose already on the ground), linear between them; `keys` = the motion frames that hold a key
@@ -157,7 +157,15 @@ export function postureOf(c: BvhClip): { neck: number; head: number } {
     for (let f = 0; f < c.n; f++) { const i = f * 3; let rx = R[i] - L[i], rz = R[i + 2] - L[i + 2]; const l = Math.hypot(rx, rz) || 1; rx /= l; rz /= l; const ux = C[i] - H[i], uy = C[i + 1] - H[i + 1], uz = C[i + 2] - H[i + 2]; if (uy < 0.8 * Math.hypot(ux, uy, uz)) continue;      // (only while the body is upright)
       q.push((Math.atan2((B[i] - A[i]) * rz - (B[i + 2] - A[i + 2]) * rx, B[i + 1] - A[i + 1]) * 180) / Math.PI); }
     if (q.length < 6) return 0; q.sort((x, y) => x - y); const m = q[q.length >> 1]; return m > 10 ? (m - 8) * 0.8 : m < -8 ? (m + 6) * 0.8 : 0; };
-  return { neck: lean("neck", "head"), head: lean("head", "top") };
+  return { neck: lean("neck", "head"), head: c.look ? 0 : lean("head", "top") };
+}
+/** the lean the head keeps on its neck through the whole recording, the way it looks (deg: forward, to its left) */
+const OWN = new WeakMap<BvhClip, { fwd: number; side: number }>();
+function ownLean(c: BvhClip): { fwd: number; side: number } {
+  const had = OWN.get(c); if (had) return had; const A = c.j.neck, B = c.j.head, T = c.j.top, R = c.j.hR, L = c.j.hL, F: number[] = [], S: number[] = [], pn = c.post ?? postureOf(c);
+  for (let f = 0; f < c.n; f++) { const i = f * 3; let rx = R[i] - L[i], rz = R[i + 2] - L[i + 2]; const l = Math.hypot(rx, rz) || 1; rx /= l; rz /= l; const ang = (P: number[], Q: number[]) => { const dx = Q[i] - P[i], dy = Q[i + 1] - P[i + 1], dz = Q[i + 2] - P[i + 2]; return [(Math.atan2(-(dx * rx + dz * rz), dy) * 180) / Math.PI, (Math.atan2(dx * rz - dz * rx, dy) * 180) / Math.PI]; };
+    const h = ang(B, T), n = ang(A, B), s = h[0] - n[0], w = h[1] - n[1] + pn.neck, k = ((c.look?.[f] ?? 0) * Math.PI) / 180; S.push(s * Math.cos(k) - w * Math.sin(k)); F.push(w * Math.cos(k) + s * Math.sin(k)); }
+  const mid = (q: number[]) => q.sort((a, b) => a - b)[q.length >> 1] ?? 0, o = { fwd: mid(F), side: mid(S) }; OWN.set(c, o); return o;
 }
 function flatFeet(c: BvhClip): { R: number; L: number } {
   const C = contactsOf(c), one = (S: "R" | "L"): number | null => { const A = c.j["a" + S], T = c.j["t" + S + "2"] ?? c.j["t" + S]; if (!A || !T) return null;
@@ -204,9 +212,10 @@ function bvhFramesStd(r: Rig, c: BvhClip, o: M3Opts): { at: (t: number) => Fr; l
       const dF = (q: Bone) => (q.parent ? F[q.id] - restAt(q, 0).ang : 0), dS = (q: Bone) => S[q.id] - restAt(q, 90).ang;      // the hips: no on-screen tilt
       pose[b.id] = b.parent ? wrapD(dF(b) - (p && p.parent && F[p.id] !== undefined ? dF(p) : 0)) : 0;
       fwv[b.id] = wrapD(dS(b) - (p && S[p.id] !== undefined ? dS(p) : 0)) * fs(b);
+      if (b.id === "head" && c.look) { const lk = (((c.look[f] ?? 0) + yawRaw[f] - yaw[f]) * Math.PI) / 180, sd = pose.head, fd = fwv.head * fs(b), P = ownLean(c); pose.head = (sd * Math.cos(lk) - fd * Math.sin(lk) - P.side) * 0.8; fwv.head = (fd * Math.cos(lk) + sd * Math.sin(lk) - (c.post ? 0 : P.fwd)) * fs(b); }      // the head's lean the way it looks, without what the markers' places add all the time
     }
     const dh = sub(hc, h0);
-    frames.push({ pose, fw: fwv, rx: 0, ry: -(hc[1] - y0) * K, fwd: (dh[0] * fw0[0] + dh[2] * fw0[2]) * K, lat: -(dh[0] * r0[0] + dh[2] * r0[2]) * K, yaw: yaw[f] - yaw[0] });
+    frames.push({ pose, fw: fwv, rx: 0, ry: -(hc[1] - y0) * K, fwd: (dh[0] * fw0[0] + dh[2] * fw0[2]) * K, lat: -(dh[0] * r0[0] + dh[2] * r0[2]) * K, yaw: yaw[f] - yaw[0], ...(c.look ? { look: (c.look[f] ?? 0) + yawRaw[f] - yaw[f] } : {}) });
   }
   const at = (t: number): Fr => { const i = Math.max(0, Math.min(c.n - 1, t)), a = Math.floor(i), u = i - a; return u < 1e-6 ? frames[a] : lerpFr(frames[a], frames[Math.min(c.n - 1, a + 1)], u); };
   return { at, len: c.n - 1, keys: frames.map((_, i) => i) };
@@ -259,7 +268,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     if (o.hDeg && bm.hips) { const hb = r0.bones.find((q) => q.id === bm.hips)!, w = o.hDeg * leanOf(bm.hips) * fwSign(hb); degAdd[bm.hips] = (degAdd[bm.hips] ?? 0) + w / fwSign(hb); for (const t of [bm.thR, bm.thL]) { const tb = t ? r0.bones.find((q) => q.id === t) : undefined; if (tb) degAdd[tb.id] = (degAdd[tb.id] ?? 0) - w / fwSign(tb); } } }
   // blend in: the character as it is now, at the start
   const cur = rigOf(poseNode(s0, ch0, st))!, view0 = cur.view, p0 = pAt(st), turnK = 360 * Math.round((view0 - p0) / 360), vAt = (f: number) => pAt(f) + turnK, vBase = vAt(st);
-  if (m0 > st) { for (const p of props) { const b = p.slice(6), v = p.startsWith("rig.f.") ? cur.fw?.[b] ?? 0 : cur.pose[b] ?? 0; s = setKey(s, charId, p, st, v); } s = setKey(setKey(setKey(s, charId, "rig.view", st, view0), charId, "rig.root.x", st, cur.root?.x ?? 0), charId, "rig.root.y", st, cur.root?.y ?? 0); }
+  if (m0 > st) { for (const p of props) { const b = p.slice(6), v = p.startsWith("rig.f.") ? cur.fw?.[b] ?? 0 : cur.pose[b] ?? 0; s = setKey(s, charId, p, st, v); } if (src.kind === "bvh" && src.clip.look && bm.head) s = setKey(s, charId, "rig.v." + bm.head, st, cur.vo?.[bm.head] ?? 0); s = setKey(setKey(setKey(s, charId, "rig.view", st, view0), charId, "rig.root.x", st, cur.root?.x ?? 0), charId, "rig.root.y", st, cur.root?.y ?? 0); }
   // the motion's keys (the library's own key frames per loop; a BVH every frame), with the body offsets / flat feet / ground offset
   const kts = new Set<number>(); for (let c = 0; c < loops; c++) for (const q of M.keys) if (!(c > 0 && q === 0)) kts.add(c * M.len + q);
   const gOff = -(o.ground / 100) * H;
@@ -267,11 +276,14 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
     const v = sampleT(t), f = Math.round(fr(t));
     for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), sl = slot.get(p)!, kk = OFFS[sl] ? (o[OFFS[sl]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (sl === "ftR" || sl === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk + (isF ? degAdd[b] ?? 0 : 0)); }
     s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
+    if (v.look !== undefined && bm.head) s = setKey(s, charId, "rig.v." + bm.head, f, Math.round(Math.max(-75, Math.min(75, o.flip ? -v.look : v.look)) * 10) / 10);      // the head looks where the person looked
     if (!camOn && !pk) s = setKey(s, charId, "rig.view", f, fold(vBase + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0)));
   }
   if (camOn || pk) for (let f = m0; f <= end; f++) { const v = sampleT((f - m0) / k); s = setKey(s, charId, "rig.view", f, fold(vAt(f) + (o.turnWith ? (o.flip ? -v.yaw : v.yaw) : 0))); }      // the camera moves: a view key every frame
   // 3D-9 fingers (FBX / BVH with finger joints): a bone hand gets finger + joint keys, a sprite hand the nearest gesture by name
   if (src.kind === "bvh" && src.clip.fc) s = fingerKeys(s, charId, r0, bm, src.clip, o, (f) => { const t = (f - m0) / k, L = Math.max(1e-6, M.len), u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / L) * L; return Math.round((o.mIn ?? 0) + u); }, m0, end);
+  if (src.kind === "bvh" && src.clip.look && bm.head) s = steadyHead(s, charId, "rig.v." + bm.head, m0, end, Math.max(4, Math.round(fps * 0.4)));
+  if (!(src.kind === "bvh" && src.clip.look) && bm.head && s.anim?.tracks[charId]?.["rig.v." + bm.head]?.length) s = setKey(s, charId, "rig.v." + bm.head, m0, 0);      // (after a recording: the head straight again)
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
     const gy = groundY(r0), idsF = [bm.ftR, bm.ftL, legEnd.R, legEnd.L].filter((q): q is string => !!q); let lowMax = -Infinity; const C = contactsOf(src.clip), restS = ends({ ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, idsF).side, deepS: number[] = [];
@@ -386,11 +398,25 @@ export function applyMotion3D(s0: Scene, charId: Id, src: M3Source, o: M3Opts): 
   return { scene: setRig(s, charId, (q) => q), start: st, end, turns };
 }
 // the keys a 3D motion writes over [f0, f1] on one character (+ the scene camera's when it tracked) - cleared before (re)making a band
+/** A head that wobbles about the angle where its drawing changes (3/4 to side...) would flicker between the two: a change shorter than
+ *  `n` frames that comes back is held just before the angle. Real turns pass through as they are. */
+export function steadyHead(s: Scene, charId: Id, key: string, f0: number, f1: number, n: number): Scene {
+  const tr = s.anim?.tracks[charId], look = tr?.[key], vw = tr?.["rig.view"]; if (!look?.length || !vw?.length) return s; const V: number[] = [], K = look.filter((q) => q.f >= f0 && q.f <= f1);
+  const A = K.map((q) => { const v = wrapD(Number(valueAt(vw as Key[], q.f)) + Number(q.v)); V.push(v); return v; }), EDGE = [67.5, 112.5, 157.5], slotAt = (v: number) => { const a = Math.abs(v), i = EDGE.filter((e) => a >= e).length; return i === 0 || i === 3 ? i : v < 0 ? -i : i; };
+  const S = A.map(slotAt), out = new Map<number, number>();
+  for (let guard = 0; guard < 4; guard++) { let any = false;
+    for (let i = 0; i < S.length; ) { let e = i; while (e < S.length && S[e] === S[i]) e++;
+      if (i > 0 && e < S.length && S[i - 1] === S[e] && K[e - 1].f - K[i].f + 1 < n) { any = true; const to = S[e], k = Math.abs(to), lo = k ? EDGE[k - 1] + 0.6 : 0, hi = k < 3 ? EDGE[k] - 0.6 : 180; for (let q = i; q < e; q++) { const sg = Math.sign(to || V[q]) || 1, a = Math.max(lo, Math.min(hi, Math.abs(V[q]))); V[q] = (k === 3 ? Math.sign(V[q]) || 1 : sg) * a; S[q] = to; out.set(q, V[q]); } }
+      i = e; }
+    if (!any) break; }
+  if (!out.size) return s; const at = new Map([...out].map(([i, v]) => [K[i].f, Math.round((Number(K[i].v) + wrapD(v - A[i])) * 10) / 10]));
+  return { ...s, anim: { ...s.anim!, tracks: { ...s.anim!.tracks, [charId]: { ...tr, [key]: look.map((q) => (at.has(q.f) ? { ...q, v: at.get(q.f)! } : q)) } } } };
+}
 export function clearMotion3D(s: Scene, charId: Id, f0: number, f1: number, track: boolean): Scene {
   const r0 = rigOf(s.nodes[charId]); if (!r0) return s;
   const tr0 = s.anim?.tracks[charId] ?? {}, sel: { id: Id; p: string; f: number }[] = [];
   const bmc = boneMap(r0), toeP = TOES.map((k) => bmc[k]).filter(Boolean).map((t) => "rig.f." + t);
-  for (const p of [...PROPS(r0), ...toeP, "rig.view", "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
+  for (const p of [...PROPS(r0), ...toeP, "rig.view", ...(bmc.head ? ["rig.v." + bmc.head] : []), "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
   if (track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: CAMK, p, f: q.f });
   return sel.length ? removeKeys(s, sel) : s;
 }

@@ -34,6 +34,7 @@ const STY = {
   'puff bob': { m: 'f', l: 'c', cap: 1, vol: 0.12, top: 0.04, fr: 'locks', back: 0.45, side: 1, curlIn: 1, puffs: 1 },
   'side swept': { m: 'f', l: 'c', cap: 1, vol: 0.1, top: 0.04, fr: 'emo', back: 1.2, side: 1 },
 };
+X.HAIR_STY = STY;      // (the side view reads it: parts/side.ts)
 X.HAIR = Object.entries(STY).map(([n, s]) => ({ n, sex: s.m, lvl: s.l }));
 X.def('Hair', [
   { h: 'Hair style', k: 'hairStyle', l: 'Style', t: 'hair', o: Object.keys(STY), d: 'short' },

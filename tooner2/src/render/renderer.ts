@@ -282,7 +282,7 @@ export class Renderer {
   private post: Post;
   readonly pool: RasterPool;
   stats: RenderStats = { ms: 0, items: 0, drawn: 0, calls: 0, queued: 0, pages: 0, textures: 0, sync: 0, post: false };
-  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number; gpuMs?: number; gpuJobs?: number; warpCells?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
+  prof: { uploadMs: number; uploads: number; syncMs: number; syncJobs: number; evictions?: number; tidies?: number; gpuMs?: number; gpuJobs?: number; warpCells?: number } = { uploadMs: 0, uploads: 0, syncMs: 0, syncJobs: 0 };
   onDirty: () => void = () => {};
   private texLoading = new Set<string>();
   private fontsSent = new Set<string>();      // user fonts already handed to the raster workers
@@ -382,6 +382,27 @@ export class Renderer {
     if (best < 0) return false;
     this.dropPage(best); return true;
   }
+  // a still background keeps a few pictures on EVERY page, so no page was ever free and a moving character's new drawings found no room: its
+  // face went missing, a hand stayed behind (owner's 3D motion video, 2026-12-30). Every page is tidied in place: the pictures on screen are
+  // packed together, the old poses between them go. (The page is copied aside once, then each picture back to its new place: no redraw, no flicker.)
+  private aside: WebGLTexture | null = null; private crowded = false;
+  private tidy(keep: Set<Entry>) {
+    const gl = this.gl, size = this.atlas.size; if (!this.tex) return; const fb = gl.createFramebuffer(), on: { slot: Slot }[][] = this.atlas.pages.map(() => []);
+    if (!this.aside) { this.aside = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.aside); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size); }
+    for (const [k, e] of this.entries) if (!keep.has(e) && !(k.charCodeAt(0) === 77 && k.charCodeAt(1) === 124)) this.entries.delete(k); else on[e.slot.page]?.push(e);      // "M|": object maps stay
+    if (this.white) on[this.white.page]?.push({ slot: this.white });
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); const lost = new Set<Slot>();
+    for (let p = 0; p < on.length && p < this.layers; p++) {
+      const L = on[p].sort((a, b) => b.slot.h - a.slot.h), pg = this.atlas.pages[p], was = L.map((e) => ({ ...e.slot })); if (!pg.used) continue; this.atlas.clearPage(p); if (!L.length) continue;
+      gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.tex, 0, p); gl.bindTexture(gl.TEXTURE_2D, this.aside); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, size, pg.used);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.aside, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+      L.forEach((e, i) => { const o = was[i], n = this.atlas.allocIn(p, o.w, o.h); if (!n) { lost.add(e.slot); return; } gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, n.x - 1, n.y - 1, p, o.x - 1, o.y - 1, o.w + 2, o.h + 2); e.slot.x = n.x; e.slot.y = n.y; });
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    if (lost.size) { for (const [k, e] of this.entries) if (lost.has(e.slot)) this.entries.delete(k); if (this.white && lost.has(this.white)) this.white = null; }
+    this.byContent.clear(); for (const k of this.entries.keys()) { const at = k.lastIndexOf("@"), c = k.slice(0, at), list = this.byContent.get(c) || []; list.push(+k.slice(at + 1)); this.byContent.set(c, list); }
+    this.crowded = false; this.prof.tidies = (this.prof.tidies ?? 0) + 1;
+  }
   private held = new Map<string, number>();      // bitmaps that found no room: not asked for again for a while (key -> time)
   private retryT: ReturnType<typeof setTimeout> | null = null;
   private retrySoon() { if (this.retryT) return; this.retryT = setTimeout(() => { this.retryT = null; this.onDirty(); }, 450); }
@@ -392,7 +413,7 @@ export class Renderer {
       let slot = this.atlas.alloc(r.W, r.H);
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict()) slot = this.atlas.alloc(r.W, r.H);
       while (!slot && r.W + 2 <= this.atlas.size && r.H + 2 <= this.atlas.size && this.evict(true)) slot = this.atlas.alloc(r.W, r.H);
-      if (!slot) { r.bmp.close(); const now = performance.now(); for (const it of r.items) this.held.set(it.key, now); this.retrySoon(); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
+      if (!slot) { this.crowded = true; r.bmp.close(); const now = performance.now(); for (const it of r.items) this.held.set(it.key, now); this.retrySoon(); return; }      // full of bitmaps on screen: keep showing them (never wipe everything = no flicker); retry later
       this.upload(slot, r.bmp); r.bmp.close(); this.pageUsed[slot.page] = this.pageExact[slot.page] = this.frame;      // just arrived: not to be evicted before it is drawn
       for (const it of r.items) {
         this.entries.set(it.key, { slot: { page: slot.page, x: slot.x + it.px, y: slot.y + it.py, w: it.pw, h: it.ph }, x0: it.x0, y0: it.y0, w: it.w, h: it.h });
@@ -939,11 +960,15 @@ export class Renderer {
         for (const v of vis) { const e = this.entries.get(v.key) ?? this.nearest(v.c, v.k); if (e) live.add(e.slot.page); const u = v.under ? this.entries.get(v.under) : undefined; if (u) live.add(u.slot.page); const g = v.gk ? this.entries.get(v.gk) ?? this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k) : undefined; if (g) live.add(g.slot.page); }
         for (const [k, e] of this.entries) if (k.charCodeAt(0) === 77 && k.charCodeAt(1) === 124) live.add(e.slot.page);      // "M|": object maps
         return live; };
+      // the pictures this frame draws (what tidy() keeps)
+      const shown = () => { const k = new Set<Entry>(), add = (e: Entry | undefined) => { if (e) k.add(e); };
+        for (const v of vis) { add(this.entries.get(v.key) ?? this.nearest(v.c, v.k)); if (v.under) add(this.entries.get(v.under)); if (v.gk) add(this.entries.get(v.gk) ?? this.nearest(v.gk.slice(0, v.gk.lastIndexOf("@")), v.k)); } return k; };
+      let tidied = false;
       const cand: { j0: RasterJob; j: RasterJob; mq: ReturnType<typeof measure>; plain: boolean }[] = [], now = performance.now();
       for (const j0 of jobs) {
         if (seen.has(j0.key)) continue; seen.add(j0.key);      // (two shapes with the same picture ask once)
         let j = j0;
-        const plain = gpuCan(j); if ((!plain && !(this.soft && gpuSoftCan(j))) || performance.now() - T > 24) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest)
+        const plain = gpuCan(j); if ((!plain && !(this.soft && gpuSoftCan(j))) || performance.now() - T > (this.nearest(j.key.slice(0, j.key.lastIndexOf("@")), j.k) ? 24 : 200)) { rest.push(j); continue; }      // (a frame budget: a huge first load streams the rest. A shape with nothing to stand in for it is made now: a frame a little later is better than a character without its face - owner's video 2026-12-30)
         let mq = measure(j);
         if (mq.ok && (mq.pw > GPU_MAX || mq.ph > GPU_MAX)) {
           // too big for the GPU's scratch sheet: drawn a little smaller NOW, so this frame is complete; the sharp one comes from the workers
@@ -974,7 +999,7 @@ export class Renderer {
         while (!slot && fits && this.evictFree(liveNow())) slot = this.atlas.alloc(w, h);
         return slot; };
       this.dropped.length = 0;
-      for (const f of cand.length ? [1, 0.8, 0.64, 0.5, 0.36, 0.25, 0] : []) {
+      for (const f of cand.length ? [1, 1, 0.8, 0.64, 0.5, 0.36, 0.25, 0] : []) {      // (full size twice: the second time after the pages were tidied)
         const keep = this.atlas.pages.map((q) => ({ used: q.used, shelves: q.shelves.map((z) => ({ ...z })) })), u0 = this.pageUsed.slice(), e0 = this.pageExact.slice(), d0 = this.dropped.length;
         let ok = true; put = [];
         for (const c of cand) {
@@ -985,8 +1010,9 @@ export class Renderer {
         }
         if (ok) { if (f < 1) this.tight = now; break; }
         const gone = new Set(this.dropped.slice(d0)); this.atlas.pages = keep.map((q, p) => (gone.has(p) ? { shelves: [], used: 0 } : q)); this.pageUsed = u0; this.pageExact = e0;      // take the try back
+        if (!tidied) { tidied = true; this.tidy(shown()); }
       }
-      this.dropped.length = 0;
+      this.dropped.length = 0; if (this.crowded && !tidied && !put.length) this.tidy(shown());      // (a drawing of the workers found no room)
       for (const { j, plain, mq, slot } of put) (plain && !(this.soft && twice(j, mq.k, mq.pw, mq.ph)) ? list : soft).push({ job: j, page: slot.page, x: slot.x, y: slot.y, pw: mq.pw, ph: mq.ph, x0: mq.x0, y0: mq.y0, k: mq.k });
       if (quick) this.retrySoon();
       if (list.length + soft.length) {
@@ -1290,5 +1316,5 @@ export class Renderer {
     if (this.mapQ.size) this.onDirty();
     return made;
   }
-  dispose() { this.pool.dispose(); this.areas?.dispose(); this.areas = null; this.apart?.dispose(); this.apart = null; this.burnG?.dispose(); this.burnG = null; this.groundG?.dispose(); this.groundG = null; this.real?.dispose(); this.real = null; }
+  dispose() { this.pool.dispose(); if (this.aside) this.gl.deleteTexture(this.aside); this.aside = null; this.areas?.dispose(); this.areas = null; this.apart?.dispose(); this.apart = null; this.burnG?.dispose(); this.burnG = null; this.groundG?.dispose(); this.groundG = null; this.real?.dispose(); this.real = null; }
 }
