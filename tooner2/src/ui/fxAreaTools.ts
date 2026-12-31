@@ -1,4 +1,4 @@
-// VFX tools that draw on the canvas (F1): ▨ Effect area (an effect shows and is born only there), ⏚ Ground (where pieces land, with depth)
+// VFX tools that draw on the canvas (F1): ▨ Effect area (an effect comes out of what you draw: from inside it or from its edges, and flies free), ⏚ Ground (where pieces land, with depth)
 // and ⤢ Depth (from where, far away, to where, close by).
 import { create } from "zustand";
 import { newAnim, setKey } from "../core/anim";
@@ -19,18 +19,20 @@ import { pickName, useVfx } from "./vfxTools";
 
 const S = () => useApp.getState();
 export type DrawKind = "round" | "brush" | "box";
-export const useAreaTool = create<{ how: DrawKind; width: number; depthMode: "each" | "whole"; frames: number }>(() => ({ how: "round", width: 60, depthMode: "each", frames: 48 }));
+export const useAreaTool = create<{ how: DrawKind; width: number; depthMode: "each" | "whole"; frames: number; from: "in" | "edge"; clip: boolean }>(() => ({ how: "round", from: "in", clip: false, width: 60, depthMode: "each", frames: 48 }));
 const emsOf = (s: Scene, id: Id | undefined) => { const L = fxLayers(s, id); return L ? { top: L.top, list: L.list.filter((q) => !!emitOf(s.nodes[q])) } : null; };
 
 // the outlines of areas and grounds (only in VFX mode, never in the film)
-export function drawGuides(x: CanvasRenderingContext2D, px: number, s: Scene, sel: Id[]) {
+// playing = nothing lies over the effect; a place of something not selected is only a thin line
+export function drawGuides(x: CanvasRenderingContext2D, px: number, s: Scene, sel: Id[], playing = false) {
+  if (playing) return;
   const mine = new Set(sel.flatMap((id) => fxLayers(s, id)?.list ?? []).flatMap((id) => areaOf(s.nodes[id])?.areas ?? []));
   for (const n of guides(s)) { if (!n.visible) continue; const g = guideOf(n)!, m = worldAff(s, n), k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, hot = mine.has(n.id) || sel.includes(n.id), c = g.role === "area" ? "77,208,255" : "255,176,64", p = pathOf(n.geom);
     x.save(); x.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
-    if (n.stroke) { x.lineCap = x.lineJoin = "round"; x.lineWidth = n.stroke.width; x.strokeStyle = `rgba(${c},${hot ? 0.3 : 0.14})`; x.stroke(p); x.lineWidth = (1.2 * px) / k; x.strokeStyle = `rgba(${c},0.9)`; x.stroke(p); }
+    if (n.stroke) { x.lineCap = x.lineJoin = "round"; x.lineWidth = n.stroke.width; x.strokeStyle = `rgba(${c},${hot ? 0.16 : 0.05})`; x.stroke(p); x.lineWidth = (1.2 * px) / k; x.strokeStyle = `rgba(${c},${hot ? 0.8 : 0.45})`; x.stroke(p); }
     else { x.fillStyle = `rgba(${c},${hot ? 0.16 : 0.07})`; x.fill(p); x.lineWidth = ((hot ? 2 : 1.3) * px) / k; x.setLineDash([(7 * px) / k, (5 * px) / k]); x.strokeStyle = `rgba(${c},0.95)`; x.stroke(p); x.setLineDash([]);
       if (g.role === "ground") { x.clip(p); x.lineWidth = px / k; x.strokeStyle = `rgba(${c},0.35)`; const b = boxOf(n.geom), h = b[3] - b[1]; for (let i = 1; i < 7; i++) { const y = b[1] + h * (i / 7) ** 1.7; x.beginPath(); x.moveTo(b[0], y); x.lineTo(b[2], y); x.stroke(); } } }
-    x.restore(); const q = affApply(m, boxOf(n.geom)[0], boxOf(n.geom)[1]); x.save(); x.fillStyle = `rgb(${c})`; x.font = `${11 * px}px system-ui, sans-serif`; x.fillText(n.name, q[0], q[1] - 5 * px); x.restore(); }
+    x.restore(); if (!hot) continue; const q = affApply(m, boxOf(n.geom)[0], boxOf(n.geom)[1]); x.save(); x.fillStyle = `rgb(${c})`; x.font = `${11 * px}px system-ui, sans-serif`; x.fillText(n.name, q[0], q[1] - 5 * px); x.restore(); }
 }
 const boxOf = (g: Geom): [number, number, number, number] => { if (g.type === "rect") return [-g.w / 2, -g.h / 2, g.w / 2, g.h / 2]; if (g.type === "ellipse") return [-g.rx, -g.ry, g.rx, g.ry]; if (g.type !== "path") return [-50, -50, 50, 50]; const v = (g.d.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number); let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (let i = 0; i + 1 < v.length; i += 2) { a = Math.min(a, v[i]); c = Math.max(c, v[i]); b = Math.min(b, v[i + 1]); d = Math.max(d, v[i + 1]); } return [a, b, c, d]; };
 
@@ -40,7 +42,13 @@ const geomFrom = (how: DrawKind, P: [number, number][], tol: number): { geom: Ge
   if (P.length < 3 && how === "round") return null; if (how === "round" && (c - a < 4 || d - b < 4)) return null;
   const closed = how === "round", q = P.length < 3 ? [...P, [P[0][0] + 0.5, P[0][1]] as [number, number]] : P, r = recentre(fitPath(simplify(q, tol * 0.4) as [number, number][], tol, closed), closed); return { geom: { type: "path", d: toD([{ nodes: r.nodes, closed }]) }, x: r.cx, y: r.cy };
 };
-// draws a new area / ground. Area: for the selected effect; nothing selected = the chosen effect is made there, filling the area
+// the effect itself goes to its first drawn place (its mark, its handles), as long as nothing moves it
+function moveTo(s: Scene, top: Id, area: Id, depth: number): Scene {
+  const n = s.nodes[top], q = s.nodes[area]; if (n.parent || Object.keys(s.anim?.tracks[top] ?? {}).some((k) => k === "t.x" || k === "t.y") || (s.mods ?? []).some((m) => m.type === "path" && m.targets.includes(top)) || q.kind !== "shape" || n.depth !== depth) return s; const b = boxOf(q.geom); return updateNodes(s, [top], (z) => ({ ...z, t: { ...z.t, x: Math.round(q.t.x + (b[0] + b[2]) / 2), y: Math.round(q.t.y + b[3]) } }));
+}
+// rings that lie on the water stay on the water
+const onWater = (s: Scene, ids: Id[]) => ids.length > 0 && ids.every((id) => emVal(emitOf(s.nodes[id])!, "real") === "ring");
+// draws a new area / ground. Area: for the selected effect; nothing selected = the chosen effect is made there
 export function guideTool(role: "area" | "ground"): () => ToolHandler {
   return () => {
     let P: [number, number][] | null = null, hover: Ptr | null = null, a0: Ptr | null = null;
@@ -53,17 +61,17 @@ export function guideTool(role: "area" | "ground"): () => ToolHandler {
         if (!g) { s.say(T.how === "box" ? "Drag a box" : T.how === "round" ? "Draw round the place, in one go" : "Press and paint"); return; }
         const r = addGuide(sc, role, g.geom, g.x, g.y, depth, T.how === "brush" ? T.width : 0); sc = r.scene;
         if (role === "ground") { s.setScene(sc, "Draw a ground"); s.select([r.id]); s.say("Ground: pieces, stones and drops land on it. Draw a second one for another depth"); return; }
-        if (E?.list.length) { const old = areaOf(sc.nodes[E.list[0]]); sc = setArea(sc, E.list, { areas: [...(old?.areas ?? []), r.id], ...(old?.areas.length ? {} : { born: "in" as const, soft: 6 }) }); s.setScene(sc, "Effect area"); s.select([E.top]); s.say(`${sc.nodes[E.top].name} shows only in the drawn area. Draw more to add more places`); return; }
-        const pick = useVfx.getState().pick; if (sfxPreset(pick) || pick.startsWith("mine:") || presetOf(pick)?.on) { s.setScene(sc, "Effect area"); s.select([r.id]); s.say("Area drawn. Select an effect and choose this area under Where it shows"); return; }
-        const q = addEmitter({ ...sc, anim: sc.anim ?? newAnim() }, pick, [g.x, g.y]); const ids = emsOf(q.scene, q.id)?.list ?? [], v = (g.geom as { d: string }).d.match(/-?[\d.]+/g)?.map(Number) ?? [], xs = v.filter((_, i) => !(i % 2)), ys = v.filter((_, i) => i % 2), A = T.how === "brush" ? T.width * 500 : (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)), more = Math.max(1, Math.min(5, Math.sqrt(A / 60000))); sc = q.scene;
-        if (more > 1.05) { const nodes = { ...sc.nodes }; for (const id of ids) { const e = emitOf(nodes[id])!, k = e.p.mode === "burst" || e.p.mode === "hold" ? "count" : "rate"; nodes[id] = setEmit(nodes[id], {}, { [k]: Math.round(Number(emVal(e, k)) * more * 10) / 10 }); } sc = { ...sc, nodes }; }      // a big area gets more of it
-        sc = setArea(sc, ids, { areas: [r.id], born: "in", soft: 6, ...(presetOf(pick)?.cat === "water" ? { far: 0.6 } : {}) }); s.setScene(sc, "Effect in an area"); s.select([q.id]); useApp.setState({ timeline: true, playing: true }); s.say(`${pickName(pick)} fills the area. K = play / stop`);
+        if (E?.list.length) { const old = areaOf(sc.nodes[E.list[0]]), first = !old?.areas.length; sc = setArea(sc, E.list, { areas: [...(old?.areas ?? []), r.id], ...(first || !old?.born ? { born: T.from, clip: T.clip } : {}), ...(first && T.clip ? { soft: 6 } : {}) }); if (first) sc = moveTo(sc, E.top, r.id, depth);
+          s.setScene(sc, "Effect area"); s.select([E.top]); useApp.setState({ playing: true }); s.say(`${sc.nodes[E.top].name} ${T.from === "edge" ? "comes from the edges of" : "comes out of"} what you drew. Draw more to add more places`); return; }
+        const pick = useVfx.getState().pick; if (sfxPreset(pick) || pick.startsWith("mine:") || presetOf(pick)?.on) { s.setScene(sc, "Effect area"); s.select([r.id]); s.say("Area drawn. Select an effect and choose this area under Comes out of a drawing"); return; }
+        const q = addEmitter({ ...sc, anim: sc.anim ?? newAnim() }, pick, [g.x, g.y]); const ids = emsOf(q.scene, q.id)?.list ?? []; sc = q.scene;
+        sc = setArea(sc, ids, { areas: [r.id], born: T.from, ...(T.clip || onWater(sc, ids) ? { clip: true, soft: 6 } : {}), ...(presetOf(pick)?.cat === "water" ? { far: 0.6 } : {}) }); s.setScene(sc, "Effect in an area"); s.select([q.id]); useApp.setState({ timeline: true, playing: true }); s.say(`${pickName(pick)} ${T.from === "edge" ? "comes from the edges of" : "comes out of"} what you drew. K = play / stop`);
       },
       key(e) { if (e.key === "Escape" && P) { P = a0 = null; return true; } return false; },
       overlay(x, px) {
         const T = useAreaTool.getState(), c = role === "area" ? "#4dd0ff" : "#ffb040"; x.save(); x.strokeStyle = c; x.fillStyle = role === "area" ? "rgba(77,208,255,.18)" : "rgba(255,176,64,.18)"; x.lineWidth = 2 * px; x.lineCap = x.lineJoin = "round";
         if (P && hover) { x.beginPath(); if (T.how === "box") { x.rect(a0!.wx, a0!.wy, hover.wx - a0!.wx, hover.wy - a0!.wy); x.fill(); x.stroke(); } else { P.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); if (T.how === "round") { x.fill(); x.stroke(); } else { x.lineWidth = T.width; x.globalAlpha = 0.4; x.stroke(); } } }
-        else if (hover) { if (T.how === "brush") { x.beginPath(); x.arc(hover.wx, hover.wy, T.width / 2, 0, 7); x.stroke(); } const E = emsOf(S().doc.scene, S().selection[0]); tag(x, px, role === "ground" ? "Draw the ground: where things land" : E?.list.length ? `Draw where ${S().doc.scene.nodes[E.top].name} shows` : `Draw an area: ${pickName(useVfx.getState().pick)} fills it`, hover); }
+        else if (hover) { if (T.how === "brush") { x.beginPath(); x.arc(hover.wx, hover.wy, T.width / 2, 0, 7); x.stroke(); } const E = emsOf(S().doc.scene, S().selection[0]); tag(x, px, role === "ground" ? "Draw the ground: where things land" : E?.list.length ? `Draw where ${S().doc.scene.nodes[E.top].name} comes from` : `Draw: ${pickName(useVfx.getState().pick)} comes out of it`, hover); }
         x.restore();
       },
       busy: () => !!hover, cancel() { P = a0 = null; hover = null; },

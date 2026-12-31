@@ -229,7 +229,7 @@ export default function Viewport() {
       if (fxOn) drawFxHandles(x, px, sc, s.selection);
       if (meshView.on) drawMeshGrids(x, px, sc, (id) => inCreate(sc, id));      // Create / Views: only this character's grids (a clean slate)
       studioOverlay(x, px, sc); createOverlay(x, px, sc, v, h);
-      if (fxM) { drawGuides(x, px, sc, s.selection); drawFxMarks(x, px, sc, s.selection); }
+      if (fxM) { drawGuides(x, px, sc, s.selection, s.playing); drawFxMarks(x, px, sc, s.selection); }
       partHandles.draw(x, px);
       if (busy) th!.overlay(x, px);
       if (snapRef.hit) drawSnap(x, px, snapRef.hit);

@@ -1,5 +1,6 @@
 // VFX areas and drawn ground (F1): shapes that are never painted themselves.
-//   area   = an effect shows (and is born) only inside it: a window, a lake between mountains, some burnt edges
+//   area   = an effect is born there (inside it or along its edges) and then flies free, as from burning paint; cut off at the edge only when
+//            you ask for it (clip: a window, a lake)
 //   ground = where falling pieces land: any outline, several of them at different depths (the balcony outside, the floor in the room)
 // They are normal shapes in the scene (extra.fxg + isMask), so the Pen, Direct Select, keys, links and the Layers panel all work on them.
 import { addNodes, uid } from "./doc";
@@ -12,7 +13,8 @@ export const guideOf = (n: SceneNode | undefined): Guide | undefined => (n?.extr
 export const setGuide = (n: SceneNode, g: Partial<Guide>): SceneNode => ({ ...n, extra: { ...(n.extra ?? {}), fxg: { ...guideOf(n)!, ...g } } }) as SceneNode;
 export const guides = (s: Scene, role?: Guide["role"]): ShapeNode[] => Object.values(s.nodes).filter((n): n is ShapeNode => { const g = guideOf(n); return n.kind === "shape" && !!g && (!role || g.role === role); });
 // what one layer does with them (kept on every layer of the effect)
-export interface FxArea { areas: Id[]; inv?: boolean; soft?: number; born?: "in" | "edge" | ""; far?: number; noGround?: boolean }
+export interface FxArea { areas: Id[]; inv?: boolean; soft?: number; born?: "in" | "edge" | ""; far?: number; noGround?: boolean; clip?: boolean; way?: "" | "out" | "in"; size?: number; dens?: number }      // clip = nothing shows outside; way = it flies straight out of the edge / inwards instead of its own way; size, dens = times what fits the place by itself
+export const cutsOff = (a: FxArea | undefined): boolean => !!a?.areas.length && (!!a.clip || !!a.inv || !a.born);      // born in its own place (also files from before): the drawing is its window
 export const areaOf = (n: SceneNode | undefined): FxArea | undefined => (n?.extra as { fxa?: FxArea } | undefined)?.fxa;
 export const areaNodes = (s: Scene, a: FxArea | undefined): ShapeNode[] => (a?.areas ?? []).map((id) => s.nodes[id]).filter((n): n is ShapeNode => !!n && n.kind === "shape" && n.visible);
 export function setArea(s: Scene, layers: Id[], p: Partial<FxArea>): Scene {

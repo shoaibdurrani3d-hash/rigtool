@@ -39,7 +39,7 @@ import { ApartLayer, AreaMasks, BurnGL, type BurnDraw } from "./fxLayer";
 import { burnAmt, burnOf } from "../core/fxBurn";
 import { baseOf as fxBaseOf, boxOfFx, depthAt, halves, markAt, marksOf, onWater, placeOf, standsOf, topSheet, type Base, type Mark } from "../core/fxGround";
 import { GroundGL } from "./fxGround";
-import { areaOf } from "../core/fxArea";
+import { areaOf, cutsOff } from "../core/fxArea";
 import { ParticleGL } from "./particlesGL";
 import { sfxAmount, sfxOf, sfxVal, SXK } from "../core/shaderFx";
 import { ShaderFxGL } from "./shaderFxGL";
@@ -1197,7 +1197,7 @@ export class Renderer {
     const setSoft = (r: number, back = false) => { if (locked || (r > 0 === soft > 0 && Math.abs(r - soft) <= Math.max(0.8, soft * 0.12)) || (r > 0 && swaps > 28)) return; if (soft > 0) { this.post.layerEnd(mainFb, W, H, soft, softBack); calls += 4; } soft = r; softBack = back; if (r > 0) { swaps++; this.post.layerBegin(W, H, !usePost); } else { gl.bindFramebuffer(gl.FRAMEBUFFER, mainFb); gl.viewport(0, 0, W, H); } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
     const seg = (a: number, b: number) => { if (b <= a) return; if (!runsD || locked) { calls += this.drawRange(a, b, W, H, pxPerUnit, view, [hr, hg, hb], time); return; } for (const q of runsD) { const i = Math.max(a, q.a), j = Math.min(b, q.b); if (j <= i) continue; setSoft(q.r, backAt >= q.a && backAt < q.b); calls += this.drawRange(i, j, W, H, pxPerUnit, view, [hr, hg, hb], time); } };
     const envs = new Map<Id, FxEnv>(), envOf = (nd: ShapeNode): FxEnv | undefined => { if (!SL) return undefined; const k = fxKey(scene, nd), g = fxG.get(k); if (!g) return undefined; let e = envs.get(k); if (!e) { const lamps = LT.slice(0, 8).filter((q) => q.fx !== k && (!q.light || (q.light.surf?.blend ?? "add") === "add")).map((q) => ({ x: q.x, y: q.y, r: q.r, I: q.I, col: q.col })); envs.set(k, (e = envFor(FM, ownOf(g.n.parent ? scene.nodes[g.n.parent] : g.n), SL, g.L, camL, lamps))); } return e; };
-    let run: { r: RealFx; glob: number; env?: FxEnv }[] = [], runM = null as { key: string; tex: WebGLTexture } | null; const VW = { x: view.cx, y: view.cy, k: pxPerUnit }, maskOf = (nd: ShapeNode) => { const a = areaOf(nd); return a?.areas.length ? (this.areas ??= new AreaMasks(gl)).get(scene, a, nd.depth, cam, W, H, VW) : null; };      // the "Real" layers of one effect are painted together (they light each other)
+    let run: { r: RealFx; glob: number; env?: FxEnv }[] = [], runM = null as { key: string; tex: WebGLTexture } | null; const VW = { x: view.cx, y: view.cy, k: pxPerUnit }, maskOf = (nd: ShapeNode) => { const a = areaOf(nd); return cutsOff(a) ? (this.areas ??= new AreaMasks(gl)).get(scene, a, nd.depth, cam, W, H, VW) : null; };      // the "Real" layers of one effect are painted together (they light each other)
     let runR = 0; const flush = () => { if (!run.length) return; if (!run.some((q) => litDone.has(q.r))) lightReal(run.map((q) => q.r)); if (dof) setSoft(run.some((q) => q.r.water) ? 0 : runR); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
     const hdr0 = this.drawingHdr; if (bnNow) parts.push({ at: sceneN, v: ordered[ordered.length - 1], mask: 0, burn: bnNow });
     for (const q of parts) {

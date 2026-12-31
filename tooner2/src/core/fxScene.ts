@@ -121,7 +121,7 @@ export async function fxDemo2(): Promise<Scene> {
   const put = (id: string, at?: [number, number], onto?: Id, m: Parameters<typeof setMaster>[2] = {}) => { const r = addEmitter(s, id, at, undefined, onto); s = r.scene; const L = fxLayers(s, r.id)!; if (Object.keys(m).length) s = setMaster(s, L, m); return L; };
   const box = (role: "area" | "ground", x0: number, y0: number, x1: number, y1: number) => { const g = A.addGuide(s, role, { type: "path", d: `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x0} ${y1} Z` }, 0, 0, 1); s = g.scene; return g.id; }, late = (id: Id, f: number, len: number) => { s = { ...s, nodes: { ...s.nodes, [id]: B.setBurnP(s.nodes[id], { from: f, len }) } }; };
   // rings and small waves only on the lake, smaller toward the far shore
-  const lake = box("area", -40, h * 0.742, w + 40, h * 0.838), rings = put("wa-lake", [w / 2, h * 0.79]); s = A.setArea(s, rings.list, { areas: [lake], born: "in", soft: 5, far: 0.45 });
+  const lake = box("area", -40, h * 0.742, w + 40, h * 0.838), rings = put("wa-lake", [w / 2, h * 0.79]); s = A.setArea(s, rings.list, { areas: [lake], born: "in", clip: true, soft: 5, far: 0.45 });
   // fire balls out of the distance
   const F = put("dp-fireballs", [w * 0.62, h * 0.12]); each(F.list, { start: 40, stop: 190, pre: 0, dty: h * 0.62, dtx: w * 0.05, de: 0.62 });
   // a blast on the shore: some pieces land on the far bank, small, the others in front
