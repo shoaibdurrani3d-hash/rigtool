@@ -4334,5 +4334,6 @@ Measured in the owner's recording of Reallusion's page (phoenix, 173 pictures): 
 - `FxArea`: `born` "in" / "edge", `way` (edges: own way, out, in), `size`, `dens`, `far`, `clip`. **The mask is drawn only when `cutsOff(a)`**: `clip`, `inv`, or not born there (also files from before with "their own place"). Old files with "the whole area / its edges" are not cut any more.
 - `particles.ts`: `fillAt` is used by births, by the number per frame and by effects that always stand there (`heldAt`). Everything that changes the births must be in `simKey`.
 - Tool (ui/fxAreaTools.ts): Inside / Edges before drawing, "Cut off at the edge (a window)"; a selected effect goes to its first drawn place; rings on water stay cut. The outline hides while playing, its name shows only when it or its effect is selected.
+- Flames stand with their visible foot on the paint (`q.fill` in `realAt`), not above it.
 - Water bursts (`splat`) end round, not on the straight sides of their picture (`uRing` -1 in realFx.ts).
 - Tests: `fxFill.test.ts` (11), `tests/browser/x16area.cjs` (8, by real mouse).
