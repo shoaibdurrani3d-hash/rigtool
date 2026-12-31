@@ -11,9 +11,11 @@ import type { Modifier } from "../core/mods";
 import { affApply, affInv, worldAff, type Aff } from "../core/geom";
 import { bonesOf, ffdBox, ffdLayersOf, ffdSetParts } from "../core/deform";
 import { FFD_CURVES, FFD_MAX, FFD_MIN, layerOf, layerPts, parseKeys, resample, subdivide, type FfdCurve, type FfdKey, type FfdMode } from "../core/ffd";
-import { addFfdLayer, applyClip, boxStr, makePartSet, partSetBox, restBox, rideOn, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
+import { addFfdLayer, applyClip, boxFor, boxStr, makePartSet, partSetBox, restBox, rideOn, setFfdKeys, setFfdP, writeFfdKey } from "../core/ffdScene";
 import { ungroupNodes, updateNodes } from "../core/doc";
-import { rigOf } from "../core/rig";
+import { charOf as rigCharOf, rigOf } from "../core/rig";
+import { wm } from "./editorWindows";
+import { useSpr } from "./springState";
 import { CLIP_CATS, CLIPS } from "../core/ffdLib";
 import { exportPreset, savePreset, usePresetList } from "./presetStore";
 import { PresetActions, UserCreatedHead } from "./presetUI";
@@ -42,7 +44,7 @@ const MODK = "mod:";
 export const ffdTargetOf = (sc: Scene): Id | null => { const id = S().selection[0]; return id && sc.nodes[id] ? id : null; };
 export function activeLayer(sc: Scene, target: Id | null): Modifier | null {
   if (!target) return null; const L = (sc.mods ?? []).filter((m) => m.type === "ffd" && m.targets[0] === target);
-  return L.find((m) => m.id === E().layer) ?? L[L.length - 1] ?? null;
+  const own = L.filter((m) => !m.p.sprHold); return L.find((m) => m.id === E().layer) ?? own[own.length - 1] ?? null;      // (a 🌀 spring layer is not bent by hand unless it is picked)
 }
 // a layer to edit: the chosen one, or a new "FFD 1" on the target
 function ensureLayer(sc: Scene, target: Id): { scene: Scene; id: string } {
@@ -145,7 +147,7 @@ function PartSets({ target, sel }: { target: Id; sel: Id[] }) {
     {inSet ? <div className="ffd-box ffd-thisset"><div className="row"><span className="dim">Bends</span><b>{[target, ...inSet].map((q) => sc.nodes[q]?.name ?? "?").join(" + ")}</b></div>
       <label className="prop"><span>Rides on</span><select className="ffd-rideon" value={target} title="The part whose bone moves the lattice" onChange={(ev) => { const v = ev.target.value; S().setScene(rideOn(S().doc.scene, target, v), "FFD set rides on " + (sc.nodes[v]?.name ?? "")); S().select([v]); }}>
         {[target, ...inSet].filter((q) => sc.nodes[q]).map((q) => <option key={q} value={q}>{sc.nodes[q].name}</option>)}</select></label>
-      <button className="mini" title="Only the part it rides on keeps the FFD" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === target ? { ...m, p: { ...m.p, parts: "", box: boxStr(restBox(S().doc.scene, target)) } as Modifier["p"] } : m)) }, "FFD: split the part set")}>Split the set</button></div> : null}
+      <button className="mini" title="Only the part it rides on keeps the FFD" onClick={() => S().setScene({ ...S().doc.scene, mods: (S().doc.scene.mods ?? []).map((m) => (m.type === "ffd" && m.targets[0] === target ? { ...m, p: { ...m.p, parts: "", ...boxFor(S().doc.scene, target) } as Modifier["p"] } : m)) }, "FFD: split the part set")}>Split the set</button></div> : null}
     {groupBtn ? <button className="ffd-ungroupset" title="The group goes - its parts return to the character (bones and Attach find them again); its FFD becomes a part set" onClick={() => { const r = groupToSet(S().doc.scene, target); if (!r) return; S().setScene(r.scene, "Group -> FFD part set"); S().select([r.anchor]); E().set({ layer: null, sel: [] }); }}>⇱ Ungroup into a part set (keeps the bones)</button> : null}
     {sets.length ? <div className="ffd-setlist">{sets.map(([a, n, ps]) => <button key={a} className={"mini" + (a === target ? " on" : "")} title={[a, ...ps].map((q) => sc.nodes[q]?.name).join(" + ")} onClick={() => { S().select([a]); E().set({ layer: null, sel: [] }); }}>▦ {n}</button>)}</div> : null}
   </Section>;
@@ -463,8 +465,9 @@ export function FfdPanel() {
         <button disabled={!m || keys.length < 2} onClick={() => { if (!m || !L) return; const f0 = keys[0].f, it: Mine = { id: "m" + Date.now().toString(36), name: nm.trim() || "My clip", kind: "clip", nx: L.nx, ny: L.ny, keys: keys.map((k) => ({ ...k, f: k.f - f0 })) }; saveMine(it); }}>Save clip</button></div>
       <div className="ffd-clipgrid">{mine.map((it) => <div key={it.id} className="ffd-mine"><button onClick={() => applyMine(it)} title={it.kind === "clip" ? `${it.keys.length} keys: a new layer at the playhead` : "Put on the key at the playhead"}>{it.kind === "clip" ? "▶ " : ""}{it.name}</button>{it.p ? <PresetActions p={it.p} /> : null}</div>)}</div>
     </Section>
-    {m ? <Section id="ffd-spring" title="Spring (jelly follow-through)" note={m.p.sprOn === true ? "on" : "off"}>
-      <label className="prop chk"><input className="ffd-spr" type="checkbox" checked={m.p.sprOn === true} onChange={(ev) => edit({ sprOn: ev.target.checked }, "FFD spring")} /><span>The lattice lags and wobbles when the object moves</span></label>
+    {rigCharOf(sc, target) ? <Section id="ffd-spring" title="🌀 Spring" note="hair, clothes, arms, whole body" defaultOpen><button className="mini" data-ffd-spring onClick={() => { useSpr.setState({ whole: !!rigOf(sc.nodes[target]) }); wm.open("sprffd"); }}>🌀 Spring on {rigOf(sc.nodes[target]) ? "the whole body" : "this part"}…</button></Section>
+    : m ? <Section id="ffd-spring" title="Spring (jelly follow-through)" note={m.p.sprOn === true ? "on" : "off"}>
+      <label className="prop chk"><input className="ffd-spr" type="checkbox" checked={m.p.sprOn === true || m.p.sprOn === 1} onChange={(ev) => edit({ sprOn: ev.target.checked }, "FFD spring")} /><span>The lattice lags and wobbles when the object moves</span></label>
       {m.p.sprOn === true ? <>
         <label className="prop"><span>Preset</span><select value={String(m.p.sprPreset ?? "jelly")} onChange={(ev) => { const pr = SPRING_PRESETS.find((x) => x.id === ev.target.value)!; edit({ sprPreset: pr.id, sprB: pr.s.bounce, sprS: pr.s.speed, sprG: pr.s.gravity }, "FFD spring preset"); }}>{SPRING_PRESETS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
         <Num label="Bounciness" v={Number(m.p.sprB ?? 90)} min={0} max={100} set={(v) => edit({ sprB: v }, "FFD spring", "ffdsprb")} />

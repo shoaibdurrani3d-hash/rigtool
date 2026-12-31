@@ -4238,6 +4238,17 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Body Creator bodies: the neck bends the same way (`bodyMaker/scene.ts`). Older files: `joinOld` when a file is opened (without the leg / trousers top part).
 - Tests: `tests/unit/bodyJoins.test.ts`. Looked at: 13 ready people in a jog, a boxing move, a turning walk; comic, shapes, chibi bodies.
 
+## 2026-12-31 (spring, FFD) 🌀 Spring and ▦ FFD on an animated character: whole body or picked parts (owner: "in cartoon animtor after you create an animation then you can add spring or FFD on whole body or on selected parts, make that working")
+
+- Window **🌀 Spring · FFD** (Alt+W; Animate start buttons; 🌀 and ▦ in the bar beside a part and in the 🧩 Part window; button in the FFD Editor and in the Spring Editor when a part of a character is picked). `src/ui/springPart.tsx`, state `springState.ts`, guide `ch-spring`.
+- Core `src/core/partSpring.ts`:
+  - **Bones** (arms, hands, head + neck, body, legs): `rig.spr` {bone: bounce, speed}, strength `rig.sk.<bone>` (hold key), `rig.sd` = the extra turn of each bone at this frame, worked out by `springRigs` in `applyPose` and in the store (setScene, preview), used in `poseBones`. Never keyed, never part of a rest pose: every `pose: {}` copy of a live rig also has `sd: undefined` (without it the hands came off the arms).
+  - **Hair and clothes**: an FFD layer with `sprHold` (hair / legs / hem / top), `box: "live"`. The swing is its own 5 x 7 lattice (`swayPts`), free only outside the hold (`holdWeights`: skull ellipse; hip line). Hair = the hair part and the back hair drawn in the head at other angles; a long coat = `outer` + `outer_low` as one; a dress takes the skin under it along.
+  - The runs over the frames hang on `scene.anim` (a new animation = a new run) and are made up to the frame that is asked for. A change of the drawn side is not a push; a turning head carries its hair round.
+  - `putSpring` / `stopSpring` / `dropSpring` / `springItems` / `itemFor` / `stateOf`.
+- **FFD grid**: on a character `box: "body:..."` (goes with `rig.root`), on a part `box: "live"` (`seenBox`: only what shows now, so the grid sits on the ponytail and not on the face). First bend of an animated character at frame f: a rest key 6 frames before, earlier frames stay as they are. Renderer: a part set can hold pieces deeper in another part.
+- Tests: `tests/unit/partSpring.test.ts` (6).
+
 ## 2026-12-31 (expressions) 😀 Expression editor, the face apart from 3D motions (owner: "make the face disconnected with 3d motion, it will work via head turn, puppet face, and face expressions; create exactly the same editor like we have to create face but for editing on the face features via sliders ... saved in face key editor")
 - `M3_DEFAULT.head = 0`: a new 3D motion no longer turns the head by itself (the recorded look stays in the clip: "Head looks round", 👁 / ✂ on the head bar). The head still goes with the
   body (its place, tilt and the body's turn). The nod from a leaning body (`hyE`) is out. Motions placed before keep what they had.

@@ -70,7 +70,7 @@ export function bodyParts(s: Scene, id: Id): { name: string; label: string; node
 }
 /** the character alone, at rest, turned to a pad place */
 export function bodyPosed(s: Scene, id: Id, x: number, y: number): Scene {
-  return setRig(s, id, (r) => ({ ...r, view: padTurn(x), pitch: y, pose: {}, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, m3: undefined, fv: {}, hx: 0, hy: 0 }));
+  return setRig(s, id, (r) => ({ ...r, view: padTurn(x), pitch: y, pose: {}, sd: undefined, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, m3: undefined, fv: {}, hx: 0, hy: 0 }));
 }
 export interface BodyAt { box: Record<string, [number, number, number, number]>; order: string[]; hide: Record<string, boolean> }
 /** every part's box (the character's space, as it is drawn there with your changes), the order back to front, and what is hidden. `p` = bodyPosed(...) */

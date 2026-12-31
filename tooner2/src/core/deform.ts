@@ -12,6 +12,8 @@ import type { Modifier } from "./mods";
 import { fieldOf, ffdPoint, layerOf, layerPts, type FfdPart } from "./ffd";
 import { fbDef, fbSkin, ffdSpringPts, layerSkin, modPAt, poseFb, skinPoint, springAt, wfOf } from "./freeBones";
 
+import { liveBox, swayPts } from "./partSpring";
+
 export interface DefCtx { m: Modifier; target: Id; i: number }
 export interface DefOut { geom: Geom; fill?: Paint | null; stroke?: Stroke | null }
 type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -101,6 +103,7 @@ export function ffdLayersOf(s: Scene, target: Id): Modifier[] {
   return solo.length ? solo : all;
 }
 export function ffdBox(s: Scene, target: Id, list = ffdLayersOf(s, target)): Box {
+  for (const m of list) if (/^(live|body:)/.test(String(m.p.box ?? ""))) { const b = liveBox(s, target, m.p); if (b) return b; }      // on what shows of a character's part now
   for (const m of list) { const b = String(m.p.box ?? "").split(",").map(Number); if (b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) return { x0: b[0], y0: b[1], x1: b[2], y1: b[3] }; }
   return targetBox(s, target);
 }
@@ -124,6 +127,7 @@ export function ffdParts(s: Scene, target: Id, f: number): TargetWarp | null {
   const ls: FfdPart[] = [], B = list.length ? ffdBox(s, target, list) : targetBox(s, target), asp = (B.x1 - B.x0) / (B.y1 - B.y0 || 1) || 1, fps = s.anim?.fps ?? 24;      // asp: arc in-betweens turn in the real shape
   for (const m of list) {
     const L = layerOf(m.p), pts = layerPts(L, f, num(m.p.intensity, 1), asp); if (pts.some((v) => Math.abs(v) > 1e-9)) ls.push({ nx: L.nx, ny: L.ny, m: L.mode, pts, ...(L.soft ? { s: L.soft } : {}), ...(L.detail > 1 ? { q: L.detail } : {}) });
+    if (m.p.sprHold) { const sw = swayPts(s, m, B, f, fps); if (sw) ls.push(sw); continue; }      // 🌀 hair and clothes: held where they are fixed
     const sp = ffdSpringPts(s, m, L.nx, L.ny, B, f, fps, (k) => { const q = modPAt(s, m, k); return layerPts(layerOf(q), k, num(q.intensity, 1), asp); });
     if (sp && sp.some((v) => Math.abs(v) > 1e-7)) ls.push({ nx: L.nx, ny: L.ny, m: "smooth", pts: sp, ...(L.detail > 1 ? { q: L.detail } : {}) });
   }

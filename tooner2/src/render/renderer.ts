@@ -676,7 +676,8 @@ export class Renderer {
         }
         const dl = ml?.filter((x) => DEFORM.includes(x.m.type)); let dc = dl?.length ? [...dctx, ...dl.map((x) => ({ m: x.m, target: id, i: x.i }))] : dctx;
         const inSet = SETS?.get(id);      // FFD part set: this part is bent by the lattice of the part the set rides on (that part's space, moving with its bone)
-        if (inSet) for (const m of inSet) { const a = m.targets[0], A = scene.nodes[a]; if (!A) continue; if (!ffdW.has(a) && A.parent === nd.parent) ffdW.set(a, affMul(parent, affOf(A.t))); if (ffdW.has(a)) dc = [...dc, { m, target: a, i: 0 }]; }
+        if (inSet) for (const m of inSet) { const a = m.targets[0], A = scene.nodes[a]; if (!A) continue; if (!ffdW.has(a)) { const q = nd.parent ? scene.nodes[nd.parent] : null; ffdW.set(a, A.parent === nd.parent ? affMul(parent, affOf(A.t)) : affMul(affMul(parent, q ? affInv(worldAff(scene, q, false)) : [1, 0, 0, 1, 0, 0]), worldAff(scene, A, false))); }      // (a piece deeper in another part: hair drawn in the head)
+          if (ffdW.has(a)) dc = [...dc, { m, target: a, i: 0 }]; }
         const eff = ml ? effectOf(scene, id, ml, tm) : null;
         const df = dfr + (eff?.df ?? 0);
         if ((df || Math.abs(tm - time) > 1e-9) && scene.anim?.tracks[id]) nd = poseNode(scene, nd, tm * fpsA + df) as typeof nd;      // staggered / stepped / echoed: its keys at its own time

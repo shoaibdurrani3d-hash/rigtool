@@ -266,10 +266,10 @@ function reach(r: Rig, up: string, lo: string, x: number, y: number): Rig {
   if (!mirror || !twoAngles(r)) return solveIK2(r, up, lo, x, y, a);
   const cp = counterparts(r), t = solveIK2(viewRig(r), cp.get(up) ?? up, cp.get(lo) ?? lo, -x, y, a); return twinRig(t);
 }
-const groundY = (r: Rig) => { let y = -Infinity; const M = poseBones({ ...r, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, 0); for (const b of r.bones) { const m = M.get(b.id); if (m) y = Math.max(y, m[5], boneTip(m, restAt(b, 0).len)[1]); } return y; };
+const groundY = (r: Rig) => { let y = -Infinity; const M = poseBones({ ...r, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined }, 0); for (const b of r.bones) { const m = M.get(b.id); if (m) y = Math.max(y, m[5], boneTip(m, restAt(b, 0).len)[1]); } return y; };
 export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts): { scene: Scene; start: number; end: number; turns: boolean } {
   const src: M3Source = src0.kind === "bvh" ? { kind: "bvh", clip: steadyClip(src0.clip) } : src0;
-  const ch0 = s0.nodes[charId], r0 = rigOf(ch0); if (!ch0 || !r0) return { scene: s0, start: o.start, end: o.start, turns: false };
+  const ch0 = s0.nodes[charId], r9 = rigOf(ch0), r0 = r9?.sd ? { ...r9, sd: undefined } : r9; if (!ch0 || !r0) return { scene: s0, start: o.start, end: o.start, turns: false };
   const fps = s0.anim?.fps ?? 24, k = fps / 24 / Math.max(0.1, o.speed), st = Math.max(0, Math.round(o.start)), m0 = st + Math.max(0, Math.round(o.blend));
   const M = trimFrames(src.kind === "lib" ? libFrames(r0, src.anim, o.flip) : bvhFrames(r0, src.clip, o), o.mIn, o.mOut), loops = src.kind === "lib" && src.anim.loop ? Math.max(1, Math.round(o.loops)) : Math.max(1, Math.round(o.loops));
   const total = M.len * loops, end = m0 + Math.round(total * k), H = legOf(r0) / 0.47, fr = (t: number) => m0 + t * k;      // H = about the character's height
@@ -287,7 +287,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts):
   const fold = (v: number) => { if (o.back !== "off") return v; const n = ((v % 360) + 540) % 360 - 180; return Math.abs(n) <= 90 ? v : v - n + Math.sign(n) * (180 - Math.abs(n)); };
   // 3D-2 offsets in degrees: + leans forward (the side view's front), on the neck (or head), the chest and the hips (the legs keep their
   // angle: the upper body leans from the pelvis); which way a bone's forward swing leans is read off the rig (a probe in the side view)
-  const leanOf = (() => { const R0: Rig = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, M0 = poseBones(R0, 90), memo = new Map<string, number>();
+  const leanOf = (() => { const R0: Rig = { ...r0, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined }, M0 = poseBones(R0, 90), memo = new Map<string, number>();
     return (id: string): number => { let v = memo.get(id); if (v !== undefined) return v; const b = r0.bones.find((q) => q.id === id); if (!b) return 0;
       const tipOf = (M: Map<string, number[]>) => { const kid = r0.bones.find((q) => q.parent === id) ?? b, m = M.get(kid.id)!; return boneTip(m as never, restAt(kid, 90).len)[0]; };
       const M1 = poseBones({ ...R0, fw: { [id]: 10 / fwSign(b) } }, 90), d = tipOf(M1 as never) - tipOf(M0 as never); v = (d >= 0 ? 1 : -1) / fwSign(b); memo.set(id, v); return v; }; })();
@@ -325,7 +325,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts):
   if (!(src.kind === "bvh" && src.clip.look) && bm.head && s.anim?.tracks[charId]?.["rig.v." + bm.head]?.length) s = setKey(s, charId, "rig.v." + bm.head, m0, 0);      // (after a recording: the head straight again)
   // BVH: ground the clip (its lowest foot over the motion stands on the ground line)
   if (src.kind === "bvh") {
-    const gy = groundY(r0), idsF = [bm.ftR, bm.ftL, legEnd.R, legEnd.L].filter((q): q is string => !!q); let lowMax = -Infinity; const C = contactsOf(src.clip), restS = ends({ ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, idsF).side, deepS: number[] = [];
+    const gy = groundY(r0), idsF = [bm.ftR, bm.ftL, legEnd.R, legEnd.L].filter((q): q is string => !!q); let lowMax = -Infinity; const C = contactsOf(src.clip), restS = ends({ ...r0, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, idsF).side, deepS: number[] = [];
     for (let t = 0; t <= total; t += Math.max(1, total / 90)) { const v0 = sampleT(t), v = v0.aim ? { ...v0, ...solved(v0, 90) } : v0, rr: Rig = { ...r0, pose: v.pose, fw: v.fw, root: { x: 0, y: v.ry } }, e = ends(rr, idsF).side; lowMax = Math.max(lowMax, ...Object.values(e).map((q) => q[1]));
       const fi = Math.min(src.clip.n - 1, Math.round((o.mIn ?? 0) + (t % Math.max(1e-6, M.len || 1)))); if (C.R[fi] || C.L[fi]) deepS.push(Math.max(...idsF.map((q) => (e[q] && restS[q] ? e[q][1] - restS[q][1] : -Infinity)))); }
     deepS.sort((x, y) => x - y);      // the standing foot (of most of its stands) is what the ground is: one pointed toe does not lift or sink the whole body
@@ -394,7 +394,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts):
     // this takes comes and goes softly before and after it, so no knee jumps
     function plantFeet(clip: BvhClip) {
       const C = contactsOf(clip), Lp = Math.max(1e-6, M.len), srcF = (i: number) => { const t = i / k, u = t <= 0 ? 0 : t - Math.floor((t - 1e-9) / Lp) * Lp; return Math.max(0, Math.min(clip.n - 1, Math.round((o.mIn ?? 0) + u))); };
-      const all = Array.from({ length: N + 1 }, (_, i) => ends(info[i].r, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).view), R0 = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, rest = ends(R0, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).side;
+      const all = Array.from({ length: N + 1 }, (_, i) => ends(info[i].r, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).view), R0 = { ...r0, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined, view: 90 } as unknown as Rig, rest = ends(R0, [bm.shR, bm.shL, bm.ftR, bm.ftL].filter((q): q is string => !!q)).side;
       const legs: { up: string; lo: string; ft?: string; on: number[]; ank: [number, number][]; dx: number[]; dy: number[] }[] = [];
       for (const S of ["R", "L"] as const) {
         const up = bm["th" + S], lo = bm["sh" + S], ft = bm["ft" + S]; if (!up || !lo) continue; const on = Array.from({ length: N + 1 }, (_, i) => C[o.flip ? (S === "R" ? "L" : "R") : S][srcF(i)]);
@@ -440,7 +440,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts):
   }
   // 3D-2 Toe Roll: the toes stay flat on the floor while the heel lifts (Toe bend %), with toe bones (Bones tab / ＋ Add toe bones)
   if (o.toeRoll !== false && twoAngles(r0)) {
-    const R0: Rig = { ...r0, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined }, MR = poseBones({ ...R0, view: 90 }, 90), bend = (o.toeBend ?? 60) / 100;
+    const R0: Rig = { ...r0, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined }, MR = poseBones({ ...R0, view: 90 }, 90), bend = (o.toeBend ?? 60) / 100;
     for (const sd of ["R", "L"]) {
       const ft = bm["ft" + sd], toe = bm["toe" + sd]; if (!ft || !toe) continue; const tb = r0.bones.find((q) => q.id === toe)!, mt = MR.get(toe); if (!mt) continue;
       const ground = boneTip(mt, restAt(tb, 90).len)[1], tol = (o.toeContact === false ? 0.02 : 0.08) * legL;

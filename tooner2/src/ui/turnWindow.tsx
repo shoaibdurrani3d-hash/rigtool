@@ -53,7 +53,7 @@ function rigSource(id: Id, step: () => string) {
   // the head alone, at rest, turned: cached for the frame being drawn
   let C: { k: string; doc: Scene; s: Scene; at: HeadAt } | null = null;
   const posed = (x: number, y: number, masked = true) => { const doc = sc(), hx = padToTurn(T(), x), k = [hx.toFixed(4), y.toFixed(4), masked].join(); if (C && C.doc === doc && C.k === k) return C;
-    const n = doc.nodes[id]; let s = setRig({ ...emptyScene(), textures: doc.textures, lib: doc.lib, fonts: doc.fonts, nodes: { ...doc.nodes, [id]: { ...n, parent: null, visible: true, opacity: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } as SceneNode }, root: [id] } as Scene, id, (r) => ({ ...r, view: 0, pitch: 0, pose: {}, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, m3: undefined, fv: {}, hx, hy: y, hl: 0 }));
+    const n = doc.nodes[id]; let s = setRig({ ...emptyScene(), textures: doc.textures, lib: doc.lib, fonts: doc.fonts, nodes: { ...doc.nodes, [id]: { ...n, parent: null, visible: true, opacity: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 } } as SceneNode }, root: [id] } as Scene, id, (r) => ({ ...r, view: 0, pitch: 0, pose: {}, sd: undefined, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, m3: undefined, fv: {}, hx, hy: y, hl: 0 }));
     if (!masked) { const nodes = { ...s.nodes }; for (const ids of Object.values(rigOf(s.nodes[id])!.h360!.sets ?? {})) for (const q of ids) { const m = nodes[q]; if (m && (m.extra as { mask?: unknown } | undefined)?.mask && !/^iris/.test(m.name)) nodes[q] = { ...m, extra: { ...m.extra, mask: undefined } } as SceneNode; } s = { ...s, nodes }; }
     return (C = { k, doc, s, at: headAt(s, id, hx, y) }); };
   // the picture: the head with room for hair and turning, 400 : 470 as in the Face Creator

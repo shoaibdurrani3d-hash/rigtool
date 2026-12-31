@@ -1002,6 +1002,21 @@ const G: Record<string, Guide> = {
       ["Fine edges (Export)", "Each frame is drawn twice as large and made small again, so the lines have finer edges. The export takes about twice as long. Examples: ① on for the final video; ② off for a quick test; ③ on for a small 50 % video."],
     ],
   },
+  "ch-spring": {
+    title: "🌀 Spring · ▦ FFD (Alt+W): on the whole body or on picked parts",
+    intro: "First give the character a motion (3D motion, a motion from the library or your own keys). Then put a spring or an FFD on top of it: on the whole body with one click, or only on the parts you picked. The motion itself is not changed. Spring makes things lag behind, swing past and settle: hair, a skirt, a coat, the arms, the head. FFD puts a grid on it that you bend by hand at any frame.",
+    options: [
+      ["Whole body / Picked", "Whole body = everything in the list below. Picked = the parts you click in the list or on the canvas (a click on a ponytail picks the hair at every angle); Shift + click = more parts, Ctrl + click = one single shape (a lock of hair, an earring). Examples: ① Whole body on a jog; ② only the hair on a talking head; ③ hair and skirt together on a dancer."],
+      ["🌀 Spring on …", "Puts it on. Arms, hands, head, body and legs spring on their bones, so nothing comes loose. Hair is held on the head and swings from there; a skirt or a dress is held from the waist up; a coat swings below the hips. Examples: ① ponytail on a run; ② a skirt that swings on after a turn; ③ arms that arrive a little later than the body."],
+      ["Natural · Light · Heavy · Bouncy · Stiff", "Ready-made looks. They set the three sliders. Examples: ① Heavy for a long coat; ② Light for thin hair; ③ Bouncy for a cartoon walk; ④ Stiff for short hair."],
+      ["Strength · Bounce · Speed", "Strength = how far it swings. Bounce = how often it swings back and forth before it rests. Speed = low is slow and heavy, high is quick and light. They change what is on already. Examples: ① Strength 150 for a big swing; ② Bounce 20 = one soft swing; ③ Speed 70 for a small thing."],
+      ["The list", "Tick what takes part in the whole body. Legs are off at first, so the feet stay exactly on the floor. Examples: ① no arms in a fight, so the hits stay sharp; ② legs on for a rag doll."],
+      ["Only from this frame on · ■ End · ✕ Take off", "Off = the whole motion. On = the spring starts at the playhead and the frames before stay as they are. ■ End = from this frame it moves without it. ✕ = gone everywhere. The keys are on the timeline (🌀 rows). Examples: ① spring only after a jump at 48; ② end it at 90 when she stands still."],
+      ["▦ Grid on …", "A grid on exactly that part, or on the whole body, and the FFD Editor opens. Drag its points or pick a shape: a key at the playhead. The first bend comes in over 6 frames; the frames before stay as they are. The grid goes with the motion and with the turning drawing. Examples: ① the whole body squashed at a landing; ② the ponytail bent up in the wind; ③ a belly that puffs up."],
+      ["The FFD rows", "Every grid on this character: on / off, open it, how much (0 to 200 %), take it off. Examples: ① 50 % for half of the bend; ② 200 % for a cartoon squash."],
+    ],
+    tips: ["In the bar beside a part: 🌀 = spring on this part at once, ▦ = a grid on it.", "A locked hand or foot stays where it is locked, the rest springs.", "Too much? Strength 60 first, then Speed up."],
+  },
   "ch-part": {
     title: "🧩 Part (Alt+P): change any part at any frame",
     intro: "Click any part of a character: a hand, an arm, a leg, a shoe, the body, the neck. A small bar opens beside it and this window has everything for that part: replace it, edit its drawing, flip it, change its order, move, turn and scale it. Every change is a key at the playhead: it starts at this frame and the frames before it stay as they are. That is so in Animate, and in Character mode for a character that moves (the note at the top says: key at frame 60). It works on every character: Body Creator, the character builder, Cartoon Animator mode and your own art.",

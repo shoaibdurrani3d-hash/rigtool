@@ -44,7 +44,7 @@ export function fbMotionKeys(s: Scene, charId: Id, src: M3Source, ref: MSrc, o: 
   const fLeg = (L("thL") + L("shL") + L("thR") + L("shR")) / 2 || 1, k = fLeg / Math.max(1e-6, pLeg), sx = Math.abs(node.t.sx || 1);
   const slotOf = new Map<string, HSlot>(); for (const [sl, id] of Object.entries(map)) if (id) slotOf.set(id, sl as HSlot);
   const restCache = new Map<number, Partial<Record<HSlot, { h: [number, number]; t: [number, number] }>>>();
-  const restAtView = (r: Rig) => { const v = Math.round(r.view * 10) / 10; let q = restCache.get(v); if (!q) { q = screenBones({ ...r, pose: {}, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, pinv: undefined, mv: undefined, ls: undefined }); restCache.set(v, q); } return q; };
+  const restAtView = (r: Rig) => { const v = Math.round(r.view * 10) / 10; let q = restCache.get(v); if (!q) { q = screenBones({ ...r, pose: {}, sd: undefined, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, pinv: undefined, mv: undefined, ls: undefined }); restCache.set(v, q); } return q; };
   const keys: Record<string, Key[]> = {}, put = (p: string, f: number, v: number) => (keys[p] ??= []).push({ f, v: Math.round(v * 100) / 100, i: "linear" });
   let hip0: [number, number] | null = null;
   for (let f = 0; f <= len; f++) {

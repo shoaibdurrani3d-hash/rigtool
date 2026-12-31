@@ -2,6 +2,7 @@
 // 🦴 Bone Editor (free bones + pins on any object or part), 🤸 Pose bones (FK / IK / move / stretch keys), 🌀 Spring Editor (spring
 // groups, presets, templates, a Null + live drag), 🎭 Character Mask (a picture cut into parts by painted masks). The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
+import { SpringPart, openSpring } from "../ui/springPart";
 import { PartPanel } from "../ui/partPanel";
 import { View3D } from "../ui/view3d";
 import { Fb3dPanel } from "../ui/fbHumanUI";
@@ -47,6 +48,7 @@ registerEditors("animate", [
   // F8: Cartoon Animator's facial motion library (Content Manager): ready-made + your saved facial clips, onto a character at the playhead
   // 3D-4: the picked motion clip's settings (Cartoon Animator's motion clip: speed, loop, trim, blend, align, break, flatten)
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
+  { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
   { id: "smooth", title: "Smoother", icon: "✨", guide: "smoother", Body: () => <SmootherPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 330, h: 330 },
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
@@ -69,6 +71,7 @@ function Panel() {
     <h4><GuideButton id="animate" />Animate</h4>
     <p className="dim">Select an object, then pick a tool:</p>
     <div className="col anim-start">
+      <button data-open-spring title="After you animated a character: spring or FFD on the whole body, or on the parts you picked" onClick={() => openSpring()}>🌀 Spring · ▦ FFD on a character (Alt+W) - whole body or picked parts, on top of its motion</button>
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
       <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>
       <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - pose a character or any bones (FK / IK keys, lock a hand / foot, layer order keys)</button>

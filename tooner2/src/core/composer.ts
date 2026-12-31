@@ -45,7 +45,7 @@ export function slotParts(s: Scene, charId: Id, slot: PartSlot): RigPart[] {
 export const slotsOf = (s: Scene, charId: Id): PartSlot[] => PART_SLOTS.map((q) => q.id).filter((q) => slotParts(s, charId, q).length > 0);
 
 /** Standing still, front view, no keys playing: the drawings as they were made (what a part is copied from). */
-export const atRest = (s: Scene, charId: Id): Scene => applyRigs(setRig(s, charId, (r) => ({ ...r, view: 0, pitch: 0, pose: {}, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, hx: 0, hy: 0, fv: {}, m3: undefined })));
+export const atRest = (s: Scene, charId: Id): Scene => applyRigs(setRig(s, charId, (r) => ({ ...r, view: 0, pitch: 0, pose: {}, sd: undefined, fw: {}, z: {}, vo: {}, root: undefined, pins: undefined, hx: 0, hy: 0, fv: {}, m3: undefined })));
 
 const chainLen = (r: Rig, back: Record<string, string>, std: string): number => {
   let L = 0; for (const q of CHAIN[std] ?? [std]) { const b = r.bones.find((x) => x.id === back[q]); if (b) L += Math.max(...SLOTS.map((v) => restAt(b, v).len)); }

@@ -2,6 +2,7 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
+import { SpringPart } from "../ui/springPart";
 import { PartPanel } from "../ui/partPanel";
 import { View3D, openView3D } from "../ui/view3d";
 import { useEffect, useState } from "react";
@@ -181,7 +182,7 @@ function PoseCard({ id, rig }: { id: Id; rig: Rig }) {
   return <>
     <div className="char-grid2">
       <button className="pri char-key-pose" onClick={() => keyPoseNow(id, undefined, "Key pose")} title="Keys every bone and the body position at the playhead">◆ Key pose</button>
-      <button className="char-reset-pose" title="Every bone back to its rest angle, the body back in place" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })), "Rest pose"); keyed("Rest pose"); S().say("Rest pose at frame " + S().frame + (useBones.getState().autoKey ? " (keyed)" : "")); }}>↺ Rest pose</button>
+      <button className="char-reset-pose" title="Every bone back to its rest angle, the body back in place" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pose: {}, sd: undefined, fw: undefined, root: undefined })), "Rest pose"); keyed("Rest pose"); S().say("Rest pose at frame " + S().frame + (useBones.getState().autoKey ? " (keyed)" : "")); }}>↺ Rest pose</button>
       <button className="char-mirror" title="The pose seen in a mirror (left <-> right)" onClick={() => { S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, ...mirrorPose(r) })), "Mirror pose"); keyed("Mirror pose"); }}>⇋ Mirror</button>
       <button className="char-key-sel" disabled={!multi.length} onClick={() => keyPoseNow(id, multi, "Key bones")} title="Keys the selected bones at the playhead (Pose tool: drag a box over bones, Shift+click adds)">◆ Key {multi.length ? multi.length + " selected" : "selected"}</button>
       <button className="char-unpin-all" disabled={!pins} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, pins: undefined })), "Unpin all")}>📍 Unpin all{pins ? ` (${pins})` : ""}</button>
@@ -317,7 +318,7 @@ function LibraryBox({ id, rig }: { id: Id; rig: Rig }) {
     S().say(`Animation "${a.n}"${parts} is a clip on the 🎥 Motion row: frames ${c.at} - ${mend(c) - 1}${a.loop ? ` (${loops} loop${loops > 1 ? "s" : ""})` : ""}${mirror ? ", mirrored" : ""} - drag it, fade it, mask it to body parts (Motion clip window); Space = play`); };
   const savePose = () => { const r = rigOf(S().doc.scene.nodes[id]); if (!r) return; const nm = saveName.trim() || "My pose", item: MyPose = { id: "", n: nm, cat: USER_CAT, tags: saveTags.trim(), native: capturePose(r) }; void savePreset("pose", nm, item).then(() => S().say(`"${nm}" saved (${USER_CAT}; a JSON file - ⬇ exports a copy)`)).catch((e) => S().say(String(e))); };
   const saveAnim = () => { const nm = saveName.trim() || "My animation", a = captureAnim(S().doc.scene, id, nm, applyPose); if (!a) { S().say("Key the character at two frames or more first (its bones on the timeline)"); return; } void savePreset("anim", nm, a).then(() => S().say(`Animation "${nm}" saved (${a.keys.length} keys, ${a.len} frames) - in Animations › ${USER_CAT}`)).catch((e) => S().say(String(e))); };
-  const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
+  const restPose = () => { const s0 = S().doc.scene, fr = S().frame; let s1 = setRig(s0, id, (r) => ({ ...r, pose: {}, sd: undefined, fw: undefined, root: undefined })); if (keyIt) s1 = applyLibPose(s1, id, { id: "rest", n: "Rest", cat: "Mine", native: capturePose(rigOf(s1.nodes[id])!) } as MyPose as never, { key: true, frame: fr, beh: useBeh ? beh : undefined, groups }); S().setScene(s1, "Rest pose", null, true); S().say("Rest pose" + (keyIt ? " keyed at frame " + fr : "")); };
   const setB = (p: Partial<Behaviour>) => setBeh({ ...beh, ...p });
   return <>
     {note}
@@ -408,7 +409,7 @@ export function fitTemplate(s: Scene, charId: Id, template: string): Scene {
   if (!(x1 > x0)) return s;
   const T = TEMPLATES.find((q) => q.id === template) ?? TEMPLATES[0], wide = T.id === "quadruped" || T.id === "chain", H = wide ? x1 - x0 : y1 - y0, ox = (x0 + x1) / 2, oy = y1;
   const bones: Bone[] = T.bones(H).map((b) => ({ ...b, rest: Object.fromEntries(Object.entries(b.rest).map(([k, q]) => [k, { ...q!, x: q!.x + ox, y: q!.y + oy }])) as Bone["rest"] }));
-  return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
+  return setRig(detachAll(s, charId), charId, (q) => ({ ...q, bones, parts: [], template: T.id, pose: {}, sd: undefined, fw: {}, z: {}, order: undefined, pins: undefined, root: undefined }));
 }
 setCharMakers({ fit: fitTemplate, importSvg: importCharacter, rigSel: rigSelection, partViews: PartViews, studio: (cid) => { setCharMode("edit"); requestAnimationFrame(() => openStudio(cid)); } });
 // 3D-1: the V5.1 3D widget on the canvas and the 3D Motion sidebar are retired - the 🎥 Import 3D Motion window replaces them
@@ -420,6 +421,7 @@ registerEditors("character", [
   // 3D-1: Cartoon Animator's Import 3D Motion window (opens linked when a 3D motion is dropped on a character: Pose › Animation 3D)
   { id: "m3d", title: "3D Motion", icon: "🎥", guide: "m3-import", Body: () => <Import3DPanel />, tool: false, dock: "right", needs: "char", at: "right", off: [-12, 40], rail: true, w: 336, h: 760 },
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, needs: "char", at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
+  { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, needs: "char", at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, needs: "char", at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, needs: "char", at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip

@@ -22,6 +22,7 @@ import { hitTest, inBox, fxMarks } from "./hit";
 import { drawFxMarks } from "./vfxTools";
 import { drawGuides } from "./fxAreaTools";
 import { pickIds, setHover, usePick } from "./pick";
+import { useSpr } from "./springState";
 import { partHandles } from "./partHandles";
 import { pathOf } from "../core/geom";
 import { charOf } from "../core/rig";
@@ -303,7 +304,7 @@ export default function Viewport() {
     const fh = hasFx(s.doc.scene) ? hitFx(s.doc.scene, s.selection, wx, wy, 10 / s.view.zoom) : null;      // an FX layer pin / handle: pick + drag it
     if (fh) { if (!s.selection.includes(fh.gid)) s.select([fh.gid]); drag.current = { kind: "fx", base: s.doc.scene, h: fh, from: fxOf(s.doc.scene.nodes[fh.gid])!.p, wx, wy, moved: false }; redraw(); return; }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && partHandles.down(wx, wy, s.view.zoom)) { drag.current = { kind: "part" }; return; }      // 🧩 the picked part's turn / scale handles
-    const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom);
+    const hit = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); useSpr.setState({ hit: hit ?? null, pick: null });
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && partHandles.inside(wx, wy, hit)) { setHover([]); drag.current = { kind: "move", base: s.doc.scene, wx, wy, ids: s.selection, moved: false, tap: hit ? pickIds(s.doc.scene, hit, { alt: false, deep: false }) : [] }; return; }      // inside the picked part's yellow box: a drag is that part's (a foot under its trouser leg; not when a smaller part is under the pointer); a click without a drag picks what is there
     if (hit) {
       const cr = useCreate.getState(), inChar = !!charOf(s.doc.scene, hit) && !(e.ctrlKey || e.metaKey || cr.on);

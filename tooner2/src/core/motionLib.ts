@@ -79,7 +79,7 @@ function onlyGroups(r: Rig, nr: Rig, groups?: Group[]): Rig {
 }
 // stand on the ground: the lowest point (any joint, the head's bottom) on the feet line, as seen in view sl
 function ground(r: Rig, nr: Rig, sl: number): Rig {
-  const M = poseBones({ ...nr, root: { x: 0, y: 0 } }, sl), M0 = poseBones({ ...r, pose: {}, fw: {}, root: undefined, pins: undefined }, 0);
+  const M = poseBones({ ...nr, root: { x: 0, y: 0 } }, sl), M0 = poseBones({ ...r, pose: {}, sd: undefined, fw: {}, root: undefined, pins: undefined }, 0);
   const low = (MM: Map<string, number[]>, rr: Rig, a: number) => { let y = -Infinity; for (const b of rr.bones) { const m = MM.get(b.id)! as never, t = boneTip(m, restAt(b, a).len); y = Math.max(y, (m as number[])[5], t[1]); } const hd = rr.bones.find((q) => q.role === "head"); if (hd) { const m = MM.get(hd.id)!; y = Math.max(y, m[5] + restAt(hd, a).len * 0.1); } return y; };
   return { ...nr, root: { x: nr.root?.x ?? 0, y: low(M0 as never, r, 0) - low(M as never, nr, sl) } };
 }

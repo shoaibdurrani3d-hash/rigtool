@@ -34,7 +34,7 @@ const keyChange = (before: Scene, after: Scene, char: Id, f = S().frame) => keyR
 const PIC = new Map<string, { vb: [number, number, number, number]; paths: { d: string; fill: string }[]; J: Record<string, { o: [number, number]; t: [number, number] }> }>();
 function frontPic(s: Scene, id: Id) {
   const r = rigOf(s.nodes[id])!, key = id + "|" + r.bones.map((b) => b.id + b.parent).join() + "|" + r.parts.length; let p = PIC.get(key); if (p) return p;
-  const rest: Rig = { ...r, view: 0, pose: {}, fw: {}, root: undefined, pins: undefined, mv: undefined, ls: undefined, fh: 0, z: {}, pitch: 0 };
+  const rest: Rig = { ...r, view: 0, pose: {}, sd: undefined, fw: {}, root: undefined, pins: undefined, mv: undefined, ls: undefined, fh: 0, z: {}, pitch: 0 };
   const sc = applyRigs(setRig(s, id, () => rest)), sh = shapesOf(sc, id), b = sh.box!, W = worldAff(sc, sc.nodes[id], false), M = poseBones(rest, 0), EV = effView(rest, 0), J: Record<string, { o: [number, number]; t: [number, number] }> = {};
   for (const bn of rest.bones) { const m = M.get(bn.id); if (!m) continue; const t = boneTip(m, restAt(bn, EV.get(bn.id)!.a).len); J[bn.id] = { o: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, t[0], t[1]) as [number, number] }; }
   p = { vb: [b.x0 - 24, b.y0 - 12, b.x1 - b.x0 + 48, b.y1 - b.y0 + 40], paths: sh.paths.map((q) => ({ d: q.d, fill: q.fill })), J }; PIC.set(key, p); if (PIC.size > 12) PIC.delete(PIC.keys().next().value!); return p;

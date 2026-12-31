@@ -12,7 +12,7 @@ export const missingToes = (r: Rig | null): string[] => { if (!r) return []; con
 export function addToeBones(s0: Scene, id: Id): Scene {
   const r0 = rigOf(s0.nodes[id]); if (!r0) return s0; const feet = missingToes(r0); if (!feet.length) return s0;
   // the shoe seen from the side at rest: how far it reaches forward of the ankle, and its sole
-  const sv = applyRigs(setRig(s0, id, (r) => ({ ...r, view: 90, pose: {}, fw: {}, z: {}, root: undefined, pins: undefined })));
+  const sv = applyRigs(setRig(s0, id, (r) => ({ ...r, view: 90, pose: {}, sd: undefined, fw: {}, z: {}, root: undefined, pins: undefined })));
   const ch = sv.nodes[id], Wc = affInv(worldAff(sv, ch, false)), rs = rigOf(ch)!, M = poseBones({ ...rs, view: 90 }, 90);
   const bones: Bone[] = [...r0.bones];
   for (const ft of feet) {

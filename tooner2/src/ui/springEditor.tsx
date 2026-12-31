@@ -11,6 +11,8 @@
 // toolbar = the same in one click. The templates moved to the 📚 Spring Library window (with 14 samples), dragged onto the canvas.
 // P4 (CTA plan): spring on / off keys (◆ Off / On from here, the 🌀 Spring on / off timeline row: hold keys of p.sprOn - off eases the
 // bones back onto their keyed pose, on starts a fresh spring); Preview: drag a bone (the root bone shakes its chain) or the art.
+import { openSpring } from "./springPart";
+import { charOf as rigCharOf } from "../core/rig";
 import { create } from "zustand";
 import { useEffect } from "react";
 import type { GroupNode, Id, Scene, SceneNode } from "../core/types";
@@ -303,7 +305,7 @@ export function SpringPanel() {
   const bar = (k: string, label: string) => <button className="cta-bar" onClick={() => open(k)}><span>{se.open[k] ? "−" : "+"}</span>{label}</button>;
   return <div className="spring-panel cta-be">
     <h4><GuideButton id="spring-editor" />🌀 Spring Editor{target ? <span className="dim"> · {sc.nodes[target].name}</span> : null}</h4>
-    {!target ? <p className="dim">Click an object that has bones (made in the 🦴 Bone Editor), or drag a template / sample in from the 📚 Spring Library.</p> : !m ? <p className="dim">This object has no bones yet: make them in the 🦴 Bone Editor first.</p> : null}
+    {!target ? <p className="dim">Click an object that has bones (made in the 🦴 Bone Editor), or drag a template / sample in from the 📚 Spring Library.</p> : !m ? rigCharOf(sc, target) ? <><p className="dim">This is a part of a character: it has its bones already.</p><button className="mini" onClick={() => openSpring(false)}>🌀 Spring on this part or the whole body…</button></> : <p className="dim">This object has no bones yet: make them in the 🦴 Bone Editor first.</p> : null}
     {m ? <>
       {bar("groups", "Groups")}
       {se.open.groups ? <div className="spr-groups">

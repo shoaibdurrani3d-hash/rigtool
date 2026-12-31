@@ -244,7 +244,7 @@ export const latticeSpringOf = (id: string): SpringSet => ({ ...(LATTICE_SPRING_
 export function springGroups(p: Modifier["p"]): SpringGroup[] { return parsed<SpringGroup[]>(p.spr, []).filter((g) => g && Array.isArray(g.bones)); }
 // the physics constants of a setting: w = angular frequency (1/s), z = damping ratio, g = gravity (bone lengths / s^2: a short strand and a
 // long tail droop by the same angle)
-const physOf = (s: SpringSet) => ({ w: 2 * Math.PI * (0.35 + (Math.max(0, Math.min(100, s.speed)) / 100) * 5.6), z: 0.95 - (Math.max(0, Math.min(100, s.bounce)) / 100) * 0.9, g: (Math.max(-100, Math.min(100, s.gravity)) / 100) * 60 });
+export const physOf = (s: SpringSet) => ({ w: 2 * Math.PI * (0.35 + (Math.max(0, Math.min(100, s.speed)) / 100) * 5.6), z: 0.95 - (Math.max(0, Math.min(100, s.bounce)) / 100) * 0.9, g: (Math.max(-100, Math.min(100, s.gravity)) / 100) * 60 });
 const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 // the target's world matrix at frame k (keys of the target and its parents; no camera)
