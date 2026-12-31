@@ -51,7 +51,7 @@ describe("pilot sessions on real characters", () => {
     expect(Object.keys(c.keys).some((p) => p.startsWith("rig.r."))).toBe(true); expect(Object.keys(c.keys).some((p) => p.startsWith("t.") || p === "rig.view")).toBe(false);
     const at = (f: number) => poseNode(t, t.nodes[id], f);
     expect(at(0).t.x).toBeCloseTo(500, 0); expect(at(60).t.x).toBeGreaterThan(500 + 380); expect(at(60).t.y).toBeCloseTo(y0, 3);
-    expect(Number(rigOf(at(40))!.view)).toBe(90); expect(Number(rigOf(at(100))!.view)).toBe(-90); expect(at(109).t.x).toBeLessThan(at(70).t.x - 200);
+    expect(Number(rigOf(at(40))!.view)).toBe(90); expect(Number(rigOf(at(100))!.view)).toBe(-90); expect(at(109).t.x).toBeLessThan(at(70).t.x - 100);      // (Lazy Mouse 20 = a string: the way back begins when it is tight again)
     const F = Array.from({ length: 41 }, (_, i) => feet(t, id, 15 + i)), floor = Math.max(...F.flatMap((q) => [q[0][1], q[1][1]]));
     let worst = 0, n = 0; for (let i = 0; i < 40; i++) for (const k of [0, 1]) if (F[i][k][1] > floor - 1.5 && F[i + 1][k][1] > floor - 1.5) { n++; worst = Math.max(worst, Math.abs(F[i + 1][k][0] - F[i][k][0])); }
     expect(n).toBeGreaterThan(15); expect(worst).toBeLessThan(3);      // a foot flat on the floor does not slide
