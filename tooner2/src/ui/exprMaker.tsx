@@ -8,6 +8,8 @@ import { exprHost, exprPic } from "../core/faceCreator/exprHost";
 import { applyOwn, exprOf, faceP, freeName, MINE, ownList, removeExp, type OwnExp } from "../core/faceExpr";
 import { ownP } from "../core/faceDraw";
 import type { FaceParams } from "../core/faceCreator";
+import { sliders } from "../core/faceKeys";
+import { MixMaker } from "./exprMix";
 import { GuideButton } from "./guideView";
 import { presetsOf, savePreset } from "./presetStore";
 import { useApp } from "./store";
@@ -18,12 +20,12 @@ const S = () => useApp.getState();
 export const useExprMaker = create<{ char: Id | null; edit?: OwnExp; start?: FaceParams }>(() => ({ char: null }));
 /** edit = go on with this expression; start = begin with these settings */
 export function openExprMaker(char: Id | null, edit?: OwnExp, start?: FaceParams) {
-  if (!char || !faceP(S().doc.scene, char)) { S().say(char ? "This head is not from the Face Creator: put one on in Character › Create › Add a head. Its own expressions are changed in Face Setup" : "Pick a character first"); return; }
+  if (!char || (!faceP(S().doc.scene, char) && !sliders(S().doc.scene, char).length)) { S().say(char ? "This head has no expressions yet: Character › Face sets them up" : "Pick a character first"); return; }
   useExprMaker.setState({ char, edit, start });
 }
 const close = () => useExprMaker.setState({ char: null, edit: undefined, start: undefined });
 interface Page extends Window { __tn?: { body: { open(h: unknown, s: unknown, at?: string): void; get(): FaceSpec; changed(): boolean } } }
-export function ExprMakerWindow() { const { char } = useExprMaker(); return char ? <Maker key={char} char={char} /> : null; }
+export function ExprMakerWindow() { const { char, edit } = useExprMaker(); return !char ? null : faceP(S().doc.scene, char) && !edit?.mix ? <Maker key={char} char={char} /> : <MixMaker key={char} char={char} edit={edit} close={close} />; }
 function Maker({ char }: { char: Id }) {
   const { edit, start } = useExprMaker.getState(), fr = useRef<HTMLIFrameElement>(null), [html, setHtml] = useState(""), [msg, setMsg] = useState(""), [ready, setReady] = useState(false), [sure, setSure] = useState(false), [name, setName] = useState(edit?.n ?? "");
   const own = useMemo(() => faceP(S().doc.scene, char)!, [char]), P0 = useMemo(() => faceOfSpec(faceSpec(own)), [own]), frame = S().frame, who = S().doc.scene.nodes[char]?.name ?? "the character";
