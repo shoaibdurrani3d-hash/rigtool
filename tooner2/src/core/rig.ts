@@ -1179,7 +1179,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const b = rig.bones.find((q) => q.id === part.bone); if (b?.role !== "foot" || !b.parent || !twoAngles(rig) || rig0.feet === "drawn" || pads?.[c]) return null; const how = footShows(rig, a, b.id, !!rig0.mc); if (!how) return null;
       const bm = M.get(b.id), km = M.get(b.parent), sh = rig.bones.find((q) => q.id === b.parent)!, n = get(c); if (!bm || !km || !n) return null; let F = FORMS.get(c); const key = part.bind.join(); if (!F || F.key !== key) { F = { key, f: footForm(sideShapes(get, c, affMul(affOf({ x: 0, y: 0, rot: 0, sx: 1, sy: 1 }), partBind(rig, part)))) }; FORMS.set(c, F); } if (!F.f) return null;
       const T = affOf(n.t), k0 = Math.sqrt(Math.abs((T[0] * T[3] - T[1] * T[2]) / ((pbDet(partBind(rig, part))) || 1))), e = ev.get(b.id)!, view = how.view ?? (e.mirror ? -e.a : e.a), roll = how.view !== undefined ? 0 : wrapD(boneAngle(bm) - how.pitch * Math.sin((view * Math.PI) / 180)), L = restAt(sh, ev.get(sh.id)!.a).len * (rig.ls?.[sh.id] ?? 1), hx = rig.bones.find((q) => q.id === sh.parent), sd = Math.sign(hx ? restAt(hx, 0).x : 0) || (b.side === "R" ? -1 : 1), flip = (rig0.flip?.[c] ?? 0) >= 0.5;
-      return drawFoot(F.f, { ankle: [bm[4], bm[5]], knee: [km[4], km[5]], shin: L, view, yaw: flip ? -how.yaw : how.yaw, pitch: how.pitch, roll: Math.abs(roll) < 0.5 ? 0 : roll, k: k0, out: how.view !== undefined && how.view === 0 && Math.abs(how.yaw) > 60 ? 0 : (flip ? -8 : 8) * sd }, affMul(affInv(T), mirror ? FLIP : [1, 0, 0, 1, 0, 0]));
+      return drawFoot(F.f, { ankle: [bm[4], bm[5]], knee: [km[4], km[5]], shin: L, view, yaw: flip ? -how.yaw : how.yaw, pitch: how.pitch, roll: Math.abs(roll) < 0.5 ? 0 : roll, k: k0, out: how.view !== undefined && how.view === 0 && Math.abs(how.yaw) > 60 ? 0 : (flip ? -3 : 3) * sd }, affMul(affInv(T), mirror ? FLIP : [1, 0, 0, 1, 0, 0]));
     };
     // sprite switch (hands / feet, core/sprites.ts): the chosen sprite in the part's slot shapes, its own shapes hidden; 0 = back to them
     const spritePass = (c: Id): boolean => {
@@ -1529,7 +1529,7 @@ export function footShows(rig: Rig, a: number, foot: string, moving: boolean): {
   const c = Math.round(rig.fd?.[foot] ?? 0), y = rig.fy?.[foot] ?? 0; if (c === 1) return null; const own = rig.fq?.[foot], e = effView(rig, a).get(foot); if (!e) return null;
   let pitch = own; if (pitch === undefined) { const W = foot3(rig, foot), p = (Math.asin(Math.max(-1, Math.min(1, W[1] / (Math.hypot(W[0], W[1], W[2]) || 1)))) * 180) / Math.PI; pitch = W[2] < -0.2 && p > 0 ? 180 - p : p; pitch = Math.max(-40, Math.min(100, Math.sign(pitch) * Math.max(0, Math.abs(pitch) - 14))); }
   if (c === 8) return { yaw: y, pitch }; if (c >= 2) return { view: 0, yaw: (c === 3 || c === 7 ? 180 : c === 4 ? 90 : c === 5 ? -90 : 0) + y, pitch: c === 6 || c === 7 ? Math.max(68, pitch) : pitch };
-  if (Math.abs(y) < 0.5 && ((!moving && Math.abs(own ?? 0) < 0.5) || moving && (e.a > FZ && e.a < 180 - FZ))) return null; return { yaw: y, pitch };
+  if (Math.abs(y) < 0.5 && ((!moving && Math.abs(own ?? 0) < 0.5) || moving && (e.a > FZ && e.a < 180 - FZ))) return null; return { yaw: y, pitch: e.a < 90 ? Math.max(-14, pitch) : pitch };      // (from the front a heel that lands would show the whole sole)
 }
 /** where the toes are seen when the foot is drawn in 3D (null = its side drawing: the bone itself says it); rig, a, M = as the view poses them */
 export function toeSeen(rig: Rig, a: number, M: Map<string, Aff>, foot: string, moving: boolean): [number, number] | null {
@@ -1546,9 +1546,8 @@ function foot3(rig: Rig, id: string): [number, number, number] { const by = new 
 export function feetOver(rig: Rig, a: number, kids: Id[], M?: Map<string, Aff>, moving = false): Id[] {
   const F = boneFacing(rig, a); let out = kids;
   for (const ft of rig.bones.filter((b) => b.role === "foot" || b.role === "hand")) {      // (a fist coming at you in a run / a punch: over its own sleeve, not behind it)
-    const sh = rig.bones.find((b) => b.id === ft.parent); if (!sh) continue; const tow = F.get(sh.id)?.tow ?? 0; if (tow < -0.78 && moving && ft.role === "foot" && footShows(rig, a, ft.id, true)) {      // 👟 lifted behind: the foot is behind its own leg
-      const feet = rig.parts.filter((p) => p.bone === ft.id).map((p) => p.node), legs = rig.parts.filter((p) => p.bone === sh.id || p.bone === sh.parent || p.skin?.bones.includes(sh.id)).map((p) => p.node), li = Math.min(...legs.map((q) => out.indexOf(q)).filter((i) => i >= 0)); if (!Number.isFinite(li)) continue; const move = feet.filter((q) => out.indexOf(q) > li); if (!move.length) continue; const rest = out.filter((q) => !move.includes(q)), at = rest.indexOf(out[li]); out = [...rest.slice(0, at), ...move, ...rest.slice(at)]; continue; }
-    if (tow < 0.3 && !(ft.role === "hand" && tow > -0.25 && sh.parent && foldedShut(M?.get(sh.parent), M?.get(sh.id)))) continue;
+    const sh = rig.bones.find((b) => b.id === ft.parent); if (!sh) continue; const tow = F.get(sh.id)?.tow ?? 0;      // 👟 a foot in 3D is always over the end of its own leg
+    if (tow < 0.3 && !(moving && ft.role === "foot" && footShows(rig, a, ft.id, true)) && !(ft.role === "hand" && tow > -0.25 && sh.parent && foldedShut(M?.get(sh.parent), M?.get(sh.id)))) continue;
     const feet = rig.parts.filter((p) => p.bone === ft.id).map((p) => p.node), legs = rig.parts.filter((p) => p.bone === sh.id || p.bone === sh.parent || p.skin?.bones.includes(sh.id)).map((p) => p.node);
     const li = Math.max(...legs.map((q) => out.indexOf(q))); if (li < 0) continue;
     const move = feet.filter((q) => { const i = out.indexOf(q); return i >= 0 && i < li; }); if (!move.length) continue;
