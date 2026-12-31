@@ -53,7 +53,8 @@ export function press(s: Scene, p: Pad, f: number): { scene: Scene; held: Held }
   const held: Held = { pad: p.id, f }, c = p.char && s.nodes[p.char] ? p.char : undefined;
   if (p.expr && c) { const v = faceVals(s, p); held.back = Object.fromEntries(Object.keys(v).map((q) => [q, num(s, c, q)])); return { scene: easeTo(s, c, f, v, p.ease), held }; }
   if (p.vals && c) { held.back = Object.fromEntries(Object.keys(p.vals).map((q) => [q, num(s, c, q)])); return { scene: putVals(s, c, f, p.vals, p.ease, p.what), held }; }
-  if (p.clip && c) { const id = newMClipId(), L = mclipsOf(s), cut = L.map((q) => (q.char === c && f >= q.at && f < mend(q) ? (f <= q.at ? null : { ...q, loop: ((Math.min(mend(q), f + p.ease) - q.at) * (q.speed ?? 1)) / Math.max(1e-6, q.len), tw: undefined }) : q)).filter((q): q is MClip => !!q);
+  if (p.clip && c) { const id = newMClipId(), L = mclipsOf(s), cut = L.map((q) => (p.mode === "stay" && q.char === c && f >= q.at && f < mend(q) ? (f <= q.at ? null : { ...q, loop: ((Math.min(mend(q), f + p.ease) - q.at) * (q.speed ?? 1)) / Math.max(1e-6, q.len), tw: undefined }) : q)).filter((q): q is MClip => !!q);
+    // (while held / on and off: it lies on top and fades back to the motion under it, which goes on)
     held.clip = id; const now: MClip = { ...p.clip, id, char: c, at: f, blendIn: p.ease, ex: 1, tw: undefined, ...(p.loop || p.mode !== "stay" ? { loop: 40 } : {}), ...(p.mode === "stay" ? {} : { fadeOut: 0 }) }; return { scene: settleClips(putMClips(s, [...cut, now]), c), held }; }
   if (p.show && s.nodes[p.show]) { const o = Number(getProp(s.nodes[p.show], "opacity") ?? 1); held.shown = o; return { scene: easeTo(s, p.show, f, { opacity: p.mode === "stay" ? 1 : p.mode === "switch" ? (o > 0.5 ? 0 : 1) : 1 }, 0), held }; }
   if (p.shot) { const c0 = s.camera; held.shot = { x: c0.x, y: c0.y, zoom: c0.zoom, dolly: c0.dolly ?? 0 }; return { scene: goShot(s, p.shot, f, p.ease), held }; }

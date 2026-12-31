@@ -8,7 +8,8 @@ export class Guard extends Component<{ name: string; whole?: boolean; children: 
   state: { err: Error | null; at: string } = { err: null, at: "" };
   off: (() => void) | null = null;
   static getDerivedStateFromError(err: unknown) { const s = useApp.getState(); return { err: err instanceof Error ? err : new Error(String(err)), at: s.mode + "/" + s.tool }; }
-  componentDidUpdate() {      // another tool or mode: the panel gets a new try by itself
+  componentDidMount() { this.watch(); } componentDidUpdate() { this.watch(); }
+  watch() {      // another tool or mode: the panel gets a new try by itself
     if (!this.state.err || this.off) return;
     this.off = useApp.subscribe((s) => { if (s.mode + "/" + s.tool !== this.state.at) this.again(); });
   }
