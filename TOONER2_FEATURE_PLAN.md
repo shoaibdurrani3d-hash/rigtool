@@ -202,7 +202,7 @@ wait for F1 / F2 - TOONER_PROJECT_NOTES.md "E6 SCENERY BY THE MOUSE". Phase E: E
 **E7. FFD and clips by mouse** - S (needs C1, A3)
 - Squash on speed, FFD preset on click, clip speed by mouse.
 
-**E8. Puppet Stage (optional, later)** - M
+**E8. Puppet Stage (optional, later)** - M - DONE 2026-12-31
 - Hotkey triggers for motions / expressions / props / VFX, camera shots on hotkeys with target tracking.
 
 ### Phase F - VFX (particles and water) - needed for rain, fire, sparks in scenery
@@ -251,14 +251,14 @@ wait for F1 / F2 - TOONER_PROJECT_NOTES.md "E6 SCENERY BY THE MOUSE". Phase E: E
 
 ### Phase H - Environment tools and AI
 
-**H1. AI views (Google Flow copy-paste)** - M
+**H1. AI views (Google Flow copy-paste)** - M - DONE 2026-12-31
 - Environment mode: select objects -> AI views -> the app copies the snapshot + prompt and opens Flow; paste results back (Ctrl+V /
   drop files) into a gallery: Use as background / Again; Trace to vector after H2.
 
-**H2. Image to vector (Stage 4, per the approved mockups)** - L
+**H2. Image to vector (Stage 4, per the approved mockups)** - L - DONE 2026-12-31
 - Trace with live preview and presets; pick objects (scenery, props, characters); make a generator from them; clean-up tools.
 
-**H3. Camerawork additions (optional)** - M
+**H3. Camerawork additions (optional)** - M - DONE 2026-12-31
 - Saved shots, camera switch track, target tracking / roaming, dolly zoom, chase cam with damper.
 
 ---
@@ -280,7 +280,7 @@ wait for F1 / F2 - TOONER_PROJECT_NOTES.md "E6 SCENERY BY THE MOUSE". Phase E: E
 | 11 | D1 face slots + live editor, D2 record -> animation, D3 key editor + puppet, D3b webcam, D4 head turn | Face group (owner: like Cartoon Animator) |
 | 12 | B4 Limb styles, B5 sprites / sequences | Character polish |
 | 13 | G1 3D layer view, G2 3D rig + widget, G3 library in 3D, G4 3D motion import | 3D group (all poses / motions from the 3D rig) |
-| 14 | F3 fire, F4 impact FX, H1 AI views, H2 image to vector, H3 camerawork, E8 Puppet Stage | Remaining |
+| 14 | F3 fire, F4 impact FX | Remaining, VFX session (H1, H2, H3, E8 done 2026-12-31) |
 
 About 45 sessions in total. Motion Pilot E1-E5 can move earlier (right after A1) if the owner wants it sooner - they only need what
 exists; FFD / clips plug in later.

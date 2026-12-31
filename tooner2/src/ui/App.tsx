@@ -101,7 +101,7 @@ export default function App() {
       if (typing && !/^Ctrl\+(S|O)$/.test(c) && c !== "Escape") return;      // fields keep their own keys (typing, their own undo)
       const a = findAction(c, useApp.getState().mode);
       if (!a) return;
-      e.preventDefault();
+      if (a.id !== "paste") e.preventDefault();      // (Ctrl+V: the browser's own paste event brings pictures from outside, ui/actions.ts)
       a.run();
     };
     const noReload = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (k === "f5" && !e.repeat) toggleBrushWin();      /* BR1: F5 = Brush Settings (as in Photoshop) */ if (k === "f5" || ((e.ctrlKey || e.metaKey) && (k === "r" || k === "p" || k === "u" || (e.shiftKey && (k === "i" || k === "j" || k === "c")))) || (e.altKey && (k === "arrowleft" || k === "arrowright")) || k === "browserback" || k === "browserforward" || k === "browserrefresh" || k === "f12") { e.preventDefault(); if (!((e.ctrlKey || e.metaKey) && !e.shiftKey && k === "u")) e.stopPropagation(); } };      // (Ctrl+U goes on to the shortcuts: Face Puppet, as in Cartoon Animator)      // + print, view source, dev tools, back / forward      // F5 / Ctrl+R would reload the page and lose the open work

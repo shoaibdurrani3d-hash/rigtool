@@ -127,6 +127,20 @@ const G: Record<string, Guide> = {
     ],
     tips: ["Small pictures work too: they are read at a finer size first.", "Big areas run on under the small ones on them, so nothing gapes when you move a piece.", "For a character cut in pieces: one picture for each part, then ✨ in the 🧩 Part window."],
   },
+  aiviews: {
+    title: "AI views",
+    intro: "Send a picture of your scene or of one character to the AI picture tool you use (Google Flow, Gemini, any other) and bring the result back, by copy and paste. Tooner itself sends nothing anywhere.",
+    options: [
+      ["Picture of", "The scene as it is at this frame, or only what is picked, on white."],
+      ["What you want", "A background for it, the same from the left, right or behind, all sides on one sheet, at night, in winter, a cleaner drawing. The text below is what you send; write in it as you like."],
+      ["① Copy the picture · ② Copy the text", "Paste both into the AI tool. ⇩ saves the picture as a file, for tools that want an upload."],
+      ["Ctrl+V", "Copy the result in the AI tool, come back and press Ctrl+V: it lands in the list here. You can also drop a file on this panel."],
+      ["Background", "Puts it behind everything, a little larger than the frame, with Depth 0.3 so it moves with the camera."],
+      ["Layer", "A picture layer on the canvas."],
+      ["✨ Shapes", "Opens Picture to shapes: the result becomes clean vector shapes you can recolour and bend."],
+    ],
+    tips: ["Ctrl+V works everywhere in Tooner: a picture copied in a browser or a paint program comes in as a picture layer when this section is closed.", "For new sides of a character: From behind, then ✨ Shapes, then the 🧩 Part window."],
+  },
   files: {
     title: "Files, and what happens when something goes wrong",
     intro: "Several files can be open at once (tabs). Unsaved work is looked after: a copy is kept while you work, and one broken panel does not take the app with it.",

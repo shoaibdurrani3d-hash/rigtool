@@ -4238,6 +4238,22 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Body Creator bodies: the neck bends the same way (`bodyMaker/scene.ts`). Older files: `joinOld` when a file is opened (without the leg / trousers top part).
 - Tests: `tests/unit/bodyJoins.test.ts`. Looked at: 13 ready people in a jog, a boxing move, a turning walk; comic, shapes, chibi bodies.
 
+## 2026-12-31 (phases H3, E8, H2, crash protection) Owner: "check what phases are left and continue with them, and check the app loading issues and code issues and fix them"
+
+- **Loading, measured on the production build**: first picture 0.8 s (1.4 s on a 4 x slower CPU), every mode and all 28 editor windows about 0.1 s, a ready person 0.5 - 0.7 s. The start file is 3 MB but is not what costs time. No errors on opening anything.
+- **Crash protection**: `src/ui/guard.tsx` `<Guard name>` round every panel, window and the canvas: a fault shows a card (Try again / Save the work / Copy the error), the rest goes on; before, one error emptied the whole window. The draw loop and the playback clock catch errors too (Viewport `fault`). No WebGL = said on the canvas.
+- **Unsaved work comes back**: `src/ui/recover.ts` (IndexedDB `t2-recover`, every 15 s when something changed, not while dragging or playing; Web Locks tell an open window from a crashed one). Gone after saving or a normal close (`confirmQuit`). Test `tests/browser/recover.cjs`.
+- **Speed / memory**: bent outlines keep their points (`pathsOfGeom` in skin.ts, `KNOWN_BOX`), vertex buffer `VBuf`, caches of drawings by angle have one common limit (`kept` in paths.ts). Two turning people: 64 -> 36 ms a frame, 560 -> 180 MB.
+- **Windows**: `tts_voices`, `tts_speak`, `open_in_app` are `#[tauri::command(async)]` (they ran on the main thread: the window froze while PowerShell started).
+- **H3 Camera mode**: `core/camera.ts` + `ui/cameraPanel.tsx`. Camera tool (drag / wheel; click = pick), Frame a character (Wide ... Face, by its real head), Shots (`scene.shots`, keys 1 - 9, also while it plays), 14 Moves, Follow (`follow`: few keys by `fewKeys`), Dolly zoom (`camera.dolly`, in `camAff`), 🎥 Camera row in the timeline (`CAM_PROPS`). Auto-key = the first later key keeps frame 0. ModeModule got `start`, ToolHandler got `wheel`. The older branch `claude/tooner2-camera` (parts without a screen: roll, depth blur) is not merged; roll is not in, because particles are placed without a turn of the camera.
+- **E8 🎛 Puppet Stage** (Animate): `core/pads.ts` + `ui/padStage.tsx`. Pads on keys (`scene.pads`): face, "as it is now" (face / hands / pose), motion clip, show / hide, shot, sound; stays / while held / on-off; ● Record = one take, one undo step. While "Keys on" they come before every shortcut.
+- **😀 Expression editor for the ready people** and own drawn heads: `ui/exprMix.tsx` (sliders per feature, look pad, both / left / right), saved as `OwnExp.mix`.
+- **H2 ✨ Picture to shapes**: `core/trace.ts` (own tracer: Oklab k-means, edge colours out, slivers and specks, stacked areas, marching squares, corners, curve fitting), `render/traceWorker.ts`, `ui/traceWindow.tsx`. File menu, Properties of a picture layer, 🧩 Part window.
+- **Ready people**: `farFront` (open jacket narrows from 45 to 90 degrees), `hipJoin` (trousers top runs into the legs at every angle), both in `joinBody`, so older files get them when opened.
+- **H1 AI views** (Environment, Select tool): `ui/aiViews.tsx`: picture of the scene or the picked thing + a text by copy, the result back with Ctrl+V (`pasteAny` in actions.ts: a picture from outside comes in everywhere), as background / layer / ✨ shapes. No service is called.
+- Left: C4 acting track, C8 creature pack, PSD, two-character contact; D3b webcam face (parts on `claude/tooner2-webcam-face`, waits for the owner's OK). VFX has its own session.
+- Tests: unit `recover`, `camera`, `pads`, `trace`, `dexterJoins`; browser `recover`, `h3camera`, `e8pads`, `exprmix`, `h2trace`, `h1aiviews`.
+
 ## 2026-12-31 (feet in 3D) 👟 Feet, head and jacket in a motion seen from the front or the back (owner, video of Brock running at 2 degrees: "fix these issues, check how cartoon animator solve this and make the system so I can fix these things easily")
 
 - **Cartoon Animator** (manual, Ignoring Foot Rotation / Optimizing the Converted Motions): nothing is automatic; you put front foot sprites in (S), switch Foot Rotation off, set layer keys (L), hold E to move a bone.
@@ -4267,5 +4283,5 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
   A new head keeps them (`keepExps` in putFace). `mix` = kept from the sliders of ☰ Detail Settings (works for the builder's people and own art too).
 - `core/faceCreator/exprHost.ts` + `ui/exprMaker.tsx`: the Face Creator's page with `HOST.expr` / `HOST.tabs` (prof.js). `ui/faceKeys.tsx` `Mine` = ★ My expressions, real pictures on all templates.
 - `keyMany`: the first key of a face value at a later frame also keys what it was at the face keys before (none = frame 0): a new expression never shows on earlier frames.
-- NOT done: the slider editor for heads of the 🎭 builder (Max, Mia ...) and own art: they are not Face Creator faces. They have Face Setup and "Keep the face of this frame".
+- The slider editor for heads of the 🎭 builder (Max, Mia ...) and own art came later: `ui/exprMix.tsx`.
 - Tests: `tests/unit/faceExpr.test.ts`.

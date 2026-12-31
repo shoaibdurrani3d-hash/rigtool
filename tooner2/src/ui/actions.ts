@@ -101,9 +101,16 @@ export function ungroupSel() {
   const r = ungroupNodes(sc, [...gs]); if (r.scene === sc) { s.say("Nothing to ungroup (locked?)"); return; }
   s.setScene(r.scene, "Ungroup"); s.select(r.ids);
 }
-let clip: Clip | null = null;
-export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, deletable(s.doc.scene, s.selection)), "Cut"); }
+let clip: Clip | null = null, clipAt = 0, backAt = 0; if (typeof window !== "undefined") window.addEventListener("focus", () => { backAt = Date.now(); });
+export function copySel(cut = false) { const s = S(), c = copyNodes(s.doc.scene, s.selection); if (!c) return; clip = c; clipAt = Date.now(); s.say(`${cut ? "Cut" : "Copied"} ${c.roots.length} item(s) - paste in any open file (Ctrl+V)`); if (cut) s.setScene(deleteSelection(s.doc.scene, deletable(s.doc.scene, s.selection)), "Cut"); }
 export function pasteClip(inPlace = false) { const s = S(); if (!clip) { s.say("Nothing copied yet"); return; } const r = pasteNodes(s.doc.scene, clip, inPlace ? 0 : 20, inPlace ? 0 : 20); s.setScene(r.scene, "Paste"); s.select(r.ids); }
+
+// Ctrl+V: a picture from outside (a browser, a paint program) comes in as a picture; else what was copied here. The picture wins when you were in
+// another program after the last copy here. (The browser hands pictures over in its paste event, which follows the key.)
+let waitPaste = 0;
+function pasteAny() { window.clearTimeout(waitPaste); waitPaste = window.setTimeout(() => { waitPaste = 0; pasteClip(); }, 150); }
+if (typeof window !== "undefined") window.addEventListener("paste", (e) => { if (!waitPaste) return; window.clearTimeout(waitPaste); waitPaste = 0; const pics = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/")); if (!pics.length || (clip && clipAt > backAt)) { pasteClip(); return; }
+  if (document.querySelector(".aiv")) void import("./aiViews").then((m) => m.takePictures(pics)); else void import("./importArt").then((m) => m.importFiles(pics)); });
 
 export function registerGlobalActions() {
   const g = (id: string, label: string, defaults: string[], run: () => void) => register({ id, label, scope: "global", defaults, run });
@@ -118,7 +125,7 @@ export function registerGlobalActions() {
   g("prevFile", "Previous file tab", ["Ctrl+PageUp"], () => { const s = S(); s.switchTab((s.active + s.tabs.length - 1) % s.tabs.length); });
   g("copy", "Copy (also to another open file)", ["Ctrl+C"], () => copySel());
   g("cut", "Cut", ["Ctrl+X"], () => copySel(true));
-  g("paste", "Paste", ["Ctrl+V"], () => pasteClip());
+  g("paste", "Paste", ["Ctrl+V"], pasteAny);
   g("pasteInPlace", "Paste in place", ["Ctrl+Shift+V"], () => pasteClip(true));
   g("recolor", "Recolor the selection (or the whole scene)", [], () => useApp.setState({ dialog: "recolor" }));
   g("timeline", "Timeline on / off", ["Shift+T", "F3"], () => useApp.setState((st) => ({ timeline: !st.timeline })));

@@ -1,5 +1,6 @@
 // Environment mode: shape tools, a palette, samples (Stages 0-1) + the nature library: Place / Area fill / Scatter brush, generators,
 // scene wind and quick scenes (Stage 2). Water, buildings, templates (Stage 3) and image to vector (Stage 4) come later.
+import { AIViews } from "../ui/aiViews";
 import { calloutTool, cardTool, textMotionTool } from "../ui/textMotionTool";
 import { useState } from "react";
 import { addNodes, makeShape, DEFAULT_PALETTE } from "../core/doc";
@@ -79,6 +80,7 @@ function Panel() {
     { id: "liquify", title: "Liquify · reshape with a brush", groups: ["Deform"], tools: ["liquify"], body: <LiquifyPanel /> },
     { id: "record", title: "Motion record · drag to animate", groups: ["Animate"], tools: ["record"], body: <MotionRecordPanel /> },
     { id: "turntable", title: "Turntable · views of your art", groups: ["Deform"], tools: ["xform", "direct"], body: <TurntablePanel /> },
+    { id: "aiviews", title: "AI views · picture out and back", groups: [], body: <AIViews /> },
     { id: "wind", title: "Scene wind", groups: [], body: <WindPanel /> },
     { id: "shapes", title: "Shapes · colour", groups: ["Draw", "Paint"], body: <>
       <div className="dim">Colour for new shapes and pens (scene palette)</div>
@@ -103,10 +105,10 @@ function Panel() {
   ];
   // only the active tool's panels (Blender-like); the Select tool shows the library + quick scenes (the start); scene-wide parts (wind,
   // samples) are in the right-hand Scene tab, the selected generator's settings in its Generator tab
-  const hot = sections.filter((x) => (x.tools ? x.tools.includes(tool) : x.groups.includes(grp)) && !SCENE_IDS.includes(x.id)), shown = hot.length ? hot : sections.filter((x) => x.id === "library" || x.id === "quick");
+  const hot = sections.filter((x) => (x.tools ? x.tools.includes(tool) : x.groups.includes(grp)) && !SCENE_IDS.includes(x.id)), shown = hot.length ? hot : sections.filter((x) => x.id === "library" || x.id === "quick" || x.id === "aiviews");
   return (
     <>
-      {shown.map((x) => <Section key={x.id} id={x.id} title={x.title} force defaultOpen>{x.body}</Section>)}
+      {shown.map((x) => <Section key={x.id} id={x.id} title={x.title} force={x.id !== "aiviews"} defaultOpen={x.id !== "aiviews"}>{x.body}</Section>)}
     </>
   );
 }
