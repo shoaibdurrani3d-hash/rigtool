@@ -25,7 +25,8 @@ import type { LibAnim } from "../core/motionLib";
 import { CLIPS } from "../core/ffdLib";
 import { loadLib, loadMine } from "./motion3dPanel";
 import { rigOf } from "../core/rig";
-import { motionFromClip, type MyMotion } from "../core/myMotions";
+import { MINC_ALL, type MyMotion } from "../core/myMotions";
+import { myMotionOf } from "./motionClipUI";
 import { mclipsOf } from "../core/motionClips";
 import { bigClip, bigNow, bigThumb, loadBig } from "../core/bigLib";
 import { idleAll, padsOf, replay } from "../core/pads";
@@ -84,7 +85,7 @@ async function sourceOf(o: PilotOpts, of?: Id): Promise<PSource> {
   if (o.mKind === "own") { const s0 = S().doc.scene, id = of ?? targetsNow(s0, o)[0], a = id ? captureOAnim(s0, id, s0.nodes[id].name + " animation") : null; return a ? { kind: "anim", anim: { ...a, id: "own" } } : null; }      // the object's own keys (and its parts')
   if (o.mKind === "rec") { await loadRecorded(); const c = recordedOf(o.mId); return c ? { kind: "lib", src: { kind: "bvh", clip: c }, id: c.id, name: c.name, rec: true } : null; }
   if (o.mKind === "my") { const q = presetsOf<MyMotion>("m3").find((z) => z.id === o.mId); return q ? { kind: "my", m: q.data, id: q.id, name: q.name } : null; }
-  if (o.mKind === "clip") { const s0 = S().doc.scene, c = mclipsOf(s0).find((q) => q.id === o.mId); return c ? { kind: "my", m: motionFromClip(s0, c).m, id: c.id, name: c.name } : null; }      // a clip of the timeline, as it is now (Collect Clip)
+  if (o.mKind === "clip") { const s0 = S().doc.scene, c = mclipsOf(s0).find((q) => q.id === o.mId); return c ? { kind: "my", m: myMotionOf(s0, c, MINC_ALL).m, id: c.id, name: c.name } : null; }      // a clip of the timeline, as it is now (Collect Clip)
   if (o.mKind === "big" || o.mKind === "bvh") { await loadRecorded(); const c = recordedOf(o.mId) ?? loadMine().find((q) => q.id === o.mId) ?? (await bigClip(o.mId).catch(() => null)); return c ? { kind: "lib", src: { kind: "bvh", clip: c }, id: c.id, name: c.name, rec: true } : null; }
   const a = (await libReady()).find((q) => q.id === o.mId) ?? presetsOf<LibAnim>("anim").filter((q) => q.id === o.mId).map((q) => ({ ...q.data, id: q.id, n: q.name }))[0]; return a ? { kind: "lib", src: { kind: "lib", anim: a }, id: a.id, name: a.n } : null;
 }

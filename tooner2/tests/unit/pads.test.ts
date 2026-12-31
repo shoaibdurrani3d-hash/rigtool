@@ -40,4 +40,9 @@ describe("puppet stage pads (E8)", () => {
     const w = padsOf(q)[1], r = replay(q, [{ p: w, f: 30, down: true }]); expect(at(r, id, "rig.r.uaL", 20)).toBeCloseTo(10); expect(at(r, id, "rig.r.uaL", 40)).toBeCloseTo(80); expect(at(r, id, "rig.r.uaL", 70)).toBeCloseTo(10); expect(mclipsOf(r, id).length).toBe(2);
     const h = { ...w, mode: "hold" as const }, z = replay(q, [{ p: h, f: 30, down: true }, { p: h, f: 60, down: false }]); expect(at(z, id, "rig.r.uaL", 50)).toBeCloseTo(80); expect(at(z, id, "rig.r.uaL", 75)).toBeCloseTo(10);
   });
+  it("a pad's motion pressed in a pilot take: he keeps his place, the motion is seen, and after it the take goes on", () => {
+    const { s, id } = man(), x0 = s.nodes[id].t.x, wave: MClip = { id: "w", char: id, name: "Wave", at: 0, off: 0, len: 24, full: 24, keys: { "rig.r.uaL": [{ f: 0, v: 80 }, { f: 24, v: 80 }], "t.x": [{ f: 0, v: 0 }], "rig.view": [{ f: 0, v: 0 }] }, t0: { x: x0, y: s.nodes[id].t.y, sx: 1, sy: 1 }, src: { kind: "collect" }, ex: 1 };
+    const tk: MClip = { ...wave, id: "tk", name: "Puppet", len: 80, full: 80, tk: 1, ex: undefined, keys: { "rig.r.uaL": [{ f: 0, v: 5 }, { f: 80, v: 5 }] } }; let q = putMClips(s, [tk]); q = { ...q, anim: { ...q.anim!, tracks: { [id]: { "t.x": [{ f: 0, v: x0 }, { f: 80, v: x0 + 800 }], "rig.view": [{ f: 0, v: 90 }, { f: 80, v: 90 }] } } } };
+    const r = replay(q, [{ p: P({ char: id, clip: wave }), f: 20, down: true }]); for (const f of [10, 25, 32, 50, 70]) expect(at(r, id, "t.x", f)).toBeCloseTo(at(q, id, "t.x", f), 3); expect(at(r, id, "rig.r.uaL", 32)).toBeCloseTo(80, 0); expect(at(r, id, "rig.view", 32)).toBeCloseTo(0, 0); expect(at(r, id, "rig.view", 60)).toBeCloseTo(90); expect(at(r, id, "rig.r.uaL", 60)).toBeCloseTo(5);
+  });
 });

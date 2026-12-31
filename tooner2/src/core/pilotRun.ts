@@ -11,7 +11,7 @@ import { rigOf, charOf as rigCharOf } from "./rig";
 import { charOf as fbCharOf } from "./freeBones";
 import { affInv, worldAff, type Aff } from "./geom";
 import { bakeMClip, settleClips } from "./motionClipOps";
-import { mclipsOf, putMClips, type MSrc } from "./motionClips";
+import { clipWeight, mclipsOf, mend, putMClips, type MSrc } from "./motionClips";
 import { fbMotionKeys } from "./fbMotion";
 import { clipFromMotion, type MyMotion } from "./myMotions";
 import { M3_DEFAULT, type M3Opts, type M3Source } from "./motion3d";
@@ -148,8 +148,10 @@ export function showSession(S: PSession, s: Scene, f: number): Scene {
   let out = s;
   for (const t of S.tg) {
     let n = out.nodes[t.id]; if (!n) continue;
+    // a pad's motion pressed during the take lies over the blended one (its place stays the pilot's)
+    const L = t.kind === "rig" ? mclipsOf(s, t.id) : [], top = L.map((c, i) => ({ c, w: c.pd && f >= c.at && f < mend(c) ? clipWeight(L, i, f) : 0 })).filter((q) => q.w > 0).pop(), over = (p: string, v: number): number => { if (!top || !top.c.keys[p] || /^t\./.test(p)) return v; const o = getProp(s.nodes[t.id], p); return typeof o === "number" ? v + (o - v) * top.w : v; };
     if (t.path) { const mid = t.path.mid; out = { ...out, mods: (out.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, ox: t.last[PO + "x"] ?? 0, oy: t.last[PO + "y"] ?? 0 } } : m)) }; }
-    for (const [p, v] of Object.entries(t.last)) { if (p.startsWith(PO)) continue; if (p[0] === "@") { const j = p.indexOf("|"); out = writeVal({ ...out, nodes: { ...out.nodes, [t.id]: n } }, p.slice(1, j), p.slice(j + 1), v); n = out.nodes[t.id]; } else n = setProp(n, p, v); }
+    for (const [p, v0] of Object.entries(t.last)) { if (p.startsWith(PO)) continue; const v = over(p, v0); if (p[0] === "@") { const j = p.indexOf("|"); out = writeVal({ ...out, nodes: { ...out.nodes, [t.id]: n } }, p.slice(1, j), p.slice(j + 1), v); n = out.nodes[t.id]; } else n = setProp(n, p, v); }
     out = { ...out, nodes: { ...out.nodes, [t.id]: n } };
     if (t.seq) { const nn = seqApply(out, t.id); if (nn) out = { ...out, nodes: nn }; }
     if (t.path) out = posePaths(out, f);

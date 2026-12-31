@@ -28,6 +28,7 @@ export interface MClip {
   align?: MAlign; foot?: "auto" | "L" | "R"; ax?: number; ay?: number; av?: number;      // Align with previous + the worked-out offsets
   cam?: [number, number];      // the frames whose camera keys it wrote (Camera Tracking)
   pin?: 1;      // MP-1: a Motion Pilot take - its place (ax / ay) and size are its own (never re-aligned), it does not crossfade over an overlap
+  pd?: 1;      // a pad of the 🎛 Puppet Stage: over a pilot take it brings its own view; the place stays the take's
   tk?: 1;      // MP-2: a Motion Pilot "Puppet Clip" - while it plays, the object's own transform keys (the take's keys) rule over every clip
   fb?: 1;      // 3D-B: on a free-bone character (its bones' props "@mod:<modifier>|p.r_<bone>", core/fbMotion.ts)
   // ---- Phase 0.6 blending (owner 2026-12-20 "a single motion layer with advanced motion blending options with every part") ----
@@ -160,7 +161,7 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
       else if (f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }      // holding its last pose / place
       else if (f < c.at && v === undefined) v = clipValue(c, p, c.at, base);
     });
-    if (own && TKP.has(p) && list.some((c) => c.tk && f >= c.at && f < mend(c))) v = kv(own, f) + (p === "t.x" ? takeOffset(list, f, "x") : p === "t.y" ? takeOffset(list, f, "y") : 0);      // MP-2: under a Puppet Clip the take's own transform keys rule (+ a walk's own steps)
+    if (own && TKP.has(p) && !(p === "rig.view" && list.some((c) => c.pd && c.keys[p] && plays(c))) && list.some((c) => c.tk && f >= c.at && f < mend(c))) v = kv(own, f) + (p === "t.x" ? takeOffset(list, f, "x") : p === "t.y" ? takeOffset(list, f, "y") : 0);      // MP-2: under a Puppet Clip the take's own transform keys rule (+ a walk's own steps)
     if (v === undefined) continue;
     if (fixes && inside) { const fx = tracks?.[FIX + p]; if (fx?.length) v += kv(fx, f); }
     out[p] = v;
