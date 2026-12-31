@@ -66,6 +66,8 @@ export function flatten(sp: SubPath[], X: (x: number, y: number) => Pt): { pts: 
   }
   return out;
 }
+// the points of all pieces of one pass, as the graphics card takes them (a plain list of numbers was copied twice, number by number)
+export class VBuf { a = new Float32Array(1 << 16); n = 0; push(...v: number[]) { this.add(v); } add(v: number[]) { const need = this.n + v.length; if (need > this.a.length) { let s = this.a.length; while (s < need) s *= 2; const b = new Float32Array(s); b.set(this.a.subarray(0, this.n)); this.a = b; } this.a.set(v, this.n); this.n = need; } get data() { return this.a.subarray(0, this.n); } }
 // fill: triangle fans from each contour's first point (stencil counts the winding)
 export function fanTris(cs: { pts: Pt[] }[], out: number[]) {
   for (const c of cs) { const P = c.pts; for (let i = 1; i + 1 < P.length; i++) out.push(P[0][0], P[0][1], P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]); }
@@ -142,12 +144,12 @@ export class GpuRaster {
     this.drawn += list.length;
   }
   private flush(batch: { q: GpuJob; sx: number; sy: number }[], tex: WebGLTexture) {
-    const gl = this.gl, verts: number[] = [], draws: Draw[][] = [];
-    for (const b of batch) draws.push(this.build(b.q, b.sx, b.sy, verts));
+    const gl = this.gl, verts = this.verts, draws: Draw[][] = [];
+    verts.n = 0; for (const b of batch) draws.push(this.build(b.q, b.sx, b.sy, verts));
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.msFb); gl.viewport(0, 0, SCR, SCR);
     gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0); gl.stencilMask(0xff); gl.colorMask(true, true, true, true); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     gl.enable(gl.STENCIL_TEST); gl.enable(gl.SCISSOR_TEST);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, verts.data, gl.STREAM_DRAW);
     batch.forEach((b, i) => { gl.scissor(b.sx, b.sy, b.q.pw, b.q.ph); for (const d of draws[i]) this.drawOne(d); });
     gl.disable(gl.SCISSOR_TEST);
     // resolve the multisample buffer, then copy each piece into its atlas slot
@@ -160,15 +162,16 @@ export class GpuRaster {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
   // a job's triangles (in scratch pixels) -> draws
-  private build(q: GpuJob, sx: number, sy: number, verts: number[]): Draw[] {
+  private verts = new VBuf();
+  private build(q: GpuJob, sx: number, sy: number, verts: VBuf): Draw[] {
     const j = q.job, out: Draw[] = [];
     const X = (x: number, y: number): Pt => [sx + (x - q.x0) * q.k, sy + (y - q.y0) * q.k];
-    const cover = verts.length / 2; verts.push(sx, sy, sx + q.pw, sy, sx + q.pw, sy + q.ph, sx, sy, sx + q.pw, sy + q.ph, sx, sy + q.ph);
+    const cover = verts.n / 2; verts.push(sx, sy, sx + q.pw, sy, sx + q.pw, sy + q.ph, sx, sy, sx + q.pw, sy + q.ph, sx, sy + q.ph);
     const parts: Geom[] = j.geom.type === "multi" ? j.geom.parts : [j.geom], fill = solidOf(j.fill);
     for (const g of parts) {
       const cs = flatten(pathsOfGeom(g), X);
-      if (fill && fill[3] > 0 && (g.type !== "bezier" || g.closed)) { const t: number[] = []; fanTris(cs, t); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: g.type === "path" && g.evenodd ? "evenodd" : "nonzero", col: fill, cover }); for (const v of t) verts.push(v); } }
-      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * q.k) / 2, t, j.stroke.pen); if (t.length) { out.push({ first: verts.length / 2, count: t.length / 2, rule: "stroke", col: sc, cover }); for (const v of t) verts.push(v); } } }
+      if (fill && fill[3] > 0 && (g.type !== "bezier" || g.closed)) { const t: number[] = []; fanTris(cs, t); if (t.length) { out.push({ first: verts.n / 2, count: t.length / 2, rule: g.type === "path" && g.evenodd ? "evenodd" : "nonzero", col: fill, cover }); verts.add(t); } }
+      if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * q.k) / 2, t, j.stroke.pen); if (t.length) { out.push({ first: verts.n / 2, count: t.length / 2, rule: "stroke", col: sc, cover }); verts.add(t); } } }
     }
     return out;
   }

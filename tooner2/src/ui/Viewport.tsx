@@ -151,6 +151,7 @@ export default function Viewport() {
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 
+  const [noGpu, setNoGpu] = useState("");      // the canvas could not start: said on the canvas, not only in the status bar
   const [ctxGen, setCtxGen] = useState(0);      // bumped when the browser restores a lost WebGL context: the renderer is rebuilt
   useEffect(() => {
     const cv = gl.current!, lost = (e: Event) => { e.preventDefault(); useApp.getState().say("The graphics card reset the canvas - redrawing…"); }, restored = () => setCtxGen((g) => g + 1);
@@ -159,9 +160,13 @@ export default function Viewport() {
   }, []);
   useEffect(() => {
     let rd: Renderer;
-    try { rd = new Renderer(gl.current!); } catch (e) { useApp.getState().say("Cannot start the GPU renderer: " + (e as Error).message); return; }
+    try { rd = new Renderer(gl.current!); } catch (e) { setNoGpu((e as Error).message); return; }
+    setNoGpu("");
     renderer = rd;
-    const draw = () => {
+    let said = "";      // a scene that cannot be drawn or posed is said once; the canvas and the clock go on
+    const fault = (what: string, e: unknown) => { const m = `${what}: ${(e as Error)?.message ?? e}`; if (m !== said) { said = m; console.error(what, e); useApp.getState().say("⚠ " + m); } };
+    const draw = () => { try { drawNow(); } catch (e) { fault("The picture could not be drawn", e); } };
+    const drawNow = () => {
       raf.current = 0;
       if (useOrbit.getState().on) return;      // Phase 0.4 fix: the 3D view covers the canvas - no GPU frames under it (redrawn on the way back)
       const s = useApp.getState(), el = box.current!, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1, rdpr = dpr * previewScale(s.playing);
@@ -245,10 +250,11 @@ export default function Viewport() {
         if (!st.playing) { clock = 0; if (sub) { sub = false; st.setFrame(st.frame); } return; }
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         const A = st.doc.scene.anim;
-        if (A && st.timeline) {      // the timeline plays: the playhead moves at the scene's fps (loops), the motion clock follows it
+        try { if (A && st.timeline) {      // the timeline plays: the playhead moves at the scene's fps (loops), the motion clock follows it
           acc = (acc < 0 ? st.frame : acc) + dt * A.fps; if (acc > A.frames) acc = 0;
           slow = slow * 0.9 + (dt > 0.026 ? 0.1 : 0); if (slow < 0.35 && smoothPlay.on) { sub = true; st.showAt(acc); } else if (Math.floor(acc) !== st.frame) { sub = false; st.setFrame(Math.floor(acc)); } else useApp.setState({ time: acc / A.fps });
         } else useApp.setState({ time: st.time + dt });
+        } catch (e) { clock = 0; useApp.setState({ playing: false }); fault(`Stopped at frame ${useApp.getState().frame}`, e); return; }
         clock = requestAnimationFrame(tick);
       };
       clock = requestAnimationFrame(tick);
@@ -389,6 +395,7 @@ export default function Viewport() {
         if (h?.dropFiles?.(files, { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, pressure: 0, pen: false, detail: 1, zoom: useApp.getState().view.zoom, buttons: 0 })) return; void importFiles(files, [wx, wy]); }}>
       <canvas ref={gl} className="t2-gl" />
       <canvas ref={ov} className="t2-overlay" />
+      {noGpu ? <div className="t2-guard whole nogpu" role="alert"><b>⚠ The canvas could not start</b><p>{noGpu}</p><p className="dim">It needs WebGL 2 of the graphics card. Close other programs that use it, or update the graphics driver, then try again.</p><div className="row"><button onClick={() => setCtxGen((g) => g + 1)}>Try again</button></div></div> : null}
     </div>
   );
 }

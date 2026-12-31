@@ -9,6 +9,7 @@ import { useEffect, type ReactNode } from "react";
 import { useApp } from "./store";
 import { rigOf } from "../core/rig";
 import { GuideButton } from "./guideView";
+import { Guard } from "./guard";
 
 // tool = false: a window that is not a canvas tool (P2 Layer Manager: clicking it keeps the tool); dock = where it docks the first time;
 // rail = a button for it on the tool rail; opensWith = it opens (once, the first time) when one of these tools is picked
@@ -96,7 +97,7 @@ function resizeFrom(id: string, dir: string, e0: React.PointerEvent) {
 
 // ---------------- the pieces ----------------
 const nameNow = () => { const s = useApp.getState(), id = s.selection[0]; return id ? s.doc.scene.nodes[id]?.name ?? "" : ""; };
-function EditorBody({ def }: { def: EditorDef }) { const B = def.Body; return <div className="ew-body" data-editor={def.id}><B /></div>; }
+function EditorBody({ def }: { def: EditorDef }) { const B = def.Body; return <div className="ew-body" data-editor={def.id}><Guard name={def.title}><B /></Guard></div>; }
 const useful = (d: EditorDef) => d.needs !== "char" || (() => { const s = useApp.getState().doc.scene; return s.root.some((q) => !!rigOf(s.nodes[q])); })();
 // the tabs of the editors docked on one side; pull a tab out (drag) = float it
 function DockTabs({ side, shown }: { side: Side; shown: string | null }) {

@@ -11,7 +11,7 @@ import { elOfShape, elTag, partBind, rigOf, setRig, type HandOpts, type Rig } fr
 import { setSprites, spriteOf, spriteSetOf, type Sprite, type SpriteRef } from "./sprites";
 import { akey } from "./angle360";
 import { affInv } from "./geom";
-import { BH_COLS, BH_REST, FC_KEYS, FINGERS, JOINT_KEYS, curlsOf, nearestGesture, type BoneHandOpts, type Curls, type Finger, type Joints } from "./boneHand";
+import { BH_COLS, BH_REST, FC_KEYS, FINGERS, JOINT_KEYS, curlsOf, nearestGesture, type Curls, type Finger, type Joints } from "./boneHand";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 
 export const COLS = [0, 45, 90, 135, 180];
@@ -55,8 +55,6 @@ export function keyElement(s: Scene, char: Id, part: Id, f: number, ref: SpriteR
   return setKey(out, char, "rig.p." + part, f, idx);
 }
 export const keyFacing = (s: Scene, char: Id, part: Id, f: number, v: number): Scene => setKey(setRig(first(s, char, "rig.hf." + part, f, Math.round(rigOf(s.nodes[char])?.hf?.[part] ?? 0)), char, (r) => ({ ...r, hf: { ...(r.hf ?? {}), [part]: v } })), char, "rig.hf." + part, f, v);
-// what the part shows by its key now (the list entry; undefined = Auto)
-export const refNow = (s: Scene, char: Id, part: Id): SpriteRef | undefined => { const i = Math.round(rigOf(s.nodes[char])?.sprite?.[part] ?? 0), L = spriteSetOf(s.nodes[part])?.list ?? []; return i > 0 ? L[Math.min(i, L.length) - 1] : undefined; };
 // the list without entry k (1-based): keys past it shift down, keys on it go back to Auto
 function dropRef(s: Scene, char: Id, part: Id, k: number): Scene {
   let out = setSprites(s, part, (q) => ({ ...q, list: q.list.filter((_, i) => i !== k - 1) })), tr = out.anim?.tracks[char]?.["rig.p." + part];
@@ -112,14 +110,6 @@ export function replaceEl(s: Scene, char: Id, part: Id, sel: ElSel, sp: Sprite):
   const nodes = { ...s.nodes }, g = nodes[part] as SceneNode & { children: Id[] }; for (const id of e.ids) delete nodes[id]; nodes[part] = { ...g, children: g.children.filter((c) => !e.ids.includes(c)) } as never;
   return putEl({ ...s, nodes }, part, e.name, sp.items.map((it) => ({ d: toD(mapPaths(parseD(it.d), (x, y) => [ox + x * k, oy + y * k])), fill: it.fill, stroke: it.stroke })), keys);
 }
-// a list sprite (library / SVG) becomes an element drawing of the part (so the angle table can use it): ＋ Add › Draw from it
-export function addElFromSprite(s: Scene, part: Id, sp: Sprite, name = sp.name): { scene: Scene; name: string } {
-  const have = new Set(elementsOf(s, part).map((e) => e.tag)), nm = have.has(elTag(name)) ? freeName(s, part, name) : name;
-  const g = s.nodes[part]; if (!g || g.kind !== "group") return { scene: s, name: "" };
-  const own = elementsOf(s, part)[0]; if (!own) return { scene: s, name: "" };      // placed like the first element drawing: same box
-  const tmp = putEl(s, part, nm, own.ids.map((id) => ({ d: toD(geomToPaths((s.nodes[id] as ShapeNode).geom)), fill: (s.nodes[id] as ShapeNode).fill })));
-  return { scene: replaceEl(tmp, "", part, { tag: elTag(nm) }, sp), name: nm };
-}
 // ---- Auto by angle (the 360 Angle Creator's Sprite points, row "across") ----
 export function angleTable(s: Scene, part: Id): Record<number, string | null> {
   const E = elementsOf(s, part); return Object.fromEntries(COLS.map((c) => [c, E.find((e) => e.angles.includes(c))?.tag ?? null]));
@@ -132,8 +122,6 @@ export function setAngleEl(s: Scene, part: Id, col: number, tag: string): Scene 
 }
 export const setHand = (s: Scene, char: Id, f: (h: HandOpts) => HandOpts): Scene => setRig(s, char, (r) => ({ ...r, hand: f(r.hand ?? {}) }));
 export const setHandPart = (s: Scene, char: Id, part: Id, k: "back" | "flip", on: boolean): Scene => setHand(s, char, (h) => { const q = { ...(h.p?.[part] ?? {}) }; if (on) q[k] = 1; else delete q[k]; return { ...h, p: { ...(h.p ?? {}), [part]: q } }; });
-// ---- 3D-5 bone hands (core/boneHand.ts draws them; rig.bh = which hands, rig.fc = the finger curls, keys "rig.fc.<part>.<k>" 0..100) ----
-export const isBoneHand = (s: Scene, char: Id, part: Id): boolean => !!rigOf(s.nodes[char])?.bh?.[part];
 // the hand's colours from its own drawing: skin = the light warm fill covering the most, crease = the next light fill darker than the skin, else
 // the outline colour (else a darker skin), cuff = the darkest fill
 export function handColors(s: Scene, part: Id): [string, string, string] {
@@ -152,7 +140,6 @@ const darker = (c: string) => { const v = parseInt(c.replace("#", ""), 16), f = 
 export function setBoneHand(s: Scene, char: Id, part: Id, on: boolean): Scene {
   return setRig(s, char, (r) => { const bh = { ...(r.bh ?? {}) }; if (on) bh[part] = bh[part] ?? { col: handColors(s, part) }; else delete bh[part]; return { ...r, bh: Object.keys(bh).length ? bh : undefined }; });
 }
-export const setBoneHandOpts = (s: Scene, char: Id, part: Id, o: Partial<BoneHandOpts>): Scene => setRig(s, char, (r) => (r.bh?.[part] ? { ...r, bh: { ...r.bh, [part]: { ...r.bh[part], ...o } } } : r));
 // the curls now (as the hand shows them at the playhead)
 export const curlsNow = (s: Scene, char: Id, part: Id): Curls => curlsOf(rigOf(s.nodes[char])?.fc, part);
 // every finger prop of a bone hand: the 7 curls + the joint offsets ("<finger>.<1|2|3>", Ctrl + drag)

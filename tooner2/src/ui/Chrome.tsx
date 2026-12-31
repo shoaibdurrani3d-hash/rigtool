@@ -14,6 +14,7 @@ import { onSnapChange, setSnap, snapOpts } from "./snap";
 import { toolsFor, useCharMode } from "./charMode";
 import { STEPS, stepNow, useStep } from "./stepBar";
 import { WindowsList } from "./editorWindows";
+import { GuideButton } from "./guideView";
 import { toggleOrbit, useOrbit } from "./orbit3d";
 
 // a top-bar menu (File / Edit / View): click = open, a click outside or on an item = close
@@ -35,6 +36,7 @@ export function TopBar() {
     <div className="t2-top">
       <span className="logo">Tooner 2</span><span className="t2-build" data-build={__T2_BUILD__} title={"The build that is open: the day it was built and its commit (" + __T2_BUILD__ + "). The newest installer shows the same label in its build notes."}>{__T2_BUILD__}</span>
       <Menu label="File" cls="m-file">
+        <div className="mh"><GuideButton id="files" />Files</div>
         <button className="file-new" onClick={newFile}><span className="ck" />New<span className="key">Ctrl+N</span></button>
         <button className="file-open" onClick={() => void openDoc()}><span className="ck" />Open…<span className="key">Ctrl+O</span></button>
         <label className="file-import mi" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas"><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} /><span className="ck" />Import…</label>

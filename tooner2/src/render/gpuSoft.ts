@@ -6,7 +6,7 @@
 import type { Geom, Paint } from "../core/types";
 import { affApply, affScale } from "../core/geom";
 import { pathsOfGeom } from "../core/paths";
-import { fanTris, flatten, GPU_MAX, parseColor, SCR, strokeTris, type GpuJob, type GpuRaster } from "./gpuRaster";
+import { fanTris, flatten, GPU_MAX, parseColor, SCR, strokeTris, VBuf, type GpuJob, type GpuRaster } from "./gpuRaster";
 import type { MaskItem, RasterJob } from "./raster";
 
 const STOPS = 8;
@@ -95,8 +95,8 @@ export class GpuSoft {
   }
   private flush(batch: Item[], atlas: WebGLTexture, unit: number) {
     const gl = this.gl, [col, msk, tmp, out] = this.T; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    this.sheet(batch.map((b) => ({ p: b.col, f: (v: number[]) => this.colours(b, v) })), col.fb, false);
-    const M = batch.filter((b) => b.msk); if (M.length) this.sheet(M.flatMap((b) => [{ p: b.msk!, f: (v: number[]) => this.masks(b.q, b.msk!, b.q.job.mask!.items, v) }, ...(b.msk2 ? [{ p: b.msk2, f: (v: number[]) => this.masks(b.q, b.msk2!, b.q.job.mask!.also!, v) }] : [])]), msk.fb, true);
+    this.sheet(batch.map((b) => ({ p: b.col, f: (v: VBuf) => this.colours(b, v) })), col.fb, false);
+    const M = batch.filter((b) => b.msk); if (M.length) this.sheet(M.flatMap((b) => [{ p: b.msk!, f: (v: VBuf) => this.masks(b.q, b.msk!, b.q.job.mask!.items, v) }, ...(b.msk2 ? [{ p: b.msk2, f: (v: VBuf) => this.masks(b.q, b.msk2!, b.q.job.mask!.also!, v) }] : [])]), msk.fb, true);
     // soft pieces: along, then down
     gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.viewport(0, 0, SCR, SCR); gl.activeTexture(gl.TEXTURE7);
     const soft = (ps: Piece[], S: { tex: WebGLTexture; fb: WebGLFramebuffer }) => { if (!ps.length) return; gl.useProgram(this.blur); gl.uniform1f(this.u(this.blur, "uS"), 2 / SCR); gl.uniform1i(this.u(this.blur, "uX"), 7); gl.uniform2f(this.u(this.blur, "uO"), 0, 0); this.quad();
@@ -110,12 +110,13 @@ export class GpuSoft {
     for (const b of batch) gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, b.q.x, b.q.y, b.q.page, b.out[0], b.out[1], b.q.pw, b.q.ph);
   }
   private quad() { this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array([0, 0, SCR, 0, SCR, SCR, 0, 0, SCR, SCR, 0, SCR]), this.gl.STREAM_DRAW); }
+  private verts = new VBuf();
   /** pieces drawn with smooth edges, then resolved onto a sheet; most = where several overlap the strongest counts (masks) */
-  private sheet(list: { p: Piece; f: (v: number[]) => Draw[] }[], to: WebGLFramebuffer, most: boolean) {
-    const gl = this.gl, verts: number[] = [], D = list.map((q) => q.f(verts)); gl.bindFramebuffer(gl.FRAMEBUFFER, this.base.msFb); gl.viewport(0, 0, SCR, SCR);
+  private sheet(list: { p: Piece; f: (v: VBuf) => Draw[] }[], to: WebGLFramebuffer, most: boolean) {
+    const gl = this.gl, verts = this.verts, D = (verts.n = 0, list).map((q) => q.f(verts)); gl.bindFramebuffer(gl.FRAMEBUFFER, this.base.msFb); gl.viewport(0, 0, SCR, SCR);
     gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0); gl.stencilMask(0xff); gl.colorMask(true, true, true, true); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     gl.enable(gl.STENCIL_TEST); gl.enable(gl.SCISSOR_TEST); gl.enable(gl.BLEND); gl.blendEquation(most ? gl.MAX : gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.paint); gl.uniform1f(this.u(this.paint, "uS"), 2 / SCR); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW); let mx = 0, my = 0;
+    gl.useProgram(this.paint); gl.uniform1f(this.u(this.paint, "uS"), 2 / SCR); gl.bufferData(gl.ARRAY_BUFFER, verts.data, gl.STREAM_DRAW); let mx = 0, my = 0;
     list.forEach(({ p }, i) => { gl.scissor(p.x, p.y, p.w, p.h); mx = Math.max(mx, p.x + p.w); my = Math.max(my, p.y + p.h); for (const d of D[i]) this.one(d); });
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.base.msFb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to); gl.blitFramebuffer(0, 0, mx, my, 0, 0, mx, my, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     // one pixel read back from the copy, on the GPU: the masks clear the same buffer right after the colours, and under load that clear could
@@ -127,10 +128,10 @@ export class GpuSoft {
     if (d.rule === "nonzero") { gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP); } else if (d.rule === "evenodd") gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT); else gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     gl.drawArrays(gl.TRIANGLES, d.first, d.count); gl.colorMask(true, true, true, true); gl.stencilFunc(gl.NOTEQUAL, 0, d.rule === "evenodd" ? 1 : 0xff); gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO); d.u(gl); gl.drawArrays(gl.TRIANGLES, d.cover, 6);
   }
-  private push(t: number[], verts: number[], rule: Draw["rule"], cover: number, u: Draw["u"], out: Draw[]) { if (!t.length) return; out.push({ first: verts.length / 2, count: t.length / 2, rule, cover, u }); for (const v of t) verts.push(v); }
-  private cover(p: Piece, verts: number[]) { const c = verts.length / 2; verts.push(p.x, p.y, p.x + p.w, p.y, p.x + p.w, p.y + p.h, p.x, p.y, p.x + p.w, p.y + p.h, p.x, p.y + p.h); return c; }
+  private push(t: number[], verts: VBuf, rule: Draw["rule"], cover: number, u: Draw["u"], out: Draw[]) { if (!t.length) return; out.push({ first: verts.n / 2, count: t.length / 2, rule, cover, u }); verts.add(t); }
+  private cover(p: Piece, verts: VBuf) { const c = verts.n / 2; verts.push(p.x, p.y, p.x + p.w, p.y, p.x + p.w, p.y + p.h, p.x, p.y, p.x + p.w, p.y + p.h, p.x, p.y + p.h); return c; }
   private one4 = (c: [number, number, number, number]): Draw["u"] => (gl) => { gl.uniform1i(this.u(this.paint, "uT"), 0); gl.uniform4f(this.u(this.paint, "uC"), c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3]); };
-  private colours(b: Item, verts: number[]): Draw[] {
+  private colours(b: Item, verts: VBuf): Draw[] {
     const j = b.q.job, p = b.col, k = b.q.k / p.s, X = (x: number, y: number): [number, number] => [p.x + (x - b.q.x0) * k, p.y + (y - b.q.y0) * k], out: Draw[] = [], cover = this.cover(p, verts), F = j.fill; let u: Draw["u"] | null = null;
     if (F?.type === "solid") { const c = parseColor(F.color)!; u = c[3] > 0 ? this.one4(c) : null; }
     else if (F?.type === "linear" || F?.type === "radial") { const st = stopsOf(F), cs = new Float32Array(STOPS * 4), at = new Float32Array(STOPS), g = F.type === "linear" ? [...X(F.x0, F.y0), ...X(F.x1, F.y1)] : [...X(F.cx, F.cy), Math.max(0.001, F.r) * k, 0]; st.forEach((q, i) => { cs.set(parseColor(q.color)!, i * 4); at[i] = Math.max(0, Math.min(1, q.at)); });
@@ -139,7 +140,7 @@ export class GpuSoft {
       if (j.geom.type !== "multi" && j.stroke && j.stroke.width > 0) { const sc = parseColor(j.stroke.color)!; if (sc[3] > 0) { const t: number[] = []; strokeTris(cs, (j.stroke.width * k) / 2, t, j.stroke.pen); this.push(t, verts, "stroke", cover, this.one4(sc), out); } } }
     return out;
   }
-  private masks(job: GpuJob, p: Piece, items: MaskItem[], verts: number[]): Draw[] {
+  private masks(job: GpuJob, p: Piece, items: MaskItem[], verts: VBuf): Draw[] {
     const b = { q: job }, k = b.q.k / p.s, out: Draw[] = [], cover = this.cover(p, verts), P = (x: number, y: number): [number, number] => [p.x + p.mg + (x - b.q.x0) * k, p.y + p.mg + (y - b.q.y0) * k];
     for (const m of items) {
       const X = (x: number, y: number): [number, number] => { const q = affApply(m.rel, x, y); return P(q[0], q[1]); }, al = m.clip ? 1 : Math.max(0, Math.min(1, m.alpha ?? 1)); let u = this.one4([1, 1, 1, al]);

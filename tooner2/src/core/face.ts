@@ -559,13 +559,6 @@ export function removeDrawnState(s: Scene, faceId: Id, slot: SlotId, i: number |
   const left = i === "all" ? [] : P.drawn[slot]!.filter((_, k) => k !== i), drawn = { ...P.drawn, [slot]: left }; if (!left.length) delete drawn[slot];
   return setFace(s, faceId, { drawn });
 }
-// a slot's state drawn as an SVG path list (thumbnails), in a box of size px
-export function stateSVG(strokes: DrawnStroke[], px = 40): string {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const q of strokes) for (const sp of parseD(q.d)) for (const n of sp.nodes) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
-  const w = Math.max(0.05, x1 - x0, y1 - y0), pad = w * 0.15;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${x0 - pad} ${y0 - pad} ${w + 2 * pad} ${w + 2 * pad}">` + strokes.map((q) => `<path d="${q.d}" fill="${q.fill ?? "none"}" stroke="${q.stroke ?? "none"}" stroke-width="${Math.max(q.w, w * 0.02)}"/>`).join("") + "</svg>";
-}
 
 // ---- lip-sync by mouth shapes (visemes), like Tooner for Blender / Tooner Studio ----
 // Each frame of the voice is sorted into a mouth shape of the lip-sync set from its loudness and sound colour (how much of it is hiss /

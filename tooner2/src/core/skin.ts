@@ -7,7 +7,7 @@
 // new base). Pure: the same pose gives the same outline.
 import type { Geom, Id, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, hashStr, type Aff } from "./geom";
-import { geomToPaths, mapPaths, parseD, toD, type SubPath } from "./paths";
+import { geomOfPaths, mapPaths, pathsOfGeom, toD, type SubPath } from "./paths";
 import { flat, inside, lineD, outside } from "./silhouette";
 import { sameWarp, type BendWarp, type SkinWarp } from "./warp";
 import { cleanLimb } from "./limbClean";
@@ -42,7 +42,7 @@ export function skinPoint(x: number, y: number, bones: SkinBone[], k: number, ep
   bones.forEach((b, i) => { if (w[i] < 1e-5) return; const [qx, qy] = affApply(b.D, x, y); ox += qx * w[i]; oy += qy * w[i]; });
   return [ox, oy];
 }
-const pathsOf = (g: Geom): SubPath[] | null => (g.type === "path" ? parseD(g.d) : g.type === "text" ? null : geomToPaths(g));
+const pathsOf = (g: Geom): SubPath[] | null => (g.type === "text" ? null : pathsOfGeom(g));      // (kept per drawing: the same outline is bent again every frame)
 const CACHE = new WeakMap<object, { key: string; out: Geom; P?: [number, number][] | null }>();
 // one shape's outline bent: L = shape-local -> character rest space, Lp = shape-local -> character space as the part is now posed
 export function skinGeom(g: Geom, L: Aff, Lp: Aff, bones: SkinBone[], soft: number, len: number, chain?: BendChain, mesh?: BendMesh, up?: { P: [number, number][] | null }, line = false): Geom {      // up = the upper half's own outline (character space), handed from a limb's shapes to the lines drawn on them
@@ -54,7 +54,7 @@ export function skinGeom(g: Geom, L: Aff, Lp: Aff, bones: SkinBone[], soft: numb
   const out = mapPaths(sp, (x, y) => { const [rx, ry] = affApply(L, x, y), [px, py] = chain ? bendPoint(chain, rx, ry) : skinPoint(rx, ry, bones, k, eps); return affApply(Li, px, py); }, chain ? Math.max(4, Math.min(16, mesh?.bend ?? 8)) : 6);
   const ev = g.type === "path" && g.evenodd;
   if (chain?.fold) { const res = folded(g, sp, out, L, Lp, chain, up); SKINNED.add(res); CACHE.set(g, { key, out: res, P: up?.P }); return res; }
-  const res: Geom = { type: "path", d: toD(out), ...(ev ? { evenodd: true } : {}) };
+  const res = geomOfPaths(out, ev);
   SKINNED.add(res); CACHE.set(g, { key, out: res }); return res;
 }
 // a limb whose lower half points at / away from you: every outline is walked round on the outside (no torn marks where the halves cross), and

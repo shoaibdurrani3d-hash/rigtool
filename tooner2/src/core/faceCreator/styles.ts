@@ -55,8 +55,6 @@ export function fixedIn(id: string | null | undefined, k: string, t: string): bo
   const s = STYLE_BY[id ?? ""]; if (!s || s.free) return false; const b = s.band?.[k], o = s.opts?.[k];
   if (o) return o.length < 2; if (b) return b[1] - b[0] < 1e-6; return t !== "c" && !!s.fix && k in s.fix;
 }
-/** the styles on the first page of the Face Creator (the others are under More) */
-export const MAIN_STYLES = ["cartoon", "manga", "chibi", "comic", "real"];
 /** 🎲 A random face inside a style (and for a kind of person). */
 export function randomFace(styleId: string, whoId = "any", r: () => number = Math.random): FaceParams {
   const S = STYLE_BY[styleId] ?? FACE_STYLES[0], W = WHO.find((w) => w.id === whoId) ?? WHO[0], E = engine(), pick = <T,>(l: T[]) => l[Math.floor(r() * l.length)], within = (b: Band) => r2(b[0] + r() * (b[1] - b[0])), P = S.free ? randomHuman(r) : E.defaults();

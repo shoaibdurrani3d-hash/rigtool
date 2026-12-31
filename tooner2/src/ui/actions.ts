@@ -38,6 +38,8 @@ export async function saveDoc(as = false): Promise<boolean> {
   if (got) { const nm = got.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, ""); useApp.setState((st) => ({ dirty: false, fileName: got, doc: { ...st.doc, meta: { ...st.doc.meta, name: nm } }, message: "Saved " + got })); }
   return !!got;
 }
+/** a copy of the open work under a name you pick (from the error card of a panel): never over the file itself */
+export async function saveCopy(): Promise<void> { const s = S(), got = await saveText((s.doc.meta.name || "scene").replace(/[^\w.-]+/g, "_") + "_rescued.t2.json", toJSON(s.doc), null); if (got) s.say("Saved a copy: " + got); }
 // ask with buttons (a small dialog); resolves with the button's label
 export const askUser = (title: string, text: string, buttons: string[]) => new Promise<string>((resolve) => useApp.setState({ ask: { title, text, buttons, resolve: (b) => { useApp.setState({ ask: null }); resolve(b); } } }));
 const blank = () => { const s = S(); return !s.dirty && !s.fileName && !s.doc.scene.root.length; };
@@ -72,13 +74,13 @@ export async function closeFile(i = S().active): Promise<boolean> {
 }
 // before the app closes: every unsaved file asks (true = go ahead and close)
 export async function confirmQuit(): Promise<boolean> {
-  const dirty = S().snapTabs().filter((t) => t.dirty);
-  if (!dirty.length) return true;
+  const { dropWork } = await import("./recover"), dirty = S().snapTabs().filter((t) => t.dirty);      // closed the normal way: no copy is kept for the next start
+  if (!dirty.length) { await dropWork(); return true; }
   const a = await askUser("Save changes before closing?", dirty.length === 1 ? `"${dirty[0].doc.meta.name}" has unsaved changes.` : `${dirty.length} files have unsaved changes: ${dirty.map((t) => t.doc.meta.name).join(", ")}.`, ["Save all", "Don't save", "Cancel"]);
   if (a === "Cancel") return false;
-  if (a === "Don't save") return true;
+  if (a === "Don't save") { await dropWork(); return true; }
   for (const t of dirty) { const i = S().snapTabs().findIndex((q) => q.id === t.id); S().switchTab(i); if (!(await saveDoc())) return false; }
-  return true;
+  await dropWork(); return true;
 }
 // Group (Ctrl+G): generated items in the selection become plain shapes first (a generator can be grouped whole)
 export function groupSel() {

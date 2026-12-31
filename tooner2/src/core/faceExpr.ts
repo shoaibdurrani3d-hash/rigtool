@@ -13,7 +13,6 @@ import { rigOf, setRig } from "./rig";
 export type { OwnExp };
 /** the name of the list in the Face Key Editor */
 export const MINE = "★ My expressions";
-export const SIDES = ["both", "left", "right"] as const;
 const same = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
 /** the character's own face, or null (its head is not from the Face Creator) */
 export const faceP = (s: Scene, char: Id): FaceParams | null => { const f = fxOf(s, char)?.frame ?? rigOf(s.nodes[char])?.h360?.frame; return f ? drawnHead(s.nodes[f]) : null; };

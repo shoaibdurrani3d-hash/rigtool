@@ -24,7 +24,7 @@ import { exprOut, FEATS, mergeFrameKeys, propOf, twinsToo, type FaceFx } from ".
 import { lipFk, withLip } from "./lips";
 import type { Geom, Id, Paint, Scene, SceneNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, type Aff } from "./geom";
-import { geomOfPaths, parseD, pathsOfGeom, toD, type SubPath } from "./paths";
+import { geomOfPaths, kept, parseD, pathsOfGeom, toD, type SubPath } from "./paths";
 import { BH_COLS, BH_REST as BH_REST0, FC_KEYS, type CurlVals, curlsOf, drawBoneHand, gestureOfName, placeBoneHand, type BoneHandOpts, type Template } from "./boneHand";
 import { SLOT, elOfShape, elTag, isSpriteSlot, placeSprite, spriteOf, spriteSetOf, sprEdApply, type SprEd, type SpriteItem } from "./sprites";
 
@@ -649,10 +649,10 @@ const boxU = (a: Box4 | undefined, b: Box4 | null): Box4 | undefined => (!b ? a 
 export function addToPlan(P: TurnPlan, d: ShapeDraw, L: Aff) { const v = d.views; if (!v) return; for (const s of SLOTS) { const g = shownDrawing(v[s]); if (g) P.B[s] = boxU(P.B[s], partBox(g, L)); } }
 const XFG = new WeakMap<object, Map<string, Geom>>();
 function xfGeom(g: Geom, m: Aff): Geom {
-  const key = m.map((q) => Math.round(q * 1e4)).join(","); let c = XFG.get(g); if (!c) XFG.set(g, (c = new Map())); const hit = c.get(key); if (hit) return hit;
+  const key = m.map((q) => Math.round(q * 1e4)).join(","); let c = XFG.get(g); if (!c) XFG.set(g, (c = new Map())); kept.stale(c); const hit = c.get(key); if (hit) return hit;
   const sp = pathsOf(g).map((q) => ({ closed: q.closed, nodes: q.nodes.map((v) => { const [x, y] = affApply(m, v.x, v.y); return { x, y, ix: m[0] * v.ix + m[2] * v.iy, iy: m[1] * v.ix + m[3] * v.iy, ox: m[0] * v.ox + m[2] * v.oy, oy: m[1] * v.ox + m[3] * v.oy }; }) }));
   const out = geomOfPaths(sp, g.type === "path" && g.evenodd);
-  if (c.size > 300) c.clear(); c.set(key, out); return out;
+  if (c.size > 300) c.clear(); c.set(key, out); kept.add(out); return out;
 }
 // the drawing of a piece at angle a by switching (see above); undefined = not handled here (no plan / one angle) - the caller morphs
 // out: when given, the move / size is NOT baked into the drawing - the drawing itself is returned (unchanged object) and out.A is the
@@ -709,21 +709,21 @@ export const turnMode = (rig: Rig): "switch" | "morph" => rig.turn ?? (rig.headV
 const GEO = new WeakMap<object, Map<number, Geom | null>>();
 export function geomAt(v: Views, a: number, auto = false): Geom | null | undefined {
   const have = SLOTS.filter((q) => q in v); if (!have.length) return undefined;
-  const key = Math.round(a * 4) / 4 + (auto ? 1000 : 0); let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map()));
+  const key = Math.round(a * 4) / 4 + (auto ? 1000 : 0); let c = GEO.get(v); if (!c) GEO.set(v, (c = new Map())); kept.stale(c);
   if (c.has(key)) return c.get(key)!;
   const r = around(a, have)!; const g0 = v[r.s0] ?? null, g1 = v[r.s1] ?? null;
   const g = !g0 || !g1 ? (r.u < 0.5 + 1e-9 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);      // (exactly half way = still the angle before, as the layer order)
-  if (c.size > 400) c.clear(); c.set(key, g); return g;
+  if (c.size > 400) c.clear(); c.set(key, g); if (g && g !== g0 && g !== g1) kept.add(g); return g;
 }
 /** the drawing on the smooth curve through all 5 angles (drawings with the same points; anything else: as geomAt) */
 const CGEO = new WeakMap<object, { p: SubPath[][] | null; c: Map<number, Geom> }>();
 export function curveAt(v: Views, a: number, auto = false): Geom | null | undefined {
   if (SLOTS.includes(a as Slot)) return geomAt(v, a, auto);
   let e = CGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k]), P = G.every((g) => !!g) ? G.map((g) => pathsOf(g!)) : null; CGEO.set(v, (e = { p: P && P.every((q) => same(P[0], q)) ? P : null, c: new Map() })); }
-  if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
+  if (!e.p) return geomAt(v, a, auto); kept.stale(e.c); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
   const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), W = curveW(i, x / 45 - i), P = e.p, g0 = v[0]!, sum = (f: (q: SubPath[]) => number) => P.reduce((t, q, m) => t + (W[m] ? W[m] * f(q) : 0), 0);
   const sp = P[0].map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
-  const g = geomOfPaths(sp, g0.type === "path" && g0.evenodd); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); return g;
+  const g = geomOfPaths(sp, g0.type === "path" && g0.evenodd); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); kept.add(g); return g;
 }
 /** the drawing on a smooth curve through the 5 angles that never swings past a drawing (every number of the outline runs monotone between two
  *  angles; for heads: a feature that goes round the edge stops there). Drawings with other points: as geomAt. */
@@ -732,13 +732,12 @@ const flatP = (q: SubPath[]): Float64Array => { let n = 0; for (const s of q) n 
 export function monoAt(v: Views, a: number, auto = false): Geom | null | undefined {
   if (SLOTS.includes(a as Slot)) return geomAt(v, a, auto);
   let e = MGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k]), P = G.every((g) => !!g) ? G.map((g) => pathsOf(g!)) : null, ok = !!P && P.every((q) => same(P[0], q)); MGEO.set(v, (e = { p: ok ? P!.map(flatP) : null, sp: ok ? P![0] : [], eo: v[0]?.type === "path" && !!v[0].evenodd, c: new Map() })); }
-  if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
+  if (!e.p) return geomAt(v, a, auto); kept.stale(e.c); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
   const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), t = x / 45 - i, t2 = t * t, t3 = t2 * t, A = e.p[i], B = e.p[i + 1], P = i > 0 ? e.p[i - 1] : null, Q = i < 3 ? e.p[i + 2] : null, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2, slope = (p: number, q: number) => (p * q <= 0 ? 0 : (2 * p * q) / (p + q));
   const N = new Float64Array(A.length); for (let n = 0; n < N.length; n++) { const d = B[n] - A[n]; if (d === 0) { N[n] = A[n]; continue; } N[n] = h0 * A[n] + h1 * (P ? slope(A[n] - P[n], d) : d) + h2 * B[n] + h3 * (Q ? slope(d, Q[n] - B[n]) : d); }
   let n = 0; const sp = e.sp.map((s) => ({ closed: s.closed, nodes: s.nodes.map(() => { const q = { x: N[n], y: N[n + 1], ix: N[n + 2], iy: N[n + 3], ox: N[n + 4], oy: N[n + 5] }; n += 6; return q; }) }));
-  const g = geomOfPaths(sp, e.eo); if (e.c.size > 400) e.c.clear(); e.c.set(k, g); return g;
+  const g = geomOfPaths(sp, e.eo); if (e.c.size > 400) e.c.clear(); e.c.set(k, g); kept.add(g); return g;
 }
-export const isDrawnSlot = (v: Views, a: number) => SLOTS.some((q) => q === a && q in v);
 
 /** a place between two drawings of a sprite list whose Morph is on: item by item, colours blend too; an item only one of them has grows / goes */
 const blendHex = (a: string, b: string, u: number): string => { const f = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), A = f(a), B = f(b); return A.some(isNaN) || B.some(isNaN) ? (u < 0.5 ? a : b) : "#" + A.map((q, i) => Math.round(q + (B[i] - q) * u).toString(16).padStart(2, "0")).join(""); };
@@ -1391,10 +1390,6 @@ export function paAff(pa: Record<string, number> | undefined, part: Id): Aff | n
   if (!x && !y && !r && sx === 1 && sy === 1) return null; const c = Math.cos(r), si = Math.sin(r);
   return [c * sx, si * sx, -si * sy, c * sy, x, y];
 }
-export function paFromAff(m: Aff): Record<string, number> {
-  const sx = Math.hypot(m[0], m[1]), r = Math.atan2(m[1], m[0]), sy = (m[0] * m[3] - m[1] * m[2]) / (sx || 1), q = (v: number) => Math.round(v * 1e5) / 1e5;
-  return { x: q(m[4]), y: q(m[5]), r: q((r * 180) / Math.PI), sx: q(sx), sy: q(sy) };
-}
 // a part moved / turned / sized on its own at any frame, ROUND ITS JOINT (so it never drifts off it between two keys): "rig.t.<part>.x|y|r|w|h"
 // (rig.pt). x, y = on screen, r = degrees, w = across its bone, h = along it. With everything that hangs on it: the bone (rig.mx / my, rig.r / f, rig.bs)
 export interface PartXf { x: number; y: number; r: number; w: number; h: number }
@@ -1696,18 +1691,6 @@ export function removeBone(s: Scene, charId: Id, boneId: string): Scene {
   const M1 = poseBones(withPins(r1, a), a);
   const parts = r1.parts.map((p) => { const bone = p.bone === boneId ? b.parent! : p.bone, m0 = M0.get(p.bone)!, m1 = M1.get(bone)!; const { fit: _f, ...q } = p; return { ...q, bone, bind: affMul(affInv(m1), affMul(m0, partBind(r, p))) }; });      // a fit is baked in (its bone is gone)
   return setRig(s, charId, () => ({ ...r1, parts }));
-}
-// every part to the bone nearest to it (where it is now: the art does not move) - after drawing your own bones
-export function bindToNearest(s: Scene, charId: Id): Scene {
-  const ch = s.nodes[charId], r = rigOf(ch); if (!ch || !r || ch.kind !== "group") return s;
-  const { a } = viewSide(r.view), M = poseBones(withPins(r, a), a);
-  const parts = r.parts.map((p) => {
-    const n = s.nodes[p.node]; if (!n) return p; const m = affMul(M.get(p.bone)!, partBind(r, p)), cx = m[4], cy = m[5];
-    let best = p.bone, bd = Infinity;
-    for (const b of r.bones) { const bm = M.get(b.id)!, [tx, ty] = boneTip(bm, restAt(b, a).len), vx = tx - bm[4], vy = ty - bm[5], u = Math.max(0, Math.min(1, ((cx - bm[4]) * vx + (cy - bm[5]) * vy) / Math.max(1e-9, vx * vx + vy * vy))), d = Math.hypot(cx - bm[4] - vx * u, cy - bm[5] - vy * u); if (d < bd) { bd = d; best = b.id; } }
-    return best === p.bone ? p : (({ fit: _f, ...q }) => ({ ...q, bone: best, bind: affMul(affInv(M.get(best)!), m) }))(p);
-  });
-  return setRig(s, charId, (q) => ({ ...q, parts }));
 }
 // the biped's draw order per view (back to front); `ids` maps a part key (bone id) to the part node
 // a biped with no order of its own (an imported / attached character - only the stick person had one): its parts in the biped order of

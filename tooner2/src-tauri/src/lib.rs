@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 
 // P3 Launch (Layer Manager 🖼): open a layer's picture (written by the app into its data folder) in the chosen picture app, or in the
 // system's default app for that file type. Only picture files, and only an app file that exists.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_in_app(path: String, app: Option<String>) -> Result<(), String> {
     let p = Path::new(&path);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -50,6 +50,7 @@ fn file_mtime(path: String) -> Option<u64> {
     t.duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64)
 }
 
+// (async) = off the main thread: starting PowerShell takes a second or more, and the window froze that long when Voice & Lips opened.
 // F9 Text to Speech (Cartoon Animator's TTS: the system's voices). Windows: System.Speech (the voices in Settings > Time & language > Speech)
 // through Windows PowerShell, with the text, voice, speed and volume passed as environment variables (never as script text). The voice is
 // written to a WAV file in the temp folder; the app reads it and deletes it.
@@ -76,13 +77,13 @@ fn powershell(script: &str, env: &[(&str, String)]) -> Result<String, String> {
 }
 const PS_HEAD: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;";
 // the installed voices: "name|gender|culture" per line
-#[tauri::command]
+#[tauri::command(async)]
 fn tts_voices() -> Result<Vec<String>, String> {
     let script = format!("{PS_HEAD}$s.GetInstalledVoices()|?{{$_.Enabled}}|%{{$_.VoiceInfo.Name+'|'+$_.VoiceInfo.Gender+'|'+$_.VoiceInfo.Culture}};$s.Dispose()");
     Ok(powershell(&script, &[])?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 // say the text into a WAV file (rate -10..10, volume 0..100); returns the file's path
-#[tauri::command]
+#[tauri::command(async)]
 fn tts_speak(text: String, voice: Option<String>, rate: i32, volume: i32) -> Result<String, String> {
     if text.trim().is_empty() {
         return Err("no text".into());

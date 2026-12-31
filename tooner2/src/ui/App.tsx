@@ -41,6 +41,8 @@ import { StepBar } from "./stepBar";
 import { Orbit3D } from "./orbit3d";
 import { XfHud } from "./xfHud";
 import { PartBar } from "./partPanel";
+import { Guard } from "./guard";
+import { installRecover, keepWork } from "./recover";
 import "./transformKeys";
 
 registerGlobalActions();
@@ -67,7 +69,7 @@ const lastTool = new Map<string, string>();      // the tool each mode had when 
 export default function App() {
   const mode = useApp((s) => s.mode), depth = useApp((s) => s.depthView), timeline = useApp((s) => s.timeline), story = useApp((s) => s.story);
   const [lw, setLw] = useState(() => loadW("left")), [rw, setRw] = useState(() => loadW("right")), createOn = useCreate((q) => q.on || q.views), tool = useApp((s) => s.tool);      // K2a: the canvas is inside the Character Editor (Create step)
-  useEffect(() => installScrub(), []);
+  useEffect(() => { installScrub(); installRecover(); }, []);
   useEffect(() => {      // every button / checkbox / option clicked flashes, so a click always shows it happened (on / off states stay as their own style)
     const on = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, label.chk, .seg button, select") as HTMLElement | null; if (!el) return; el.classList.remove("t2-clicked"); void el.offsetWidth; el.classList.add("t2-clicked"); window.setTimeout(() => el.classList.remove("t2-clicked"), 450); };
     document.addEventListener("click", on, true); return () => document.removeEventListener("click", on, true);
@@ -118,30 +120,30 @@ export default function App() {
 
   return (
     <div className="t2-app">
-      <TopBar />
+      <Guard name="The top bar"><TopBar />
       <FileTabs />
-      <StepBar />
+      <StepBar /></Guard>
       <div className="t2-main">
-        <div className="t2-left" style={{ width: lw }}><Toolbar /><div className="t2-leftpanel"><LeftPanel fallback={<><PanelHead /><ModePanel /></>} /></div></div>
+        <div className="t2-left" style={{ width: lw }}><Guard name="The tool bar"><Toolbar /></Guard><div className="t2-leftpanel"><Guard name="This panel"><LeftPanel fallback={<><PanelHead /><ModePanel /></>} /></Guard></div></div>
         <Splitter side="left" width={lw} onWidth={setLw} />
-        <div className="t2-center"><StudioBar />{(tool === "paintbrush" || tool === "eraser") && !createOn ? <BrushBar /> : null}<div className="t2-vpwrap">{createOn ? <div className="t2-vp-away" /> : <Viewport />}<Orbit3D /><XfHud /><PartBar /></div><MapPainter />{depth ? <DepthView /> : null}{story ? <StoryPanel /> : null}{timeline ? <Timeline /> : null}</div>
+        <div className="t2-center"><Guard name="The view bar"><StudioBar />{(tool === "paintbrush" || tool === "eraser") && !createOn ? <BrushBar /> : null}</Guard><div className="t2-vpwrap">{createOn ? <div className="t2-vp-away" /> : <Guard name="The canvas"><Viewport /></Guard>}<Guard name="The 3D view"><Orbit3D /></Guard><Guard name="The part bar"><XfHud /><PartBar /></Guard></div><Guard name="The map painter"><MapPainter /></Guard>{depth ? <Guard name="The depth view"><DepthView /></Guard> : null}{story ? <Guard name="Story"><StoryPanel /></Guard> : null}{timeline ? <Guard name="The timeline"><Timeline /></Guard> : null}</div>
         <Splitter side="right" width={rw} onWidth={setRw} />
-        <div className="t2-right" style={{ width: rw }}><RightSide /></div>
+        <div className="t2-right" style={{ width: rw }}><Guard name="This panel"><RightSide /></Guard></div>
       </div>
       <StatusBar />
-      <ShortcutsDialog /><ExprMakerWindow />
+      <Guard name="This window"><ShortcutsDialog /><ExprMakerWindow />
       <RecolorDialog />
-      <AskDialog />
       <BrushSettingsHost />
-      <GuideHost />
-      <FloatingWindows />
+      <GuideHost /></Guard>
+      <AskDialog />
+      <Guard name="An editor window"><FloatingWindows /></Guard>
     </div>
   );
 }
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { pickState: () => usePick.getState().hover, pickAtClient: (cx: number, cy: number) => { const s = useApp.getState(), [wx, wy] = clientToWorld(cx, cy), h = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); return h ? pickIds(s.doc.scene, h, {}) : []; }, useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now(),
+  __t2: { pickState: () => usePick.getState().hover, pickAtClient: (cx: number, cy: number) => { const s = useApp.getState(), [wx, wy] = clientToWorld(cx, cy), h = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); return h ? pickIds(s.doc.scene, h, {}) : []; }, useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, keepWork, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now(),
     ffd: { applyClip, addFfdLayer, writeFfdKey, setFfdP, ffdParts, clips: () => CLIPS.map((c) => c.id), svgParts: (src: string) => svgToParts(src).parts, svgDoc: (src: string) => { const r = svgToParts(src); return { parts: r.parts, box: r.box }; }, addStickPerson, applyLibAnim, lib: async () => (await import("../data/stickrigLib.json")).default } },
 });
 // the right sidebar: the scene list + properties, unless the mode's own tool takes it (rightSlot; V5.1 3D Motion). Re-rendered when a

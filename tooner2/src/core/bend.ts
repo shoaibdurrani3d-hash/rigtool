@@ -161,6 +161,4 @@ export function bendPoint(ch: BendChain, x: number, y: number): [number, number]
 }
 /** is a joint bent so far that its inside is a crease (the outline is drawn then, not a stretched picture: a clean line) */
 export const creased = (ch: BendChain): boolean => { if (ch.fold) return true; const pr = prepare(ch), n = Math.floor(ch.c.length / 10); for (let i = 0; i < n - 1; i++) if ((creaseOf(pr, i)?.w ?? 0) > 0.3) return true; return false; };
-// the zone ends of each joint in REST character space (for the mesh rows / the yellow bars): [start, end] per joint
-export function zoneEnds(ch: BendChain): [V, V][] { return prepare(ch).pieces.filter((p) => p.k === 2).map((p) => [p.A, p.B]); }
 export type { Aff };

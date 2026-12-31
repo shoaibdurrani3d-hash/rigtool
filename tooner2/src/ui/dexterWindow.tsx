@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { addDexChar, applyDexChar, dexOf, type DexData } from "../core/dexter/toRig";
-import { charOf, rigOf, setRig } from "../core/rig";
+import { rigOf, setRig } from "../core/rig";
 import type { Id } from "../core/types";
 import { GuideButton } from "./guideView";
 import { useApp } from "./store";
@@ -46,5 +46,3 @@ export function DexterTurn({ id }: { id: Id }) {
   const look = (v: number, t: string) => <button className={"mini" + (Math.abs(hl - v) < 1 ? " on" : "")} data-dex-look={v} title={t} onClick={() => S().setScene(setRig(S().doc.scene, id, (r) => ({ ...r, hl: v })), "Where the head looks")}>{v < 0 ? "◀ Left" : v > 0 ? "Right ▶" : "Front"}</button>;
   return <div className="dex-turn"><div className="prop"><span>Head looks</span><div className="seg">{look(-45, "While the body faces you, the head looks to the left (the Dexter look)")}{look(0, "The head faces you too")}{look(45, "While the body faces you, the head looks to the right")}</div></div></div>;
 }
-/** the Dexter character that is picked now, or null */
-export const pickedDexter = (): Id | null => { const s = S(); for (const q of s.selection) { const c = charOf(s.doc.scene, q); if (c && dexOf(s.doc.scene, c.id)) return c.id; } return null; };

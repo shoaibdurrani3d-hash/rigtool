@@ -2,7 +2,7 @@
 // Used by the Edit points tool (drag anchors / handles, add / delete points) and the Free transform tool (skew / distort / perspective /
 // warp bake the geometry: every anchor and handle is mapped; curved maps subdivide first so the shape bends smoothly).
 import type { BNode, Geom } from "./types";
-import { cubicAt, textBox } from "./geom";
+import { cubicAt, KNOWN_BOX, textBox } from "./geom";
 
 export interface SubPath { nodes: BNode[]; closed: boolean }
 const K = 0.5523;
@@ -53,10 +53,19 @@ export function toD(sp: SubPath[]): string {
   return d;
 }
 // the same, kept per geometry object (a shape asks for its points many times per frame): READ ONLY - never change what it returns
-const KEPT = new WeakMap<object, SubPath[]>();
-export const pathsOfGeom = (g: Geom): SubPath[] => { let p = KEPT.get(g); if (!p) KEPT.set(g, (p = g.type === "path" ? parseD(g.d) : geomToPaths(g))); return p; };
+let KEPT = new WeakMap<object, SubPath[]>(), pts = 0;
+// (points take ten times the room of the path text: with too many of them kept they are all let go and read again from the text when needed)
+const keep = (g: Geom, p: SubPath[]) => { for (const s of p) pts += s.nodes.length; if (pts > 400000) { KEPT = new WeakMap(); pts = 0; } KEPT.set(g, p); };
+export const pathsOfGeom = (g: Geom): SubPath[] => { let p = KEPT.get(g); if (!p) keep(g, (p = g.type === "path" ? parseD(g.d) : geomToPaths(g))); return p; };
 /** a path geometry from points you just made: its points are known already (never change them afterwards) */
-export const geomOfPaths = (sp: SubPath[], evenodd?: boolean): Geom => { const g: Geom = { type: "path", d: toD(sp), ...(evenodd ? { evenodd: true } : {}) }; KEPT.set(g, sp); return g; };
+export const geomOfPaths = (sp: SubPath[], evenodd?: boolean): Geom => { const g: Geom = { type: "path", d: toD(sp), ...(evenodd ? { evenodd: true } : {}) }; keep(g, sp); KNOWN_BOX.set(g, boxOfPaths(sp)); return g; };
+// the box of all its points and handles (what core/geom.ts reads out of the path text, without reading the text)
+function boxOfPaths(sp: SubPath[]) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const add = (x: number, y: number) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+  for (const s of sp) for (const n of s.nodes) { add(n.x, n.y); add(n.x + n.ix, n.y + n.iy); add(n.x + n.ox, n.y + n.oy); } return x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 }; }
+/** drawings worked out once and kept (a view angle, a flip) and, with them, their bent outlines (core/skin.ts): what makes the second time
+ *  round of a loop light. All these caches are emptied when they hold too much together, so an hour of work does not fill the memory.
+ *  add() after every new drawing; stale() before reading a cache */
+export const kept = { gen: 0, size: 0, MAX: 6e7, add(g: Geom) { this.size += g.type === "path" ? g.d.length : 0; if (this.size > this.MAX) { this.size = 0; this.gen++; } }, stale(c: Map<unknown, unknown> & { gen?: number }) { if (c.gen !== this.gen) { if (c.size) c.clear(); c.gen = this.gen; } } };
 // any geometry -> sub-paths in its local units
 export function geomToPaths(g: Geom): SubPath[] {
   switch (g.type) {

@@ -30,6 +30,17 @@ type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
 const G: Record<string, Guide> = {
+  files: {
+    title: "Files, and what happens when something goes wrong",
+    intro: "Several files can be open at once (tabs). Unsaved work is looked after: a copy is kept while you work, and one broken panel does not take the app with it.",
+    options: [
+      ["Save · Save as…", "Ctrl+S writes the file; • beside the name means it has changes that are not saved yet."],
+      ["Get your unsaved work back?", "If the app closed without saving (a crash, a power cut, Windows restarted it), the next start asks. Restore opens it again, still marked unsaved: save it with Ctrl+S. Throw away deletes the copy. Esc = ask again next time. The copy is at most about 15 seconds old; closing the app the normal way leaves none."],
+      ["⚠ … had an error", "A panel that hits a fault shows this card in its place; the rest of the app goes on. Try again opens the panel again (so does picking another tool). Save the work writes a copy next to your file (…_rescued). Copy the error puts the text on the clipboard: send it with your report."],
+      ["⚠ The canvas could not start", "The graphics card did not give the app a WebGL 2 canvas. Close other programs that use it or update the driver, then Try again."],
+    ],
+    tips: ["Undo (Ctrl+Z) then Try again also repairs a panel that broke on your last change."],
+  },
   brush: {
     title: "Brush tool (Shift+B)",
     intro: "Paints strokes with a real brush engine: the tip is stamped along your stroke many times (dabs). A stroke is VECTOR by default - it keeps its path and the brush, so you can reshape it, bend it, animate it and repaint it with another brush later. Switch Output to Raster to paint pixels into a Paint layer instead (like Photoshop).",

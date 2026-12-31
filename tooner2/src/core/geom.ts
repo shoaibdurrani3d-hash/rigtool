@@ -40,6 +40,7 @@ export function worldAff(scene: Scene, n: SceneNode, withCamera = true): Aff {
 
 // ---- local bounds (geometry is centred on the node origin) -------------------
 export interface Box { x0: number; y0: number; x1: number; y1: number }
+export const KNOWN_BOX = new WeakMap<object, Box>();      // paths made from points (core/paths.ts geomOfPaths): their box is known already
 const pathBox = new Map<string, Box>();
 function boxOfPath(d: string): Box {
   const hit = pathBox.get(d);
@@ -81,7 +82,7 @@ export function geomBox(g: Geom): Box {
     case "rect": return { x0: -g.w / 2, y0: -g.h / 2, x1: g.w / 2, y1: g.h / 2 };
     case "ellipse": return { x0: -g.rx, y0: -g.ry, x1: g.rx, y1: g.ry };
     case "polygon": return { x0: -g.radius, y0: -g.radius, x1: g.radius, y1: g.radius };
-    case "path": return boxOfPath(g.d);
+    case "path": return KNOWN_BOX.get(g) ?? boxOfPath(g.d);
     case "bezier": return boxOfBezier(g);
     case "multi": return boxOfMulti(g);
     case "text": return textBox(g);
