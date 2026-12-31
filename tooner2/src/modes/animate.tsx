@@ -20,6 +20,7 @@ import { lifecycle } from "./placeholder";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
+import { PadStage } from "../ui/padStage";
 import { wm, registerEditors, registerOverlays } from "../ui/editorWindows";
 import { faceChar, FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
 import { openExprMaker } from "../ui/exprMaker";
@@ -50,6 +51,7 @@ registerEditors("animate", [
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
+  { id: "pads", title: "Puppet Stage", icon: "🎛", guide: "an-pads", Body: () => <PadStage />, tool: false, at: "right", off: [-90, 40], rail: true, w: 380, h: 620 },      // E8: keys of the keyboard that act: faces, poses, motions, shots, sounds
   { id: "smooth", title: "Smoother", icon: "✨", guide: "smoother", Body: () => <SmootherPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 330, h: 330 },
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "fb3d", title: "3D Motion (free bones)", icon: "🎥", guide: "fb-3d", Body: () => <Fb3dPanel />, tool: false, at: "right", off: [-380, 50], rail: true, w: 340, h: 680 },      // 3D-B: 3D motion on a free-bone character
@@ -71,6 +73,7 @@ function Panel() {
     <h4><GuideButton id="animate" />Animate</h4>
     <p className="dim">Select an object, then pick a tool:</p>
     <div className="col anim-start">
+      <button data-open-pads title="Act with the keyboard: every key is a face, a pose, a motion, a camera cut or a sound; record it while the timeline plays" onClick={() => wm.open("pads", false)}>🎛 Puppet Stage - act with the keys: faces, poses, motions, camera, sounds</button>
       <button data-open-spring title="After you animated a character: spring or FFD on the whole body, or on the parts you picked" onClick={() => openSpring()}>🌀 Spring · ▦ FFD on a character (Alt+W) - whole body or picked parts, on top of its motion</button>
       <button onClick={() => useApp.getState().setTool("ffd")}>▦ FFD Editor (F) - bend it with a lattice, presets, clips</button>
       <button onClick={() => useApp.getState().setTool("fbones")}>🦴 Bone Editor (Shift+B) - put bones and pins on it</button>

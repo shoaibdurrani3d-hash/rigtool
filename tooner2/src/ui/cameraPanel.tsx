@@ -28,7 +28,7 @@ function aimed(): Id[] | null { const t = targets(); if (t.length) return t; con
 export function goTo(c: Partial<Cam>, what: string) { const s = S(), g = U().glide; done(goShot(s.doc.scene, c, s.frame, g), (g ? "Glide to " : "Cut to ") + what); s.say(`${g ? `Glides to ${what} from frame ${s.frame} to ${s.frame + g}` : s.frame ? `Cut to ${what} at frame ${s.frame}` : `The camera starts on ${what}`}`); }
 export function goShotN(n: number) { const q = S().doc.scene.shots?.[n]; if (q) goTo({ x: q.x, y: q.y, zoom: q.zoom, dolly: q.dolly ?? 0 }, q.name); }
 for (let i = 0; i < 9; i++) register({ id: "cam.shot" + (i + 1), label: `Camera: shot ${i + 1}`, scope: "camera", defaults: [String(i + 1)], run: () => goShotN(i) });
-register({ id: "cam.key", label: "Camera: key here", scope: "camera", defaults: ["K"], run: () => done(keyCam(S().doc.scene, S().frame), "Camera key") });
+register({ id: "cam.key", label: "Camera: key here", scope: "camera", defaults: ["Shift+K"], run: () => done(keyCam(S().doc.scene, S().frame), "Camera key") });
 
 // ---------------- the canvas tool ----------------
 export function cameraTool(): ToolHandler {
@@ -45,7 +45,7 @@ export function cameraTool(): ToolHandler {
       if (u.safe) { x.setLineDash([8 * px, 6 * px]); x.strokeRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9); x.strokeRect(w * 0.1, h * 0.1, w * 0.8, h * 0.8); x.setLineDash([]); }
       x.restore();
     },
-    busy: () => true, hint: () => "Camera: click = pick who it is for · drag = move it · wheel or Alt+drag = zoom · Shift = straight · Ctrl+wheel = zoom the canvas view · 1-9 = saved shots · K = key",
+    busy: () => true, hint: () => "Camera: click = pick who it is for · drag = move it · wheel or Alt+drag = zoom · Shift = straight · Ctrl+wheel = zoom the canvas view · 1-9 = saved shots · Shift+K = key",
     cancel() { if (d) { S().preview(d.base); d = null; } },
   };
 }
@@ -66,7 +66,7 @@ export function CameraPanel() {
   return <div className="cam-panel">
     <Section id="cam-view" title="Camera" defaultOpen note={anyKeys ? "keyed" : "stands still"}>
       {CAM_PROPS.map((p) => <Row key={p.id} p={p} c={c} />)}
-      <div className="row"><button className="cam-keynow" title="Key everything the camera shows now (K)" onClick={() => done(keyCam(scene, frame), "Camera key")}>◆ Key here</button><button className="cam-reset" title="The whole picture again, without camera keys" onClick={() => done(resetCam(scene), "Camera reset")}>Reset</button><button className="cam-clear" disabled={!anyKeys} title="Remove every camera key; the camera stays where it is now" onClick={() => done(clearCam(scene, -Infinity, Infinity, frame), "Camera keys removed")}>No keys</button></div>
+      <div className="row"><button className="cam-keynow" title="Key everything the camera shows now (Shift+K)" onClick={() => done(keyCam(scene, frame), "Camera key")}>◆ Key here</button><button className="cam-reset" title="The whole picture again, without camera keys" onClick={() => done(resetCam(scene), "Camera reset")}>Reset</button><button className="cam-clear" disabled={!anyKeys} title="Remove every camera key; the camera stays where it is now" onClick={() => done(clearCam(scene, -Infinity, Infinity, frame), "Camera keys removed")}>No keys</button></div>
       <label className="chk"><input type="checkbox" data-k="cam-auto" checked={u.auto} onChange={(e) => setU({ auto: e.target.checked })} />Auto-key: moving it later than frame 0 makes a key</label>
       <div className="row"><label className="chk"><input type="checkbox" data-k="cam-thirds" checked={u.thirds} onChange={(e) => setU({ thirds: e.target.checked })} />Thirds</label><label className="chk"><input type="checkbox" data-k="cam-safe" checked={u.safe} onChange={(e) => setU({ safe: e.target.checked })} />Safe area</label></div>
     </Section>
