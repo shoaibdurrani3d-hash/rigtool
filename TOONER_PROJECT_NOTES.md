@@ -4237,3 +4237,14 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - `core/limbClean.ts` `uncross`: the line on the inside of an elbow (an open line) crossed itself = the small spike. Fixed.
 - Body Creator bodies: the neck bends the same way (`bodyMaker/scene.ts`). Older files: `joinOld` when a file is opened (without the leg / trousers top part).
 - Tests: `tests/unit/bodyJoins.test.ts`. Looked at: 13 ready people in a jog, a boxing move, a turning walk; comic, shapes, chibi bodies.
+
+## 2026-12-31 (expressions) 😀 Expression editor, the face apart from 3D motions (owner: "make the face disconnected with 3d motion, it will work via head turn, puppet face, and face expressions; create exactly the same editor like we have to create face but for editing on the face features via sliders ... saved in face key editor")
+- `M3_DEFAULT.head = 0`: a new 3D motion no longer turns the head by itself (the recorded look stays in the clip: "Head looks round", 👁 / ✂ on the head bar). The head still goes with the
+  body (its place, tilt and the body's turn). The nod from a leaning body (`hyE`) is out. Motions placed before keep what they had.
+- `core/faceExpr.ts`: an expression = `OwnExp` {n, p = changed Face Creator settings, b = what they were}; it is a normal expression per feature (`Exp.own`, keys `rig.e.<feature>.<name>`),
+  drawn by `faceDraw.ts` (`ownP`, `realP`: the editor's own sliders xShut, xLow, xAng, xArc, xLook, xEyes, xBrows). List on the character: `rig.fx.own`; library: preset kind "fexpr".
+  A new head keeps them (`keepExps` in putFace). `mix` = kept from the sliders of ☰ Detail Settings (works for the builder's people and own art too).
+- `core/faceCreator/exprHost.ts` + `ui/exprMaker.tsx`: the Face Creator's page with `HOST.expr` / `HOST.tabs` (prof.js). `ui/faceKeys.tsx` `Mine` = ★ My expressions, real pictures on all templates.
+- `keyMany`: the first key of a face value at a later frame also keys what it was at the face keys before (none = frame 0): a new expression never shows on earlier frames.
+- NOT done: the slider editor for heads of the 🎭 builder (Max, Mia ...) and own art: they are not Face Creator faces. They have Face Setup and "Keep the face of this frame".
+- Tests: `tests/unit/faceExpr.test.ts`.

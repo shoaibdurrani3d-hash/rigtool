@@ -13,7 +13,7 @@ export const headStrength = (c: MClip): number => c.o?.head ?? 1;
 export const setHeadStrength = (s: Scene, id: string, v: number): Scene => putMClips(s, mclipsOf(s).map((c) => { if (c.id !== id || !c.o) return c; const { head: _h, ...o } = c.o; void _h; return { ...c, o: Math.abs(v - 1) < 1e-6 ? o : { ...o, head: v } }; }));
 /** ✂ the head's turn becomes a facial clip of its own (the same place, the same movement); the body's clip lets the head go */
 export function headToClip(s: Scene, id: string): { scene: Scene; clip: FClip } | null {
-  const c = mclipsOf(s).find((q) => q.id === id), p = c && headKey(c); if (!c || !p || !c.o || headStrength(c) === 0) return null;
-  const frames = Array.from({ length: mend(c) - c.at }, (_, i) => ({ "rig.hx": clipValue(c, p, c.at + i, 0) / 90 })), clip = clipFromFrames(c.char, "Head · " + c.name, c.at, frames); clip.blendIn = Math.min(4, clip.len); clip.blendOut = Math.min(4, clip.len);
+  const c = mclipsOf(s).find((q) => q.id === id), p = c && headKey(c); if (!c || !p || !c.o) return null; const full = headStrength(c) ? c : { ...c, o: { ...c.o, head: 1 } };      // (off in the body's motion: its recorded look can still be taken out as a clip)
+  const frames = Array.from({ length: mend(c) - c.at }, (_, i) => ({ "rig.hx": clipValue(full, p, c.at + i, 0) / 90 })), clip = clipFromFrames(c.char, "Head · " + c.name, c.at, frames); clip.blendIn = Math.min(4, clip.len); clip.blendOut = Math.min(4, clip.len);
   return { scene: addFClip(setHeadStrength(s, id, 0), clip), clip };
 }

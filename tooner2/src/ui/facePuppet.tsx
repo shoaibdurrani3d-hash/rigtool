@@ -47,7 +47,7 @@ export function startRecord(charId: Id) {
   const sample = () => {      // the values for the frame now, shown at once (and kept)
     const u = U(), s = S().doc.scene; let v = puppetVals(s, charId, u.feats, u.w, u.base, inp((performance.now() - t0) / 1000)); if (u.blend) v = blendVals(before, charId, cur, v);
     Object.keys(v).forEach((p) => touched.add(p));
-    if (asClip) { frames.push(v); S().preview(showVals(s, charId, v)); } else S().preview(keyMany(s, charId, cur, v));
+    if (asClip) { frames.push(v); S().preview(showVals(s, charId, v)); } else S().preview(keyMany(s, charId, cur, v, true));
   };
   const step = () => { if (++cur > f1) return false; S().setFrame(cur); sample(); return true; };
   const tick = (now: number) => { if (!last) last = now; acc = Math.min(2, acc + ((now - last) / 1000) * fps); last = now; while (acc >= 1) { acc -= 1; if (!step()) { stopPuppet(); return; } } raf = requestAnimationFrame(tick); };

@@ -30,9 +30,11 @@ export const valNow = (s: Scene, charId: Id, p: string): number => {
   if (p.startsWith("rig.r.")) return r.pose?.[p.slice(6)] ?? 0;
   return 0;
 };
-// key many props at frame f (and show them now)
-export function keyMany(s: Scene, charId: Id, f: number, vals: Record<string, number>): Scene {
-  let out = s; for (const [p, v] of Object.entries(vals)) out = setKey(out, charId, p, f, +v.toFixed(4));
+// key many props at frame f (and show them now). A value that gets its first key here keeps what it was at the face keys that are there already
+// (none before = at frame 0): a new expression at 30 is not on the face at 12. live = a recording, every frame gets its key
+export function keyMany(s: Scene, charId: Id, f: number, vals: Record<string, number>, live = false): Scene {
+  const tr = s.anim?.tracks[charId] ?? {}, at = [...new Set(Object.entries(tr).filter(([p]) => p.startsWith("rig.e.")).flatMap(([, k]) => k.map((q) => q.f)))].filter((q) => q !== f), before = at.some((q) => q < f) ? at : [0, ...at];
+  let out = s; for (const [p, v] of Object.entries(vals)) { if (!live && f > 0 && !tr[p]?.length) { const v0 = valNow(s, charId, p); if (Math.abs(v - v0) > 1e-4) for (const q of p.startsWith("rig.e.") ? before : [0]) out = setKey(out, charId, p, q, v0); } out = setKey(out, charId, p, f, +v.toFixed(4)); }
   return showVals(out, charId, vals);
 }
 // show values without keys (live preview of a drag / the puppet)

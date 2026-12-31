@@ -19,8 +19,10 @@ export const FEATS: FFeat[] = ["browL", "browR", "eyeL", "eyeR", "irisL", "irisR
 export const FEAT_LABEL: Record<FFeat, string> = { browL: "Brow L", browR: "Brow R", eyeL: "Eye L", eyeR: "Eye R", irisL: "Iris L", irisR: "Iris R", nose: "Nose", mouth: "Mouth" };
 export type FMode = "sprite" | "smooth";
 export interface ExpLayer { dv?: number[]; xf?: HXf; spr?: number }      // dv = the 12 border handles' moves (dx, dy in box units)
-export interface Exp { layers: Record<Id, ExpLayer>; area?: number; draw?: 1 }      // draw = the Face Creator draws the face again for it (core/faceDraw.ts); the layers' own moves come on top
-export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>>; twin?: Record<Id, [Id, number]> }      // twin: the same layer in the side view's head (and how narrow it is there): it follows every expression, look and mouth shape
+/** an expression made in the 😀 Expression editor: its name and the Face Creator's settings it changes; b = what they were on the face it was made on (so it fits another face as the same change) */
+export interface OwnExp { n: string; p: Record<string, unknown>; b: Record<string, unknown>; mix?: Record<string, number> }      // mix = made from the sliders of the Face Key Editor instead (feature.expression: strength), for heads that are not from the Face Creator too
+export interface Exp { layers: Record<Id, ExpLayer>; area?: number; draw?: 1; own?: OwnExp }      // draw = the Face Creator draws the face again for it (core/faceDraw.ts); the layers' own moves come on top
+export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>>; twin?: Record<Id, [Id, number]>; own?: OwnExp[] }      // own = the expressions made for this character (core/faceExpr.ts)      // twin: the same layer in the side view's head (and how narrow it is there): it follows every expression, look and mouth shape
 
 export { VISEMES };      // the lip-sync set's mouths (12)
 // Sprite Mode mouth: the drawing an expression uses when no element has its own name (the lip-sync set's mouths); some keep their bend too
@@ -32,7 +34,8 @@ const MOUTH_FLIP: Record<string, number> = { Frown: -1, Sad: -0.7 };      // the
 const EYE_SMOOTH = ["Blink", "Half Close", "Squint", "Wide", "Happy", "Sad", "Angry", "Surprise", "Sleepy", "Look Up", "Look Down", "Disgust"];
 const MOUTH_SMOOTH = ["Open", "Smile", "Smile Open", "Frown", "Sad", "Pucker", "Wide", "Narrow", "Sneer L", "Sneer R", "Surprise"];
 // (assumed: Cartoon Animator's own names are not in the material - only the counts; these follow its thumbnails' kinds)
-export function expList(fx: FaceFx | null, f: FFeat): string[] {
+export function expList(fx: FaceFx | null, f: FFeat): string[] { const own = Object.entries(fx?.exp[f] ?? {}).filter(([, x]) => !!x.own).map(([e]) => e); return own.length ? [...madeList(fx, f), ...own] : madeList(fx, f); }
+function madeList(fx: FaceFx | null, f: FFeat): string[] {
   const k = f.slice(0, -1) as "brow" | "eye" | "iris";
   if (f === "nose") return ["Wrinkle", "Flare", "Up", "Down"];
   if (f === "mouth") return fx?.mode.mouth === "sprite" ? [...MOUTH_SMOOTH, ...VISEMES] : MOUTH_SMOOTH;
@@ -241,7 +244,7 @@ export function ensureFx(s: Scene, charId: Id): { scene: Scene; ok: boolean; why
 export function setMode(s: Scene, charId: Id, k: "eye" | "mouth", m: FMode): Scene {
   const fx = fxOf(s, charId); if (!fx || fx.mode[k] === m) return s;
   const nx: FaceFx = { ...fx, mode: { ...fx.mode, [k]: m }, exp: { ...fx.exp } };
-  for (const f of (k === "eye" ? ["eyeL", "eyeR"] : ["mouth"]) as FFeat[]) { if (!fx.exp[f]) continue; const e: Record<string, Exp> = {}; for (const n of expList(nx, f)) e[n] = defaultExp(s, charId, fx.frame, f, n); nx.exp[f] = e; }
+  for (const f of (k === "eye" ? ["eyeL", "eyeR"] : ["mouth"]) as FFeat[]) { if (!fx.exp[f]) continue; const e: Record<string, Exp> = {}; for (const n of expList(nx, f)) e[n] = fx.exp[f]![n]?.own ? fx.exp[f]![n] : defaultExp(s, charId, fx.frame, f, n); nx.exp[f] = e; }
   return setRig(s, charId, (r) => ({ ...r, fx: nx, fv: Object.fromEntries(Object.entries(r.fv ?? {}).filter(([q]) => !(k === "eye" ? /^eye[LR]\./ : /^mouth\./).test(q))) }));
 }
 export const getExp = (fx: FaceFx, f: FFeat, e: string): Exp => fx.exp[f]?.[e] ?? { layers: {} };
@@ -259,7 +262,7 @@ export const flip12 = (dv: number[]): number[] => { const out = new Array(24).fi
 const flipL = (L: ExpLayer): ExpLayer => ({ ...L, ...(L.dv ? { dv: flip12(L.dv) } : {}), ...(L.xf ? { xf: { ...L.xf, ...(L.xf.x !== undefined ? { x: -L.xf.x } : {}), ...(L.xf.r !== undefined ? { r: -L.xf.r } : {}) } } : {}) });
 export function flipExp(s: Scene, charId: Id, f: FFeat, e: string, layer: Id): Scene { const fx = fxOf(s, charId); if (!fx) return s; const x = getExp(fx, f, e), L = x.layers[layer]; return L ? putExp(s, charId, f, e, { ...x, layers: { ...x.layers, [layer]: flipL(L) } }) : s; }
 // ↺ Reset = the made default again; ✕ Clear = neutral (no change)
-export const resetExp = (s: Scene, charId: Id, f: FFeat, e: string) => { const fx = fxOf(s, charId); return fx ? putExp(s, charId, f, e, defaultExp(s, charId, fx.frame, f, e)) : s; };
+export const resetExp = (s: Scene, charId: Id, f: FFeat, e: string) => { const fx = fxOf(s, charId); return fx && !getExp(fx, f, e).own ? putExp(s, charId, f, e, defaultExp(s, charId, fx.frame, f, e)) : s; };
 export const clearExp = (s: Scene, charId: Id, f: FFeat, e: string) => putExp(s, charId, f, e, { layers: {} });
 // ◫ Mirror Options: the current expression / every expression onto the other side's feature (Eye L -> Eye R...), flipped
 export const partnerOf = (f: FFeat): FFeat | null => (f.endsWith("L") ? (f.slice(0, -1) + "R") as FFeat : f.endsWith("R") ? (f.slice(0, -1) + "L") as FFeat : null);

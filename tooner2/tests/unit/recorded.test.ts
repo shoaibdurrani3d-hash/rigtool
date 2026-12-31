@@ -35,9 +35,9 @@ describe("recorded motions", () => {
     const end = mend(mclipsOf(b.s, b.id)[0]), w = clip("Neutral_FW"), m = bakeMClip(b.s, b.id, { kind: "bvh", clip: w }, { kind: "bvh", id: w.id, name: w.name }, { ...M3_DEFAULT, proj: 60, loops: 1, blend: 4, start: end }, end, "w")!, s = settleClips(putMClips(b.s, [...mclipsOf(b.s), m]), b.id);
     expect(Math.abs((((rigOf(applyPose(s, end + 12).nodes[b.id])!.view - 60) % 360) + 540) % 360 - 180)).toBeLessThan(25);
   });
-  it("Turn & Walk around: the body goes all the way round, nearer is bigger, and the head leads (its own turn is keyed)", () => {
+  it("Turn & Walk around: the body goes all the way round, nearer is bigger, and with 'Head looks round' the head leads (its own turn is keyed)", () => {
     const list = R.filter((c) => c.cat === "Turn & Walk around"); expect(list.length).toBeGreaterThan(14); for (const c of R) expect(c.look?.length, c.name).toBe(c.n);
-    const c = clip("105_62"), b = addBody({ ...emptyScene(), anim: newAnim() }, newSpec("comic"), 960, 900), m = bakeMClip(b.scene, b.id, { kind: "bvh", clip: c }, { kind: "bvh", id: c.id, name: c.name }, { ...M3_DEFAULT, proj: 0, loops: 1, zOn: true, zAmount: 500 }, 0, "t")!, s = settleClips(putMClips(b.scene, [m]), b.id), V: number[] = [], Z: number[] = [], H: number[] = [];
+    const c = clip("105_62"), b = addBody({ ...emptyScene(), anim: newAnim() }, newSpec("comic"), 960, 900), m = bakeMClip(b.scene, b.id, { kind: "bvh", clip: c }, { kind: "bvh", id: c.id, name: c.name }, { ...M3_DEFAULT, head: 1, proj: 0, loops: 1, zOn: true, zAmount: 500 }, 0, "t")!, s = settleClips(putMClips(b.scene, [m]), b.id), V: number[] = [], Z: number[] = [], H: number[] = [];
     for (let f = 0; f < c.n; f += 6) { const n = applyPose(s, f).nodes[b.id], r = rigOf(n)!; V.push(r.view); Z.push(Math.abs(n.t.sx)); H.push(Object.values(r.vo ?? {})[0] ?? 0); }
     expect(Math.max(...V) - Math.min(...V)).toBeGreaterThan(200); expect(Math.max(...Z) / Math.min(...Z)).toBeGreaterThan(1.5); expect(Math.max(...H) - Math.min(...H)).toBeGreaterThan(30);
   });

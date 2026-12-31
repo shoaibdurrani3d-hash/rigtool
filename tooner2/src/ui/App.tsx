@@ -7,6 +7,7 @@ import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../mode
 import { registerGlobalActions, fitFrame, confirmQuit } from "./actions";
 import { isDesktop, onWindowClose } from "../platform";
 import { comboOf, findAction, register } from "./shortcuts";
+import { ExprMakerWindow } from "./exprMaker";
 import { AskDialog, FileTabs, ModePanel, PanelHead, ShortcutsDialog, StatusBar, Toolbar, TopBar } from "./Chrome";
 import { RightTabs } from "./Panels";
 import { pickIds, usePick } from "./pick";
@@ -128,7 +129,7 @@ export default function App() {
         <div className="t2-right" style={{ width: rw }}><RightSide /></div>
       </div>
       <StatusBar />
-      <ShortcutsDialog />
+      <ShortcutsDialog /><ExprMakerWindow />
       <RecolorDialog />
       <AskDialog />
       <BrushSettingsHost />

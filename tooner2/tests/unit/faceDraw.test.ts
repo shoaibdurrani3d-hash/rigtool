@@ -51,7 +51,7 @@ describe("drawn expressions", () => {
 });
 describe("the head of a 3D motion on its own row", () => {
   it("off = the head stays with the body; cut loose = the same turn as a facial clip, the body's clip as it was", () => {
-    const q = make("cartoon"), c = unpackRecorded(RAW as never).find((r) => r.id === "rec_105_62")!, m = bakeMClip(q.s, q.id, { kind: "bvh", clip: c }, { kind: "bvh", id: c.id, name: c.name }, { ...M3_DEFAULT, proj: 0, loops: 1, blend: 0, start: 0 }, 0, c.name)!, s = putMClips(q.s, [m]); expect(headClips(s, q.id).length).toBe(1);
+    const q = make("cartoon"), c = unpackRecorded(RAW as never).find((r) => r.id === "rec_105_62")!, m = bakeMClip(q.s, q.id, { kind: "bvh", clip: c }, { kind: "bvh", id: c.id, name: c.name }, { ...M3_DEFAULT, head: 1, proj: 0, loops: 1, blend: 0, start: 0 }, 0, c.name)!, s = putMClips(q.s, [m]); expect(headClips(s, q.id).length).toBe(1);
     const at = (z: Scene, f: number) => { const n = applyPose(z, f), b = geomBox(shapes(n, layer(n, q.id, "Nose"))[0]?.geom ?? { type: "rect", w: 0, h: 0 }); return (b.x0 + b.x1) / 2; }, F = [20, 60, 110, 170].filter((f) => f < m.len - 6), off = setHeadStrength(s, m.id, 0), cut = headToClip(s, m.id)!;
     expect(F.some((f) => Math.abs(at(s, f) - at(off, f)) > 0.5)).toBe(true); for (const f of F) expect(Math.abs(at(s, f) - at(cut.scene, f)), `frame ${f}`).toBeLessThan(0.6);
     expect(fclipsOf(cut.scene, q.id).length).toBe(1); expect(headStrength(mclipsOf(cut.scene)[0])).toBe(0); expect(mclipsOf(cut.scene)[0].keys).toEqual(m.keys);

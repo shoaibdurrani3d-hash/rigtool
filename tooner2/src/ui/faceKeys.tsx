@@ -11,7 +11,11 @@ import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import { rigOf } from "../core/rig";
 import { emptyHead, latticeFrame, xfAff, ZERO } from "../core/head360";
 import { ensureFx, exprOut, FEAT_LABEL, fxOf, mergeFrameKeys, REST12, type FFeat } from "../core/faceSetup";
-import { applyTemplate, defaultKey, FPICKS, fpickLayer, frameDv, frameXf, headBoneOf, headVals, keyFrameDv, keyFrameXf, keyMany, mirrorFrame, morphVals, PICK_LABEL, resetAll, resetSliders, resetSprite, sliders, TEMPLATE_STYLES, valNow, type FPick, type FXf, type MorphPick } from "../core/faceKeys";
+import { applyTemplate, defaultKey, FPICKS, fpickLayer, frameDv, frameXf, headBoneOf, headVals, keyFrameDv, keyFrameXf, keyMany, mirrorFrame, morphVals, PICK_LABEL, resetAll, resetSliders, resetSprite, sliders, TEMPLATE_STYLES, templateVals, valNow, type FPick, type FXf, type MorphPick } from "../core/faceKeys";
+import { applyOwn, faceP, freeName, MINE, mixNow, ownList, ownVals, removeExp, startP, type OwnExp } from "../core/faceExpr";
+import { exprPic, readyPic } from "../core/faceCreator/exprHost";
+import { deletePreset, savePreset, usePresetList } from "./presetStore";
+import { myExprs, openExprMaker } from "./exprMaker";
 import { charNow } from "./charMode";
 import type { ToolHandler } from "./tools";
 
@@ -91,7 +95,7 @@ export function FaceKeyPanel() {
   const fx = fxOf(sc, charId);
   if (!fx) return <div className="fk"><p className="ced-p">The face has no expressions yet. They come from the 🙂 Facial Animation Setup (made defaults, one click).</p>
     <button className="mini fk-start" onClick={() => { const e = ensureFx(S().doc.scene, charId); if (!e.ok) S().say(e.why ?? ""); else S().setScene(e.scene, "Facial Animation Setup"); }}>🙂 Make the expressions</button></div>;
-  const tpls = TEMPLATE_STYLES[ui.style] ?? [], lay = fpickLayer(sc, charId, ui.fp);
+  const own = faceP(sc, charId), tpls = TEMPLATE_STYLES[ui.style] ?? [], lay = fpickLayer(sc, charId, ui.fp);
   const applyTpl = (name: string, k: number) => { const t = tpls.find((q) => q.name === name); if (!t) return; U().set({ tpl: name }); S().setScene(applyTemplate(S().doc.scene, charId, f, t, k / 100), "Template: " + name); };
   return <div className="fk" data-fk-char={charId}>
     <div className="fk-frame dim">Keys at frame <b>{f}</b> (move the playhead for the next key)</div>
@@ -103,9 +107,10 @@ export function FaceKeyPanel() {
         <button className="mini" data-fkb="default" title="Neutral Head, Face and Eye at this frame (a key)" onClick={() => edit((s) => defaultKey(s, charId, f), "Default Key")}>⊙ Default Key</button>
         <button className={"mini" + (ui.detail ? " on" : "")} data-fkb="detail" onClick={() => U().set({ detail: !ui.detail })}>☰ Detail Settings</button></div>
     </> : ui.tab === "template" ? <>
-      <label className="h3-q"><span>Expression Style</span><select data-fk="style" value={ui.style} onChange={(e) => U().set({ style: e.target.value, tpl: null })}>{Object.keys(TEMPLATE_STYLES).map((k) => <option key={k}>{k}</option>)}</select></label>
-      <div className="fk-tpls">{tpls.map((t) => <button key={t.name} data-tpl={t.name} className={"fk-tpl" + (ui.tpl === t.name ? " on" : "")} onClick={() => applyTpl(t.name, ui.k)}><span className="fk-ico">{TPL_ICON[t.name] ?? "🙂"}</span>{t.name}</button>)}</div>
-      <label className="h3-q"><span>Expression</span><input type="range" min={0} max={100} value={ui.k} data-fk="strength" onPointerDown={() => { kBase.current = S().doc.scene; }} onChange={(e) => { U().set({ k: +e.target.value }); if (!ui.tpl) return; const t = tpls.find((q) => q.name === ui.tpl)!, b = kBase.current ?? S().doc.scene; S().preview(applyTemplate(b, charId, f, t, +e.target.value / 100)); if (!kBase.current) S().commitFrom(b, "Template strength"); }} onPointerUp={() => { if (kBase.current && S().doc.scene !== kBase.current) S().commitFrom(kBase.current, "Template strength"); kBase.current = null; }} /><b>{ui.k}</b></label>
+      <label className="h3-q"><span>Expression Style</span><select data-fk="style" value={ui.style} onChange={(e) => U().set({ style: e.target.value, tpl: null })}>{[...Object.keys(TEMPLATE_STYLES), MINE].map((k) => <option key={k}>{k}</option>)}</select></label>
+      {ui.style === MINE ? <Mine charId={charId} f={f} /> : <><div className="fk-tpls">{tpls.map((t) => <button key={t.name} data-tpl={t.name} className={"fk-tpl" + (ui.tpl === t.name ? " on" : "")} onClick={() => applyTpl(t.name, ui.k)}>{own ? <span className="fk-pic" dangerouslySetInnerHTML={{ __html: readyPic(own, templateVals(sc, charId, t, 1)) }} /> : <span className="fk-ico">{TPL_ICON[t.name] ?? "🙂"}</span>}{t.name}</button>)}</div>
+        <div className="row wrap"><button className="mini pri" data-fkb="xnew" title="The Face Creator's sliders for eyes, brows, nose and mouth: make your own expression" onClick={() => openExprMaker(charId)}>😀 Make an expression…</button>{own && ui.tpl && tpls.some((q) => q.name === ui.tpl) ? <button className="mini" data-fkb="xfrom" title="Opens it in the Expression editor as a start for your own" onClick={() => openExprMaker(charId, undefined, startP(S().doc.scene, charId, tpls.find((q) => q.name === ui.tpl)!) ?? undefined)}>✎ Change {ui.tpl}</button> : null}</div></>}
+      <label className="h3-q"><span>Expression</span><input type="range" min={0} max={100} value={ui.k} data-fk="strength" onPointerDown={() => { kBase.current = S().doc.scene; }} onChange={(e) => { U().set({ k: +e.target.value }); if (!ui.tpl) return; const t = tpls.find((q) => q.name === ui.tpl), b = kBase.current ?? S().doc.scene; if (ui.style !== MINE && !t) return; S().preview(t ? applyTemplate(b, charId, f, t, +e.target.value / 100) : keyMany(b, charId, f, ownVals(b, charId, ui.tpl, +e.target.value / 100))); if (!kBase.current) S().commitFrom(b, "Template strength"); }} onPointerUp={() => { if (kBase.current && S().doc.scene !== kBase.current) S().commitFrom(kBase.current, "Template strength"); kBase.current = null; }} /><b>{ui.k}</b></label>
       <div className="row wrap"><button className={"mini" + (ui.detail ? " on" : "")} data-fkb="detail" onClick={() => U().set({ detail: !ui.detail })}>☰ Detail Settings</button><button className="mini" data-fkb="default" onClick={() => edit((s) => defaultKey(s, charId, f), "Default Key")}>⊙ Default Key</button></div>
     </> : <>
       <div className="fas-parts fk-fparts">{FPICKS.map((p) => <button key={p} data-fp={p} className={"mini" + (p === ui.fp ? " on" : "")} disabled={!fpickLayer(sc, charId, p)} onClick={() => U().set({ fp: p })}>{p === "face" ? "🙂 Face" : FEAT_LABEL[p]}</button>)}</div>
@@ -117,6 +122,15 @@ export function FaceKeyPanel() {
     </>}
     {ui.detail && (ui.tab === "morph" || ui.tab === "template") ? <Detail charId={charId} /> : null}
   </div>;
+}
+/** ★ your own expressions: a click = on the character at the playhead, as a key */
+function Mine({ charId, f }: { charId: Id; f: number }) {
+  const sc = useApp((s) => s.doc.scene), ui = useFKE(), own = faceP(sc, charId); usePresetList("fexpr"); const L = myExprs(charId), on = L.find((q) => q.o.n === ui.tpl);
+  const put = (o: OwnExp) => { U().set({ tpl: o.n }); S().setScene(applyOwn(S().doc.scene, charId, f, o, ui.k / 100), `Expression "${o.n}" at ${f}`, null, true); };
+  const now = () => { const s = S().doc.scene, o = mixNow(s, charId, freeName(s, charId, `Face ${ownList(s, charId).length + 1}`)); if (!Object.keys(o.mix!).length) { S().say("The face is neutral here: set sliders in ☰ Detail Settings first, then keep it"); return; } S().setScene(applyOwn(s, charId, f, o), `Keep the face as "${o.n}"`, null, true); void savePreset<OwnExp>("fexpr", o.n, o); U().set({ tpl: o.n }); };
+  const del = () => { if (!on) return; const n = on.o.n; S().setScene(removeExp(S().doc.scene, charId, n), `Delete expression "${n}"`, null, true); if (on.id) void deletePreset("fexpr", on.id); U().set({ tpl: null }); S().say(`"${n}" is deleted (Ctrl+Z brings it back on this character)`); };
+  return <>{L.length ? <div className="fk-tpls">{L.map(({ o, here }) => <button key={o.n} data-own={o.n} className={"fk-tpl" + (ui.tpl === o.n ? " on" : "")} title={here ? "On this character. Click = shown from this frame" : "From your library. Click = on this character too"} onClick={() => put(o)}>{own && !o.mix ? <span className="fk-pic" dangerouslySetInnerHTML={{ __html: exprPic(own, o) }} /> : own ? <span className="fk-pic" dangerouslySetInnerHTML={{ __html: readyPic(own, templateVals(sc, charId, { name: o.n, v: o.mix ?? {} }, 1)) }} /> : <span className="fk-ico">🙂</span>}{o.n}</button>)}</div> : <p className="dim">Nothing here yet. Make your first expression: the same sliders as in the Face Creator, for the eyes, brows, nose and mouth.</p>}
+    <div className="row wrap"><button className="mini pri" data-fkb="xnew" onClick={() => openExprMaker(charId)}>😀 Make an expression…</button>{on && !on.o.mix ? <button className="mini" data-fkb="xedit" onClick={() => openExprMaker(charId, on.o)}>✎ Change</button> : null}{on ? <button className="mini" data-fkb="xdel" onClick={del}>🗑 Delete</button> : null}<button className="mini" data-fkb="xkeep" title="What the sliders of ☰ Detail Settings show now becomes an expression in this list" onClick={now}>＋ Keep the face of this frame</button></div></>;
 }
 function XfNums({ charId, lay, f }: { charId: Id; lay: Id; f: number }) {
   const sc = useApp((s) => s.doc.scene), ui = useFKE(), q = frameXf(sc, charId, lay);

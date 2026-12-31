@@ -924,7 +924,7 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 .fk-help { margin: 0; }
 .fk-tpls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .fk-tpl { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; font-size: 11px; }
-.fk-tpl.on { background: #2b3a55; border-color: #5b8ad0; } .fk-ico { font-size: 20px; line-height: 1; }
+.fk-tpl.on { background: #2b3a55; border-color: #5b8ad0; } .fk-ico { font-size: 20px; line-height: 1; } .fk-pic { width: 62px; height: 62px; pointer-events: none; } .fk-pic svg { display: block; border-radius: 6px; background: #cfc6b2; } .xm-name { width: 190px; }
 .fk-detail { border-top: 1px solid var(--line); padding-top: 5px; display: flex; flex-direction: column; gap: 3px; max-height: 320px; overflow: auto; }
 .fk-dgroup summary { cursor: pointer; font-weight: 600; padding: 2px 0; } .fk-sl { grid-template-columns: 96px minmax(0, 1fr) 30px; padding-right: 4px; } .fk-sl input { min-width: 0; width: 100%; }
 .fk-mirror { gap: 4px; align-items: center; }

@@ -4,7 +4,7 @@
 // same points in the same order, so the face moves softly from one to the next (Cartoon Animator's Smooth Mode).
 import type { FaceParams } from "./faceCreator/index";
 import type { Geom, Id, Paint, Scene, SceneNode, ShapeNode } from "./types";
-import type { FaceFx, FFeat } from "./faceSetup";
+import type { FaceFx, FFeat, OwnExp } from "./faceSetup";
 import { faceToLayers } from "./faceCreator/toScene";
 import { drawHook } from "./faceDrawHook";
 type N = (P: Record<string, number>) => Record<string, number | string>;
@@ -41,15 +41,31 @@ export const OPEN0 = 0.07;      // the least open mouth: looks closed, has all t
 const COV0 = 0.0125, openP = (P: FaceParams): FaceParams => ({ ...P, mouthOpen: OPEN0, lowerTeeth: hi(Number(P.lowerTeeth ?? 0.4), 0.06) });      // (the lower teeth are always there, however small: every drawing has the same parts)
 /** the settings the parts on the canvas are drawn with: round eyes carry their (hidden) lids from the start */
 export const drawnP = (P: FaceParams): FaceParams => (round(P) ? { ...P, lidCovT: hi(Number(P.lidCovT ?? 0), COV0), lidCovB: hi(Number(P.lidCovB ?? 0), COV0) } : P);
+/** how a lid closes depends on the kind of eye: shut 0..1, low = the lower lid up, ang = the lid's slope (+ = sad), arc = closed as a smile */
+function lids(P: FaceParams, q: Record<string, number>, out: FaceParams): FaceParams {
+  const { shut = 0, low = 0, lowCur = 0.5, ang = 0, arc = 0, ...r } = q; Object.assign(out, r);
+  if (round(P)) { Object.assign(out, { lidCovT: hi(Number(P.lidCovT), arc ? 0.02 : shut >= 1 ? 0.6 : shut * 0.82), lidAngT: ang * 0.8, lidCurT: shut >= 1 ? 0 : 0.2, lidCovB: hi(Number(P.lidCovB), arc ? 0.86 : shut >= 1 ? 0.4 : low), lidCurB: shut >= 1 && !arc ? 0 : arc || lowCur, ...(shut >= 1 || arc ? { irisSY: 0.04, pupilSY: 0.04 } : {}) }); }
+  else if (arc) Object.assign(out, { eyeOpen: Number(P.eyeOpen) * 0.6, loH: -0.95 });      // closed and smiling: an arch
+  else if (shut >= 1) Object.assign(out, { eyeOpen: Number(P.eyeOpen) * 0.04, upH: Number(P.upH ?? 1) * 0.1 });
+  else Object.assign(out, { upH: Number(P.upH ?? 1) * (1 - 1.2 * shut), loH: Number(P.loH ?? 1) * (1 - 1.5 * low), innerY: Number(P.innerY ?? 0) - ang * 0.5 });      // the upper lid comes down, the lower one stays (a smile pushes it up)
+  return out;
+}
+/** settings of the Expression editor that the face itself does not have: the lids, and where both eyes look */
+export const LIDS = { xShut: 0, xLow: 0, xAng: 0, xArc: 0, xLook: 0 } as const;
+/** settings with the editor's own sliders -> the engine's settings; side = the eye on the right of the picture (1) or on the left (-1) */
+export function realP(P: FaceParams, side = 1): FaceParams {
+  const { xShut, xLow, xAng, xArc, xLook, xEyes: _e, xBrows: _b, ...r } = P as Record<string, unknown>; void _e; void _b; const n = (v: unknown) => Number(v ?? 0), Q = (n(xLook) ? { ...r, irisX: Number(r.irisX ?? 0) + 0.9 * n(xLook) * side } : r) as unknown as FaceParams; if (!n(xShut) && !n(xLow) && !n(xAng) && !n(xArc)) return Q;
+  return lids(Q, { shut: n(xShut), low: n(xLow), lowCur: 0.5 + 0.5 * n(xLow), ang: n(xAng), arc: n(xArc) > 0.5 && n(xShut) > 0.5 ? 1 : 0 }, { ...Q });
+}
+/** a face with an expression made by hand on it: the same change as on the face it was made on */
+export function ownP(P: FaceParams, o: OwnExp): FaceParams {
+  const out: Record<string, unknown> = { ...P }, mine = Object.entries(o.b).every(([k, v]) => typeof v !== "number" || Math.abs(v - Number((P as Record<string, unknown>)[k])) < 1e-6); for (const [k, v] of Object.entries(o.p)) { if (k === "ed" && !mine) continue;      /* (points moved by hand belong to the face they were moved on) */
+    const b = o.b[k], me = (P as Record<string, unknown>)[k]; out[k] = typeof v === "number" && typeof b === "number" && typeof me === "number" ? me + (v - b) : v; } return out as unknown as FaceParams;
+}
 /** an expression's settings -> the engine's: how a lid closes depends on the kind of eye */
 export function exprP(P: FaceParams, kind: "eye" | "brow" | "mouth" | "nose", name: string, openSet = false): FaceParams | null {
   const f = { eye: EYE_P, brow: BROW_P, mouth: MOUTH_P, nose: NOSE_P }[kind][name]; if (!f) return null; const q = f(P as never) as Record<string, number>, out: FaceParams = { ...P };
-  if (kind === "eye") { const { shut = 0, low = 0, lowCur = 0.5, ang = 0, arc = 0, ...r } = q; Object.assign(out, r);
-    if (round(P)) { Object.assign(out, { lidCovT: hi(Number(P.lidCovT), arc ? 0.02 : shut >= 1 ? 0.6 : shut * 0.82), lidAngT: ang * 0.8, lidCurT: shut >= 1 ? 0 : 0.2, lidCovB: hi(Number(P.lidCovB), arc ? 0.86 : shut >= 1 ? 0.4 : low), lidCurB: shut >= 1 && !arc ? 0 : arc || lowCur, ...(shut >= 1 || arc ? { irisSY: 0.04, pupilSY: 0.04 } : {}) }); }
-    else if (arc) Object.assign(out, { eyeOpen: Number(P.eyeOpen) * 0.6, loH: -0.95 });      // closed and smiling: an arch
-    else if (shut >= 1) Object.assign(out, { eyeOpen: Number(P.eyeOpen) * 0.04, upH: Number(P.upH ?? 1) * 0.1 });
-    else Object.assign(out, { upH: Number(P.upH ?? 1) * (1 - 1.2 * shut), loH: Number(P.loH ?? 1) * (1 - 1.5 * low), innerY: Number(P.innerY ?? 0) - ang * 0.5 });      // the upper lid comes down, the lower one stays (a smile pushes it up)
-    return out; }
+  if (kind === "eye") return lids(P, q, out);
   if (kind === "mouth") { const { open = 0, tongueUp: _t, ...r } = q; void _t; Object.assign(out, r, { mouthOpen: openSet ? hi(open, OPEN0) : open, ...(openSet ? { lowerTeeth: hi(Number(r.lowerTeeth ?? P.lowerTeeth ?? 0.4), 0.06) } : {}) }); return out; }
   return Object.assign(out, q);
 }
@@ -65,10 +81,25 @@ function paired(B: Shapes, T: Shapes, re: RegExp): Shapes {      // re = the lay
   const out: Shapes = new Map(); let j = 0; for (const k of a) { const t = parts(B.get(k)!.d).t; for (let i = j; i < b.length; i++) if (parts(T.get(b[i])!.d).t === t) { out.set(k, T.get(b[i])!); j = i + 1; break; } } return out;
 }
 const lookOf = (P: FaceParams, hid: Id, w: number, open: boolean): Look => { let m = LOOKS.get(P); if (!m) LOOKS.set(P, (m = new Map())); const k = `${hid}|${w}|${open ? 1 : 0}`; let q = m.get(k); if (!q) m.set(k, (q = { base: shapesOf(open ? openP(P) : drawnP(P), hid, w), at: new Map(), raw: new Map() })); return q; };
+const TAGS = new WeakMap<object, number>(); let tagN = 0; const tagOf = (o: object): number => { let n = TAGS.get(o); if (!n) TAGS.set(o, (n = ++tagN)); return n; };
+/** the settings a part is drawn with for an expression made by hand (an open mouth has all its inner parts, however little it opens) */
+function ownDraw(B: FaceParams, o: OwnExp, kind: string, open: boolean, side: number): FaceParams { const X = realP(ownP(B, o), side); return kind === "mouth" && open ? { ...X, mouthOpen: hi(Number(X.mouthOpen ?? 0), OPEN0), lowerTeeth: hi(Number(X.lowerTeeth ?? 0.4), 0.06) } : X; }
 const kindOf = (f: FFeat) => (f === "nose" || f === "mouth" ? f : (f.slice(0, -1) as "eye" | "brow" | "iris"));
-function drawing(P: FaceParams, hid: Id, w: number, L: Look, f: FFeat, e: string, open: boolean): Shapes | null {
-  const kind = kindOf(f), key = `${f}.${e}`; let q = L.at.get(key); if (q) return q; const B = drawnP(P);
-  const X = kind === "iris" ? (IRIS_P[e] ? { ...B, ...IRIS_P[e](B as never, f === "irisR" ? 1 : -1) } : null) : exprP(B, kind, e, open); if (!X) return null; const rk = kind === "iris" ? key : `${kind}.${e}`; let raw = L.raw.get(rk); if (!raw) L.raw.set(rk, (raw = shapesOf(X as FaceParams, hid, w))); L.at.set(key, (q = paired(L.base, raw, kind === "mouth" ? /^Mouth$/ : kind === "brow" ? (f.endsWith("L") ? /^Brow L$/ : /^Brow R$/) : kind === "nose" ? /^Nose$/ : f.endsWith("L") ? /^Eye L$/ : /^Eye R$/))); return q;
+function drawing(P: FaceParams, hid: Id, w: number, L: Look, f: FFeat, e: string, open: boolean, own?: OwnExp): Shapes | null {
+  const kind = kindOf(f), tag = own ? `${e}#${tagOf(own)}` : e, key = `${f}.${tag}`; let q = L.at.get(key); if (q) return q; const B = drawnP(P);
+  const X = own ? ownDraw(B, own, kind, open, f.endsWith("L") ? -1 : 1) : kind === "iris" ? (IRIS_P[e] ? { ...B, ...IRIS_P[e](B as never, f === "irisR" ? 1 : -1) } : null) : exprP(B, kind, e, open); if (!X) return null; const rk = own ? `own${kind === "mouth" ? (open ? "o" : "m") : f.slice(-1)}.${tag}` : kind === "iris" ? key : `${kind}.${e}`; let raw = L.raw.get(rk); if (!raw) L.raw.set(rk, (raw = shapesOf(X as FaceParams, hid, w))); L.at.set(key, (q = paired(L.base, raw, kind === "mouth" ? /^Mouth$/ : kind === "brow" ? (f.endsWith("L") ? /^Brow L$/ : /^Brow R$/) : kind === "nose" ? /^Nose$/ : f.endsWith("L") ? /^Eye L$/ : /^Eye R$/))); return q;
+}
+/** the features that look different with this expression */
+export function featDiff(P: FaceParams, o: OwnExp): FFeat[] {
+  const B = drawnP(P), a = shapesOf(B, "d", 100), D = (["L", "R"] as const).map((sd) => shapesOf(realP(ownP(B, o), sd === "L" ? -1 : 1), "d", 100)), at = (S: Shapes, re: RegExp) => JSON.stringify([...S.values()].filter((q) => re.test(q.l)).map((q) => [q.d, q.fill, q.w])), out: FFeat[] = [];
+  for (const [f, re, i] of [["browL", /^Brow L$/, 0], ["browR", /^Brow R$/, 1], ["eyeL", /^Eye L$/, 0], ["eyeR", /^Eye R$/, 1], ["nose", /^Nose$/, 0], ["mouth", /^Mouth$/, 0]] as [FFeat, RegExp, number][]) if (at(a, re) !== at(D[i], re)) out.push(f); return out;
+}
+/** ready expressions, each with its strength, as the settings of one face (to go on from there in the editor) */
+export function templateP(P: FaceParams, L: { f: FFeat; e: string; w: number }[]): FaceParams {
+  const B = P as unknown as Record<string, number>, out: Record<string, unknown> = { ...P }, side: Record<string, Set<string>> = { eye: new Set(), brow: new Set() }, add = (q: Record<string, number | string>, w: number) => { for (const [k0, v] of Object.entries(q)) { const k = ({ shut: "xShut", low: "xLow", ang: "xAng", arc: "xArc", open: "mouthOpen" } as Record<string, string>)[k0] ?? k0; if (k === "lowCur" || k === "tongueUp") continue; if (typeof v === "number") { const b = typeof B[k] === "number" ? B[k] : 0; out[k] = Number(out[k] ?? b) + (v - b) * w; } else if (w >= 0.5) out[k] = v; } };
+  for (const { f, e, w } of L) { const kind = kindOf(f); if (kind === "eye" || kind === "brow") side[kind].add(f.slice(-1)); if (f.endsWith("R") && L.some((q) => q.e === e && q.f === f.slice(0, -1) + "L")) continue;
+    if (kind === "iris") { if (e === "Look Left" || e === "Look Right") out.xLook = Number(out.xLook ?? 0) + (e === "Look Left" ? -w : w); else add(IRIS_P[e]?.(B, 1) ?? {}, w); } else add(({ eye: EYE_P, brow: BROW_P, mouth: MOUTH_P, nose: NOSE_P }[kind as "eye"])[e]?.(B) ?? {}, w); }
+  for (const [k, key] of [["eye", "xEyes"], ["brow", "xBrows"]] as const) if (side[k].size === 1) out[key] = side[k].has("L") ? "left" : "right"; return out as unknown as FaceParams;
 }
 export const openId = (hid: Id) => hid + "o";
 const alwaysOpen = (P: FaceParams) => Number(P.mouthOpen ?? 0) > 0.02;
@@ -101,14 +132,14 @@ interface Kept { g: Geom; f: Paint | null; k: string }
 /** the face's shapes as the expressions draw them now: before the head turns (called by rig.ts) */
 export function drawFace(get: (id: Id) => SceneNode | undefined, put: (n: SceneNode) => void, fx: FaceFx, fv: Record<string, number>): void {
   const hid = fx.frame, H = get(hid), P = drawnHead(H); if (!P || H?.kind !== "group") return; const w = (H.extra as { fcW: number }).fcW;
-  const on: { f: FFeat; e: string; w: number }[] = []; for (const f in fx.exp) for (const [e, x] of Object.entries(fx.exp[f as FFeat]!)) { const v = x.draw ? Math.max(0, Math.min(1.5, fv[`${f}.${e}`] ?? 0)) : 0; if (v > 0.004) on.push({ f: f as FFeat, e, w: v }); }
+  const on: { f: FFeat; e: string; w: number; own?: OwnExp }[] = []; for (const f in fx.exp) for (const [e, x] of Object.entries(fx.exp[f as FFeat]!)) { const v = x.draw ? Math.max(0, Math.min(1.5, fv[`${f}.${e}`] ?? 0)) : 0; if (v > 0.004) on.push({ f: f as FFeat, e, w: v, ...(x.own ? { own: x.own } : {}) }); }
   // several at once: a closed eye is closed whatever the mood, and moods share the face (their sum never pulls it further than about one)
   for (const f of ["eyeL", "eyeR", "mouth"] as FFeat[]) { const L = on.filter((q) => q.f === f), shutW = f === "mouth" ? 0 : Math.min(1, L.reduce((a, q) => a + (q.e === "Blink" || q.e === "Closed Happy" ? q.w : 0), 0)), rest = L.filter((q) => q.e !== "Blink" && q.e !== "Closed Happy"), sum = rest.reduce((a, q) => a + q.w, 0), k = (1 - shutW) * (sum > 1.3 ? 1.3 / sum : 1); if (k < 1) for (const q of rest) q.w *= k; }
-  const Mo = H.children.map(get).find((n) => n?.name === "Mouth"), two = Mo?.kind === "group" ? Mo.children.map(get) : [], shut = two.find((n) => n?.name === "Neutral"), opn = two.find((n) => n?.name === "Open"), mouth = on.filter((q) => q.f === "mouth"), gape = mouth.reduce((a, q) => a + q.w * Number((MOUTH_P[q.e]?.(P as never) as { open?: number } | undefined)?.open ?? 0), 0), isOpen = !!opn && gape > 0.02;
+  const Mo = H.children.map(get).find((n) => n?.name === "Mouth"), two = Mo?.kind === "group" ? Mo.children.map(get) : [], shut = two.find((n) => n?.name === "Neutral"), opn = two.find((n) => n?.name === "Open"), mouth = on.filter((q) => q.f === "mouth"), gape = mouth.reduce((a, q) => a + q.w * Number(q.own ? hi(Number(ownP(P, q.own).mouthOpen ?? 0), 0) : (MOUTH_P[q.e]?.(P as never) as { open?: number } | undefined)?.open ?? 0), 0), isOpen = !!opn && gape > 0.02;
   if (shut && opn) { if (shut.visible !== !isOpen) put({ ...shut, visible: !isOpen }); if (opn.visible !== isOpen) put({ ...opn, visible: isOpen }); }
   const act = on.filter((q) => q.f !== "mouth"), run = (id: Id, list: typeof on, L: Look | null, sh: Id, open: boolean): void => {
     const n = get(id); if (!n) return; if (n.kind === "group") { n.children.forEach((c) => run(c, list, L, sh, open)); return; } if (n.kind !== "shape") return;
-    const x = n.extra as { h3m?: Kept; h3g?: { geom: Geom }; lid?: 1 } | undefined, B = L?.base.get(id), to = B && L ? list.map((q) => ({ q, s: drawing(P, sh, w, L, q.f, q.e, open)?.get(id) })).filter((q) => q.s && (q.s.d !== B.d || JSON.stringify(q.s.fill) !== JSON.stringify(B.fill))) : [], key = to.map((q) => `${q.q.e}${Math.round(q.q.w * 200)}`).join();
+    const x = n.extra as { h3m?: Kept; h3g?: { geom: Geom }; lid?: 1 } | undefined, B = L?.base.get(id), to = B && L ? list.map((q) => ({ q, s: drawing(P, sh, w, L, q.f, q.e, open, q.own)?.get(id) })).filter((q) => q.s && (q.s.d !== B.d || JSON.stringify(q.s.fill) !== JSON.stringify(B.fill))) : [], key = to.map((q) => `${q.q.e}${q.q.own ? "#" + tagOf(q.q.own) : ""}${Math.round(q.q.w * 200)}`).join();
     if ((x?.h3m?.k ?? "") === key) return; const g0 = x?.h3m?.g ?? x?.h3g?.geom ?? n.geom, f0 = x?.h3m ? x.h3m.f : n.fill, { h3m: _m, h3g: _g, ...rest } = (x ?? {}) as Record<string, unknown>; void _m; void _g;
     if (!key || g0.type !== "path") { if (x?.h3m) put({ ...n, geom: g0, fill: f0, ...(x.lid ? { visible: false } : {}), extra: (Object.keys(rest).length ? rest : undefined) as never }); return; }
     const top = to.filter((q) => q.q.w >= 0.5 && JSON.stringify(q.s!.fill) !== JSON.stringify(B!.fill) && q.s!.fill?.type === "solid" && B!.fill?.type === "solid").sort((a, b) => b.q.w - a.q.w)[0];

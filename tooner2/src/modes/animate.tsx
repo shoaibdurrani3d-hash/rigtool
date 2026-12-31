@@ -20,7 +20,8 @@ import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
 import { DrawToolOptions } from "./drawToolPanel";
 import { wm, registerEditors, registerOverlays } from "../ui/editorWindows";
-import { FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
+import { faceChar, FaceKeyPanel, faceKeyTool } from "../ui/faceKeys";
+import { openExprMaker } from "../ui/exprMaker";
 import { MotionPilotPanel, motionPilotTool } from "../ui/motionPilot";
 import { FacePuppetPanel, facePuppetTool } from "../ui/facePuppet";
 import { HeadTurnPanel, headTurnTool } from "../ui/headTurn";
@@ -74,6 +75,7 @@ function Panel() {
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
       <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Mask Editor (Shift+M) - mask a picture layer (Duplicate Layer + Remove Background)</button>
       <button data-open-fke title="Expressions, templates, eyes, head: keys at the playhead (Cartoon Animator's Face Key Editor)" onClick={() => useApp.getState().setTool("fke")}>😀 Face Key Editor (Ctrl+K) - happy, angry, blink, eyes, head turn: keys</button>
+      <button data-open-expr title="The Face Creator's sliders for eyes, brows, nose and mouth: make an expression, it is saved in the Face Key Editor" onClick={() => openExprMaker(faceChar(useApp.getState().doc.scene))}>😀 Make an expression - sliders for eyes, brows, nose, mouth</button>
       <button data-open-fpup title="The mouse moves the face; record it as a facial clip (Cartoon Animator's Face Puppet)" onClick={() => useApp.getState().setTool("fpup")}>🎎 Face Puppet (Ctrl+U) - move the mouse and the face acts; record it</button>
       <button data-open-lips onClick={() => wm.open("lips")}>👄 Voice &amp; Lips - lip-sync from a voice or from typed words</button>
       <button data-open-smooth onClick={() => wm.open("smooth", false)}>✨ Smoother - clean shapes, even lines and a calmer motion for the characters</button>

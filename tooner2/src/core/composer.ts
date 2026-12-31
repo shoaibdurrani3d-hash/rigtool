@@ -21,6 +21,7 @@ import { faceToLayers, fillFace, turnOnChar } from "./faceCreator/toScene";
 import { ensure360 } from "./head360Edit";
 import { applyRigs, bindPart, fitPart, partBind, restAt, rigHeight, rigOf, setRig, SLOTS, turnMode, type Rig, type RigPart, type Slot } from "./rig";
 import { setOff } from "./views";
+import { keepExps } from "./faceExpr";
 import type { Sprite, SpriteItem, SpriteSet } from "./sprites";
 import type { Id, Scene, SceneNode, ShapeNode } from "./types";
 
@@ -279,7 +280,7 @@ export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number
   if (vol) sc = vol; else if (backs[bid]) sc = addSideHeads(sc, charId, hid, P, at.w, hb, size);
   // back to the pose and view it had
   const keep = rigOf(s0.nodes[charId])!; sc = setRig(sc, charId, (r) => ({ ...r, view: keep.view, pitch: keep.pitch, pose: keep.pose, fw: keep.fw, z: keep.z, vo: keep.vo, root: keep.root, pins: keep.pins, m3: keep.m3, hx: keep.hx ?? 0, hy: keep.hy ?? 0 }));
-  return applyRigs(sc);
+  return applyRigs(keepExps(s0, sc, charId));      // (the expressions you made go along)
 }
 
 // ---- colours -----------------------------------------------------------------------------------------------------------------------

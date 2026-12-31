@@ -34,6 +34,7 @@ import { RigKeyPanel, openMKE } from "../ui/rigKeyEditor";
 import { FaceSetupPanel, faceSetupTool } from "../ui/faceSetup";
 import { autoMask, faceLayer, headLayers, maskState } from "../core/headLayers";
 import { FaceCreatorWindow, openFaceCreator } from "../ui/faceCreator";
+import { openExprMaker } from "../ui/exprMaker";
 import { DexterTurn, DexterWindow, openDexter } from "../ui/dexterWindow";
 import { styleOf } from "../core/bodyMaker/styles";
 import { BodyMakerWindow, openBodyMaker } from "../ui/bodyMaker";
@@ -441,6 +442,7 @@ function FaceAnimCard({ id }: { id: Id | null }) {
   return <><p className="ced-p">These open in Animate mode, on this character. Each writes keys at the playhead.</p>
     <div className="char-faceanim">
       <button className="char-btn fk-open" data-fa="fke" title="😀 Face Key Editor (Ctrl+K): expressions by Morph, Template (Happy, Sad, Angry, Blink...), Transform or Deform; head turn and tilt" onClick={() => go(() => useApp.getState().setTool("fke"))}>😀 Face Key Editor<small>expressions · templates</small></button>
+      <button className="char-btn xm-open" data-fa="expr" title="😀 Expression editor: the Face Creator's sliders for eyes, brows, nose and mouth. Saved in the Face Key Editor, ready to click" onClick={() => openExprMaker(id)}>😀 Make an expression<small>sliders, as in the Face Creator</small></button>
       <button className="char-btn ht-open" data-fa="hturn" title="🎯 Head turn (H): drag on the canvas to turn and tilt the head" onClick={() => go(() => useApp.getState().setTool("hturn"))}>🎯 Head turn<small>drag on the canvas</small></button>
       <button className="char-btn lips-open" data-fa="lips" title="👄 Voice & Lips: lip-sync from a voice clip or from typed words; mouth shapes as keys on the Lips row" onClick={() => go(() => wm.open("lips"))}>👄 Voice & Lips<small>lip-sync</small></button>
       <button className="char-btn fp-open" data-fa="fpup" title="🎎 Face Puppet: the mouse drives the face live; record it as a Facial Clip" onClick={() => go(() => useApp.getState().setTool("fpup"))}>🎎 Face Puppet<small>record with the mouse</small></button>

@@ -32,7 +32,7 @@ describe("F4 face keys", () => {
     expect(inw["rig.e.browL.Angry"]).toBeCloseTo(0.5); expect(inw["rig.e.browR.Sad"]).toBeCloseTo(0.5);
     const look = morphVals(s, id, ["look"], base, -0.4, 0.3);
     expect(look["rig.e.irisL.Look Left"]).toBeCloseTo(0.4); expect(look["rig.e.irisR.Look Down"]).toBeCloseTo(0.3);
-    const s1 = keyMany(s, id, 12, up); expect(tr(s1, id, "rig.e.browL.Raise").map((k) => k.f)).toEqual([12]); expect(fv(s1, id, "browL.Raise")).toBeCloseTo(0.6);
+    const s1 = keyMany(s, id, 12, up); expect(tr(s1, id, "rig.e.browL.Raise").map((k) => k.f)).toEqual([0, 12]); expect(fv(s1, id, "browL.Raise")).toBeCloseTo(0.6);
     // a second drag starts from the keyed values: down 0.8 from 0.6 raise = 0.2 drop
     const dn = morphVals(s1, id, ["browL"], (p) => valNow(s1, id, p), 0, 0.8); expect(dn["rig.e.browL.Raise"]).toBe(0); expect(dn["rig.e.browL.Drop"]).toBeCloseTo(0.2);
   });
@@ -49,7 +49,7 @@ describe("F4 face keys", () => {
     expect(fv(s1, id, "mouth.Smile Open")).toBeCloseTo(0.5); expect(fv(s1, id, "eyeL.Happy")).toBeCloseTo(0.4); expect(fv(s1, id, "eyeL.Blink")).toBe(0);
     expect(sliders(s1, id).length).toBeGreaterThan(40);
     s1 = keyMany(s1, id, 10, { "rig.hx": 1 }); s1 = defaultKey(s1, id, 10);
-    expect(fv(s1, id, "mouth.Smile Open")).toBe(0); expect(rigOf(s1.nodes[id])!.hx).toBe(0); expect(tr(s1, id, "rig.hx").map((k) => k.f)).toEqual([10]);
+    expect(fv(s1, id, "mouth.Smile Open")).toBe(0); expect(rigOf(s1.nodes[id])!.hx).toBe(0); expect(tr(s1, id, "rig.hx").map((k) => k.f)).toEqual([0, 10]);
   });
   it("Transform / Deform at a frame: keyable (rig.k / rig.d), drawn on top of the expression, Mirror to the pair, Reset All", () => {
     const { s, id } = make(), m = N(s, "mouth").id, bl = N(s, "brow_l").id, br = N(s, "brow_r").id;
