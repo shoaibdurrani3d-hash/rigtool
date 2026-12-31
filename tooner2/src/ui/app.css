@@ -1353,3 +1353,8 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 /* AI views (H1) */
 .aiv .seg { flex: 1; } .aiv-asks { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; } .aiv-asks button.on { background: #2f6fd0; color: #fff; } .aiv-text { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12px; background: #1c1d23; color: inherit; border: 1px solid #454b5a; border-radius: 5px; padding: 6px; } .aiv .row { display: flex; gap: 5px; margin: 6px 0; } .aiv .primary { flex: 1; background: #2c5596; }
 .aiv-got { display: flex; gap: 8px; margin: 8px 0; } .aiv-got img { width: 84px; height: 60px; object-fit: cover; border-radius: 5px; background: #fff; } .aiv-got .row { margin: 4px 0 0; flex-wrap: wrap; }
+/* 🎒 Items, 〰 limbs */
+.itp .it-own { grid-template-columns: 1fr 1fr; } .itp .it-row { border: 1px solid var(--line, #3a3f4b); border-radius: 6px; padding: 4px 6px; margin: 3px 0; } .itp .it-row.open { border-color: var(--accent); }
+.itp .it-name { background: none; border: 0; color: inherit; font-weight: 600; padding: 3px 0; cursor: pointer; } .itp .it-mine { display: inline-flex; gap: 1px; } .itp select { max-width: 150px; } .itp .it-over button { padding: 3px 6px; } .itp .it-hint { margin: 2px 0; min-height: 0; } .itp .pp-tile { min-height: 78px; }
+.limb { margin: 4px 0; }
+.pp-head { gap: 8px; } .itp .row, .limb .row { gap: 4px; flex-wrap: wrap; }

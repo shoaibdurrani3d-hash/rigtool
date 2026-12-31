@@ -146,7 +146,8 @@ export function pastJoint(ch: BendChain, x: number, y: number): number { const c
 // a rest point (character space) -> where the bent part puts it (character space, posed)
 export function bendPoint(ch: BendChain, x: number, y: number): [number, number] {
   const pr = prepare(ch), j = project(pr, x, y), p = pr.pieces[j.i];
-  if (p.k !== 2) { let q = ap(pr.c, p.bone * 10, x, y); if (ch.clean) return q; q = crease(pr, p.bone, true, q); return crease(pr, p.bone - 1, false, q); }      // outside the zones: rigid with its bone
+  if (p.k !== 2) { let q = ap(pr.c, p.bone * 10, x, y); if (p.k === 0) { const o = p.bone * 10, c = pr.c, hx = c[o + 6], hy = c[o + 7], L = Math.hypot(c[o + 8] - hx, c[o + 9] - hy) || 1, ux = (c[o + 8] - hx) / L, uy = (c[o + 9] - hy) / L, X = c[o] * ux + c[o + 2] * uy, Y = c[o + 1] * ux + c[o + 3] * uy, l = Math.hypot(X, Y); if (l > 1.02) { const al = (x - hx) * ux + (y - hy) * uy, k = al * (1 / l - 1); q = [q[0] + X * k, q[1] + Y * k]; } }      // (a stretched arm: what lies over the shoulder is not stretched with it)
+    if (ch.clean) return q; q = crease(pr, p.bone, true, q); return crease(pr, p.bone - 1, false, q); }      // outside the zones: rigid with its bone
   const Q = p.Q!, q = bez(Q, j.t), d1 = bez1(Q, j.t), l = Math.hypot(d1[0], d1[1]) || 1; let nx = -d1[1] / l, ny = d1[0] / l, n = j.n;
   if (pr.keep < 1) {      // the inside of a sharp bend: squash instead of folding over (keep = how much of the width is kept)
     const d2 = bez2(Q, j.t), kap = (d1[0] * d2[1] - d1[1] * d2[0]) / (l * l * l);

@@ -32,6 +32,7 @@ import { MotionClipPanel } from "../ui/motionClipUI";
 import { RigKeyPanel } from "../ui/rigKeyEditor";
 import { poseAnyTool } from "../ui/poseAny";
 import { SmootherPanel } from "../ui/smoother";
+import { ItemsPanel } from "../ui/itemsPanel";
 
 // P1: the editors are windows (owner 2026-12-10: separate FLOATING windows like Cartoon Animator; dock / float / close them yourself - Esc never closes them)
 registerEditors("animate", [
@@ -51,6 +52,7 @@ registerEditors("animate", [
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
+  { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },      // what a character carries: any art on any bone, from the back into the hand at a frame
   { id: "pads", title: "Puppet Stage", icon: "🎛", guide: "an-pads", Body: () => <PadStage />, tool: false, at: "right", off: [-90, 40], rail: true, w: 380, h: 620 },      // E8: keys of the keyboard that act: faces, poses, motions, shots, sounds
   { id: "smooth", title: "Smoother", icon: "✨", guide: "smoother", Body: () => <SmootherPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 330, h: 330 },
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },

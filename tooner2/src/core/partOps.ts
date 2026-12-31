@@ -7,6 +7,7 @@
 import type { Geom, Id, Scene, SceneNode, ShapeNode } from "./types";
 import { affApply, affInv, affMul, affOf, geomBox, worldAff, type Aff } from "./geom";
 import { counterparts, decompose, drawOf, restAt, drawnRig, isIkEnd, moveEnd, moveRoot, pairPart, partBind, partXf, personalPairs, rigOf, SLOTS, turnBone, twinRig, twoAngles, viewSide, withXf, paAff, nearestSlot, type PartXf, type Rig, type Slot } from "./rig";
+import { pointAt } from "./itemPose";
 import { geomToPaths, mapPaths, parseD, toD } from "./paths";
 import { carrier, carryPath } from "./bodyMaker/edit";
 import { isMelt } from "./meltPass";
@@ -15,6 +16,8 @@ import { isSpriteSlot, setSprites, slotItem, spriteOf, spriteSetOf, type Sprite,
 /** what a drag of a part on the canvas carries: true = everything that hangs on it (as a bone does) */
 export const partMode = { whole: true };
 const wrap = (d: number) => ((d % 360) + 540) % 360 - 180;
+export const isItem = (r: Rig | null | undefined, part: Id): boolean => !!r?.parts.find((q) => q.node === part)?.holds;
+const heldAt = (r: Rig, p: Rig["parts"][number]) => p.holds![Math.max(0, Math.min(p.holds!.length - 1, Math.round(r.it?.[p.node] ?? 0)))];
 /** the bone a part shows now, in the character's own names, and whether the view is drawn mirrored */
 function shownBone(s: Scene, r: Rig, part: Id): { bone: string; mirror: boolean; twin: boolean } | null {
   const p = r.parts.find((q) => q.node === part); if (!p) return null; const d = drawnRig(r), mirror = viewSide(d.view).mirror, twin = mirror && twoAngles(d);
@@ -22,7 +25,7 @@ function shownBone(s: Scene, r: Rig, part: Id): { bone: string; mirror: boolean;
 }
 /** Turned left, a pair that is alike trades places (the right hand's drawing is shown where the left hand is). A change makes the two
  *  different and each goes to its own bone: so what is changed is the part whose place it is - this one. */
-export function truePart(s: Scene, char: Id, part: Id, r = rigOf(s.nodes[char])): Id { const p = r?.parts.find((q) => q.node === part); if (!r || !p) return part; const d = drawnRig(r); return viewSide(d.view).mirror && twoAngles(d) && !personalPairs(s, r).has(part) ? pairPart(s, r, p) ?? part : part; }
+export function truePart(s: Scene, char: Id, part: Id, r = rigOf(s.nodes[char])): Id { const p = r?.parts.find((q) => q.node === part); if (!r || !p || p.holds) return part; const d = drawnRig(r); return viewSide(d.view).mirror && twoAngles(d) && !personalPairs(s, r).has(part) ? pairPart(s, r, p) ?? part : part; }
 /** the picked parts after a change: a part that traded places is followed to where it was picked */
 export function followPicked(a: Scene, b: Scene, sel: Id[]): Id[] {
   let any = false; const out = sel.map((id) => { const char = a.nodes[id]?.parent, ra = char ? rigOf(a.nodes[char]) : null, rb = char ? rigOf(b.nodes[char]) : null; if (!char || !ra || !rb || ra === rb || ra.view !== rb.view || !ra.parts.some((p) => p.node === id)) return id;
@@ -38,6 +41,10 @@ function endOf(r: Rig, bone: string): string | null { const b = r.bones.find((q)
 /** a part changed by hand on the canvas: from = its matrix where the rig put it, to = where it is now -> the rig that shows it there */
 export function partDelta(s: Scene, char: Id, r: Rig, part: Id, from: Aff, to: Aff, whole = partMode.whole): Rig {
   const p = r.parts.find((q) => q.node === part), sb = shownBone(s, r, part); if (!p || !sb) return r;
+  if (p.holds) {      // 🎒 an item: always itself, round its grip
+    const g = heldAt(r, p).g, A = pointAt(from, g[0], g[1]), B = pointAt(to, g[0], g[1]), ax = (m: Aff, i: number) => Math.hypot(m[i], m[i + 1]) || 1e-9, t0 = partXf(r, part) ?? { x: 0, y: 0, r: 0, w: 1, h: 1 }, tn = wrap(((Math.atan2(to[1], to[0]) - Math.atan2(from[1], from[0])) * 180) / Math.PI), sg = sb.mirror ? -1 : 1;
+    return withXf(r, part, { x: t0.x + sg * (B[0] - A[0]), y: t0.y + B[1] - A[1], r: t0.r + sg * tn, w: t0.w * (ax(to, 0) / ax(from, 0)), h: t0.h * (ax(to, 2) / ax(from, 2)) });
+  }
   const own = affMul(affMul(partBind(r, p), p.adj ?? [1, 0, 0, 1, 0, 0]), paAff(r.pa, part) ?? [1, 0, 0, 1, 0, 0]), inv = affInv(own), A = affMul(from, inv), B = affMul(to, inv), len = (x: number, y: number) => Math.hypot(x, y) || 1e-9;
   const dx = B[4] - A[4], dy = B[5] - A[5], h = len(B[0], B[1]) / len(A[0], A[1]), det = (m: Aff) => m[0] * m[3] - m[1] * m[2], q = det(B) / (det(A) || 1e-9), w = Math.abs(q) / h;
   let turn = wrap(((Math.atan2(B[1], B[0]) - Math.atan2(A[1], A[0])) * 180) / Math.PI), out = r; const flip = q < 0; if (flip && Math.abs(turn) > 90) turn = wrap(turn + 180);
@@ -57,13 +64,13 @@ export function partDelta(s: Scene, char: Id, r: Rig, part: Id, from: Aff, to: A
 export interface PartVals { x: number; y: number; r: number; k: number; w: number; h: number; flip: boolean; idx: number }
 /** the values the Part window shows */
 export function partVals(s: Scene, char: Id, part: Id, whole: boolean): PartVals | null {
-  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; const t = partXf(r, part) ?? { x: 0, y: 0, r: 0, w: 1, h: 1 }, b = r.bones.find((q) => q.id === sb.bone);
+  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; if (isItem(r, part)) whole = false; const t = partXf(r, part) ?? { x: 0, y: 0, r: 0, w: 1, h: 1 }, b = r.bones.find((q) => q.id === sb.bone);
   const mv = b?.parent ? r.mv?.[sb.bone] ?? [0, 0] : [r.root?.x ?? 0, r.root?.y ?? 0], common = { w: t.w, h: whole ? r.ls?.[sb.bone] ?? 1 : t.h, flip: (r.flip?.[part] ?? 0) >= 0.5, idx: Math.round(r.sprite?.[part] ?? 0) };
   return whole ? { x: mv[0], y: mv[1], r: r.pose[sb.bone] ?? 0, k: r.bs?.[sb.bone] ?? 1, ...common } : { x: t.x, y: t.y, r: t.r, k: 1, ...common };
 }
 /** one value set (the keys follow by themselves: core/anim.ts autoKey) */
 export function setPartVal(s: Scene, char: Id, part: Id, whole: boolean, k: "x" | "y" | "r" | "k" | "w" | "h", v: number): Rig | null {
-  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; if (!whole || k === "w") { const me = truePart(s, char, part, r); if (k === "k") return withXf(r, me, { w: v, h: v }); return withXf(r, me, { [k]: k === "w" || k === "h" ? Math.max(0.05, v) : v }); }
+  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; if (isItem(r, part)) whole = false; if (!whole || k === "w") { const me = truePart(s, char, part, r); if (k === "k") return withXf(r, me, { w: v, h: v }); return withXf(r, me, { [k]: k === "w" || k === "h" ? Math.max(0.05, v) : v }); }
   const id = sb.bone, b = r.bones.find((q) => q.id === id); if (!b) return r;
   if (k === "k") return { ...r, bs: { ...(r.bs ?? {}), [id]: Math.max(0.05, v) } }; if (k === "h") return { ...r, ls: { ...(r.ls ?? {}), [id]: Math.max(0.2, v) } }; if (k === "r") return { ...r, pose: { ...r.pose, [id]: v } };
   if (!b.parent) return { ...r, root: { x: 0, y: 0, ...(r.root ?? {}), [k]: v } }; const o = r.mv?.[id] ?? [0, 0]; return { ...r, mv: { ...(r.mv ?? {}), [id]: k === "x" ? [v, o[1]] : [o[0], v] } };
@@ -71,7 +78,7 @@ export function setPartVal(s: Scene, char: Id, part: Id, whole: boolean, k: "x" 
 /** back to how the part stands by itself: its move, turn, size, flip, drawing (order: layerKeys release) */
 /** keep = the bone's turn stays (it belongs to a motion with keys at other frames) */
 export function restPart(s: Scene, char: Id, part: Id, keep = false): Rig | null {
-  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; const id = sb.bone, b = r.bones.find((q) => q.id === id)!, set = <T,>(o: Record<string, T> | undefined, k: string, v: T) => (o && k in o ? { ...o, [k]: v } : o);
+  const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; if (isItem(r, part)) { const o = { ...r, flip: { ...(r.flip ?? {}), [part]: 0 }, sprite: { ...(r.sprite ?? {}), [part]: 0 } }; return partXf(o, part) ? withXf(o, part, { x: 0, y: 0, r: 0, w: 1, h: 1 }) : o; } const id = sb.bone, b = r.bones.find((q) => q.id === id)!, set = <T,>(o: Record<string, T> | undefined, k: string, v: T) => (o && k in o ? { ...o, [k]: v } : o);
   const o: Rig = { ...r, mv: set(r.mv, id, [0, 0] as [number, number]), bs: set(r.bs, id, 1), ls: set(r.ls, id, 1), flip: set(r.flip, part, 0), sprite: set(r.sprite, part, 0), fd: set(r.fd, id, 0), fy: set(r.fy, id, 0), ...(keep ? {} : { pose: { ...r.pose, [id]: 0 }, ...(r.fw ? { fw: { ...r.fw, [id]: 0 } } : {}) }), ...(b.parent || keep ? {} : { root: { ...(r.root ?? {}), x: 0, y: 0 } }) };
   return partXf(o, part) ? withXf(o, part, { x: 0, y: 0, r: 0, w: 1, h: 1 }) : o;
 }
@@ -132,6 +139,7 @@ export { nearestSlot, parseD };
 /** the part's joint and the way its bone points, in the units of the canvas (null = not a part of a rigged character) */
 export function jointOf(s: Scene, part: Id): { char: Id; x: number; y: number; dx: number; dy: number; len: number } | null {
   const n = s.nodes[part], ch = n?.parent ? s.nodes[n.parent] : undefined, r = rigOf(ch), p = r?.parts.find((q) => q.node === part); if (!n || !ch || !r || !p) return null;
+  if (p.holds) { const M = worldAff(s, n), g = heldAt(r, p).g, G = pointAt(M, g[0], g[1]), l = Math.hypot(M[2], M[3]) || 1; return { char: ch.id, x: G[0], y: G[1], dx: -M[2] / l, dy: -M[3] / l, len: 10 * l }; }
   const own = affMul(affMul(partBind(r, p), p.adj ?? [1, 0, 0, 1, 0, 0]), paAff(r.pa, part) ?? [1, 0, 0, 1, 0, 0]), M = affMul(worldAff(s, n), affInv(own)), len = restAt(r.bones.find((b) => b.id === p.bone)!, 0).len, l = Math.hypot(M[0], M[1]) || 1; return { char: ch.id, x: M[4], y: M[5], dx: M[0] / l, dy: M[1] / l, len: len * l };
 }
 /** a part put on the canvas with another matrix (world): only its own place changes; what that means for keys and joints is worked out in core/rigEdit.ts */

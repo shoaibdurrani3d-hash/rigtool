@@ -25,7 +25,7 @@ function reorderLike(l: Id[], want: Id[], moved: Set<Id>): Id[] {
   return out;
 }
 // what a part moved by hand changes on the rig (Animate)
-const MOVES = ["pa", "pt", "bs", "mv", "pose", "fw", "root", "flip"] as const;
+const MOVES = ["pa", "pt", "bs", "ls", "mv", "pose", "fw", "root", "flip"] as const;
 // the same rig except for the parts' hand adjustments (a drag's previews: each is built from the start of the drag)
 function sameRigBut(a: Rig | null | undefined, b: Rig | null | undefined): boolean {
   if (a === b) return true; if (!a || !b) return false;

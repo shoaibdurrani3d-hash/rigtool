@@ -49,8 +49,7 @@ import { affApply, affInv, affMul, geomBox, worldAff, type Aff } from "../core/g
 import { mirrorPose, SLOTS, TEMPLATES, VIEW_NAMES, autoBindPart, sideOfName, charOf, drawOf, effView, pinPoint, poseBones, rigOf, setRig, twoAngles, viewSide, viewsOf, type Bone, type Rig, type ShapeDraw, type Slot, type Views } from "../core/rig";
 import type { Id, Scene, SceneNode, ShapeNode } from "../core/types";
 import { removeKeys, setKey } from "../core/anim";
-import { addProp, attachObject, detachProp, moveProp, PROP_KINDS, propsOfChar, setGrip } from "../core/props";
-import { deleteNodes } from "../core/doc";
+import { ItemsPanel, openItems } from "../ui/itemsPanel";
 import { captureAnim, applyLibPose, canUseLibrary, libMissing, capturePose, keyTurn, DEFAULT_BEH, GROUPS, type Behaviour, type Group, type InStyle, type LibAnim, type LibPose, type MotionLib, type MyPose } from "../core/motionLib";
 import type { ModeModule } from "./registry";
 import { deformTools, drawTools } from "./drawTools";
@@ -247,29 +246,6 @@ function PartViews({ id, rig, part, onView }: { id: Id; rig: Rig; part: Id; onVi
   </>;
 }
 
-// props: objects in a hand (or on any bone) that follow it everywhere
-function PropsBox({ id, rig }: { id: Id; rig: Rig }) {
-  const sc = useApp((s) => s.doc.scene), [bone, setBone] = useState(rig.bones.some((b) => b.id === "haR") ? "haR" : rig.bones[rig.bones.length - 1]?.id ?? ""), [obj, setObj] = useState(""), [open, setOpen] = useState<string | null>(null);
-  const props = propsOfChar(sc, id), others = sc.root.filter((q) => q !== id && sc.nodes[q] && !rigOf(sc.nodes[q]) && sc.nodes[q].visible && !(sc.nodes[q].extra as { isGuide?: boolean } | undefined)?.isGuide);
-  const boneName = (b: string) => rig.bones.find((q) => q.id === b)?.name ?? b;
-  const add = (k: string) => { const r = addProp(S().doc.scene, id, k, bone); if (!r.id) { S().say("No such bone / character"); return; } S().setScene(r.scene, "Prop: " + k); setOpen(r.id); S().say(`${PROP_KINDS.find((q) => q.id === k)?.label} in ${boneName(bone)} - it follows the hand in every pose, view and animation`); };
-  const attach = () => { if (!obj) { S().say("Pick an object to attach first"); return; } S().setScene(attachObject(S().doc.scene, id, obj, bone), "Attach prop"); S().say(`"${sc.nodes[obj]?.name}" attached to ${boneName(bone)} where it is`); setOpen(obj); setObj(""); };
-  return <>
-    <label className="prop"><span>Hold in</span><select className="prop-bone" value={bone} onChange={(e) => setBone(e.target.value)}>{["haR", "haL"].filter((b) => rig.bones.some((q) => q.id === b)).map((b) => <option key={b} value={b}>{b === "haR" ? "Right hand" : "Left hand"}</option>)}{rig.bones.filter((b) => b.id !== "haR" && b.id !== "haL").map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-    <div className="prop-grid">{PROP_KINDS.map((k) => <button key={k.id} data-prop={k.id} className="mini prop-kind" title={`Put a ${k.label.toLowerCase()} in the ${boneName(bone)}`} onClick={() => add(k.id)}><b>{k.icon}</b> {k.label}</button>)}</div>
-    <div className="row"><select className="prop-obj" value={obj} onChange={(e) => setObj(e.target.value)} style={{ flex: 1 }}><option value="">Your object…</option>{others.map((q) => <option key={q} value={q}>{sc.nodes[q].name}</option>)}</select><button className="mini prop-attach" onClick={attach} title="Attach the object to the chosen bone where it is now (move it to the hand first)">Attach</button></div>
-    {props.length ? props.map((p) => { const g = p.info.grip ?? { x: 0, y: 0, rot: 0, s: 1 }, vis = (sc.nodes[p.id]?.opacity ?? 1) > 0.001, grip = (k: keyof typeof g, v: number) => S().setScene(setGrip(S().doc.scene, id, p.id, { ...g, [k]: v }), "Grip", "grip:" + p.id + k);
-      return <div key={p.id} className={"prop-row" + (open === p.id ? " open" : "")} data-pid={p.id}>
-        <div className="row"><button className="mini" onClick={() => setOpen(open === p.id ? null : p.id)}>{open === p.id ? "▾" : "▸"}</button><b className="prop-name">{p.name}</b><select className="prop-move" value={p.bone} onChange={(e) => { S().setScene(moveProp(S().doc.scene, id, p.id, e.target.value), "Move prop"); S().say(`${p.name} now in ${boneName(e.target.value)}`); }}>{rig.bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
-        {open === p.id ? <>
-          <label className="prop chk"><input type="checkbox" className="prop-visible" checked={vis} onChange={(e) => { const s0 = S().doc.scene, n = s0.nodes[p.id]; S().setScene({ ...s0, nodes: { ...s0.nodes, [p.id]: { ...n, opacity: e.target.checked ? 1 : 0 } } }, e.target.checked ? "Show prop" : "Hide prop"); }} /><span>Visible (key it to show / hide it in time)</span><KeyBtn id={p.id} p="opacity" label={p.name + " visible"} /></label>
-          {([["x", "Grip: along", -80, 80, 1], ["y", "Grip: across", -80, 80, 1], ["rot", "Grip: turn", -180, 180, 1], ["s", "Size", 0.2, 3, 0.05]] as [keyof typeof g, string, number, number, number][]).map(([k, lab, mn, mx, st]) => <label key={k} className="prop slider"><span>{lab}</span><input type="range" className={"prop-grip-" + k} min={mn} max={mx} step={st} value={g[k]} onChange={(e) => grip(k, +e.target.value)} /><code>{k === "s" ? g[k].toFixed(2) : Math.round(g[k])}</code></label>)}
-          <div className="row"><button className="mini prop-detach" onClick={() => { S().setScene(detachProp(S().doc.scene, id, p.id), "Detach prop"); S().say(p.name + " detached - a plain object again, where it was"); }}>Detach</button><button className="mini prop-delete" onClick={() => { S().setScene(deleteNodes(detachProp(S().doc.scene, id, p.id), [p.id]), "Delete prop"); S().say(p.name + " deleted"); }}>Delete</button></div>
-        </> : null}
-      </div>; }) : <p className="dim">No props yet: pick a hand and click a prop (or attach one of your objects).</p>}
-  </>;
-}
-
 // the face rig (C6): a face made from sliders - pick a style, shape each feature, expressions, age + details; every slider has its key
 // the pose + animation library (Tooner Studio's 665 poses / 164 animations, loaded the first time the section opens)
 let libCache: { lib: MotionLib; thumbs: Record<string, string> } | null = null;
@@ -423,6 +399,7 @@ registerEditors("character", [
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, needs: "char", at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, needs: "char", at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, needs: "char", at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
+  { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, needs: "char", at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },      // what it carries: any art on any bone
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, needs: "char", at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, needs: "char", at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool
@@ -490,7 +467,7 @@ function ObjectCards({ id, rig }: { id: Id | null; rig: Rig | undefined }) {
       <CharLibrary />
       {id ? null : <p className="ced-p">Click a ready-made character, or make your own: 🧍 New body, then 🙂 New head.</p>}
     </Card>
-    {id && rig ? <Card id="props" title="Props in hands"><PropsBox id={id} rig={rig} /></Card> : null}
+    {id && rig ? <Card id="props" title="🎒 Items"><button className="spr-go" data-itopen onClick={() => openItems()}>🎒 Things it carries: rifle, pot, hat…</button></Card> : null}
   </>;
 }
 // K1: under ＋ New character…: the ready-made characters and My characters (saved from the editor's Finish step); click = onto the stage

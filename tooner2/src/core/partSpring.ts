@@ -67,24 +67,36 @@ const jumped = (a: Fr, b: Fr) => a.mir !== b.mir || Math.abs(((b.view - a.view +
 // ---------------- the spring on bones ----------------
 export interface BoneSpring { b: number; s: number; g?: number }      // bounciness, speed, gravity (0..100)
 const strengthAt = (s: Scene, char: Id, r: Rig, bone: string, k: number): number => { const tr = s.anim?.tracks[char]?.["rig.sk." + bone]; return Math.max(0, Math.min(2, tr?.length ? Number(holdAt(tr, k)) : r.sk?.[bone] ?? 1)); };
+/** 🎒 the items that dangle (core/items.ts): they hang from their grip and swing with the hand or the hip that carries them */
+const dangles = (r: Rig) => r.parts.filter((p) => p.holds && (p.swing ?? 0) > 0);
+/** 〰 the elastic limbs, by their upper bone: the hand (the foot) hangs on the shoulder (the hip) like on a rubber band */
+const bands = (s: Scene, char: Id, r: Rig): string[] => Object.keys(r.el ?? {}).filter((b) => (r.el![b] ?? 0) > 0 || !!s.anim?.tracks[char]?.["rig.el." + b]?.some((k) => Number(k.v) > 0));
+const endBone = (r: Rig, up: string): string | null => { const low = r.bones.find((b) => b.parent === up && (b.role === "forearm" || b.role === "shin")), e = low && r.bones.find((b) => b.parent === low.id && (b.role === "hand" || b.role === "foot")); return e?.id ?? null; };
+const springs = (s: Scene, char: Id, r: Rig) => (!!r.spr && Object.keys(r.spr).length > 0) || dangles(r).length > 0 || bands(s, char, r).length > 0;
 const boneRuns = new WeakMap<Anim, Map<string, { out: Map<string, number>[]; step: (k: number) => Map<string, number> }>>();
 const soft = (v: number, lim: number) => lim * Math.tanh(v / lim);
 /** how far each springing bone is behind (or past) its keys at frame k, in degrees on screen */
 function boneLag(s: Scene, char: Id, f: number): Map<string, number> {
-  const A = s.anim!, r = rigOf(s.nodes[char])!, spr = r.spr!, key = char + "|" + JSON.stringify(spr) + "|" + freeSk(s, char, r) + "|" + smooth(s, char) + "|" + A.fps; let m = boneRuns.get(A); if (!m) boneRuns.set(A, (m = new Map()));
+  const A = s.anim!, r = rigOf(s.nodes[char])!, spr = r.spr ?? {}, hung = dangles(r), key = char + "|" + JSON.stringify(spr) + (hung.length ? JSON.stringify(hung.map((p) => [p.node, p.swing, p.holds, r.it?.[p.node]])) : "") + (r.el ? "|" + JSON.stringify(r.el) : "") + "|" + freeSk(s, char, r) + "|" + smooth(s, char) + "|" + A.fps; let m = boneRuns.get(A); if (!m) boneRuns.set(A, (m = new Map()));
   let run = m.get(key); if (run && trackOf(s, char).rig !== r.bones) run = undefined;
   if (!run) { if (m.size > 12) m.clear(); const at = (k: number) => rawAt(s, char, k), fps = A.fps || 24, SUB = 4, dt = 1 / fps / SUB;
     const st = Object.keys(spr).filter((b) => r.bones.some((q) => q.id === b)).map((b) => { const B = r.bones.find((q) => q.id === b)!, len = B.rest[0]?.len ?? 40, ph = physOf({ ...latticeSpringOf("default"), bounce: spr[b].b, speed: spr[b].s, gravity: spr[b].g ?? 0 }); return { b, len, ph, P: [0, 0], V: [0, 0], T: [0, 0], H: [0, 0], dH: [0, 0], e: -1, F: null as Fr | null }; });
+    const itAt = (id: Id, k: number) => { const tr = A.tracks[char]?.["rig.it." + id]; return Math.round(tr?.length ? Number(holdAt(tr, k)) : r.it?.[id] ?? 0); };
+    for (const p of hung) st.push({ b: "~" + p.node, len: 0.16 * Math.max(60, ...r.bones.map((q) => (q.rest[0]?.len ?? 0) * 3)), ph: physOf({ ...latticeSpringOf("default"), bounce: 72, speed: 26, gravity: 0 }), P: [0, 0], V: [0, 0], T: [0, 0], H: [0, 0], dH: [0, 0], e: -1, F: null });
+    const hangs = (q: (typeof st)[number], k: number): Aff => { const p = hung.find((z) => "~" + z.node === q.b)!, i = itAt(p.node, k), h = p.holds![Math.max(0, Math.min(p.holds!.length - 1, i))], M = affMul(matAt(s, char, h.bone, k, at), h.bind), G = affApply(M, h.g[0], h.g[1]), W = at(k).W, l = Math.hypot(W[2], W[3]) || 1, dn = h.level ? [W[2] / l, W[3] / l] : (() => { const m = Math.hypot(M[2], M[3]) || 1; return [M[2] / m, M[3] / m]; })(); return [dn[0] * l, dn[1] * l, 0, 0, G[0], G[1]]; };
+    const elAt = (b: string, k: number) => { const tr = A.tracks[char]?.["rig.el." + b]; return Math.max(0, Math.min(2, tr?.length ? Number(holdAt(tr, k)) : r.el?.[b] ?? 0)); }, rub = bands(s, char, r).map((b) => ({ b, end: endBone(r, b) })).filter((q) => q.end); for (const q of rub) st.push({ b: "=" + q.b, len: 1, ph: physOf({ ...latticeSpringOf("default"), bounce: 66, speed: 42, gravity: 0 }), P: [0, 0], V: [0, 0], T: [0, 0], H: [0, 0], dH: [0, 0], e: -1, F: null });
+    const span = (q: (typeof st)[number], k: number): Aff => { const b = q.b.slice(1), U = matAt(s, char, b, k, at), E = matAt(s, char, rub.find((z) => z.b === b)!.end!, k, at); return [E[4] - U[4], E[5] - U[5], 0, 0, U[4], U[5]]; };
+    const last = new Map<string, number>();
     const out: Map<string, number>[] = [];
     run = { out, step: (k) => { const res = new Map<string, number>(), F = at(k);
-      for (const q of st) { const M = matAt(s, char, q.b, k, at), T = [M[0] * q.len, M[1] * q.len], H = [M[4], M[5]], want = strengthAt(s, char, r, q.b, k), first = !q.F;
-        if (first || (q.e <= 0 && want <= 0)) { const N = matAt(s, char, q.b, Math.min(k + 1, Math.max(k, A.frames)), at); q.P = [...T]; q.V = [(N[0] * q.len - T[0]) * fps, (N[1] * q.len - T[1]) * fps]; q.dH = [N[4] - H[0], N[5] - H[1]]; q.e = first ? want : 0; }
+      for (const q of st) { const it = q.b[0] === "~", el = q.b[0] === "=", mat = (z: number) => (it ? hangs(q, z) : el ? span(q, z) : matAt(s, char, q.b, z, at)), M = mat(k), T = [M[0] * q.len, M[1] * q.len], H = [M[4], M[5]], want = it ? hung.find((z) => "~" + z.node === q.b)!.swing! : el ? elAt(q.b.slice(1), k) : strengthAt(s, char, r, q.b, k), place = it ? itAt(q.b.slice(1), k) : 0, first = !q.F || (it && last.get(q.b) !== place); if (it) last.set(q.b, place);
+        if (first || (q.e <= 0 && want <= 0)) { const N = mat(Math.min(k + 1, Math.max(k, A.frames))); q.P = [...T]; q.V = [(N[0] * q.len - T[0]) * fps, (N[1] * q.len - T[1]) * fps]; q.dH = [N[4] - H[0], N[5] - H[1]]; q.e = first ? want : 0; }
         else { const j = jumped(q.F!, F); if (j) { q.P = [q.P[0] + T[0] - q.T[0], q.P[1] + T[1] - q.T[1]]; q.dH = [0, 0]; }
           const T0 = j ? T : q.T, dH = j ? [0, 0] : [H[0] - q.H[0], H[1] - q.H[1]], a = [(dH[0] - q.dH[0]) * fps, (dH[1] - q.dH[1]) * fps], w2 = q.ph.w * q.ph.w, c = 2 * q.ph.z * q.ph.w; q.dH = dH;
           for (let i = 1; i <= SUB; i++) for (const x of [0, 1]) { const t = T0[x] + ((T[x] - T0[x]) * i) / SUB; q.V[x] += (-w2 * (q.P[x] - t) - c * q.V[x] + (x ? q.ph.g * q.len * 0.4 : 0)) * dt - (0.3 * a[x]) / SUB; q.P[x] += q.V[x] * dt; }
-          const L = Math.hypot(q.P[0], q.P[1]) || 1, l = Math.hypot(T[0], T[1]), kk = (L + (l - L) * 0.25) / L; q.P = [q.P[0] * kk, q.P[1] * kk];
+          const L = Math.hypot(q.P[0], q.P[1]) || 1, l = Math.hypot(T[0], T[1]), kk = el ? Math.max(0.55 * l, Math.min(2 * l, L)) / L : (L + (l - L) * 0.25) / L; q.P = [q.P[0] * kk, q.P[1] * kk];
           q.e += Math.max(-0.2, Math.min(0.2, want - q.e)); }
-        q.T = T; q.H = H; q.F = F; const cr = T[0] * q.P[1] - T[1] * q.P[0], dot = T[0] * q.P[0] + T[1] * q.P[1], lo = (0.45 * q.len) ** 2;      // pointing at the camera the angle means little: it is held back
+        q.T = T; q.H = H; q.F = F; if (el) { const l = Math.hypot(T[0], T[1]) || 1, k1 = Math.hypot(q.P[0], q.P[1]) / l; res.set(q.b, Math.max(0.55, Math.min(2, 1 + (k1 - 1) * q.e * 1.4))); res.set("@" + q.b.slice(1), soft(Math.atan2(T[0] * q.P[1] - T[1] * q.P[0], Math.max(T[0] * q.P[0] + T[1] * q.P[1], 0.2 * l * l)) * R2D, 40) * Math.min(1, q.e)); continue; } const cr = T[0] * q.P[1] - T[1] * q.P[0], dot = T[0] * q.P[0] + T[1] * q.P[1], lo = (0.45 * q.len) ** 2;      // pointing at the camera the angle means little: it is held back
         res.set(q.b, soft(Math.atan2(cr, Math.max(dot, lo)) * R2D, 45) * q.e); }
       return res; } }; m.set(key, run); }
   const n = Math.max(0, Math.ceil(f)); for (let k = run.out.length; k <= n; k++) run.out[k] = run.step(k);
@@ -94,20 +106,20 @@ function boneLag(s: Scene, char: Id, f: number): Map<string, number> {
 function lagToTurn(r: Rig, F: Fr, lag: Map<string, number>): Record<string, number> {
   const up = new Map(r.bones.map((b) => [b.id, b.parent])), pin = new Set<string>(), sd: Record<string, number> = {}; if (r.pins) for (const e of Object.keys(r.pins)) { pin.add(e); for (const q of ikChain(r, e) ?? []) pin.add(q); }      // a locked hand or foot stays where it is
   const tot = (b: string | null | undefined, d = 0): number => { for (; b && d < 99; b = up.get(b), d++) if (lag.has(b) && !pin.has(b)) return lag.get(b)!; return 0; }, det = F.W[0] * F.W[3] - F.W[1] * F.W[2] < 0 ? -1 : 1, sg = det * (F.mir && !twoAngles(r) ? -1 : 1);
-  for (const [b, v] of lag) if (!pin.has(b)) { const d = (v - tot(up.get(b))) * sg; if (Math.abs(d) > 1e-4) sd[b] = Math.round(d * 1e4) / 1e4; } return sd;
+  for (const [b, v] of lag) if (b[0] === "~") { if (Math.abs(v) > 1e-3) sd[b] = Math.round(v * det * 1e3) / 1e3; } else if (b[0] === "=") { if (Math.abs(v - 1) > 1e-3 && !pin.has(b.slice(1))) sd[b] = Math.round(v * 1e4) / 1e4; } else if (b[0] === "@") { const u = b.slice(1); if (Math.abs(v) > 1e-3 && !pin.has(u)) sd[u] = Math.round(((sd[u] ?? 0) + v * sg) * 1e4) / 1e4; } else if (!pin.has(b)) { const d = (v - tot(up.get(b))) * sg; if (Math.abs(d) > 1e-4) sd[b] = Math.round(d * 1e4) / 1e4; } return sd;
 }
 /** the characters' springs at frame f on their rigs (before they are posed); a rig without springs loses the old turn */
 export function springRigs(s: Scene, f: number): Scene {
   let nodes: Record<Id, SceneNode> | null = null;
   for (const id in s.nodes) { const r = rigOf(s.nodes[id]); if (!r) continue; if (r.mc && !s.anim?.mclips?.some((c) => c.char === id)) { const { mc: _m, ...q } = r; void _m; nodes ??= { ...s.nodes }; nodes[id] = { ...s.nodes[id], extra: { ...(s.nodes[id].extra as object), rig: q } } as SceneNode; }
-    if (!r.spr && !r.sd) continue; let sd: Record<string, number> | undefined;
-    if (r.spr && s.anim && Object.keys(r.spr).length) { const step = r.step && r.step > 1 ? r.step : 1, g = Math.max(0, step > 1 ? Math.floor(f / step + 1e-6) * step : f), o = lagToTurn(r, rawAt(s, id, Math.floor(g)), boneLag(s, id, g)); if (Object.keys(o).length) sd = o; }
+    if (!r.sd && !springs(s, id, r)) continue; let sd: Record<string, number> | undefined;
+    if (s.anim && springs(s, id, r)) { const step = r.step && r.step > 1 ? r.step : 1, g = Math.max(0, step > 1 ? Math.floor(f / step + 1e-6) * step : f), o = lagToTurn(r, rawAt(s, id, Math.floor(g)), boneLag(s, id, g)); if (Object.keys(o).length) sd = o; }
     if (JSON.stringify(sd) === JSON.stringify(r.sd)) continue; nodes ??= { ...s.nodes }; const { sd: _o, ...rest } = rigOf(nodes[id])!; void _o; nodes[id] = { ...nodes[id], extra: { ...(nodes[id].extra as object), rig: sd ? { ...rest, sd } : rest } } as SceneNode; }
   return nodes ? { ...s, nodes } : s;
 }
 /** the bones with their springs at frame k (hair on a head that itself springs) */
 function sprungAt(s: Scene, char: Id, k: number): Fr {
-  const r = rigOf(s.nodes[char])!; if (!r.spr || !Object.keys(r.spr).length) return rawAt(s, char, k); const t = trackOf(s, char), key = JSON.stringify(r.spr) + freeSk(s, char, r); if (t.spr?.key !== key) t.spr = { key, fr: [] };
+  const r = rigOf(s.nodes[char])!; if (!springs(s, char, r)) return rawAt(s, char, k); const t = trackOf(s, char), key = JSON.stringify(r.spr) + freeSk(s, char, r); if (t.spr?.key !== key) t.spr = { key, fr: [] };
   return (t.spr.fr[k] ??= (() => { const q = rigAt(s, char, k), F = rawAt(s, char, k); return frameOfRig({ ...q.r, sd: lagToTurn(q.r, F, boneLag(s, char, k)) }, q.W); })());
 }
 
