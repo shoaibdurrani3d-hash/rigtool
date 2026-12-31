@@ -9,10 +9,11 @@ import { create } from "zustand";
 import { useEffect, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { useApp } from "./store";
-import { clientToWorld } from "./viewPos";
+import { clientToWorld, worldToClient } from "./viewPos";
+import { warpCursor } from "../platform";
 import { applyPose, MODK, newAnim, setKey } from "../core/anim";
 import { PAXES, PFOLDERS, PILOT_DEFAULT, PILOT_PROFILES, PTWEENS, PUPPET_DEFAULT, sectionOf, upOpts, upSet, type PAx, type PilotOpts, type PIn, type PMKind, type PProfile, type PTween, type PuppetSet } from "../core/pilot";
-import { finishSession, fwdOf, FWD, pilotTarget, showSession, startSession, stepSession, type PKind, type PSession, type PSource } from "../core/pilotRun";
+import { finishSession, fwdOf, FWD, pilotTarget, pivotW, showSession, startSession, stepSession, type PKind, type PSession, type PSource } from "../core/pilotRun";
 import { detachPath, followPathKeys, pathModOf, resetPathOffset, takeRange, takeToPath } from "../core/takePath";
 import { pathPoint, pathProgress, type Modifier } from "../core/mods";
 import { captureOAnim, ELASTIC, PROP_MOTIONS, type OAnim } from "../core/objAnims";
@@ -49,6 +50,8 @@ export const useMP = create<MPUI>((set) => ({ mode: "obj", xo: upFxPilot(null), 
 const S = () => useApp.getState(), U = () => useMP.getState();
 // the flock's boxes on the canvas show as soon as the flock changes (not on the next mouse move)
 if (typeof window !== "undefined") useMP.subscribe((s, p) => { if (s.askPath !== p.askPath && !s.askPath) hoverPath = null; if (s.o.members !== p.o.members || s.o.leader !== p.o.leader) (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); });
+// while an object is piloted: the plain arrow as cursor and no boxes over the drawing, so you see the motion and the mouse (css: body.piloting)
+if (typeof document !== "undefined") useMP.subscribe((s, p) => { if (s.state !== p.state) document.body.classList.toggle("piloting", s.mode === "obj" && (s.state === "preview" || s.state === "rec")); });
 const setO = (p: Partial<PilotOpts>) => { U().put({ o: { ...U().o, ...p }, prof: "" }); keepOn(); };
 const setS = (p: Partial<PuppetSet>) => { U().put({ set: { ...U().set, ...p } }); keepOn(); };
 // every object keeps its own settings (Cartoon Animator: a copy of an object takes its Motion Pilot settings along; each character of a
@@ -93,7 +96,11 @@ async function sourceOf(o: PilotOpts, of?: Id): Promise<PSource> {
 }
 
 let raf = 0, sess: PSession[] | null = null, live: Scene | null = null, before: Scene | null = null, f0 = 0, at = 0;
-const input = (): PIn => { const c = click; click = false; return { x: cur.x, y: cur.y, click: c }; };
+// Cursor Start Position: the cursor starts on the object's pivot (or the view's centre). The desktop app puts the mouse there. A browser cannot,
+// so what is missing (join) is taken away while the mouse moves: the object comes under the cursor softly instead of being led from afar
+const join = { x: 0, y: 0, len: 1 }; let seenAt = { x: 0, y: 0 };
+const led = (x: number, y: number) => ({ x: x - join.x, y: y - join.y });
+function unjoin(dx: number, dy: number) { const d = Math.hypot(dx, dy); if (d > 0 && (join.x || join.y)) { const k = Math.exp(-d / (join.len * 0.45 + 40)); join.x *= k; join.y *= k; if (Math.hypot(join.x, join.y) < 0.5) join.x = join.y = 0; } }
 // ▶ start piloting (Preview: nothing is kept; Record: the timeline runs from the playhead and every frame is kept)
 export async function startPilot(rec: boolean) {
   stopPilot(false); if (U().mode === "scene") { startScene(rec); return; } if (U().mode === "fx") { startFx(rec); return; } const o = U().o, set = U().set, s0 = S().doc.scene, ids = targetsNow(s0, o);
@@ -103,23 +110,25 @@ export async function startPilot(rec: boolean) {
   if (U().each && ids.length > 1) { const of: Record<number, (typeof runs)[number]> = {}; for (const id of ids) { const k = keptOf(s0.nodes[id]), g = k?.grp; if (g !== undefined && of[g]) { of[g].ids.push(id); continue; } const po = k && id !== pilotTarget(s0, S().selection[0])?.id ? k.o : o; runs.push({ o: po, set: k && po === k.o ? k.set : set, ids: [id], src: await sourceOf(po, id) }); if (g !== undefined) of[g] = runs[runs.length - 1]; } }
   else runs.push({ o, set, ids, src: await sourceOf(o) });
   if (runs.some((r) => r.o.motion && r.o.mId && !r.src)) S().say("🕹 The Blend Motion could not be loaded: piloting without it");
-  if (!cur.ok) { const n = s0.nodes[ids[0]]; cur.x = n?.t.x ?? 0; cur.y = n?.t.y ?? 0; }
   const A = s0.anim ?? newAnim(), fps = A.fps ?? 24; f0 = S().frame; at = f0; click = false; before = s0; const stage = padsOf(s0).length > 0 && !!document.querySelector(".pads");
-  let ext: Scene = rec || stage ? { ...s0, anim: { ...A, frames: Math.max(A.frames, f0 + fps * 120) } } : s0; if (stage) ext = idleAll(ext, f0, f0 + fps * 120); const v = S().view, list: PSession[] = [];
-  for (const r of runs) { const q = startSession(ext, r.ids, r.o, r.set, r.src, [cur.x, cur.y], [v.cx, v.cy], f0); ext = q.base; list.push(q); }
+  let ext: Scene = rec || stage ? { ...s0, anim: { ...A, frames: Math.max(A.frames, f0 + fps * 120) } } : s0; if (stage) ext = idleAll(ext, f0, f0 + fps * 120); const v = S().view, list: PSession[] = [], from: [number, number] = set.start === "center" ? [v.cx, v.cy] : pivotW(ext, ids[0], f0, runs[0].o);
+  { const [hx, hy] = worldToClient(...from), box = document.querySelector(".t2-viewport")?.getBoundingClientRect(), inside = !!box && hx > box.left + 2 && hx < box.right - 2 && hy > box.top + 2 && hy < box.bottom - 2; if (inside && (await warpCursor(hx, hy))) { cur.x = from[0]; cur.y = from[1]; cur.ok = true; } }
+  if (!cur.ok) { cur.x = from[0]; cur.y = from[1]; } join.x = cur.x - from[0]; join.y = cur.y - from[1]; join.len = Math.hypot(join.x, join.y) || 1; seenAt = { x: cur.x, y: cur.y };
+  for (const r of runs) { const q = startSession(ext, r.ids, r.o, r.set, r.src, from, [v.cx, v.cy], f0); ext = q.base; list.push(q); }
   sess = list; live = ext; pilotTake.now = stage ? { at: () => at, base: () => live!, setBase: (q) => { live = q; }, ops: [] } : null; if (stage) usePads.setState({ live: true });
   U().put({ state: rec ? "rec" : "preview", frames: 0, pick: false, pickPath: false });
   const seen = (f: number, base: Scene) => sess!.reduce((q, z) => showSession(z, q, f), base);
-  let last = 0, acc = 0;
+  // it moves with the screen (60 times a second), not with the timeline's 24 frames: each screen picture steps the pilot by the time that has
+  // gone by; what is recorded is taken on the whole timeline frames in between. The timeline and the panel follow frame by frame
+  let last = 0, done = 0, base: Scene | null = null, baseAt = -1;
   const tick = (now: number) => {
-    if (!sess || !live) return; if (!last) last = now; const dt = Math.min(0.25, (now - last) / 1000); last = now;
-    acc += dt * fps; let stepped = false;
-    while (acc >= 1) { acc -= 1; const inp = input(); for (const z of sess) stepSession(z, inp, rec); stepped = true; if (rec || stage) at++; }
-    if (stepped) {
-      if (rec) { useApp.setState({ frame: at, time: at / fps }); S().preview(seen(at, applyPose(live, at))); U().put({ frames: at - f0 }); }
-      else S().preview(seen(f0, stage ? applyPose(live, at) : live));
-    }
-    raf = requestAnimationFrame(tick);
+    if (!sess || !live) return; raf = requestAnimationFrame(tick); if (!last) { last = now; return; } const ms = now - last; if (ms < 11) return; last = now;      // (a 144 Hz screen: every second picture)
+    const go = Math.min(0.25, ms / 1000) * fps, a = seenAt, b = { x: cur.x, y: cur.y }; seenAt = b; const c = click; click = false; let u = 0;
+    while (u < go - 1e-6) { const next = Math.floor(done + 1e-6) + 1, step = Math.min(go - u, next - done), whole = done + step > next - 1e-6; u += step; done = whole ? next : done + step; const w = u / go; unjoin(((b.x - a.x) * step) / go, ((b.y - a.y) * step) / go);
+      const inp: PIn = { ...led(a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w), click: c && u - step < 1e-6 }; for (const z of sess) stepSession(z, inp, rec && whole, step); if (whole && (rec || stage)) at++; }
+    if (rec && S().frame !== at) { useApp.setState({ frame: at, time: at / fps }); U().put({ frames: at - f0 }); }
+    if (rec || stage) { if (baseAt !== at || stage) { base = applyPose(live, at); baseAt = at; } } else base = live;
+    S().preview(seen(rec ? at : f0, base!));
   };
   S().preview(live); raf = requestAnimationFrame(tick);
   S().say((rec ? `● Recording from frame ${f0}: move the mouse - Space stops (keeps the take), Esc cancels` : "👁 Previewing: move the mouse - Space or Esc stops (nothing is kept)") + (stage ? ". The pads of the 🎛 Puppet Stage act too" : ""));

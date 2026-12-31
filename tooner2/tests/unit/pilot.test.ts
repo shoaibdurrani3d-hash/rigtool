@@ -7,7 +7,7 @@ import { newAnim, poseNode, applyPose } from "../../src/core/anim";
 import type { Scene, ShapeNode } from "../../src/core/types";
 import { mclipsOf, putMClips, mend, type MClip } from "../../src/core/motionClips";
 import { settleClips } from "../../src/core/motionClipOps";
-import { PFOLDERS, PILOT_DEFAULT, PILOT_PROFILES, PUPPET_DEFAULT, cutUnder, flockDelays, pilotStart, pilotStep, puppetClip, sectionOf, takeKeys, thinKeys, tweenAt, upOpts, upSet, type PIn, type PMotion, type PStart, type PilotOpts } from "../../src/core/pilot";
+import { PFOLDERS, PILOT_DEFAULT, PILOT_PROFILES, PUPPET_DEFAULT, cutUnder, flockDelays, pilotStart, pilotStep, puppetClip, sectionOf, takeKeys, thinKeys, tweenAt, upOpts, upSet, type PIn, type PMotion, type PStart, type PilotOpts , stringOf} from "../../src/core/pilot";
 
 const box = (id: string, x: number, y: number): ShapeNode => ({ id, kind: "shape", name: id, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: 1, sy: 1 }, geom: { type: "rect", w: 80, h: 60 }, fill: { type: "solid", color: "#888888" }, stroke: null });
 const scene = (): Scene => { const s = emptyScene(); return { ...s, anim: newAnim(), nodes: { ...s.nodes, a: box("a", 300, 400), b: box("b", 500, 400) }, root: [...s.root, "a", "b"] }; };
@@ -28,10 +28,18 @@ describe("Motion Pilot simulator: Transform", () => {
     const off = run({ move: false }, (i) => [300 + i * 10, 400 - i * 5])[39]; expect(off.x).toBe(300); expect(off.y).toBe(400);
     const loc = run({ space: "local" }, (i) => [300 + i * 10, 400], 40, SET, { ...ST, rot: 90 })[39]; expect(loc.x).toBeCloseTo(300, 3); expect(loc.y).toBeCloseTo(790, 3);
   });
-  it("Lazy Mouse: the object trails the cursor (more = further behind) and still arrives", () => {
-    const at = (lazy: number) => run({}, (i) => [300 + Math.min(i, 10) * 30, 400], 80, { ...PUPPET_DEFAULT, lazy });
-    const g = at(0), l = at(35), h = at(80);
-    expect(g[10].x).toBeCloseTo(600, 3); expect(l[10].x).toBeLessThan(g[10].x - 20); expect(h[10].x).toBeLessThan(l[10].x - 40); expect(l[79].x).toBeCloseTo(600, 0);
+  it("Lazy Mouse is a string (Cartoon Animator: a distance between cursor and object): the same gap at any speed, more = longer, 0 = glued", () => {
+    const at = (lazy: number, v: number) => run({}, (i) => [300 + Math.min(i, 60) * v, 400], 100, { ...PUPPET_DEFAULT, lazy }), gap = (lazy: number, v: number, i: number) => 300 + Math.min(i, 60) * v - at(lazy, v)[i].x;
+    expect(gap(0, 20, 30)).toBeCloseTo(0, 3); for (const l of [20, 45]) { const R = stringOf(l, 1080), slow = gap(l, 4, 58), fast = gap(l, 25, 58); expect(Math.abs(slow - R)).toBeLessThan(8); expect(fast - slow).toBeLessThan(45); expect(Math.abs(gap(l, 25, 99) - R)).toBeLessThan(2); }      // (it gives a little at speed and comes to rest at its length)
+    const still = run({}, (i) => [300 + 20 * Math.sin(i), 400 + 20 * Math.cos(i * 1.7)], 40, { ...PUPPET_DEFAULT, lazy: 20 }); expect(Math.max(...still.map((q) => Math.abs(q.x - still[0].x)))).toBeLessThan(1);      // a trembling hand does not move it
+  });
+  it("Turn on a string: the head points at the cursor, also in curves", () => {
+    const P = (i: number): [number, number] => [600 + Math.cos(i / 9) * 260 - 260, 400 + Math.sin(i / 9) * 260], o = run({ faceOn: true, face: "turn", smooth: 3, fwd: 90 }, P, 120, { ...PUPPET_DEFAULT, lazy: 25 }); let worst = 0;
+    for (let i = 30; i < 120; i++) { const c = P(i), a = (Math.atan2(c[1] - o[i].y, c[0] - o[i].x) * 180) / Math.PI; worst = Math.max(worst, Math.abs(((o[i].rot - a + 540) % 360) - 180)); } expect(worst).toBeLessThan(22);
+  });
+  it("steps of the screen (part frames) give the same way as whole frames", () => {
+    const P = (t: number) => ({ x: 300 + 200 * Math.sin(t / 10), y: 400 - 150 * Math.sin(t / 7) }), O = { ...PILOT_DEFAULT, faceOn: true, face: "turn" as const, wr: true, wr0: -5, wr1: 5 }, set = { ...PUPPET_DEFAULT, lazy: 25 }, S0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1, flipSx: true };
+    const go = (k: number) => { const st = pilotStart(S0, O), out: { x: number; y: number; rot: number }[] = []; for (let i = 1; i <= 80 * k; i++) { const q = pilotStep(st, O, set, { ...P(i / k), click: false }, { fps: 24, ref: 1080, anchor: [300, 400], df: 1 / k }); if (i % k === 0) out.push(q); } return out; }, a = go(1), b = go(3); for (const i of [20, 50, 79]) { expect(Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y)).toBeLessThan(12); expect(Math.abs(a[i].rot - b[i].rot)).toBeLessThan(9); }
   });
   it("Rotate R and Scale W / H: an amount and the mouse direction that drives it (X right, -X left, Y up, -Y down); Uniform Scale; Z by a direction", () => {
     const right = (i: number): [number, number] => [300 + Math.min(i, 20) * 54, 400], up = (i: number): [number, number] => [300, 400 - Math.min(i, 20) * 27];      // one frame height right / half a frame height up
@@ -59,7 +67,7 @@ describe("Motion Pilot simulator: Transform", () => {
     expect(run({ ...T, fwd: 90 }, right)[30].rot).toBeCloseTo(0, 3); expect(run({ ...T, fwd: 90 }, down)[30].rot).toBeCloseTo(90, 3);
     expect(run({ ...T, fwd: 0 }, right)[30].rot).toBeCloseTo(90, 3); expect(run({ ...T, fwd: 270 }, right)[30].rot).toBeCloseTo(-180, 3);      // drawn pointing up / left
     expect(run({ ...T, fwd: 90 }, right)[30].sx).toBe(1);      // it turns, it is not mirrored
-    const quick = run({ ...T, smooth: 0 }, down), slow = run({ ...T, smooth: 6 }, down); expect(quick[3].rot).toBeCloseTo(90, 3); expect(slow[3].rot).toBeLessThan(60); expect(slow[39].rot).toBeCloseTo(90, 0);
+    const quick = run({ ...T, smooth: 0 }, down), slow = run({ ...T, smooth: 6 }, down); expect(quick[3].rot).toBeCloseTo(90, 3); expect(slow[3].rot).toBeLessThan(75); expect(slow[39].rot).toBeCloseTo(90, 0);
     expect(run({ ...T, rot: true, rr: 3, rAx: "x" }, right)[30].rot).toBeCloseTo(0, 3);
     const stop = run({ ...T }, (i) => [300, 400 + Math.min(i, 10) * 12], 40); expect(stop[39].rot).toBeCloseTo(90, 3);
     const loop = run({ ...T }, (i) => [300 + Math.cos(i / 6) * 200, 400 + Math.sin(i / 6) * 200], 120); expect(Math.abs(loop[119].rot - loop[20].rot)).toBeGreaterThan(300);      // a loop keeps turning the same way (no snap back)

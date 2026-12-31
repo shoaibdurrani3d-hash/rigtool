@@ -141,7 +141,7 @@ export function timeAt(M: PMotion, d: number): number {
   const tot = tx[tx.length - 1], k = Math.floor(d / tot), r = d - k * tot; let i = 0; while (i < tx.length - 2 && tx[i + 1] < r) i++;
   const span = tx[i + 1] - tx[i]; return k * L + i + (span > 1e-9 ? (r - tx[i]) / span : 0);
 }
-export interface PEnv { fps: number; ref: number; anchor: [number, number]; motion?: PMotion | null; L?: [number, number, number, number]; pr?: number; hold?: boolean }      // ref = the frame's height (mouse travel is measured against it); cursor and anchor are in the WORLD; L = world -> parent space (2 x 2, the parent's inverse), pr = the parent's turn in the world (deg); hold = a flock follower still waiting for its delay (its wave and motion wait too)
+export interface PEnv { fps: number; ref: number; anchor: [number, number]; motion?: PMotion | null; L?: [number, number, number, number]; pr?: number; hold?: boolean; df?: number; front?: number; lead?: number }      // lead = a body that bends is led by its neck, not by its pivot: how far the neck is ahead of the pivot (parent units); st.x / st.y are the neck's way then. front = how far the drawing reaches ahead of its pivot (world units): with Turn the string is tied to its nose, so the cursor runs in front of the beak and not on the body. df = how much of a timeline frame this step is (1 = a whole one; the live view steps with the screen, 60 times a second). ref = the frame's height (mouse travel is measured against it); cursor and anchor are in the WORLD; L = world -> parent space (2 x 2, the parent's inverse), pr = the parent's turn in the world (deg); hold = a flock follower still waiting for its delay (its wave and motion wait too)
 export interface PState { s: PStart; face0: 1 | -1; wx: number | null; cx: number; cy: number; x: number; y: number; vx: number; vy: number; dir: 1 | -1; dc: number; head: number; pm: number; pr: number; ps: number; ww: number; mu: number; mw: number; mt: number; mplay: boolean; go: boolean; idle: number; n: number; ux: number; uy: number; rs: 1 | -1 }
 export interface POut { x: number; y: number; z: number; rot: number; sx: number; sy: number; view?: number; dir: 1 | -1; mu: number; mk: number; mw: number }
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), DEG = 180 / Math.PI;
@@ -163,32 +163,44 @@ export function pilotStart(s: PStart, o: PilotOpts): PState {
   const face0: 1 | -1 = s.flipSx ? ((s.sx < 0 ? -1 : 1) * (facesLeft(s.fwd ?? o.fwd) ? -1 : 1) as 1 | -1) : (s.view ?? 0) < 0 ? -1 : 1;
   return { s, face0, wx: null, cx: 0, cy: 0, x: s.x, y: s.y, vx: 0, vy: 0, dir: face0, dc: 0, head: s.rot, pm: 0, pr: 0, ps: 0, ww: 0, mu: 0, mw: 0, mt: 0, mplay: false, go: false, idle: 99, n: 0, ux: 0, uy: 0, rs: 1 };
 }
+/** the string's length: Lazy Mouse 20 = 8% of the frame's height, 100 = 40% */
+export const stringOf = (lazy: number, ref: number) => cl(lazy, 0, 100) * 0.004 * ref;
 export function pilotStep(st: PState, o: PilotOpts, set: PuppetSet, inp: PIn, env: PEnv): POut {
-  const s = st.s, fps = env.fps, dt = 1 / fps, ref = env.ref, fwd = s.fwd ?? o.fwd;
-  // Lazy Mouse: the cursor's travel (in the world) from where it started, eased (0 = glued, 100 = about 1.2 s behind)
-  const tau = Math.pow(cl(set.lazy, 0, 100) / 100, 2) * 1.2, a = tau > 1e-4 ? 1 - Math.exp(-dt / tau) : 1, px = st.x, py = st.y, pcx = st.cx, pcy = st.cy;
-  st.cx += (inp.x - env.anchor[0] - st.cx) * a; st.cy += (inp.y - env.anchor[1] - st.cy) * a;
+  const s = st.s, fps = env.fps, dt = (env.df ?? 1) / fps, ref = env.ref, fwd = s.fwd ?? o.fwd;
+  // Lazy Mouse = a string between the cursor and the object, as in Cartoon Animator ("a distance offset between the cursor and the actual
+  // offsets"; measured in Reallusion's own clips: the gap is the same at any speed). The object stands while the string is slack and is
+  // pulled straight at the cursor when it is tight, so its way is smooth and its head points at the cursor. SOFT = the string gives a little.
+  const df = env.df ?? 1, ez = (k: number) => (df === 1 ? k : 1 - Math.pow(1 - k, df)), T: [number, number] = [inp.x - env.anchor[0], inp.y - env.anchor[1]], R = stringOf(set.lazy, ref) + (o.move && o.faceOn && o.face === "turn" ? (env.front ?? 0) * Math.min(1, set.lazy / 5) : 0), px = st.x, py = st.y, pcx = st.cx, pcy = st.cy;
+  const lag = (cl(set.lazy, 0, 100) / 100) * 0.35, soft = lag > 1e-4 ? 1 - Math.exp(-dt / lag) : 1, fx = o.move && o.mx > 0, fy = o.move && o.my > 0;      // only the axes it moves on hang on the string (a car on its road: left and right); on the others the mouse is only softened (turn, size, Z)
+  { const hx = T[0] - st.cx, hy = T[1] - st.cy, d = Math.hypot(fx ? hx : 0, fy ? hy : 0), a = d > R ? (R > 0 ? (1 - R / d) * (1 - Math.exp((-dt * 60) / (3 * Math.min(1, Math.max(0.05, set.lazy / 20))))) : 1) : 0; st.cx += hx * (fx ? a : soft); st.cy += hy * (fy ? a : soft); }
+  const pull: [number, number] = [!o.move || fx ? T[0] - st.cx : 0, !o.move || fy ? T[1] - st.cy : 0], pl = Math.hypot(...pull);      // where the cursor is, seen from the object
   // Move: X / Y strengths along the screen (World) or along the object's own facing in the world (Local); then into its parent's space
   let ox = o.move ? st.cx * o.mx : 0, oy = o.move ? st.cy * o.my : 0;
   if (o.move && o.space === "local") [ox, oy] = turnV(ox, oy, (env.pr ?? 0) + s.rot + (fwd - 90));      // Local: the mouse's right = the object's own forward (its turn + Forward Angle): objects aimed outward fly outward
   const [pox, poy] = toPar(env.L, ox, oy); st.x = s.x + pox; st.y = s.y + poy;
-  const dx = st.x - px, dy = st.y - py, wdx = st.cx - pcx, wdy = st.cy - pcy, wd = Math.hypot(wdx, wdy); st.ux += (wdx - st.ux) * 0.5; st.uy += (wdy - st.uy) * 0.5;      // the mouse's own speed: it drives the waves, the motion and the facing also when Move is off
-  st.vx += (dx - st.vx) * 0.5; st.vy += (dy - st.vy) * 0.5;
+  const dx = st.x - px, dy = st.y - py, wdx = st.cx - pcx, wdy = st.cy - pcy, wd = Math.hypot(wdx, wdy); st.ux += (wdx / df - st.ux) * ez(0.5); st.uy += (wdy / df - st.uy) * ez(0.5);      // the mouse's own speed: it drives the waves, the motion and the facing also when Move is off
+  st.vx += (dx / df - st.vx) * ez(0.5); st.vy += (dy / df - st.vy) * ez(0.5);
   const sp = Math.hypot(st.vx, st.vy) * fps, slow = ref * 0.04;      // units a second
-  const ms = Math.hypot(st.ux, st.uy) * fps; st.idle = wd * fps > slow ? 0 : st.idle + 1; st.n++;
-  // Face Cursor. Flip: the cursor's left / right travel on the screen (two frames the same way before it turns - no jitter)
-  if (o.faceOn && o.face === "flip") { const v = st.ux * fps, want = v > slow ? 1 : v < -slow ? -1 : 0; if (want && want !== st.dir) { if (++st.dc >= 2) { st.dir = want as 1 | -1; st.dc = 0; } } else st.dc = 0; }
-  // Turn (Override Rotation): it points along its travel (Smoothness = how gently); it keeps its heading while it stands
+  const ms = Math.hypot(st.ux, st.uy) * fps; st.idle = (wd / df) * fps > slow ? 0 : st.idle + df; st.n++;
+  // Face Cursor. Flip: to the side the cursor is on (on a string: seen from the object, before it is pulled there; else the way it travels), a
+  // short moment the same way before it turns - no jitter
+  const strung = (fx || fy) && R > ref * 0.012;
+  if (o.faceOn && o.face === "flip") { const v = strung && fx ? pull[0] : o.move ? st.ux * fps : Math.abs(T[0]) > ref * 0.02 ? T[0] : 0, lim = strung && fx ? R * 0.3 : o.move ? slow : 0, want = v > lim ? 1 : v < -lim ? -1 : 0; if (want && want !== st.dir) { st.dc += df; if (st.dc >= 2) { st.dir = want as 1 | -1; st.dc = 0; } } else st.dc = 0; }
+  // Turn (Override Rotation): it points at the cursor (Smoothness = how gently it comes round); glued to the cursor, along its travel. It keeps
+  // its heading while it stands and the cursor is close over it
   const turn = o.faceOn && o.face === "turn";
-  const goes = o.move && (o.mx > 0 || o.my > 0), [hx, hy] = goes ? [st.vx, st.vy] : toPar(env.L, st.ux, st.uy);
-  if (turn && (goes ? sp : ms) > slow) { let h = Math.atan2(hy, hx) * DEG - (fwd - 90); while (h - st.head > 180) h -= 360; while (h - st.head < -180) h += 360; st.head += (h - st.head) / (1 + Math.max(0, o.smooth)); }
+  const goes = o.move && (o.mx > 0 || o.my > 0), near = goes ? R * 0.3 : ref * 0.02;
+  if (turn) { let H: [number, number] | null = null, w = 1;
+    if (goes ? strung : pl > 0 || Math.hypot(...T) > near) { const q: [number, number] = goes ? [pull[0] * o.mx, pull[1] * o.my] : T, d = goes ? pl : Math.hypot(...T); if (d > near) { H = toPar(env.L, ...(o.space === "local" && goes ? turnV(q[0], q[1], (env.pr ?? 0) + s.rot + (fwd - 90)) : q)); w = cl((d - near) / Math.max(1e-6, goes ? R * 0.4 : ref * 0.03), 0, 1); } }
+    else if ((goes ? sp : ms) > slow) H = goes ? [st.vx, st.vy] : toPar(env.L, st.ux, st.uy);
+    if (H) { let h = Math.atan2(H[1], H[0]) * DEG - (fwd - 90); while (h - st.head > 180) h -= 360; while (h - st.head < -180) h += 360; st.head += (h - st.head) * ez(1 / (1 + 0.35 * Math.max(0, o.smooth))) * w; } }
   // Rotate / Scale / Move Z: an amount and the mouse direction that drives it
   const rAxis = o.rot && !turn ? o.rr * 60 * along(o.rAx, st.cx, st.cy, ref) : 0;
   const zm = o.move && o.mz ? -o.mz * along(o.mzAx, st.cx, st.cy, 1) : 0;      // Move Z: depth, a multiplier of the mouse's travel like X and Y (Z 1.0 = one unit nearer per pixel)
   const sxF = o.scale ? Math.pow(2, o.sw * along(o.swAx, st.cx, st.cy, ref)) : 1, syF = o.scale ? (o.uni ? sxF : Math.pow(2, o.sh * along(o.shAx, st.cx, st.cy, ref))) : 1;
   // Wave on top (it eases in over the first frames; Use Mouse Movement: it runs with the mouse's speed)
-  const run = env.hold ? 0 : o.wMouse ? cl((ms / (ref * 0.5)) * (Math.max(0, o.wSpeed) / 3), 0, 4) : 1; if (!env.hold) st.ww = Math.min(1, st.ww + 1 / 8);
-  st.pm += run / Math.max(2, o.wmLen); st.pr += run / Math.max(2, o.wrLen); st.ps += run / Math.max(2, o.wsLen);
+  const run = env.hold ? 0 : o.wMouse ? cl((ms / (ref * 0.5)) * (Math.max(0, o.wSpeed) / 3), 0, 4) : 1; if (!env.hold) st.ww = Math.min(1, st.ww + df / 8);
+  st.pm += (run * df) / Math.max(2, o.wmLen); st.pr += (run * df) / Math.max(2, o.wrLen); st.ps += (run * df) / Math.max(2, o.wsLen);
   const wav = (a0: number, a1: number, t: PTween, ph: number, seed: number, rest: number) => rest + (a0 + (a1 - a0) * tweenAt(t, ph, seed) - rest) * st.ww;
   const U = ref / 100; let wxo = 0, wyo = 0, wz = 0, wr = 0, wsx = 1, wsy = 1;
   if (o.wm) { wxo = wav(o.wx0, o.wx1, o.wmTween, st.pm, 1, 0) * U; wyo = -wav(o.wy0, o.wy1, o.wmTween, st.pm, 2, 0) * U; wz = wav(o.wz0, o.wz1, o.wmTween, st.pm, 3, 0) * U; }      // Y up = positive; Z = depth
@@ -205,21 +217,22 @@ export function pilotStep(st: PState, o: PilotOpts, set: PuppetSet, inp: PIn, en
       const ground = M.travel > 1e-3, moves = o.move && (o.mx > 0 || o.my > 0), dist = !moves ? wd : o.my > 0 ? Math.hypot(dx, dy) : Math.abs(dx);      // (Move off: the mouse's own travel plays it)
       let sg = 1; if (ground) { sg = moves && !(o.faceOn && o.face === "flip") && Math.abs(dx) > 1e-6 ? (dx * st.face0 >= 0 ? 1 : -1) : 1; if (o.reverse) sg = -sg; }      // a walk against its facing (no Flip) steps backward
       else if (o.reverse) { if (wd > 1e-6) st.rs = (Math.abs(wdx) > Math.abs(wdy) * 0.3 ? wdx * st.face0 : -wdy) >= 0 ? 1 : -1; sg = st.rs; }      // Reverse Animation: forward along its facing (or up), backward the other way
-      const step = ground ? timeAt(M, Math.max(0, travelAt(M, Math.abs(st.mu)) + dist * rate)) - Math.abs(st.mu) : st.idle < 3 ? rate : 0;      // Speed 3 = the feet keep up with the ground exactly
+      const step = ground ? timeAt(M, Math.max(0, travelAt(M, Math.abs(st.mu)) + dist * rate)) - Math.abs(st.mu) : st.idle < 3 ? rate * df : 0;      // Speed 3 = the feet keep up with the ground exactly
       const u0 = st.mu; st.mu += Math.min(step, L / 3) * sg; const active = st.idle < 3; if (active) st.go = true;
       // walking along the ground (Move X only): the body goes where the motion's own steps put it - the standing foot stays planted
       if (M.raw && ground && ((o.move && o.mx > 0 && o.my === 0) || (!moves && !o.inPlace))) { st.wx = (st.wx ?? s.x) + bodyAt(M, st.mu) - bodyAt(M, u0); }
-      st.mw = M.hold ? (st.go ? 1 : 0) : st.mw + ((active ? 1 : 0) - st.mw) * (active ? 0.35 : 0.12);
+      st.mw = M.hold ? (st.go ? 1 : 0) : st.mw + ((active ? 1 : 0) - st.mw) * ez(active ? 0.35 : 0.12);
     } else {
       if (inp.click) { st.go = true; if (o.click === "play") { st.mplay = true; st.mt = 0; } else st.mplay = !st.mplay; }
-      if (st.mplay) { st.mt += rate; if (o.click === "play" && st.mt >= L) { st.mt = L; st.mplay = false; } }
-      st.mu = o.reverse ? L - st.mt : st.mt; st.mw = st.go ? (M.hold ? 1 : st.mw + (1 - st.mw) * 0.6) : 0;      // from the first click it is the motion's (a played one holds its last frame)
+      if (st.mplay) { st.mt += rate * df; if (o.click === "play" && st.mt >= L) { st.mt = L; st.mplay = false; } }
+      st.mu = o.reverse ? L - st.mt : st.mt; st.mw = st.go ? (M.hold ? 1 : st.mw + (1 - st.mw) * ez(0.6)) : 0;      // from the first click it is the motion's (a played one holds its last frame)
     }
     if (o.trig === "click" && o.click === "play") { mu = cl(st.mu, 0, L); }
     else { mk = Math.floor(st.mu / L + 1e-9); mu = st.mu - mk * L; }
   }
   const flipOn = o.faceOn && o.face === "flip", flip = s.flipSx && flipOn ? st.dir * st.face0 : 1;
-  return { x: (st.wx ?? st.x) + wxo, y: st.y + wyo, z: (s.z ?? 0) + zm + wz, rot, sx: s.sx * sxF * wsx * flip, sy: s.sy * syF * wsy, ...(s.flipSx || !flipOn ? {} : { view: (s.side ?? 90) * st.dir }), dir: st.dir, mu, mk, mw: M ? st.mw : 0 };
+  let lx = 0, ly = 0; if (env.lead && turn) { const a = (st.head + fwd - 90) / DEG, a0 = (s.rot + fwd - 90) / DEG; lx = env.lead * (Math.cos(a0) - Math.cos(a)); ly = env.lead * (Math.sin(a0) - Math.sin(a)); }
+  return { x: (st.wx ?? st.x) + wxo + lx, y: st.y + wyo + ly, z: (s.z ?? 0) + zm + wz, rot, sx: s.sx * sxF * wsx * flip, sy: s.sy * syF * wsy, ...(s.flipSx || !flipOn ? {} : { view: (s.side ?? 90) * st.dir }), dir: st.dir, mu, mk, mw: M ? st.mw : 0 };
 }
 // the flock: how many frames each member is behind the leader (leader first = 0). Uniform = each one "frames" behind the one before;
 // Random = each its own delay between min and max

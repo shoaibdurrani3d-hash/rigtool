@@ -37,14 +37,16 @@ interface Tgt {
   id: Id; kind: PKind; st: PState; inv: Aff; L: [number, number, number, number]; pr: number; delay: number; pre: Record<string, number>; seq?: boolean; walk?: boolean;
   path?: { mid: string; o0: [number, number]; s0: [number, number] };      // it follows a path: the pilot moves it OFF the path - the take = Path Offset keys (the offset it had + the pilot's own travel from where it started)
   prox: { C?: Prox; R?: Prox; L?: Prox }; ffd?: { keys: FfdKey[]; n: number; nx: number; ny: number; name: string; mod: string; len: number };
-  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null; moved?: Set<string>; bend?: { B: Bend; mod: string; pts: number[] | null; frames: number[][]; x: number; y: number };      // moved = what a layered take changed
+  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null; front: number; lead?: number; moved?: Set<string>; bend?: { B: Bend; mod: string; pts: number[] | null; frames: number[][]; x: number; y: number };      // moved = what a layered take changed
 }
-export interface PSession { o: PilotOpts; set: PuppetSet; fps: number; ref: number; tg: Tgt[]; hist: PIn[]; anchorW: [number, number]; base: Scene; n: number; name: string; f0: number }
+export interface PSession { o: PilotOpts; set: PuppetSet; fps: number; ref: number; tg: Tgt[]; hist: (PIn & { t: number })[]; anchorW: [number, number]; base: Scene; n: number; t: number; name: string; f0: number }
 const PO = "~po.";      // a frame's offset from its path (x / y)
 export const FWD = "pilotFwd";      // the object's own Forward Angle (Cartoon Animator keeps it on the object): extra.pilotFwd
 export const fwdOf = (n: SceneNode | undefined): number | undefined => { const v = (n?.extra as Record<string, unknown> | undefined)?.[FWD]; return typeof v === "number" ? v : undefined; };
 export type PSource = { kind: "lib"; src: M3Source; id: string; name: string; rec?: boolean } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | { kind: "my"; m: MyMotion; id: string; name: string } | null;      // my = a motion of your own: a saved ★ one, or a clip of the timeline (Cartoon Animator: Collect Clip)
 
+// how far the drawing reaches ahead of its pivot, the way it points
+const frontOf = (s: Scene, id: Id, fwd: number, k: number, ref: number): number => { const b = targetBox(s, id), a = ((fwd - 90) * Math.PI) / 180, c = Math.cos(a), q = Math.sin(a); return Math.max(0, Math.min(ref * 0.3, (Math.max(b.x0 * c, b.x1 * c) + Math.max(b.y0 * q, b.y1 * q)) * k)); };
 export const BEND_NAME = "🕹 Body along the way";
 const bendLayer = (s: Scene, id: Id) => (s.mods ?? []).find((m) => m.type === "ffd" && m.name === BEND_NAME && m.targets[0] === id);
 const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
@@ -65,7 +67,7 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
     const pm = pathModOf(s, t.id), at0 = pm ? pathPlace(s, pm, f0) : null;
     const st = pilotStart({ x: at0 ? at0[0] + Number(pm!.p.ox ?? 0) : n.t.x, y: at0 ? at0[1] + Number(pm!.p.oy ?? 0) : n.t.y, z: n.t.z ?? 0, rot: n.t.rot, sx: n.t.sx, sy: n.t.sy, view, flipSx: kind !== "rig", side: 90, fwd: fwdOf(n) }, o);
     const Pi = affInv(P), L: [number, number, number, number] = [Pi[0], Pi[1], Pi[2], Pi[3]], prd = (Math.atan2(P[1], P[0]) * 180) / Math.PI;
-    const tgt: Tgt = { id: t.id, kind, st, inv: Pi, L, pr: prd, delay: delays[i] ?? 0, pre: { "t.x": n.t.x, "t.y": n.t.y, "t.z": n.t.z ?? 0, "t.rot": n.t.rot, "t.sx": n.t.sx, "t.sy": n.t.sy }, prox: {}, frames: [], ffdFrames: [], last: {}, lastPts: null, ...(pm && at0 ? { path: { mid: pm.id, o0: [Number(pm.p.ox ?? 0), Number(pm.p.oy ?? 0)], s0: [st.x, st.y] } } : {}) };
+    const tgt: Tgt = { id: t.id, kind, st, inv: Pi, L, pr: prd, delay: delays[i] ?? 0, pre: { "t.x": n.t.x, "t.y": n.t.y, "t.z": n.t.z ?? 0, "t.rot": n.t.rot, "t.sx": n.t.sx, "t.sy": n.t.sy }, front: frontOf(s, t.id, fwdOf(n) ?? o.fwd, Math.sqrt(Math.abs(n.t.sx * n.t.sy) * Math.abs(P[0] * P[3] - P[1] * P[2])), ref), prox: {}, frames: [], ffdFrames: [], last: {}, lastPts: null, ...(pm && at0 ? { path: { mid: pm.id, o0: [Number(pm.p.ox ?? 0), Number(pm.p.oy ?? 0)], s0: [st.x, st.y] } } : {}) };
     if (kind === "rig") tgt.pre["rig.view"] = view;
     if (o.motion && src?.kind === "lib" && kind !== "obj") {
       const ref: MSrc = src.rec ? { kind: "bvh", id: src.id, name: src.name } : { kind: "lib", id: src.id, d3: true }, bake = (proj: number): Prox | undefined => {
@@ -95,12 +97,12 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
     }
     if (o.bend && o.faceOn && o.face === "turn" && kind === "obj") {      // the body along the way: its own FFD layer (one per object: a new take goes on in it)
       const B = bendOf(targetBox(s, t.id), fwdOf(n) ?? o.fwd, st.head, o.bRip > 0 ? o.bRipN : 1), old = bendLayer(base, t.id), p = { nx: B.nx, ny: B.ny, box: boxStr(B.box), arc: false };
-      if (old) base = setFfdP(base, old.id, p); else base = addFfdLayer(base, t.id, BEND_NAME, { ...p, keys: "[]" }).scene; tgt.bend = { B, mod: bendLayer(base, t.id)!.id, pts: null, frames: [], x: st.x, y: st.y };
+      if (old) base = setFfdP(base, old.id, p); else base = addFfdLayer(base, t.id, BEND_NAME, { ...p, keys: "[]" }).scene; tgt.lead = leadOf(B, o.bNeck) * Math.sqrt(Math.abs(n.t.sx * n.t.sy)); tgt.front = Math.max(0, tgt.front - tgt.lead * Math.sqrt(Math.abs(P[0] * P[3] - P[1] * P[2]))); tgt.bend = { B, mod: bendLayer(base, t.id)!.id, pts: null, frames: [], x: st.x, y: st.y };
     }
     tg.push(tgt);
   });
   const vc = centerW ?? [s.frame.w / 2, s.frame.h / 2];      // Cursor start: the object = no jump; the view's centre = the object sits where the centre is
-  return { o, set, fps, ref, tg, hist: [], anchorW: set.start === "center" ? vc : cursorW, base, n: 0, name: o.motion ? sourceName(src) : "", f0 };
+  return { o, set, fps, ref, tg, hist: [], anchorW: set.start === "center" ? vc : cursorW, base, n: 0, t: 0, name: o.motion ? sourceName(src) : "", f0 };
 }
 // the parts of an object with a given name (a car's "Tire" = Tire front, Tire back...): its descendants whose name starts with it
 export function partsNamed(s: Scene, id: Id, name: string): Id[] {
@@ -111,18 +113,30 @@ export function partsNamed(s: Scene, id: Id, name: string): Id[] {
 // round gets smaller on a second take); a row it does not move stays as it is
 const LAYER = ["t.x", "t.y", "t.z", "t.rot", "t.sx", "t.sy"];
 function blendOn(S: PSession, t: Tgt, v: Record<string, number>) {
-  const rows = S.base.anim?.tracks[t.id]; if (!rows) return; const f = S.f0 + S.n - 1;
+  const rows = S.base.anim?.tracks[t.id]; if (!rows) return; const f = S.f0 + Math.max(0, S.t - 1);
   for (const p of LAYER) { const ks = rows[p], b = t.pre[p]; if (!ks?.length || v[p] === undefined) continue; if (Math.abs(v[p] - b) > 1e-6) (t.moved ??= new Set()).add(p);
     const c = kv(ks, f); v[p] = p === "t.sx" || p === "t.sy" ? (Math.abs(b) > 1e-9 ? (c * v[p]) / b : v[p]) : c + v[p] - b; }
 }
 const SW = /^rig\.(p|x|hf|it|fd)\./;      // drawings that switch (a hand, an item's place): never half way
 const motionOf = (t: Tgt, dir: number): Prox | undefined => t.prox.C ?? (dir < 0 ? t.prox.L ?? t.prox.R : t.prox.R);
 // one frame: the cursor (world), a click this frame -> every target's values (kept when recording)
-export function stepSession(S: PSession, inp: PIn, keep: boolean): void {
-  S.hist.push(inp); S.n++;
+// the cursor at a time (a follower sees it later), with a click that fell into this step
+function histAt(H: (PIn & { t: number })[], t: number, from: number): PIn {
+  let b = H.length - 1; while (b > 0 && H[b - 1].t >= t) b--; const B = H[b], A = H[Math.max(0, b - 1)], w = B.t > A.t ? Math.max(0, Math.min(1, (t - A.t) / (B.t - A.t))) : 1; let click = false;
+  for (let i = b; i >= 0 && H[i].t > from + 1e-9; i--) if (H[i].click && H[i].t <= t + 1e-9) click = true;
+  return { x: A.x + (B.x - A.x) * w, y: A.y + (B.y - A.y) * w, click };
+}
+// a body that bends: its neck, when the pivot lies behind it (a snake). Else 0: the pivot is in the stiff front (a bird) and leads itself
+const leadOf = (B: Bend, neck: number) => Math.max(0, B.front - (B.len * neck) / 100);
+/** where an object's pivot is in the world: the cursor starts there (Cursor Start Position: Object Pivot) */
+export function pivotW(s: Scene, id: Id, f: number, o?: PilotOpts): [number, number] {
+  const t = pilotTarget(s, id), n = s.nodes[t?.id ?? id]; if (!n) return [0, 0]; const P = n.parent ? worldAff(s, s.nodes[n.parent], false) : ([1, 0, 0, 1, 0, 0] as Aff), pm = pathModOf(s, n.id), a = pm ? pathPlace(s, pm, f) : null, x0 = a ? a[0] + Number(pm!.p.ox ?? 0) : n.t.x, y0 = a ? a[1] + Number(pm!.p.oy ?? 0) : n.t.y, fw = fwdOf(n) ?? o?.fwd ?? 90, L = o?.bend && o.faceOn && o.face === "turn" && t?.kind === "obj" ? leadOf(bendOf(targetBox(s, n.id), fw, 0, 1), o.bNeck) * Math.sqrt(Math.abs(n.t.sx * n.t.sy)) : 0, an = ((n.t.rot + fw - 90) * Math.PI) / 180, x = x0 + L * Math.cos(an), y = y0 + L * Math.sin(an); return [P[0] * x + P[2] * y + P[4], P[1] * x + P[3] * y + P[5]];
+}
+export function stepSession(S: PSession, inp: PIn, keep: boolean, df = 1): void {      // df = the part of a timeline frame this step is; what is kept is kept on whole frames
+  const t0 = S.t; S.t += df; if (Math.abs(S.t - Math.round(S.t)) < 1e-6) S.t = Math.round(S.t); S.n = Math.ceil(S.t - 1e-6); S.hist.push({ ...inp, t: S.t });
   for (const t of S.tg) {
-    const h = S.hist[Math.max(0, S.hist.length - 1 - t.delay)], pr0 = motionOf(t, t.st.dir);      // the cursor in the WORLD (World / Local and the mouse directions are the screen's)
-    const env = { fps: S.fps, ref: S.ref, anchor: S.anchorW, L: t.L, pr: t.pr, hold: S.n <= t.delay, motion: pr0?.M ?? (t.ffd ? { len: t.ffd.len, travel: 0 } : null) };
+    const h = histAt(S.hist, S.t - t.delay, t0 - t.delay), pr0 = motionOf(t, t.st.dir);      // the cursor in the WORLD (World / Local and the mouse directions are the screen's)
+    const env = { fps: S.fps, ref: S.ref, anchor: S.anchorW, L: t.L, pr: t.pr, df, front: t.front, lead: t.lead, hold: S.t <= t.delay, motion: pr0?.M ?? (t.ffd ? { len: t.ffd.len, travel: 0 } : null) };
     const q: POut = pilotStep(t.st, S.o, S.set, { x: h.x, y: h.y, click: h.click }, env);
     if (t.st.wx !== null) t.walk = true;
     const v: Record<string, number> = { "t.x": q.x, "t.y": q.y, "t.z": q.z, "t.rot": q.rot, "t.sx": q.sx, "t.sy": q.sy };

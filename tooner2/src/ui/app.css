@@ -72,7 +72,7 @@ select { font: inherit; color: var(--text); background: #1a1a1f; border: 1px sol
 .t2-modepanel .seg button:hover { background: #3a3f4a; }
 .t2-modepanel .seg button.on { background: #2f6fd0; color: #fff; font-weight: 600; }
 .t2-outliner .row.has-sel { background: #2a3a50; } .t2-outliner .fold { width: 16px; }
-.t2-viewport.tool-on { cursor: crosshair; }
+.t2-viewport.tool-on { cursor: crosshair; } .piloting .t2-viewport, .piloting .t2-viewport * { cursor: default; } .piloting .t2-overlay { visibility: hidden; }
 .t2-viewport .tool-badge { position: absolute; left: 10px; top: 10px; pointer-events: none; background: rgba(20, 28, 44, 0.88); border: 1px solid #4da3ff; border-left: 4px solid #4da3ff; border-radius: 4px; padding: 4px 8px; display: flex; flex-direction: column; max-width: 360px; font-size: 11px; color: #cfd8e8; }
 .t2-viewport .tool-badge b { color: #fff; font-size: 12px; }
 .t2-modepanel .shadow-ed { display: flex; flex-direction: column; gap: 3px; }

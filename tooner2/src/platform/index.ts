@@ -115,3 +115,10 @@ export async function ttsSpeak(text: string, voice: string, rate: number, volume
   const path = await invoke<string>("tts_speak", { text, voice, rate: Math.round(rate), volume: Math.round(volume) });
   try { return await fs.readFile(path); } finally { await fs.remove(path).catch(() => {}); }
 }
+
+// the mouse goes to a point of the window (Motion Pilot: the cursor starts on the object's pivot, as in Cartoon Animator). A browser cannot
+// do that: false, and the caller brings the object to the cursor softly
+export async function warpCursor(x: number, y: number): Promise<boolean> {
+  if (!isDesktop()) return false;
+  try { const { getCurrentWindow, LogicalPosition } = await import("@tauri-apps/api/window"); await getCurrentWindow().setCursorPosition(new LogicalPosition(x, y)); return true; } catch { return false; }
+}

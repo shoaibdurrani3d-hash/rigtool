@@ -14,7 +14,7 @@ import type { Scene } from "../../src/core/types";
 const src = (id: string | null | undefined): PSource => { const a = PROP_MOTIONS.find((q) => q.id === id); return a ? { kind: "anim", anim: a } : null; };
 const scene = (): Scene => ({ ...emptyScene(), anim: { ...newAnim(), frames: 120 } });
 const OBJ = PILOT_SAMPLES.filter((q) => !!q.make), of = (id: string) => { const q = PILOT_SAMPLES.find((z) => z.id === id)!, m = q.make!(scene()), k = sampleOpts(q, m.ids); return { ...m, ...k, src: src(k.o.mId) }; };
-const way = (x: number, y: number) => (i: number) => ({ x: x + i * 8, y: y - i * 3, click: i === 3 });
+const way = (x: number, y: number) => (i: number) => ({ x: x + i * 16, y: y - i * 6, click: i === 3 });
 describe("Motion Pilot samples", () => {
   it("every sample makes its art, its motion exists and finds the parts it moves", () => {
     expect(PILOT_SAMPLES.length).toBe(31); expect(PILOT_SAMPLES.every((q) => !!q.sec && !!q.note)).toBe(true);

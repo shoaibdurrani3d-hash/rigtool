@@ -4320,3 +4320,11 @@ The two recordings of Reallusion's Motion Pilot page, looked at effect by effect
 - New prop motions: Ski push, Pedalling (legs solved, `legAt`), Hula sway, Jellyfish pulse. Items: Pistol, Shot flash; `prop.shot` = seen only at the shot of a clicked motion.
 - Not copied: Reallusion's own drawings and paid packs ("240+ Assets", "Puppet Gems").
 - Tests: `pilotBend.test.ts` (7), `pilotSamples.test.ts` over all 31, `tests/browser/x14bend.cjs`.
+
+## 2027-01-01 (Motion Pilot: the feel) 🧵 it follows the mouse as in Cartoon Animator (owner: "the animation smoothness in motion pilot and following mouse feels totally different")
+Measured in the owner's recording of Reallusion's page (phoenix, 173 pictures): the gap cursor - bird is the same at any speed (correlation with the speed -0.3; ours was a time delay, so the gap grew with the speed) and the bird points at the cursor. The manual says the same: "a distance offset between the cursor and the actual offsets", "the object is always pointing to the cursor by the head", "the mouse cursor will snap to the pivot".
+- `pilotStep`: Lazy Mouse = a string (`stringOf`: 0.4% of the frame height per point; soft end about 50 ms), only on the axes it moves on; with Turn it is tied to the nose (`env.front`). Turn and Flip look at the cursor, not at the old travel. Smoothness is about a third as slow as before.
+- A body that bends is led by its neck when its pivot lies behind it (`lead`): it slides through its own track.
+- The cursor starts on the pivot (`pivotW`; desktop: `warpCursor`, permission core:window:allow-set-cursor-position; browser: `join` fades out while the mouse moves).
+- The live view steps with the screen (60 a second, `df` = part of a frame), the take is still kept on whole timeline frames. While piloting: plain arrow, no boxes (`body.piloting`).
+- Tests: `pilot.test.ts` (string, head at the cursor, part steps = whole steps), `tests/browser/x15feel.cjs`.
