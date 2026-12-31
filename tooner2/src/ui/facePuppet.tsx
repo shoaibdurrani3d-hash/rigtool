@@ -75,7 +75,7 @@ const pickPreset = (profile: string, name: string) => { const p = PROFILES[profi
 export function FacePuppetPanel() {
   const sc = useApp((s) => s.doc.scene), ui = useFP(), charId = faceChar(sc);
   useEffect(() => () => { if (U().state) stopPuppet(); }, []);
-  if (!charId) return <div className="fp"><p className="dim">Select a character whose head is made of your own layers (▶ Examples › 18).</p></div>;
+  if (!charId) return <div className="fp"><p className="dim">Click a character first: every head from the Face Creator has its expressions ready.</p></div>;
   if (!fxOf(sc, charId)) return <div className="fp"><p className="ced-p">The face has no expressions yet (🙂 Facial Animation Setup).</p><button className="mini fk-start" onClick={() => { const e = ensureFx(S().doc.scene, charId); if (!e.ok) S().say(e.why ?? ""); else S().setScene(e.scene, "Facial Animation Setup"); }}>🙂 Make the expressions</button></div>;
   const tog = (k: PF) => U().set({ preset: null, feats: ui.feats.includes(k) ? ui.feats.filter((q) => q !== k) : [...ui.feats, k] });
   return <div className="fp" data-fp-char={charId}>

@@ -87,7 +87,7 @@ function Detail({ charId }: { charId: Id }) {
 
 export function FaceKeyPanel() {
   const sc = useApp((s) => s.doc.scene), f = useApp((s) => s.frame), ui = useFKE(), charId = faceChar(sc), kBase = useRef<Scene | null>(null);
-  if (!charId) return <div className="fk"><p className="dim">Select a character whose head is made of your own layers (▶ Examples › 18).</p></div>;
+  if (!charId) return <div className="fk"><p className="dim">Click a character first: every head from the Face Creator has its expressions ready.</p></div>;
   const fx = fxOf(sc, charId);
   if (!fx) return <div className="fk"><p className="ced-p">The face has no expressions yet. They come from the 🙂 Facial Animation Setup (made defaults, one click).</p>
     <button className="mini fk-start" onClick={() => { const e = ensureFx(S().doc.scene, charId); if (!e.ok) S().say(e.why ?? ""); else S().setScene(e.scene, "Facial Animation Setup"); }}>🙂 Make the expressions</button></div>;
