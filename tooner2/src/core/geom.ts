@@ -27,8 +27,8 @@ export const IDA: Aff = [1, 0, 0, 1, 0, 0];
 // 2D camera with parallax: a layer at depth d moves by d x the camera move and zooms by 1 + (zoom - 1) d around the frame centre
 // (d = 0: fixed to the frame (sky), d = 1: the main plane, d > 1: foreground, moves more). Camera at rest = identity.
 export function camAff(cam: Camera | undefined, fw: number, fh: number, depth: number): Aff {
-  if (!cam || (cam.x === 0 && cam.y === 0 && cam.zoom === 1)) return IDA;
-  const s = Math.max(0.01, 1 + (cam.zoom - 1) * depth), cx = fw / 2, cy = fh / 2;
+  if (!cam || (cam.x === 0 && cam.y === 0 && cam.zoom === 1 && !cam.dolly)) return IDA;
+  const s = Math.max(0.01, (1 + (cam.zoom - 1) * depth) * (cam.dolly ? Math.max(0.2, 1 + cam.dolly * (1 - depth)) : 1)), cx = fw / 2, cy = fh / 2;
   return [s, 0, 0, s, cx - s * (cx + cam.x * depth), cy - s * (cy + cam.y * depth)];
 }
 // world matrix of a node (parents first), seen through the scene camera

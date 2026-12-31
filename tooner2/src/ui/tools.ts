@@ -26,6 +26,7 @@ export interface ToolHandler {
   hint?(): string | null;  // a line shown at the bottom of the canvas while the tool has something to say (how to finish...)
   spaceDown?(p: Ptr): boolean;      // P3: Space held + press: true = the tool takes this drag (Bone Editor: try a bone live), false = the canvas pans as usual
   context?(p: Ptr, cx: number, cy: number): boolean;      // P3: right-click with nothing to finish: true = the tool opened its own menu (a bone's menu)
+  wheel?(p: Ptr, dy: number): boolean;      // H3: true = the tool used the wheel (the camera tool zooms the camera), false = the canvas zooms
   dropFiles?(files: File[], p: Ptr): boolean;      // P3: files dropped on the canvas: true = the tool took them (an image dropped on a bone)
 }
 export const penOptions = { width: 6, smooth: 0.5, pressure: true, taper: true, closeShapes: true, brush: "ribbon" as "ribbon" | "line" };

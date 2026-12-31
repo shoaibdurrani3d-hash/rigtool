@@ -18,7 +18,8 @@ import { onDragDrop } from "./dragDrop";
 import { FACE_KEYS } from "../core/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
-import { ORDER } from "../core/anim";
+import { CAMK, ORDER } from "../core/anim";
+import { CAM_PROPS } from "../core/camera";
 import { FXK, LITK, SCK, WINDK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
@@ -66,14 +67,15 @@ function openModRow(rowId: string) {
   if (m.type === "ffd") void import("./ffdEditor").then((q) => q.useFfdEd.setState({ layer: m.id, sel: [] }));
   const tool = m.type === "ffd" ? "ffd" : "fpose"; if (S0.mode !== "animate") { useApp.setState({ mode: "animate", tool }); } else S0.setTool(tool);
 }
-function specialRows(scene: Scene): SRow[] {
+function specialRows(scene: Scene, mode?: string): SRow[] {
+  const ck = scene.anim?.tracks[CAMK], cam: SRow[] = mode === "camera" || (ck && Object.values(ck).some((q) => q.length)) ? [{ id: CAMK, name: "🎥 Camera", cls: "lightrow camrow", ps: CAM_PROPS.map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: "num" as const })) }] : [];      // H3
   const out: SRow[] = (scene.mods ?? []).map((m) => ({ id: MODK + m.id, name: modMeta(m.type).icon + " " + m.name + (m.targets[0] && scene.nodes[m.targets[0]] && (m.type === "ffd" || m.type === "bones") ? " · " + scene.nodes[m.targets[0]].name : ""), cls: "modrow", ps: [...modMeta(m.type).params.filter((q) => !q.options && !q.bool && !q.node).map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: "num" as const })), ...boneRows(scene, m)] }));
   for (const l of scene.lights ?? []) out.push({ id: LITK + l.id, name: "💡 " + l.name, cls: "lightrow", ps: lightPropsFor(l).map((q) => ({ pid: q.id, label: q.label, step: q.step, kind: q.kind })) });
   // E6: the scene wind once it is keyed (Motion Pilot › 🌿 Scene, Mouse speed) and the scene take's gust / shake events
   const wk = scene.anim?.tracks[WINDK]; if (wk && Object.values(wk).some((q) => q.length)) out.push({ id: WINDK, name: "🌬 Scene wind", cls: "lightrow", ps: [{ pid: "strength", label: "Wind strength", step: 0.05, kind: "num" }, { pid: "direction", label: "Wind direction", step: 0.1, kind: "num" }, { pid: "gustSpeed", label: "Gust speed", step: 0.05, kind: "num" }] });
   const sk = scene.anim?.tracks[SCK]; if (sk && Object.values(sk).some((q) => q.length)) out.push({ id: SCK, name: "🌿 Scene take", cls: "modrow", ps: [{ pid: "gust", label: "Wind gusts (swipes)", kind: "event" as const }, { pid: "shake", label: "Camera shake", kind: "event" as const }].filter((q) => sk[q.pid]?.length) });
   for (const id of scene.root) { const fx = fxOf(scene.nodes[id]); if (fx) out.push({ id: FXK + id, name: FX_ICON[fx.kind] + " " + scene.nodes[id].name, cls: "fxrow", ps: FX_FIELDS[fx.kind].filter((q) => q.type === "num" || q.type === "color").map((q) => ({ pid: "p." + q.k, label: q.label, step: q.step, kind: q.type === "color" ? "color" as const : "num" as const })) }); }
-  return out;
+  return [...cam, ...out];
 }
 // V6b: a free-bones modifier's keyed bones (turn / length / move), named after the bones
 function boneRows(scene: Scene, m: { id: string; type: string; p: Record<string, unknown> }): SRow["ps"] {
@@ -261,7 +263,7 @@ export function Timeline() {
   const m3sess = useM3((q) => q.sess), fcSel = useFP((q) => q.sel), mcSel = useMC((q) => q.sel), mcMark = useMC((q) => q.mark);      // F6: the picked facial clip lights up      // V5.1: the 3D Motion band being changed is outlined
   const rows: Id[] = scene.root.filter((id) => scene.nodes[id] && !fxOf(scene.nodes[id]) && !(hideShy && A.layers?.[id]?.shy));
   for (const id of sel) if (!rows.includes(id) && scene.nodes[id] && !fxOf(scene.nodes[id])) rows.push(id);
-  const specials = specialRows(scene);
+  const mode0 = useApp((q) => q.mode), specials = specialRows(scene, mode0);
   const clips = audioOf(scene).clips, [, auTick] = useState(0);
   useEffect(() => { const A0 = audioOf(scene); for (const c of A0.clips) if (c.kind === "file" && c.asset && A0.assets?.[c.asset]) void decodeAsset(c.asset, A0.assets[c.asset].data).then(() => auTick((x) => x + 1)); }, [scene.audio]);      // waveforms once files are decoded
   const setClip = (id: string, p: Partial<AudioClip>, label: string) => { const sc0 = S().doc.scene, A0 = audioOf(sc0); S().setScene({ ...sc0, audio: { ...A0, clips: A0.clips.map((q) => (q.id === id ? { ...q, ...p } : q)) } }, "Sound: " + label, "au:" + id + label); };
@@ -395,12 +397,12 @@ export function Timeline() {
                 return <span key={"l" + k.f} title={nm + (ps !== 100 && nm !== "None" ? ` · strength ${ps} %` : "")}>{diamond(k, id, p.id)}{room ? <b className="lip-lbl" style={{ left: x + 7 }}>{t}</b> : null}</span>; }); })()}</div>) : null}
             </div>; }), [A, rows.join(","), open, ksel, v0, v1, pxF, sceneL, frameNow, m3sess, bsel, bmulti, allBones, fcSel, mcSel, mcMark]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
-            return <div key={id} className="tl-lanes">
+  const specLanes = useMemo(() => specials.map((sr) => { const id = sr.id, o = open[id] ?? (id === CAMK && mode0 === "camera");
+            return <div key={id} className={"tl-lanes" + (id === CAMK ? " camfirst" : "")}>
               <div className="tl-lane layer" onPointerDown={laneDown}>{keyFrames(sceneL, id).map((f) => <span key={f} className={"kf sum" + (f === frameNow ? " now" : "")} style={{ left: X(f) }} />)}
                 {(() => { const m = (sceneL.mods ?? []).find((q) => MODK + q.id === id); return m?.type === "ffd" ? [...(ffdBar(m.id, m.name, parseKeys(m.p.keys).map((k) => k.f), m.p.clip ? "clip" : "keys") ?? []), ...parseKeys(m.p.keys).map((k) => <span key={"ffd" + k.f} className={"kf ffdk" + (k.f === frameNow ? " now" : "")} data-ffdk={k.f} style={{ left: X(k.f) }} title={`FFD key at ${k.f} (${k.c ?? "smooth"}) - click to go there; edit in Animate > FFD`} onPointerDown={(e) => { e.stopPropagation(); S().setFrame(k.f); }} />)] : null; })()}</div>
               {o ? sr.ps.map((pp) => <div key={pp.pid} className="tl-lane tlprop" onPointerDown={laneDown}>{(A.tracks[id]?.[pp.pid] ?? []).map((k) => diamond(k, id, pp.pid))}</div>) : null}
-            </div>; }), [A, specials.map((q) => q.id + q.ps.length).join(","), open, ksel, v0, v1, pxF, sceneL.mods, frameNow]);
+            </div>; }), [A, specials.map((q) => q.id + q.ps.length).join(","), open, ksel, v0, v1, pxF, sceneL.mods, frameNow, mode0]);
   return (
     <div className="t2-timeline" onPointerDown={() => { tl.focus = true; }}>
       <div className="tl-head">
@@ -476,8 +478,8 @@ export function Timeline() {
                   <button className={"addk" + (at ? " on" : "")} title={at ? "Remove the key at the playhead" : "Add a key at the playhead"} onClick={() => { ensure(); const f = S().frame; commit(at ? removeKeys(S().doc.scene, [{ id, p: p.id, f }]) : setKey(S().doc.scene, id, p.id, f), at ? "Remove key" : "Add key"); }}>◆</button>
                 </div>; }) : null}
             </div>; })}
-          {specials.map((sr) => { const id = sr.id, o = open[id] ?? false;
-            return <div key={id} className="tl-layer" data-layer={id}>
+          {specials.map((sr) => { const id = sr.id, o = open[id] ?? (id === CAMK && mode0 === "camera");
+            return <div key={id} className={"tl-layer" + (id === CAMK ? " camfirst" : "")} data-layer={id}>
               <div className={"tl-row layer " + sr.cls}><button className="tw" onClick={() => setOpen({ ...open, [id]: !o })}>{o ? "▾" : "▸"}</button><span className="nm" onClick={() => openModRow(id)} title={id.startsWith(MODK) ? "Click: select its object and edit it (FFD Editor / Pose bones)" : undefined}>{sr.name}{A.tracks[id] ? " ◆" : ""}</span></div>
               {o ? sr.ps.map((pp) => { const pid = pp.pid, on = !!A.tracks[id]?.[pid]?.length, keys = A.tracks[id]?.[pid] ?? [], at = keys.some((k) => k.f === frame), v = readVal(scene, id, pid);
                 return <div key={pid} className={"tl-row tlprop" + (graph?.id === id && graph.p === pid ? " graphsel" : "")} data-prop={`${id}|${pid}`}>

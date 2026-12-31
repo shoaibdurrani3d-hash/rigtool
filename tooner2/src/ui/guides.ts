@@ -30,6 +30,67 @@ type Row = [string, string] | [string, string, Ex];
 export interface Guide { title: string; intro: string; options: Row[]; looks?: Row[]; anim?: Row[]; tips?: string[] }
 
 const G: Record<string, Guide> = {
+  "cam-view": {
+    title: "Camera",
+    intro: "The scene camera: what the finished video shows. The yellow frame on the canvas is the picture. Near things slide faster than far ones (their Depth), so a camera move gives the scene space.",
+    options: [
+      ["On the canvas", "Click a character = pick who the camera is for. Drag = move the camera (the picture follows your hand). Wheel or Alt + drag = zoom. Shift = straight sideways or up. Ctrl + wheel zooms only your view of the canvas."],
+      ["Left / right · Up / down · Zoom", "The same by numbers. A red ◆ means it has keys: a change is a key at the playhead."],
+      ["Dolly zoom", "The background gets bigger (or smaller) while the characters keep their size: the famous 'vertigo' look. It needs a background with a Depth under 1."],
+      ["◆ Key here (K)", "Keys everything the camera shows now. All camera keys are on the 🎥 Camera row of the timeline: drag, copy, delete them there, or change their curve in the Graph."],
+      ["Auto-key", "On: moving the camera at a later frame than 0 makes a key, and the start is kept at frame 0. Off: the camera just stands somewhere else."],
+      ["Reset · No keys", "Reset = the whole picture again, without camera keys. No keys = every camera key goes, the camera stays where it is now."],
+      ["Thirds · Safe area", "Lines to help you place things. They are not in the video."],
+    ],
+    anim: [["A talk", "Medium on both people (Shift+click, then Medium), Save this view; Close-up on each one, save those too; then press 1, 2, 3 while the voice plays: the camera cuts live."], ["A chase", "Follow › Chase, Looks ahead 60%, then Handheld on top at 60% strength from the frame where it gets wild."]],
+    tips: ["Sky and far hills: Depth 0 to 0.3. Houses 0.6. Characters 1. A branch in front of the camera 1.5."],
+  },
+  "cam-frame": {
+    title: "Frame a character",
+    intro: "One click puts the camera on the picked character at the size film people use. It is worked out from the character itself, in the pose of this frame.",
+    options: [
+      ["Wide", "Small in the picture, with the place around: where are we?"], ["Full", "From head to feet: walking, dancing, fighting."], ["Medium", "From the hips up: talking with the hands."], ["Close-up", "Head and shoulders: feelings."], ["Face", "Only the face: a shock, a thought."],
+      ["Several people", "Shift+click more characters first: the camera takes all of them in."],
+      ["Left · Middle · Right", "Where the character stands in the picture. A person looking right looks best on the left."],
+      ["Cut or glide", "Shots › Going there decides: a cut at the playhead, or a soft move over ½, 1 or 2 seconds."],
+    ],
+  },
+  "cam-shots": {
+    title: "Shots",
+    intro: "Views you save and come back to at any frame, like the buttons of a TV studio.",
+    options: [
+      ["＋ Save this view", "Keeps what the camera shows now under a number and a name (double-click the name to change it). Shots are saved in your file."],
+      ["Click a shot, or press 1 - 9", "The camera goes there at the playhead. It works while the timeline plays too: press play and switch the cameras live with 1, 2, 3; every press is written as a cut."],
+      ["Going there", "Cut = the picture changes at once. ½ s, 1 s, 2 s = the camera glides there from where it is."],
+      ["⟳ · ✎ · ✕", "Make the shot what the camera shows now · rename · delete. Keys that were made with it stay as they are."],
+    ],
+  },
+  "cam-moves": {
+    title: "Moves",
+    intro: "Ready camera moves. Each starts where the camera is at the playhead and becomes a few keys on the 🎥 Camera row, so you can change it by hand afterwards.",
+    options: [
+      ["Zoom", "Push in (tension), Pull out (the end, being alone), Crash zoom (a shock or a joke), Dolly zoom (the background grows, the person does not) and Dolly back."],
+      ["Pan", "Left, right, up, down; Whip left / right = a very fast swing that lands a little too far and comes back."],
+      ["Life", "Slow drift under a talk, Handheld = as if someone holds the camera, Hit / quake = a hard shake that dies away."],
+      ["Seconds · Strength", "For the move you picked last. ↻ Again takes the last one back and makes it again with these settings."],
+    ],
+    tips: ["Moves follow each other: put the playhead at the end of one and click the next.", "A move replaces the camera keys that were in its frames."],
+  },
+  "cam-follow": {
+    title: "Follow",
+    intro: "The camera goes with the picked character or object, through its walk, run or jump. The result is a handful of keys on the 🎥 Camera row.",
+    options: [
+      ["Looks at", "Body = the hips (calm); Head = for talking while walking."],
+      ["Moves", "Sideways only keeps the ground still (best for walks). All ways also goes up with a jump or a stair."],
+      ["How", "Smooth is always with the target, without its small shakes. Chase lags behind and catches up, like a car with a camera."],
+      ["Softness", "How much of the shaking is taken out, or how lazy the chase is."],
+      ["Looks ahead", "Leaves room in the direction it goes."],
+      ["Stays where it is", "Keeps the target at its place in the picture. Off = in the middle."],
+      ["Stays the same size", "Zooms while the target walks toward or away from you."],
+      ["The whole timeline", "Off = from the playhead to the end, so you can follow only a part."],
+    ],
+    tips: ["Shift+click two characters to keep both in the picture.", "Changed the walk afterwards? Click Follow again: the old keys are replaced."],
+  },
   files: {
     title: "Files, and what happens when something goes wrong",
     intro: "Several files can be open at once (tabs). Unsaved work is looked after: a copy is kept while you work, and one broken panel does not take the app with it.",

@@ -381,6 +381,7 @@ export default function Viewport() {
     } else if (d.kind === "tool") { toolRef.current?.h.up(ptr(e)); redraw(); }
   };
   const onWheel = (e: React.WheelEvent) => {
+    const wh = e.ctrlKey ? undefined : handler(); if (wh?.wheel?.({ ...ptr({ clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, pressure: 0, pointerType: "mouse", detail: 0, buttons: 0 }) }, e.deltaY)) { redraw(); return; }
     const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
     const z = Math.min(64, Math.max(0.02, s.view.zoom * Math.pow(1.0015, -e.deltaY)));
     const r = box.current!.getBoundingClientRect(), ox = e.clientX - r.left - r.width / 2, oy = e.clientY - r.top - r.height / 2;

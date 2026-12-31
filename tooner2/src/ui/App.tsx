@@ -83,7 +83,7 @@ export default function App() {
       if (!alive) return;
       registerTools(m);
       const tool = useApp.getState().tool, last = lastTool.get(mode);      // owner 2026-12-09: back in a mode = its last tool (Animate stays on the FFD Editor)
-      useApp.setState({ modeReady: true, tool: last && m.tools.some((t) => t.id === last) ? last : m.tools.some((t) => t.id === tool) ? tool : m.tools[0]?.id ?? "select" });
+      useApp.setState({ modeReady: true, tool: last && m.tools.some((t) => t.id === last) ? last : m.start ? m.start : m.tools.some((t) => t.id === tool) ? tool : m.tools[0]?.id ?? "select" });
     }).catch((e) => useApp.getState().say("Could not load the mode: " + e));
     return () => { alive = false; };
   }, [mode]);
