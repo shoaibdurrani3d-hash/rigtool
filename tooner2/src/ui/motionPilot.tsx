@@ -9,6 +9,7 @@ import { create } from "zustand";
 import { useEffect, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { useApp } from "./store";
+import { clientToWorld } from "./viewPos";
 import { applyPose, MODK, newAnim, setKey } from "../core/anim";
 import { PAXES, PFOLDERS, PILOT_DEFAULT, PILOT_PROFILES, PTWEENS, PUPPET_DEFAULT, sectionOf, upOpts, upSet, type PAx, type PilotOpts, type PIn, type PMKind, type PProfile, type PTween, type PuppetSet } from "../core/pilot";
 import { finishSession, fwdOf, FWD, pilotTarget, showSession, startSession, stepSession, type PKind, type PSession, type PSource } from "../core/pilotRun";
@@ -44,7 +45,7 @@ const libReady = () => (libP ??= loadLib().then((c) => { const a = toLib3D(c.lib
 // the cursor anywhere over the canvas (world units), a click on the canvas
 const cur = { x: 0, y: 0, ok: false };
 let click = false;
-const toWorld = (cx: number, cy: number): [number, number] | null => { const el = document.querySelector(".t2-viewport"); if (!el) return null; const r = el.getBoundingClientRect(), v = S().view; return [v.cx + (cx - r.left - r.width / 2) / v.zoom, v.cy + (cy - r.top - r.height / 2) / v.zoom]; };
+const toWorld = (cx: number, cy: number): [number, number] | null => (document.querySelector(".t2-viewport") ? clientToWorld(cx, cy) : null);
 const running = () => U().state === "preview" || U().state === "rec";
 if (typeof window !== "undefined") window.addEventListener("pointermove", (e) => { const w = toWorld(e.clientX, e.clientY); if (w) { cur.x = w[0]; cur.y = w[1]; cur.ok = true; } }, { passive: true });
 

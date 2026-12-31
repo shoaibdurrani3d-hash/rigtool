@@ -1,7 +1,7 @@
 // Layout + mode loading + the global key handler + test hooks.
 import { focusMode, focusStat } from "../core/anim";
 import { rightSlot } from "./rightSlot";
-import { worldAff } from "../core/geom";
+import { affInv, camView, worldAff } from "../core/geom";
 import { useEffect, useState } from "react";
 import { MODES, enterMode, loadedModes, modeLog, type ModeModule } from "../modes/registry";
 import { registerGlobalActions, fitFrame, confirmQuit } from "./actions";
@@ -144,7 +144,7 @@ export default function App() {
 
 // test / debugging hooks (tiny; also handy in the desktop app's dev tools)
 Object.assign(window as unknown as Record<string, unknown>, {
-  __t2: { pickState: () => usePick.getState().hover, pickAtClient: (cx: number, cy: number) => { const s = useApp.getState(), [wx, wy] = clientToWorld(cx, cy), h = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); return h ? pickIds(s.doc.scene, h, {}) : []; }, useApp, worldAff, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, keepWork, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now(),
+  __t2: { pickState: () => usePick.getState().hover, pickAtClient: (cx: number, cy: number) => { const s = useApp.getState(), [wx, wy] = clientToWorld(cx, cy), h = hitTest(s.doc.scene, wx, wy, 4 / s.view.zoom); return h ? pickIds(s.doc.scene, h, {}) : []; }, useApp, worldAff, affInv, camView, probe, probeOverlay, modeLog, loadedModes, MODES, live, clientToWorld, worldToClient, renderer: () => renderer, svgObjects: (src: string) => svgToParts(src).parts.map((q) => q.obj), openPainter, keepWork, physicsAt: (f: number) => Object.fromEntries(physicsAt(useApp.getState().doc.scene, f) ?? []), depthLayout, snapAt: (x: number, y: number) => snapAt(useApp.getState().doc.scene, x, y, useApp.getState().view.zoom), anchorsOf: (id: string) => readTarget(useApp.getState().doc.scene, { kind: "shape", id })?.sp.flatMap((q) => q.nodes.map((v) => [v.x, v.y])) ?? [], drawOrderNames: () => drawOrder(useApp.getState().doc.scene).map((n) => n.name), idle: () => renderer?.idle() ?? Promise.resolve(), focusMode, focusStat, boot: performance.now(),
     ffd: { applyClip, addFfdLayer, writeFfdKey, setFfdP, ffdParts, clips: () => CLIPS.map((c) => c.id), svgParts: (src: string) => svgToParts(src).parts, svgDoc: (src: string) => { const r = svgToParts(src); return { parts: r.parts, box: r.box }; }, addStickPerson, applyLibAnim, lib: async () => (await import("../data/stickrigLib.json")).default } },
 });
 // the right sidebar: the scene list + properties, unless the mode's own tool takes it (rightSlot; V5.1 3D Motion). Re-rendered when a

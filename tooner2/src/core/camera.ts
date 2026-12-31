@@ -7,12 +7,15 @@ import { poseBones, rigOf, viewRig, viewSide } from "./rig";
 import { subtree } from "./doc";
 import type { Camera, CamShot, Id, Scene } from "./types";
 
-export type CamProp = "x" | "y" | "zoom" | "dolly";
+export type CamProp = "x" | "y" | "zoom" | "dolly" | "roll" | "blur" | "focus";
 export const CAM_PROPS: { id: CamProp; label: string; step: number; tol: number }[] = [
-  { id: "x", label: "Left / right", step: 1, tol: 1 }, { id: "y", label: "Up / down", step: 1, tol: 1 }, { id: "zoom", label: "Zoom", step: 0.01, tol: 0.0015 }, { id: "dolly", label: "Dolly zoom", step: 0.01, tol: 0.003 }];
-export type Cam = Required<Camera>;
-const REST: Cam = { x: 0, y: 0, zoom: 1, dolly: 0 }, clampZ = (z: number) => Math.min(40, Math.max(0.1, z)), r3 = (v: number) => Math.round(v * 1000) / 1000;
-export const camNow = (s: Scene): Cam => ({ ...REST, ...s.camera });
+  { id: "x", label: "Left / right", step: 1, tol: 1 }, { id: "y", label: "Up / down", step: 1, tol: 1 }, { id: "zoom", label: "Zoom", step: 0.01, tol: 0.0015 }, { id: "dolly", label: "Dolly zoom", step: 0.01, tol: 0.003 },
+  { id: "roll", label: "Tilt °", step: 0.5, tol: 0.05 }, { id: "blur", label: "Depth blur", step: 1, tol: 0.3 }, { id: "focus", label: "Sharp at", step: 0.01, tol: 0.004 }];
+export type Cam = Record<CamProp, number>;
+const REST: Cam = { x: 0, y: 0, zoom: 1, dolly: 0, roll: 0, blur: 0, focus: 1 }, MORE = ["dolly", "roll", "blur", "focus"] as const, more = (p: CamProp) => p !== "x" && p !== "y" && p !== "zoom", clampZ = (z: number) => Math.min(40, Math.max(0.1, z)), r3 = (v: number) => Math.round(v * 1000) / 1000;
+export const camNow = (s: Scene): Cam => { const c = s.camera; return { x: c.x, y: c.y, zoom: c.zoom, dolly: c.dolly ?? 0, roll: c.roll ?? 0, blur: c.blur ?? 0, focus: c.focus ?? 1 }; };
+/** a camera as it is kept: what is at rest is left out (unless it was there already, or is keyed) */
+const slim = (c: Cam, had?: Camera): Camera => { const o: Camera = { x: c.x, y: c.y, zoom: c.zoom }; for (const p of MORE) if (c[p] !== REST[p] || had?.[p] !== undefined) o[p] = c[p]; if (had?.corners) o.corners = true; return o; };
 export const camKeys = (s: Scene, p: CamProp): Key[] => s.anim?.tracks[CAMK]?.[p] ?? [];
 /** the camera at frame f (its keys, else where it stands) */
 export function camAt(s: Scene, f: number): Cam { const c = camNow(s); for (const { id } of CAM_PROPS) { const k = camKeys(s, id); if (k.length) c[id] = Number(valueAt(k, f)); } return c; }
@@ -22,7 +25,7 @@ function withKeys(s: Scene, p: CamProp, keys: Key[]): Scene {
 }
 const put = (ks: Key[], k: Key) => [...ks.filter((q) => q.f !== k.f), k];
 const longer = (s: Scene, f: number): Scene => (s.anim && s.anim.frames < f ? { ...s, anim: { ...s.anim, frames: f } } : s);
-export const atFrame = (s: Scene, f: number): Scene => { const c = camAt(s, f); return { ...s, camera: c.dolly || s.camera.dolly !== undefined ? c : { x: c.x, y: c.y, zoom: c.zoom } }; };
+export const atFrame = (s: Scene, f: number): Scene => ({ ...s, camera: slim(camAt(s, f), s.camera) });
 
 /** the camera moved by hand at frame f. auto = it becomes a key (the first one also keeps where it was at frame 0); a value that has keys
  *  is always keyed; otherwise the camera just stands somewhere else */
@@ -33,9 +36,9 @@ export function setCam(s: Scene, p: Partial<Cam>, f: number, auto: boolean): Sce
   return atFrame({ ...out, camera: { ...out.camera, ...stand } }, f);
 }
 /** a key for everything here (what it shows now) */
-export function keyCam(s: Scene, f: number): Scene { const c = camAt(s, f); let out = s; for (const { id } of CAM_PROPS) if (id !== "dolly" || c.dolly || camKeys(s, "dolly").length) out = withKeys(out, id, put(camKeys(out, id), { f, v: r3(c[id]), i: "auto", o: "auto" })); return out; }
+export function keyCam(s: Scene, f: number): Scene { const c = camAt(s, f); let out = s; for (const { id } of CAM_PROPS) if (!more(id) || c[id] !== REST[id] || camKeys(s, id).length) out = withKeys(out, id, put(camKeys(out, id), { f, v: r3(c[id]), i: "auto", o: "auto" })); return out; }
 /** no camera keys between two frames (all of them: the camera goes on standing where it is now) */
-export function clearCam(s: Scene, f0 = -Infinity, f1 = Infinity, f = 0): Scene { const c = camAt(s, f); let out = s; for (const { id } of CAM_PROPS) { const ks = camKeys(out, id); if (ks.length) out = withKeys(out, id, ks.filter((k) => k.f < f0 || k.f > f1)); } return atFrame({ ...out, camera: { x: c.x, y: c.y, zoom: c.zoom, ...(c.dolly ? { dolly: c.dolly } : {}) } }, f); }
+export function clearCam(s: Scene, f0 = -Infinity, f1 = Infinity, f = 0): Scene { const c = camAt(s, f); let out = s; for (const { id } of CAM_PROPS) { const ks = camKeys(out, id); if (ks.length) out = withKeys(out, id, ks.filter((k) => k.f < f0 || k.f > f1)); } return atFrame({ ...out, camera: { ...slim(c), ...(s.camera.corners ? { corners: true } : {}) } }, f); }
 
 /** one value per frame from f0 on -> as few keys as keep it within tol, on smooth curves */
 export function fewKeys(vals: number[], f0: number, tol: number): Key[] {
@@ -49,13 +52,24 @@ export function fewKeys(vals: number[], f0: number, tol: number): Key[] {
 /** the camera over a stretch of frames, given for every frame: replaces the keys that were there */
 function bake(s: Scene, f0: number, C: Partial<Cam>[]): Scene {
   let out = s; const f1 = f0 + C.length - 1, before = camAt(s, f0), after = camAt(s, f1);
-  for (const { id, tol } of CAM_PROPS) { if (C.every((c) => c[id] === undefined)) continue; const V = C.map((c) => c[id] ?? before[id]), old = camKeys(out, id); if (id === "dolly" && !old.length && V.every((v) => !v)) continue;
+  for (const { id, tol } of CAM_PROPS) { if (C.every((c) => c[id] === undefined)) continue; const V = C.map((c) => c[id] ?? before[id]), old = camKeys(out, id); if (more(id) && !old.length && V.every((v) => v === REST[id])) continue;
     const keep = old.filter((k) => k.f < f0 || k.f > f1), ks = [...keep, ...fewKeys(V, f0, tol)]; if (f0 > 0 && !keep.some((k) => k.f < f0)) ks.push({ f: 0, v: r3(before[id]), i: "auto", o: "hold" }); out = withKeys(out, id, ks); }
   void after; return longer(out, f1);
 }
 
 /** the whole picture again, without any camera keys */
 export const resetCam = (s: Scene): Scene => ({ ...clearCam(s), camera: { x: 0, y: 0, zoom: 1 } });
+
+// ---------------- blur by depth ----------------
+/** neighbours in the drawing order that are (nearly) equally soft, to be blurred together. Something that mixes with what is under it (blend
+ *  modes) stays with its neighbours if they are as soft, else it is drawn straight on the picture. At most `max` blurred pictures. */
+export function softRuns(soft: number[], blends: number[], max = 14): { a: number; b: number; r: number }[] {
+  const make = (tol: number) => { const out: { a: number; b: number; r: number; w: number }[] = [];
+    for (let i = 0; i < soft.length; i++) { const L = out[out.length - 1], bl = blends[i] ?? 0, near = !!L && L.r > 0 === soft[i] > 0 && Math.abs(L.r - soft[i]) <= tol * Math.max(1, soft[i] * 0.1), r = bl >= 4 || (bl === 1 && !near) ? 0 : soft[i];
+      if (L && L.r > 0 === r > 0 && (r === 0 || near)) { L.b = i + 1; L.w++; L.r += (r - L.r) / L.w; } else out.push({ a: i, b: i + 1, r, w: 1 }); }
+    return out.map(({ a, b, r }) => ({ a, b, r })); };
+  let L = make(1); for (const t of [2, 5, 12, 40, 1e9]) { if (L.filter((q) => q.r > 0).length <= max) break; L = make(t); } return L;
+}
 
 // ---------------- shots ----------------
 /** go to a view at frame f: glide = over this many frames (0 = a cut) */
@@ -70,8 +84,10 @@ export function goShot(s: Scene, to: Partial<Cam>, f: number, glide = 0): Scene 
     out = withKeys(out, id, ks); }
   return atFrame(longer(out, end), f);
 }
+/** a saved shot as a whole view (what it does not say is at rest) */
+export const shotCam = (q: Partial<Cam>): Cam => ({ ...REST, ...Object.fromEntries(Object.keys(REST).map((k) => [k, q[k as CamProp] ?? REST[k as CamProp]])) }) as Cam;
 let seq = 0;
-export function addShot(s: Scene, f: number, name?: string): { scene: Scene; id: string } { const c = camAt(s, f), id = "shot" + Date.now().toString(36) + (seq++).toString(36), L = s.shots ?? []; const sh: CamShot = { id, name: name ?? "Shot " + (L.length + 1), x: r3(c.x), y: r3(c.y), zoom: r3(c.zoom), ...(c.dolly ? { dolly: r3(c.dolly) } : {}) }; return { scene: { ...s, shots: [...L, sh] }, id }; }
+export function addShot(s: Scene, f: number, name?: string): { scene: Scene; id: string } { const c = camAt(s, f), id = "shot" + Date.now().toString(36) + (seq++).toString(36), L = s.shots ?? []; const sh: CamShot = { id, name: name ?? "Shot " + (L.length + 1), x: r3(c.x), y: r3(c.y), zoom: r3(c.zoom), ...Object.fromEntries(MORE.filter((p) => c[p] !== REST[p]).map((p) => [p, r3(c[p])])) }; return { scene: { ...s, shots: [...L, sh] }, id }; }
 export const editShot = (s: Scene, id: string, p: Partial<CamShot> | null): Scene => { const L = (s.shots ?? []).flatMap((q) => (q.id !== id ? [q] : p ? [{ ...q, ...p }] : [])); const { shots: _o, ...rest } = s; void _o; return L.length ? { ...s, shots: L } : (rest as Scene); };
 
 // ---------------- framing ----------------
@@ -112,6 +128,14 @@ export const MOVES: CamMove[] = [
   { id: "crash", n: "Crash zoom", g: "Zoom", t: "Very fast nearer, a little too far and back: a shock, a joke", sec: 0.5, f: (u, c, a) => ({ zoom: c.zoom * (1 + 0.9 * a * (out3(Math.min(1, u * 1.6)) + 0.09 * Math.sin(Math.max(0, u - 0.5) * 2 * Math.PI))) }) },
   { id: "vertigo", n: "Dolly zoom", g: "Zoom", t: "The background grows behind the character, who stays the same size: fear, a sudden thought", sec: 2, f: (u, c, a) => ({ dolly: c.dolly + 0.8 * a * ease(u) }) },
   { id: "vertigoB", n: "Dolly back", g: "Zoom", t: "The background shrinks back behind the character", sec: 2, f: (u, c) => ({ dolly: c.dolly * (1 - ease(u)) }) },
+  { id: "tiltL", n: "Tilt left", g: "Tilt", t: "The world leans over to the left: something is wrong, danger, a fight", sec: 1, f: (u, c, a) => ({ roll: c.roll + 10 * a * ease(u) }) },
+  { id: "tiltR", n: "Tilt right", g: "Tilt", t: "The world leans over to the right", sec: 1, f: (u, c, a) => ({ roll: c.roll - 10 * a * ease(u) }) },
+  { id: "level", n: "Straight again", g: "Tilt", t: "Back to level", sec: 1, f: (u, c) => ({ roll: c.roll * (1 - ease(u)) }) },
+  { id: "sway", n: "Sway", g: "Tilt", t: "Slowly from side to side: on a ship, dizzy, a dream", sec: 5, f: (u, c, a, t) => ({ roll: c.roll + 5 * a * Math.min(1, u * 6, (1 - u) * 6) * Math.sin(t * 2.1) }) },
+  { id: "roll", n: "Barrel roll", g: "Tilt", t: "Once all the way round: falling, magic, a joke", sec: 1.2, f: (u, c) => ({ roll: c.roll + 360 * ease(u) }) },
+  { id: "soft", n: "Blur in", g: "Focus", t: "What is behind and in front goes soft: look at this person", sec: 1.2, f: (u, c, a) => ({ blur: c.blur + 26 * a * ease(u) }) },
+  { id: "sharp", n: "All sharp", g: "Focus", t: "Everything sharp again", sec: 1.2, f: (u, c) => ({ blur: c.blur * (1 - ease(u)) }) },
+  { id: "dazed", n: "Dazed", g: "Focus", t: "The sharp place wanders off and comes back: waking up, a hit on the head", sec: 2.5, f: (u, c, a) => { const k = Math.sin(Math.PI * u); return { blur: c.blur + 30 * a * k, focus: c.focus + 0.9 * a * k * Math.cos(u * 9) }; } },
   { id: "left", n: "Pan left", g: "Pan", t: "The picture travels to the left", sec: 2, f: (u, c, a) => ({ x: c.x - (520 * a * ease(u)) / c.zoom }) },
   { id: "right", n: "Pan right", g: "Pan", t: "The picture travels to the right", sec: 2, f: (u, c, a) => ({ x: c.x + (520 * a * ease(u)) / c.zoom }) },
   { id: "up", n: "Pan up", g: "Pan", t: "Up along a character or a house", sec: 2, f: (u, c, a) => ({ y: c.y - (320 * a * ease(u)) / c.zoom }) },

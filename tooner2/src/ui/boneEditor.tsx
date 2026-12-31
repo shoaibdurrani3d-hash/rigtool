@@ -25,6 +25,7 @@ import { wm } from "./editorWindows";
 import { newAnim, rootOf, setKey } from "../core/anim";
 import { hitTest } from "./hit";
 import { useApp } from "./store";
+import { worldToClient } from "./viewPos";
 import type { Ptr, ToolHandler } from "./tools";
 import { Section } from "./Section";
 
@@ -508,7 +509,7 @@ const BONE_TAIL: BoneAction[] = [
 ];
 export function registerBoneAction(a: BoneAction) { if (!BONE_ACTIONS.some((q) => q.id === a.id)) BONE_ACTIONS.push(a); }
 const allActions = () => [...BONE_ACTIONS, ...BONE_TAIL];
-const toClient = (wx: number, wy: number): [number, number] | null => { const r = document.querySelector(".t2-viewport")?.getBoundingClientRect(), v = S().view; return r ? [r.left + r.width / 2 + (wx - v.cx) * v.zoom, r.top + r.height / 2 + (wy - v.cy) * v.zoom] : null; };
+const toClient = (wx: number, wy: number): [number, number] | null => (document.querySelector(".t2-viewport") ? worldToClient(wx, wy) : null);
 export function BoneCanvasUI() {
   const tool = useApp((s) => s.tool), sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection); useApp((s) => s.view); const be = useBoneEd(), menu = useBoneMenu((s) => s.at);
   useEffect(() => { if (!menu) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".bone-menu")) useBoneMenu.setState({ at: null }); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") useBoneMenu.setState({ at: null }); };

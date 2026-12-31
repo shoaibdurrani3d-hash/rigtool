@@ -3,7 +3,7 @@
 // else. A pad stays (until another one changes the same thing), works while it is held, or switches on and off.
 import { autoKey, getProp, readVal, setProp, valueAt, type Key } from "./anim";
 import { audioOf, newClipId } from "./audio";
-import { goShot } from "./camera";
+import { camNow, goShot, shotCam } from "./camera";
 import { ownList, ownVals } from "./faceExpr";
 import { sliders, TEMPLATE_STYLES, templateVals } from "./faceKeys";
 import { mclipsOf, mdur, mend, newMClipId, putMClips, type MClip } from "./motionClips";
@@ -57,7 +57,7 @@ export function press(s: Scene, p: Pad, f: number): { scene: Scene; held: Held }
     // (while held / on and off: it lies on top and fades back to the motion under it, which goes on)
     held.clip = id; const now: MClip = { ...p.clip, id, char: c, at: f, blendIn: p.ease, ex: 1, tw: undefined, ...(p.loop || p.mode !== "stay" ? { loop: 40 } : {}), ...(p.mode === "stay" ? {} : { fadeOut: 0 }) }; return { scene: settleClips(putMClips(s, [...cut, now]), c), held }; }
   if (p.show && s.nodes[p.show]) { const o = Number(getProp(s.nodes[p.show], "opacity") ?? 1); held.shown = o; return { scene: easeTo(s, p.show, f, { opacity: p.mode === "stay" ? 1 : p.mode === "switch" ? (o > 0.5 ? 0 : 1) : 1 }, 0), held }; }
-  if (p.shot) { const c0 = s.camera; held.shot = { x: c0.x, y: c0.y, zoom: c0.zoom, dolly: c0.dolly ?? 0 }; return { scene: goShot(s, p.shot, f, p.ease), held }; }
+  if (p.shot) { held.shot = camNow(s); return { scene: goShot(s, shotCam(p.shot), f, p.ease), held }; }
   if (p.sfx) { const a = audioOf(s); return { scene: { ...s, audio: { ...a, clips: [...a.clips, { id: newClipId(), name: p.n, kind: "sfx", sfx: p.sfx, track: "sfx", at: f, vol: p.k ?? 1, fadeIn: 0, fadeOut: 0, trim: 0 }] } }, held }; }
   return { scene: s, held };
 }
@@ -67,7 +67,7 @@ export function release(s: Scene, p: Pad, f0: number, h: Held): Scene {
   if (h.back && c && s.nodes[c]) return p.vals ? putVals(s, c, f, h.back, p.ease, p.what) : easeTo(s, c, f, h.back, p.ease);
   if (h.clip && c) { const q = mclipsOf(s).find((z) => z.id === h.clip); if (!q || mend(q) <= f) return s; const cut = { ...q, loop: ((f - q.at) * (q.speed ?? 1)) / Math.max(1e-6, q.len), fadeOut: Math.min(p.ease, Math.max(0, f - q.at - 1)) }; return settleClips(putMClips(s, mclipsOf(s).map((z) => (z.id === q.id ? cut : z))), c); }
   if (h.shown !== undefined && p.show && s.nodes[p.show] && p.mode === "hold") return easeTo(s, p.show, f, { opacity: 0 }, 0);
-  if (h.shot) return goShot(s, h.shot, f, p.ease); return s;
+  if (h.shot) return goShot(s, shotCam(h.shot), f, p.ease); return s;
 }
 // a pose over a playing motion clip goes on top of the clip, the way a hand edit does (core/anim.ts autoKey); without a clip it eases in
 function putVals(s: Scene, c: Id, f: number, vals: Record<string, number>, n: number, what?: Look): Scene {

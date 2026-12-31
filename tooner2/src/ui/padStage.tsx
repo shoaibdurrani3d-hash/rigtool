@@ -11,6 +11,7 @@ import { SFX } from "../core/sfx";
 import type { Id, Scene } from "../core/types";
 import { charOf, rigOf } from "../core/rig";
 import { preview } from "./audioPlayer";
+import { shotCam } from "../core/camera";
 import { useApp } from "./store";
 
 const S = () => useApp.getState();
@@ -81,7 +82,7 @@ export function PadStage() {
       {face ? <><h5>Face</h5><div className="pads-list">{[...ownList(sc, char!).map((q) => q.n), ...allFaces()].map((q, i) => <button key={q + i} data-face={q} onClick={() => add({ n: q, icon: icons[q] ?? "🙂", mode: q === "Blink" ? "hold" : "stay", ease: q === "Blink" ? 2 : 4, char: char!, expr: q, k: 1 })}>{icons[q] ?? "★"} {q}</button>)}</div></> : null}
       {char ? <><h5>As {n} is now</h5><div className="pads-list"><button data-look="face" onClick={() => look("face", "Face", "🙂")}>🙂 Face</button><button data-look="hands" onClick={() => look("hands", "Hands", "✋")}>✋ Hands</button><button data-look="pose" onClick={() => look("pose", "Pose", "🕺")}>🕺 Pose</button></div>
         <h5>Motion</h5><div className="pads-list">{clips.map((c) => <button key={c.id} data-motion={c.name} onClick={() => add({ n: c.name.slice(0, 22), icon: "🏃", mode: "stay", ease: 8, char: char!, clip: { ...c, weight: undefined, wk: undefined, mask: c.mask } })}>🏃 {c.name}</button>)}{!clips.length ? <span className="dim">Put a motion on {n} first (Character › 3D Motion); then it can be a pad.</span> : null}</div></> : <p className="dim">Add a character for faces, poses and motions.</p>}
-      <h5>Scene</h5><div className="pads-list">{obj ? <button data-show onClick={() => add({ n: objN.slice(0, 22), icon: "👁", mode: "switch", ease: 0, show: obj })}>👁 Show / hide {objN}</button> : <span className="dim">Pick an object to show and hide it with a key.</span>}{(sc.shots ?? []).map((q) => <button key={q.id} data-padshot={q.name} onClick={() => add({ n: q.name, icon: "🎥", mode: "stay", ease: 0, shot: { x: q.x, y: q.y, zoom: q.zoom, dolly: q.dolly } })}>🎥 {q.name}</button>)}</div>
+      <h5>Scene</h5><div className="pads-list">{obj ? <button data-show onClick={() => add({ n: objN.slice(0, 22), icon: "👁", mode: "switch", ease: 0, show: obj })}>👁 Show / hide {objN}</button> : <span className="dim">Pick an object to show and hide it with a key.</span>}{(sc.shots ?? []).map((q) => <button key={q.id} data-padshot={q.name} onClick={() => add({ n: q.name, icon: "🎥", mode: "stay", ease: 0, shot: shotCam(q) })}>🎥 {q.name}</button>)}</div>
       <h5>Sound</h5><div className="pads-list">{SFX.map((q) => <button key={q.id} data-sfx={q.id} onClick={() => add({ n: q.label, icon: "🔊", mode: "stay", ease: 0, sfx: q.id, k: 1 })}>🔊 {q.label}</button>)}</div>
     </div> : null}
   </div>;

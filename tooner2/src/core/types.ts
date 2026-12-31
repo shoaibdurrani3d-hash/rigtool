@@ -127,8 +127,8 @@ export interface Look {
   grade: { exposure: number; contrast: number; saturation: number; tint: string; tintAmount: number; tone?: "soft" | "filmic" | "off" };      // tone = HDR tone mapping
   kit: string;                                                                 // style kit for new shapes
 }
-export interface CamShot { id: string; name: string; x: number; y: number; zoom: number; dolly?: number }      // H3: a saved view of the scene camera (core/camera.ts)
-export interface Camera { x: number; y: number; zoom: number; dolly?: number }      // dolly (H3) = how much bigger the background gets while the main plane keeps its size (the dolly zoom)
+export interface CamShot { id: string; name: string; x: number; y: number; zoom: number; dolly?: number; roll?: number; blur?: number; focus?: number }      // H3: a saved view of the scene camera (core/camera.ts)
+export interface Camera { x: number; y: number; zoom: number; dolly?: number; roll?: number; blur?: number; focus?: number; corners?: boolean }      // roll = tilt in degrees (the camera leans right: the picture turns left), corners = the tilted picture's empty corners may show (off: it comes a little nearer); blur = how soft a thing one depth away from focus (default 1, the main plane) is, in frame units; dolly (H3) = how much bigger the background gets while the main plane keeps its size (the dolly zoom)
 //       // 2D camera offset from rest; parallax by node depth (0 = fixed to the frame, 1 = main plane)
 export interface Wind { strength: number; direction: number; gustSize: number; gustSpeed: number }      // direction: -1 (to the left) .. 1 (to the right)
 // Lights 2.0 (Stage 3): light objects. sun = the key light (direction of the sharp rim light on every shape); point / spot light the objects

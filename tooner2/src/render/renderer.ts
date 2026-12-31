@@ -5,7 +5,8 @@
 // (an edit) are rasterised on the spot. Stage 1: camera parallax by depth, depth haze, blend modes, glow sprites, post effects (post.ts).
 // Stage 2 motion: drift / bob / twinkle change a shape's matrix or alpha per frame (no new bitmap); wind sway BENDS the bitmap on the GPU
 // (the quad is drawn as rows, each row pushed sideways by the bend curve), so a whole forest moves without re-rasterising anything.
-import { affApply, affInv, affMul, affOf, affScale, camAff, geomBox, hashStr, loadTexture, strokePad, texReady, worldAff, type Aff } from "../core/geom";
+import { softRuns } from "../core/camera";
+import { affApply, affInv, affMul, affOf, affScale, camAff, camView, geomBox, hashStr, loadTexture, nodeCam, onScreen, strokePad, texReady, worldAff, type Aff } from "../core/geom";
 import type { Blend, Id, Light, Scene, SceneNode, ShapeNode, Wind } from "../core/types";
 import type { BumpSpec, CastSpec, MaskSpec } from "../core/masks";
 import { depthSortRuns, drawOrder, zSorted } from "../core/doc";
@@ -248,6 +249,8 @@ export const bucket = (s: number) => Math.min(32, Math.max(1 / 32, Math.pow(2, M
 const hex = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
 // E6: the scene take's camera shake on top of the caption shakes
+// (a sky: as wide as the picture, from its top down over at least half of it - the backdrop, for the blur by depth)
+const fills = (m: Aff, b: { x0: number; y0: number; x1: number; y1: number }, w: number, h: number): boolean => { if (Math.abs(m[1]) + Math.abs(m[2]) > 1e-3 * (Math.abs(m[0]) + Math.abs(m[3]))) return false; const X = [m[0] * b.x0 + m[4], m[0] * b.x1 + m[4]], Y = [m[3] * b.y0 + m[5], m[3] * b.y1 + m[5]]; return Math.min(...X) <= w * 0.02 && Math.max(...X) >= w * 0.98 && Math.min(...Y) <= h * 0.02 && Math.max(...Y) >= h * 0.5; };
 const withShake = <T extends { dx: number; dy: number }>(f: T, k: { dx: number; dy: number }): T => (k.dx || k.dy ? { ...f, dx: f.dx + k.dx, dy: f.dy + k.dy } : f);
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -316,6 +319,7 @@ export class Renderer {
     this.vao = gl.createVertexArray()!; this.vbo = gl.createBuffer()!;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     for (const loc of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) { gl.enableVertexAttribArray(loc); gl.vertexAttribDivisor(loc, 1); }
+    this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.atlas = new Atlas(Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), Math.min(MAX_LAYERS, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)));
     this.pool = new RasterPool((r) => this.receive(r));
     this.post = new Post(gl);
@@ -432,7 +436,7 @@ export class Renderer {
   }
 
   // draw the scene; dpr = device pixels per CSS px; time = seconds on the motion clock (0 = at rest)
-  render(scene0: Scene, view: View, cssW: number, cssH: number, dpr: number, hidden?: Set<Id>, time = 0) {
+  render(scene0: Scene, view0: View, css0: number, cssH0: number, dpr: number, hidden?: Set<Id>, time = 0) {
     const { scene, st: sunSt } = applySun(scene0);      // Sun & time: the look / sky / key light at the scene's time of day
     if (scene0.fonts) for (const fam in scene0.fonts) if (!this.fontsSent.has(fam)) {      // the user's own fonts: to the workers (before any job that uses them) and the page (measures)
       this.fontsSent.add(fam); const data = scene0.fonts[fam].data; this.pool.addFont({ family: fam, data });
@@ -441,9 +445,12 @@ export class Renderer {
     const T0 = performance.now(), gl = this.gl;
     this.frame++; this.particles = 0;
     if (this.held.size) { const now = performance.now(); for (const [k, t] of this.held) if (now - t > 400) this.held.delete(k); if (this.held.size) this.retrySoon(); }      // try those again (also when nothing else redraws)
-    const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
-    if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom, ...(scene.camera?.dolly ? { dolly: scene.camera.dolly } : {}) } : scene.camera;      // caption emotions shake / punch the camera
+    const W0 = Math.max(1, Math.round(css0 * dpr)), H0 = Math.max(1, Math.round(cssH0 * dpr));
+    if (this.canvas.width !== W0 || this.canvas.height !== H0) { this.canvas.width = W0; this.canvas.height = H0; }
+    // the camera's tilt (geom.ts camView): everything is drawn straight on a larger picture, which is then turned onto the canvas
+    const VM = camView(scene.camera, scene.frame.w, scene.frame.h), turnA = VM ? Math.atan2(VM[1], VM[0]) : 0; let view = view0, W = W0, H = H0, cssW = css0, cssH = cssH0;
+    if (VM) { const k = Math.hypot(VM[0], VM[1]), [cx, cy] = affApply(affInv(VM), view0.cx, view0.cy), c = Math.abs(VM[0] / k), s = Math.abs(VM[1] / k); view = { cx, cy, zoom: view0.zoom * k }; W = Math.min(this.maxTex, Math.ceil(W0 * c + H0 * s) + 2); H = Math.min(this.maxTex, Math.ceil(W0 * s + H0 * c) + 2); cssW = W / dpr; cssH = H / dpr; }
+    const pxPerUnit = view.zoom * dpr, sz = this.atlas.size, look = scene.look, fw = scene.frame.w, fh = scene.frame.h, sfxScreen = withShake(screenFx(scene, time), sceneShake(scene, time)), cam = sfxScreen.dx || sfxScreen.dy || sfxScreen.zoom !== 1 ? { ...scene.camera, x: (scene.camera?.x ?? 0) + sfxScreen.dx, y: (scene.camera?.y ?? 0) + sfxScreen.dy, zoom: (scene.camera?.zoom ?? 1) * sfxScreen.zoom } : scene.camera;      // caption emotions shake / punch the camera
     const hazeK = look?.haze.strength ?? 0;
     // 1) visible shapes with their matrices + raster keys
     interface Vis { em?: number; sx?: { front: boolean; t: number }; nd: ShapeNode; m: Aff; o: number; c: string; k: number; key: string; gk?: string; gsize?: number; sw?: [number, number, number, number]; seed: number; wa?: [number, number, number, number]; fade?: number; fx?: [number, number, number, number]; mp?: { spec: MapSpec; oid: Id; oW: Aff }; under?: string; cid?: number; wp?: Warp; bn?: BurnDraw; shw?: boolean }
@@ -604,7 +611,7 @@ export class Renderer {
         const burn = burnBusy.has(id) ? undefined : burnOf(nd);
         if (burn) {      // burns away (core/fxBurn.ts): what it draws is painted apart and comes back eaten by its map
           const a = burnAmt(burn, scene.anim?.tracks[id], tm0 * fpsA); if (a >= 1) continue;
-          if (a > 0) { burnBusy.add(id); const i0 = vis.length, B: BurnDraw = { id, n: nd, m: affMul(camAff(cam, fw, fh, nd.depth), affMul(parent, affOf(nd.t))), a }; walk([id], parent, shadowing ? op * (1 - a) : op, wctx, dfr, dctx, repOn, tm0, fxc, echoOn); burnBusy.delete(id); if (!shadowing) for (let i = i0; i < vis.length; i++) { const v = vis[i]; if (v.shw) v.o *= 1 - a; else if (v.em === undefined) v.bn = B; } continue; }
+          if (a > 0) { burnBusy.add(id); const i0 = vis.length, B: BurnDraw = { id, n: nd, m: affMul(nodeCam(scene, nd, cam), affMul(parent, affOf(nd.t))), a }; walk([id], parent, shadowing ? op * (1 - a) : op, wctx, dfr, dctx, repOn, tm0, fxc, echoOn); burnBusy.delete(id); if (!shadowing) for (let i = i0; i < vis.length; i++) { const v = vis[i]; if (v.shw) v.o *= 1 - a; else if (v.em === undefined) v.bn = B; } continue; }
         }
         if ((nd.extra as { isMask?: boolean } | undefined)?.isMask) continue;      // a mask source is not drawn itself
         if ((nd.extra as { isCaster?: boolean } | undefined)?.isCaster && !shadowing) continue;      // a caster outline (9c) only casts
@@ -739,7 +746,7 @@ export class Renderer {
           if (!castCur && !castGen && !shadowing && !shading) { if (nd.gen) { if (casts(nd)) castGen = nd.id; } else if (casts(nd) && nd.children.length) castCur = { key: nd.id }; }
           const isRig = !!(nd.extra as { rig?: unknown } | undefined)?.rig; if (isRig) inRig++;      // a character: no object maps (one map of the standing body lay wrong on a moving one: dark and white patches)
           const prevMap = mapCur, gms = inRig ? null : specFor(nd, mapAuto, MI?.get(nd.id));
-          if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(camAff(cam, fw, fh, nd.depth), local) };
+          if (gms) mapCur = { spec: gms, oid: nd.gen ? null : nd.id, gid: nd.id, oW: affMul(nodeCam(scene, nd, cam), local) };
           if (gm) maskStack.push(gm); if (gs && gs.on !== false) shadeCur = gs;      // a group's inner shade: every shape in it
           walk(zSorted(scene, nd.children), local, o, wc, df, dc, true, tm, fx, echoOn); if (gm) maskStack.pop(); shadeCur = prev; tmCur = prevTm; mapCur = prevMap; castCur = prevCast; castGen = prevGen; if (isRig) inRig--; if (sx) sxMark(true); continue;
         }
@@ -770,7 +777,7 @@ export class Renderer {
             else if (mo.type === "drift" && mo.speed) { const half = (b.x1 - b.x0) / 2 * affScale(local), cx = affApply(local, (b.x0 + b.x1) / 2, 0)[0]; local[4] += drift(cx, tm, mo.speed, -half, fw + half) - cx; }
           }
         }
-        const m = affMul(camAff(cam, fw, fh, nd.depth), local);
+        const m = affMul(nodeCam(scene, nd, cam), local);
         if (nd.kind === "shape" && /(light cone|light pool|lamp glass)$/.test(nd.name)) { const lg = lampGlow(nd); if (lg !== 1) { o *= /lamp glass$/.test(nd.name) ? Math.min(1, 0.4 + 0.6 * lg) : Math.min(1, lg); if (o <= 0.002) continue; } }      // E6 lamp brightness
         // a Wind modifier bends ANY object in its list (from the bottom of its box); plants keep their own sway settings
         const sway = (nd.motion?.find((q) => q.type === "sway") as Extract<NonNullable<ShapeNode["motion"]>[number], { type: "sway" }> | undefined) ?? (wc && wc.objBend > 0 ? { type: "sway" as const, strength: wc.objBend, stiffness: wc.objStiff, flutter: 0.3 } : undefined);
@@ -1110,7 +1117,10 @@ export class Renderer {
     const [br, bg, bb] = hex(scene.frame.bg);
     push(I, 0, 0, fw, fh, solid, br, bg, bb, 1, 0, 0, undefined, 0, undefined, 0, undefined, GLOB);
     const parts: { at: number; v: Vis; mask: number; burn?: BurnDraw; open?: boolean }[] = []; let bnNow: BurnDraw | undefined;      // VFX emitters: where they come in the drawing order
+    // blur by depth: how soft each thing is, in pixels (0 = sharp; depth 0 in front = captions, always sharp). backAt = the first thing that fills the frame
+    const dofB = Math.max(0, cam?.blur ?? 0), dof: number[] | null = dofB > 0 ? [] : null, softOf = (nd: SceneNode): number => { if (!dof || onScreen(scene, nd)) return 0; const r = dofB * Math.abs(Math.max(0, nd.depth) - (cam?.focus ?? 1)) * Math.max(0.3, affScale(camAff(cam, fw, fh, nd.depth))) * pxPerUnit; return r < 0.6 ? 0 : Math.min(160, r); }; let dofNow = 0, backAt = -1;
     for (const v of ordered) {
+      if (dof) { while (dof.length < n) dof.push(dofNow); dofNow = softOf(v.nd); if (backAt < 0 && dofNow > 0 && v.em === undefined && v.nd.kind === "shape" && fills(v.m, geomBox(v.nd.geom), fw, fh)) backAt = n; }
       if (v.bn?.id !== bnNow?.id) { if (bnNow) parts.push({ at: n, v, mask: 0, burn: bnNow }); if (v.bn) parts.push({ at: n, v, mask: 0, burn: v.bn, open: true }); bnNow = v.bn; }
       if (v.em !== undefined || v.sx) { let mask = 0; if (v.nd.depth > 0) for (let i = 0; i < nl; i++) if (linked(LT[i].light, v.nd)) mask |= 1 << i; parts.push({ at: n, v, mask }); continue; }
       this.standIn = false;
@@ -1152,10 +1162,10 @@ export class Renderer {
         push([sx * co, sx * si, -sy * si, sy * co, x, y], he.x0, he.y0, he.w, he.h, he.slot, c[0] * a, c[1] * a, c[2] * a, a, BLEND_CODE.add, 0);
       }
     }
-    const drawn = vis.length, sceneN = n;
+    const drawn = vis.length, sceneN = n; if (dof) while (dof.length < n) dof.push(0);      // (light halos: in the air, as they are)
     if (this.showFrame) {
       // dim everything outside the frame (4 rects), then a 1-px border: drawn after the post effects
-      const vx0 = view.cx - halfW, vy0 = view.cy - halfH, vx1 = view.cx + halfW, vy1 = view.cy + halfH, px = 1 / view.zoom;
+      const hw = css0 / 2 / view0.zoom, hh = cssH0 / 2 / view0.zoom, vx0 = view0.cx - hw, vy0 = view0.cy - hh, vx1 = view0.cx + hw, vy1 = view0.cy + hh, px = 1 / view0.zoom;
       const dim = (x0: number, y0: number, x1: number, y1: number) => { if (x1 > x0 && y1 > y0) rect(x0, y0, x1 - x0, y1 - y0, 0.118, 0.118, 0.133, 0.62); };
       dim(vx0, vy0, vx1, Math.min(0, vy1)); dim(vx0, Math.max(fh, vy0), vx1, vy1); dim(vx0, 0, Math.min(0, vx1), fh); dim(Math.max(fw, vx0), 0, vx1, fh);
       for (const [x, y, w, h] of [[0, 0, fw, px], [0, fh - px, fw, px], [0, 0, px, fh], [fw - px, 0, px, fh]]) rect(x, y, w, h, 1, 1, 1, 0.35);
@@ -1174,43 +1184,51 @@ export class Renderer {
       occ.O.set([Math.max(0, Math.min(1, oc.strength ?? 0.85)), Math.max(0, oc.soft ?? 0.3) * 0.7, 1, 0], i * 4); occ.on = true;
     }
     if (occ.on) this.shadowPasses(sceneN, W, H, pxPerUnit, view, time);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.post.begin(W, H) : null);
+    const mainFb = usePost || VM ? this.post.begin(W, H, !usePost) : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mainFb);
     gl.viewport(0, 0, W, H);
     const [r0, g0, b0] = hex(this.background);
     gl.clearColor(r0, g0, b0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const [hr, hg, hb] = hex(look?.haze.color ?? "#ffffff");
     this.drawingHdr = usePost && this.post.hdr;
     let calls = 0, from = 0;
+    // blur by depth: neighbours that are equally soft are drawn on one clear picture, blurred and laid over (core/camera.ts softRuns)
+    const runsD = dof ? softRuns(dof, this.blends) : null; let soft = 0, softBack = false, swaps = 0, locked = false;
+    const setSoft = (r: number, back = false) => { if (locked || (r > 0 === soft > 0 && Math.abs(r - soft) <= Math.max(0.8, soft * 0.12)) || (r > 0 && swaps > 28)) return; if (soft > 0) { this.post.layerEnd(mainFb, W, H, soft, softBack); calls += 4; } soft = r; softBack = back; if (r > 0) { swaps++; this.post.layerBegin(W, H, !usePost); } else { gl.bindFramebuffer(gl.FRAMEBUFFER, mainFb); gl.viewport(0, 0, W, H); } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
+    const seg = (a: number, b: number) => { if (b <= a) return; if (!runsD || locked) { calls += this.drawRange(a, b, W, H, pxPerUnit, view, [hr, hg, hb], time); return; } for (const q of runsD) { const i = Math.max(a, q.a), j = Math.min(b, q.b); if (j <= i) continue; setSoft(q.r, backAt >= q.a && backAt < q.b); calls += this.drawRange(i, j, W, H, pxPerUnit, view, [hr, hg, hb], time); } };
     const envs = new Map<Id, FxEnv>(), envOf = (nd: ShapeNode): FxEnv | undefined => { if (!SL) return undefined; const k = fxKey(scene, nd), g = fxG.get(k); if (!g) return undefined; let e = envs.get(k); if (!e) { const lamps = LT.slice(0, 8).filter((q) => q.fx !== k && (!q.light || (q.light.surf?.blend ?? "add") === "add")).map((q) => ({ x: q.x, y: q.y, r: q.r, I: q.I, col: q.col })); envs.set(k, (e = envFor(FM, ownOf(g.n.parent ? scene.nodes[g.n.parent] : g.n), SL, g.L, camL, lamps))); } return e; };
     let run: { r: RealFx; glob: number; env?: FxEnv }[] = [], runM = null as { key: string; tex: WebGLTexture } | null; const VW = { x: view.cx, y: view.cy, k: pxPerUnit }, maskOf = (nd: ShapeNode) => { const a = areaOf(nd); return a?.areas.length ? (this.areas ??= new AreaMasks(gl)).get(scene, a, nd.depth, cam, W, H, VW) : null; };      // the "Real" layers of one effect are painted together (they light each other)
-    const flush = () => { if (!run.length) return; if (!run.some((q) => litDone.has(q.r))) lightReal(run.map((q) => q.r)); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
+    let runR = 0; const flush = () => { if (!run.length) return; if (!run.some((q) => litDone.has(q.r))) lightReal(run.map((q) => q.r)); if (dof) setSoft(run.some((q) => q.r.water) ? 0 : runR); this.real ??= new RealGL(gl, () => this.onDirty()); calls += this.real.draw(run, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.drawingHdr, runM?.tex ?? null); run = []; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); };
     const hdr0 = this.drawingHdr; if (bnNow) parts.push({ at: sceneN, v: ordered[ordered.length - 1], mask: 0, burn: bnNow });
     for (const q of parts) {
-      if (q.burn) { flush(); calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at; this.burnG ??= new BurnGL(gl); if (q.open) { this.burnG.begin(W, H); this.drawingHdr = false; } else { this.burnG.end(scene, q.burn, W, H, VW, time); this.drawingHdr = hdr0; } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); calls++; continue; }
-      const gm = marks.get(q.v); if (gm) { flush(); calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at; this.groundG ??= new GroundGL(gl); calls += this.groundG.draw(gm.M, W, H, VW, SL ? SL.sky.map((c) => c * (0.35 + 0.65 * SL!.day)) : [1, 1, 1], time, gm.paint, this.globK); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue; }
+      if (q.burn) { flush(); seg(from, q.at); from = q.at; this.burnG ??= new BurnGL(gl); if (q.open) { if (dof) { setSoft(softOf(q.v.nd)); locked = true; } this.burnG.begin(W, H); this.drawingHdr = false; } else { this.burnG.end(scene, q.burn, W, H, VW, time); this.drawingHdr = hdr0; locked = false; } gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); calls++; continue; }
+      const gm = marks.get(q.v); if (gm) { flush(); seg(from, q.at); from = q.at; this.groundG ??= new GroundGL(gl); if (dof) setSoft(softOf(q.v.nd)); calls += this.groundG.draw(gm.M, W, H, VW, SL ? SL.sky.map((c) => c * (0.35 + 0.65 * SL!.day)) : [1, 1, 1], time, gm.paint, this.globK); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue; }
       const d0 = fxD.has(q.v) ? fxD.get(q.v)! : q.v.em !== undefined && !q.v.sx ? drawnAt(scene, q.v.nd, q.v.em!, cam, q.v.o, hazeK) : null; if (q.at > from || !d0?.real) flush();
-      calls += this.drawRange(from, q.at, W, H, pxPerUnit, view, [hr, hg, hb], time); from = q.at;
+      seg(from, q.at); from = q.at;
       if (q.v.sx) {
-        const n0 = q.v.nd, fx = sfxOf(n0)!, tr = scene.anim?.tracks[n0.id], Mx = affMul(camAff(cam, fw, fh, n0.depth), q.v.m); this.sfx ??= new ShaderFxGL(gl);
+        const n0 = q.v.nd, fx = sfxOf(n0)!, tr = scene.anim?.tracks[n0.id], Mx = affMul(camAff(cam, fw, fh, n0.depth), q.v.m); this.sfx ??= new ShaderFxGL(gl); if (dof) setSoft(softOf(n0));
         fx.passes.forEach((ps, pi) => { if (!!ps.front !== q.v.sx!.front) return; const val = (k: string) => { const ks = tr?.[SXK + pi + "." + k]; const v = Number((ks?.length ? valueAt(ks, q.v.sx!.t * fpsA) : undefined) ?? sfxVal(ps, k)); return k === "amt" ? sfxAmount(ps, v, q.v.sx!.t * fpsA) : v; };
           calls += this.sfx!.draw(scene, n0.id, ps, val, Mx, q.v.sx!.t, fpsA, q.v.o, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, this.globK); });
         gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0); continue;
       }
-      const d = d0; if (!d) continue; const mk = maskOf(q.v.nd); if (d.real) { if (run.length && (!!run[0].r.soft !== !!d.real.soft || runM?.key !== mk?.key)) flush(); runM = mk; const env = envOf(q.v.nd), hf = split.get(q.v); if (hf !== undefined && !litDone.has(d.real)) { const G = fxG.get(fxKey(scene, q.v.nd))!.L; lightReal(G); for (const r of G) litDone.add(r); }      // (both halves shade each other)
+      const d = d0; if (!d) continue; const mk = maskOf(q.v.nd); if (d.real) { if (run.length && ((dof && Math.abs(softOf(q.v.nd) - runR) > 0.5) || !!run[0].r.soft !== !!d.real.soft || runM?.key !== mk?.key)) flush(); runM = mk; runR = softOf(q.v.nd); const env = envOf(q.v.nd), hf = split.get(q.v); if (hf !== undefined && !litDone.has(d.real)) { const G = fxG.get(fxKey(scene, q.v.nd))!.L; lightReal(G); for (const r of G) litDone.add(r); }      // (both halves shade each other)
         const rr = hf === undefined || hf === 2 ? d.real : halves(d.real, d.rk)[hf]; if (!rr) continue; if (hf !== undefined) litDone.add(rr); run.push({ r: rr, glob: d.lit ? this.globK : 1, env }); this.particles += d.n; continue; }
-      if (mk) (this.apart ??= new ApartLayer(gl)).begin(W, H);
+      if (dof) setSoft(softOf(q.v.nd)); if (mk) (this.apart ??= new ApartLayer(gl)).begin(W, H);
       this.parts ??= new ParticleGL(gl); this.parts.time = q.v.em!; calls += this.parts.draw(scene, d, emitOf(q.v.nd)!.pics, W, H, { x: view.cx, y: view.cy, k: pxPerUnit }, [hr, hg, hb], this.globK, this.lightU, q.mask); this.particles += d.n; if (mk) this.apart!.through(mk.tex, W, H);
       gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.activeTexture(gl.TEXTURE0);
     }
-    flush(); calls += this.drawRange(from, sceneN, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    flush(); seg(from, sceneN); setSoft(0);
     this.drawingHdr = false;
+    if (VM) { this.post.turn(W0, H0, turnA, !usePost); calls++; }
     if (usePost) {
-      this.post.finish(lookP!, W, H, { cx: view.cx, cy: view.cy, pxPerUnit }, fw, fh);
+      this.post.finish(lookP!, W0, H0, { cx: view0.cx, cy: view0.cy, pxPerUnit: view0.zoom * dpr }, fw, fh);
       calls += 1;
-      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
     }
-    if (n > sceneN) calls += this.drawRange(sceneN, n, W, H, pxPerUnit, view, [hr, hg, hb], time);
+    if (usePost || VM) {
+      gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W0, H0);
+    }
+    if (n > sceneN) calls += this.drawRange(sceneN, n, W0, H0, view0.zoom * dpr, view0, [hr, hg, hb], time);
     this.stats = { ms: performance.now() - T0, items: count, drawn, calls, queued: this.pool.queued + (this.real?.waiting ?? 0), pages: this.atlas.pages.length, textures: this.entries.size, sync, post: usePost, gpu: gpuN };
     return this.stats;
   }
@@ -1282,6 +1300,7 @@ export class Renderer {
   private globK = 1;
   private real: RealGL | null = null; private areas: AreaMasks | null = null; private burnG: BurnGL | null = null; private groundG: GroundGL | null = null; private apart: ApartLayer | null = null; private parts: ParticleGL | null = null; private sfx: ShaderFxGL | null = null;
   particles = 0;      // VFX particles in the last frame
+  private maxTex = 4096;
   mapView = 0;      // 0 = lit colour, 1 = show the normal maps, 2 = show the masks
   private mapLast = new Map<Id, string>();
   private mapMeta = new Map<string, { s: number; x0: number; y0: number; W: number }>();

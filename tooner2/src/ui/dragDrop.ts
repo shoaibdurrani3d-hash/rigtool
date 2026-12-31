@@ -3,6 +3,7 @@
 // a drawing. Pointer drags, not the browser's drag and drop (the desktop app's webview handles that differently per system): a ghost
 // follows the pointer and says what a drop there would do; an element marked data-drop lights up under it; letting go asks the handlers.
 import { useApp } from "./store";
+import { clientToWorld } from "./viewPos";
 
 export type DragLoad = { kind: "pprof"; id: string } | { kind: "preset"; id: string } | { kind: "bone"; target: string; bone: string } | { kind: "lib"; item: string } | { kind: "fclip"; ref: string } | { kind: "m3"; ref: string };      // m3 = a 3D motion of Pose › Animation 3D (3D-1)      // fclip = a 📚 Facial Clip Library item (F8)
 export interface DropAt { x: number; y: number; el: Element | null; canvas: boolean; wx: number; wy: number; zoom: number }
@@ -12,8 +13,8 @@ export function onDragDrop(h: Handler) { HANDLERS.push(h); }
 
 // where a point is: the element under it, and whether that is the canvas (then its world position)
 export function dropAt(x: number, y: number): DropAt {
-  const el = document.elementFromPoint(x, y), vp = document.querySelector(".t2-viewport"), v = useApp.getState().view, r = vp?.getBoundingClientRect();
-  const canvas = !!(el && vp && vp.contains(el)), wx = r ? v.cx + (x - r.left - r.width / 2) / v.zoom : 0, wy = r ? v.cy + (y - r.top - r.height / 2) / v.zoom : 0;
+  const el = document.elementFromPoint(x, y), vp = document.querySelector(".t2-viewport"), v = useApp.getState().view;
+  const canvas = !!(el && vp && vp.contains(el)), [wx, wy] = clientToWorld(x, y);
   return { x, y, el, canvas, wx, wy, zoom: v.zoom };
 }
 let now: DragLoad | null = null;

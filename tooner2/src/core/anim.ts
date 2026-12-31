@@ -102,6 +102,7 @@ export function setProp(n: SceneNode, p: string, v: number | string): SceneNode 
 export const MODK = "mod:";
 // the scene camera is keyable too: track id "cam:" with props "x" / "y" / "zoom" (story camera moves)
 export const CAMK = "cam:";
+const CAM0: Record<string, number | undefined> = { dolly: 0, roll: 0, blur: 0, focus: 1 };      // camera values a scene may not have
 export const SUNK = "sun:";      // the Sun & time settings (time, warmth, cloud, strength)
 // lights are timeline layers too (round 7): track id "light:<light id>", props = the light's number / colour settings; FX layers
 // (gradient / light layers between depth layers) key their settings on "fx:<group id>" with props "p.<setting>"
@@ -124,7 +125,7 @@ const LIGHT_DEF = (l: Light): Record<string, number> => ({ near: 0, aspect: 1, r
 export const lightPropsFor = (l: Light) => LIGHT_PROPS.filter((q) => l.type === "sun" ? ["angle", "color", "intensity", "rim", "halo"].includes(q.id) : l.type === "point" ? !["angle", "spread", "inner", "w", "h", "rim"].includes(q.id) : l.type === "spot" ? !["w", "h", "rim"].includes(q.id) : !["spread", "inner", "rim"].includes(q.id)).filter((q) => q.id !== "kelvin" || typeof l.kelvin === "number");
 export const isSpecial = (id: Id) => id.startsWith(MODK) || id === CAMK || id === SUNK || id === WCAMK || id === WINDK || id === SCK || id.startsWith(LITK) || id.startsWith(FXK);
 export function readVal(s: Scene, id: Id, p: string): number | string | undefined {
-  if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p] ?? (p === "dolly" ? 0 : undefined); return typeof v === "number" ? v : undefined; }
+  if (id === CAMK) { const v = (s.camera as unknown as Record<string, number>)[p] ?? CAM0[p]; return typeof v === "number" ? v : undefined; }
   if (id === SUNK) { const v = (s.sun as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WCAMK) { const v = (s.world?.cam as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }
   if (id === WINDK) { const v = (s.wind as unknown as Record<string, number> | undefined)?.[p]; return typeof v === "number" ? v : undefined; }

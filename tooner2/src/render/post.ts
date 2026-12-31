@@ -12,6 +12,25 @@ precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; o
 void main() { vec4 s = texture(uT, vUV) * .227;
   s += (texture(uT, vUV + uDir * 1.385) + texture(uT, vUV - uDir * 1.385)) * .316;
   s += (texture(uT, vUV + uDir * 3.231) + texture(uT, vUV - uDir * 3.231)) * .070; o = s; }`;
+// depth blur (the scene camera's Blur by depth): one direction of a soft blur, 8 taps each side
+const DOF = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o;
+void main() { vec4 s = vec4(0.); float k = 0.; for (int i = -8; i <= 8; i++) { float f = float(i), w = exp(-f * f / 24.); s += texture(uT, vUV + uDir * f) * w; k += w; } o = s / k; }`;
+const SMALL = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uDir; out vec4 o;
+void main() { o = (texture(uT, vUV + uDir) + texture(uT, vUV - uDir) + texture(uT, vUV + vec2(uDir.x, -uDir.y)) + texture(uT, vUV + vec2(-uDir.x, uDir.y))) * .25; }`;
+// the blurred layers over the picture. uBack = they are the backdrop: its colours are blurred, its outer edge is not (it would fade at the sides of the frame)
+const LAY = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT, uS; uniform float uBack; out vec4 o;
+void main() { o = texture(uT, vUV); if (uBack > .5) o = vec4(o.rgb / max(o.a, 1e-3), 1.) * texture(uS, vUV).a; }`;
+// the camera's tilt: the picture (drawn larger, straight) turned; Catmull-Rom, so that it stays as crisp as it was
+const TURN = `#version 300 es
+precision highp float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uOut, uIn, uCS; out vec4 o;
+void main() { vec2 d = (vUV - .5) * uOut, p = vec2(uCS.x * d.x - uCS.y * d.y, uCS.y * d.x + uCS.x * d.y) + uIn * .5, c = floor(p - .5) + .5, f = p - c;
+  vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w = w1 + w2, a = (c - 1.) / uIn, b = (c + w2 / w) / uIn, e = (c + 2.) / uIn; vec4 s = vec4(0.);
+  s += texture(uT, vec2(a.x, a.y)) * w0.x * w0.y + texture(uT, vec2(b.x, a.y)) * w.x * w0.y + texture(uT, vec2(e.x, a.y)) * w3.x * w0.y;
+  s += texture(uT, vec2(a.x, b.y)) * w0.x * w.y + texture(uT, vec2(b.x, b.y)) * w.x * w.y + texture(uT, vec2(e.x, b.y)) * w3.x * w.y;
+  s += texture(uT, vec2(a.x, e.y)) * w0.x * w3.y + texture(uT, vec2(b.x, e.y)) * w.x * w3.y + texture(uT, vec2(e.x, e.y)) * w3.x * w3.y; o = vec4(max(s.rgb, 0.), 1.); }`;
 // light shafts (screen-space scattering): every pixel marches all the way to the light and gathers the bright pixels on the way; Length = how slowly they fade
 const RAYS = `#version 300 es
 precision mediump float; in vec2 vUV; uniform sampler2D uT; uniform vec2 uLight; uniform float uLen; out vec4 o;
@@ -52,7 +71,7 @@ void main() {
 export const lookActive = (L: Look | undefined) => !!L && (L.grade.tone === "filmic" || L.bloom.strength > 0 || L.rays.strength > 0 || L.fog.density > 0 || L.grain.amount > 0 || L.vignette > 0 || L.grade.exposure !== 0 || L.grade.contrast !== 0 || L.grade.saturation !== 0 || L.grade.tintAmount > 0);
 const hex3 = (c: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})/i.exec(c.trim()); const v = m ? parseInt(m[1], 16) : 0x808080; return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
-interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
+interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number; plain?: boolean }      // plain = 8 bits, as the screen (no effects follow)
 export class Post {
   private progs: Record<string, { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> }> = {};
   private scene: Target | null = null;
@@ -69,24 +88,47 @@ export class Post {
     };
     this.progs.bright = mk(BRIGHT, ["uT", "uTh"]);
     this.progs.blur = mk(BLUR, ["uT", "uDir"]);
+    this.progs.dof = mk(DOF, ["uT", "uDir"]); this.progs.small = mk(SMALL, ["uT", "uDir"]); this.progs.lay = mk(LAY, ["uT", "uS", "uBack"]); this.progs.turn = mk(TURN, ["uT", "uOut", "uIn", "uCS"]);
     this.progs.rays = mk(RAYS, ["uT", "uLight", "uLen"]);
     this.progs.comp = mk(COMP, ["uScene", "uBloom", "uRays", "uView", "uSize", "uFrame", "uBloomK", "uRaysC", "uFog", "uFogBand", "uGrain", "uVig", "uGrade", "uTint", "uTone"]);
     this.vao = gl.createVertexArray()!;
   }
-  private target(t: Target | null, w: number, h: number): Target {
+  private target(t: Target | null, w: number, h: number, plain = false): Target {
     const gl = this.gl;
-    if (t && t.w === w && t.h === h) return t;
+    if (t && t.w === w && t.h === h && !!t.plain === plain) return t;
     if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
     const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, this.hdr ? gl.RGBA16F : gl.RGBA8, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, this.hdr && !plain ? gl.RGBA16F : gl.RGBA8, w, h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    return { tex, fb, w, h };
+    return { tex, fb, w, h, plain };
   }
   // the framebuffer the scene is drawn into (full size)
-  begin(W: number, H: number): WebGLFramebuffer {
-    this.scene = this.target(this.scene, W, H);
+  begin(W: number, H: number, plain = false): WebGLFramebuffer {
+    this.scene = this.target(this.scene, W, H, plain); this.turned = null;
     return this.scene.fb;
+  }
+  // the camera's tilt: the drawn picture turned by a (radians, screen direction) into W x H; toScreen = nothing follows
+  private turnT: Target | null = null; private turned: Target | null = null;
+  turn(W: number, H: number, a: number, toScreen: boolean) {
+    const gl = this.gl, S = this.scene!; this.turned = toScreen ? null : (this.turnT = this.target(this.turnT, W, H));
+    this.pass("turn", this.turned, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uOut, W, H); gl.uniform2f(u.uIn, S.w, S.h); gl.uniform2f(u.uCS, Math.cos(a), Math.sin(a)); }, [S.tex]);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  // depth blur: some layers on a clear picture of their own, then blurred (r = pixels) and laid over dst
+  private lay: Target | null = null; private layS: Record<number, [Target, Target]> = {};
+  layerBegin(W: number, H: number, plain: boolean) {
+    const gl = this.gl; this.lay = this.target(this.lay, W, H, plain);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lay.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  layerEnd(dst: WebGLFramebuffer | null, W: number, H: number, r: number, back: boolean) {
+    const gl = this.gl, L = this.lay!, ds = r > 40 ? 8 : r > 16 ? 4 : r > 7 ? 2 : 1, w = Math.max(1, Math.ceil(W / ds)), h = Math.max(1, Math.ceil(H / ds)), q = this.layS[ds], pl = !!L.plain;
+    const A = this.target(q?.[0] ?? null, w, h, pl), B = this.target(q?.[1] ?? null, w, h, pl), st = r / 8; this.layS[ds] = [A, B]; let src = L.tex;
+    if (ds > 1) { const k = ds / 4; this.pass("small", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, k / W, k / H); }, [src]); src = A.tex; }
+    this.pass("dof", B, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, st / W, 0); }, [src]);
+    this.pass("dof", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform2f(u.uDir, 0, st / H); }, [B.tex]);
+    const pr = this.progs.lay; gl.bindFramebuffer(gl.FRAMEBUFFER, dst); gl.viewport(0, 0, W, H); gl.useProgram(pr.p); gl.bindVertexArray(this.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.tex); gl.uniform1i(pr.u.uT, 0); gl.uniform1i(pr.u.uS, 1); gl.uniform1f(pr.u.uBack, back ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   sceneTexture() { return this.scene!.tex; }
   private pass(name: string, dst: Target | null, W: number, H: number, setup: (u: Record<string, WebGLUniformLocation | null>) => void, srcs: WebGLTexture[]) {
@@ -102,7 +144,7 @@ export class Post {
   finish(L: Look, W: number, H: number, view: { cx: number; cy: number; pxPerUnit: number }, fw: number, fh: number) {
     const gl = this.gl, sw = Math.max(1, W >> 2), sh = Math.max(1, H >> 2);
     for (let i = 0; i < 3; i++) this.small[i] = this.target(this.small[i] ?? null, sw, sh);
-    const [A, B, R] = this.small, src = this.scene!.tex;
+    const [A, B, R] = this.small, src = (this.turned ?? this.scene!).tex;
     const needBright = L.bloom.strength > 0 || L.rays.strength > 0;
     if (needBright) {
       this.pass("bright", A, W, H, (u) => { gl.uniform1i(u.uT, 0); gl.uniform1f(u.uTh, L.rays.strength > 0 && L.bloom.strength <= 0 ? 0.55 : L.bloom.threshold); }, [src]);

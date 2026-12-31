@@ -31,11 +31,30 @@ export function camAff(cam: Camera | undefined, fw: number, fh: number, depth: n
   const s = Math.max(0.01, (1 + (cam.zoom - 1) * depth) * (cam.dolly ? Math.max(0.2, 1 + cam.dolly * (1 - depth)) : 1)), cx = fw / 2, cy = fh / 2;
   return [s, 0, 0, s, cx - s * (cx + cam.x * depth), cy - s * (cy + cam.y * depth)];
 }
+// the camera's tilt: the whole finished picture turned about the frame's middle (null = no tilt). Drawing (Renderer.render), the pointer and the
+// canvas overlay (ui/viewPos.ts) go through this one matrix; camAff above stays straight, so what is drawn by position only (effects) turns too.
+// Without `corners` it also comes just near enough that the tilted frame stays inside what the frame showed before (a sky moves less than the
+// main plane: both are looked at).
+export function camView(cam: Camera | undefined, fw: number, fh: number): Aff | null {
+  if (!cam?.roll) return null;
+  const a = (-cam.roll * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), cx = fw / 2, cy = fh / 2; let k = 1;
+  if (!cam.corners) { const hx = cx * Math.abs(c) + cy * Math.abs(s), hy = cx * Math.abs(s) + cy * Math.abs(c); for (const d of [1, 0.3]) { const z = Math.max(0.01, 1 + (cam.zoom - 1) * d); k = Math.max(k, hx / Math.max(cx, z * (cx - Math.abs(cam.x) * d)), hy / Math.max(cy, z * (cy - Math.abs(cam.y) * d))); } }
+  return [k * c, k * s, -k * s, k * c, cx - k * (c * cx - s * cy), cy - k * (s * cx + c * cy)];
+}
+/** Depth 0 has two uses: a sky behind everything, and captions / logos stuck to the screen in front. The ones in front stay straight and sharp
+ *  when the camera tilts or blurs by depth */
+export function onScreen(scene: Scene, n: SceneNode): boolean {
+  if (n.depth > 0) return false; let q: SceneNode = n; while (q.parent && scene.nodes[q.parent]) q = scene.nodes[q.parent];
+  for (const id of scene.root) { if (id === q.id) return false; let r = scene.nodes[id]; if (!r?.visible) continue; while (r.kind === "group" && r.children.length && scene.nodes[r.children[0]]) r = scene.nodes[r.children[0]];      // (a generated sky's group says 1, what is in it 0)
+    if (r.depth > 0) return true; } return true;
+}
+/** the camera's matrix for one node */
+export const nodeCam = (scene: Scene, n: SceneNode, cam: Camera | undefined = scene.camera): Aff => cam?.roll && onScreen(scene, n) ? affInv(camView(scene.camera, scene.frame.w, scene.frame.h) ?? IDA) : camAff(cam, scene.frame.w, scene.frame.h, n.depth);
 // world matrix of a node (parents first), seen through the scene camera
 export function worldAff(scene: Scene, n: SceneNode, withCamera = true): Aff {
   let m = affOf(n.t), p = n.parent ? scene.nodes[n.parent] : undefined;
   while (p) { m = affMul(affOf(p.t), m); p = p.parent ? scene.nodes[p.parent] : undefined; }
-  return withCamera ? affMul(camAff(scene.camera, scene.frame.w, scene.frame.h, n.depth), m) : m;
+  return withCamera ? affMul(nodeCam(scene, n), m) : m;
 }
 
 // ---- local bounds (geometry is centred on the node origin) -------------------

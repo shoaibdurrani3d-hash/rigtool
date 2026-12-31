@@ -32,6 +32,7 @@ import { dragFxHandle, fxOf, setFx, type FxHandle, type FxParams } from "../core
 import type { Ptr, ToolHandler } from "./tools";
 import { GLOBAL_TOOLS } from "./modHandles";
 import { live, useApp, vp } from "./store";
+import { clientToFrame, clientToWorld, tiltOf, tiltScale, toFrame, worldToClient } from "./viewPos";
 import { skinMode } from "../core/skin";
 import { applyRigs } from "../core/rig";
 import { gridLines, warpPoint } from "../core/warp";
@@ -47,7 +48,7 @@ type Drag =
 /** play the pictures between the frames too (off while a character is animated on twos: core/anim stepping holds them anyway) */
 export const smoothPlay = { on: (() => { try { return localStorage.getItem("t2.smoothPlay") !== "0"; } catch { return true; } })() };
 export let renderer: Renderer | null = null;
-export const clientToWorld = (cx: number, cy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [v.cx + (cx - r.left - r.width / 2) / v.zoom, v.cy + (cy - r.top - r.height / 2) / v.zoom]; };
+export { clientToWorld, worldToClient };
 // preview resolution (optimisation): Auto renders at a lower resolution only while playing / panning / zooming and the frame rate is low,
 // back to full sharpness as soon as it stops; Full / Half fixed. Export always renders at full quality (its own renderer).
 export const preview = { mode: ((): "auto" | "full" | "half" => { try { const v = localStorage.getItem("t2.preview"); return v === "full" || v === "half" ? v : "auto"; } catch { return "auto"; } })(), q: 1, moved: 0 };
@@ -92,7 +93,6 @@ function previewScale(playing: boolean): number {
   if (!playing) setTimeout(() => (window as unknown as { __t2redraw?: () => void }).__t2redraw?.(), 300);      // the sharp frame after moving
   return preview.q;
 }
-export const worldToClient = (wx: number, wy: number) => { const r = document.querySelector(".t2-viewport")!.getBoundingClientRect(), v = useApp.getState().view; return [r.left + r.width / 2 + (wx - v.cx) * v.zoom, r.top + r.height / 2 + (wy - v.cy) * v.zoom]; };
 
 // test / debug hook: render the current state now and read back the pixels at world points (RGBA 0..255)
 // ghost frames (onion skin) while paused with the timeline open: the selected animated layers, else every animated layer
@@ -107,7 +107,7 @@ export function probe(points: [number, number][]): number[][] {
   rd.render(withGhosts(s.doc.scene), s.view, w, h, dpr, undefined, s.time);
   const out: number[][] = [], px = new Uint8Array(4);
   for (const [wx, wy] of points) {
-    const x = Math.round((w / 2 + (wx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((h / 2 + (wy - s.view.cy) * s.view.zoom) * dpr);
+    const [fx, fy] = toFrame(wx, wy), x = Math.round((w / 2 + (fx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((h / 2 + (fy - s.view.cy) * s.view.zoom) * dpr);
     gl.readPixels(x, Math.round(h * dpr) - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     out.push([px[0], px[1], px[2], px[3]]);
   }
@@ -117,7 +117,7 @@ export function probe(points: [number, number][]): number[][] {
 export function probeOverlay(wx: number, wy: number): number[] {
   const c = document.querySelector(".t2-overlay") as HTMLCanvasElement | null, s = useApp.getState(), el = document.querySelector(".t2-viewport") as HTMLElement;
   if (!c) return [0, 0, 0, 0];
-  const dpr = window.devicePixelRatio || 1, x = Math.round((el.clientWidth / 2 + (wx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((el.clientHeight / 2 + (wy - s.view.cy) * s.view.zoom) * dpr);
+  const dpr = window.devicePixelRatio || 1, [fx, fy] = toFrame(wx, wy), x = Math.round((el.clientWidth / 2 + (fx - s.view.cx) * s.view.zoom) * dpr), y = Math.round((el.clientHeight / 2 + (fy - s.view.cy) * s.view.zoom) * dpr);
   return [...c.getContext("2d")!.getImageData(x, y, 1, 1).data];
 }
 
@@ -147,7 +147,7 @@ export default function Viewport() {
       const h = snapAt(snapRef.scene ?? st.doc.scene, wx, wy, st.view.zoom, snapRef.exclude);
       snapRef.hit = h; if (h) { wx = h.x; wy = h.y; }
     } else snapRef.hit = null;
-    return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom, buttons: e.buttons, ...(e.pointerType === "pen" ? { tilt: Math.min(1, Math.hypot(e.tiltX ?? 0, e.tiltY ?? 0) / 90), twist: ((e.twist ?? 0) % 360) / 360, wheel: ((e.tangentialPressure ?? 0) + 1) / 2 } : {}) };
+    return { wx, wy, shift: e.shiftKey, alt: e.altKey, ctrl: !!(e.ctrlKey || e.metaKey), pressure: e.pointerType === "pen" ? e.pressure : e.buttons ? 0.5 : 0, pen: e.pointerType === "pen", detail: e.detail, zoom: useApp.getState().view.zoom * tiltScale(), buttons: e.buttons, ...(e.pointerType === "pen" ? { tilt: Math.min(1, Math.hypot(e.tiltX ?? 0, e.tiltY ?? 0) / 90), twist: ((e.twist ?? 0) % 360) / 360, wheel: ((e.tangentialPressure ?? 0) + 1) / 2 } : {}) };
   };
   const overlayOnly = () => (window as unknown as { __t2overlay?: () => void }).__t2overlay?.();
 
@@ -198,8 +198,8 @@ export default function Viewport() {
       const x = c.getContext("2d")!;
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
       if (!need) return;
-      x.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * (w / 2 - v.cx * v.zoom), dpr * (h / 2 - v.cy * v.zoom));
-      const px = 1 / v.zoom;
+      x.setTransform(dpr * v.zoom, 0, 0, dpr * v.zoom, dpr * (w / 2 - v.cx * v.zoom), dpr * (h / 2 - v.cy * v.zoom)); const T = tiltOf(); if (T) x.transform(...T);      // (the overlay turns with the picture)
+      const px = 1 / v.zoom / tiltScale(T);
       x.strokeStyle = "#4da3ff"; x.lineWidth = 1.5 * px;
       if (hov.length) {      // Phase 0.5 hover: the outline of every shape of what a click would pick (blue) + its name
         let n = 0, lx = Infinity, ly = Infinity; x.save(); x.strokeStyle = "#4da3ff"; x.lineJoin = "round";
@@ -382,7 +382,7 @@ export default function Viewport() {
   };
   const onWheel = (e: React.WheelEvent) => {
     const wh = e.ctrlKey ? undefined : handler(); if (wh?.wheel?.({ ...ptr({ clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, pressure: 0, pointerType: "mouse", detail: 0, buttons: 0 }) }, e.deltaY)) { redraw(); return; }
-    const s = useApp.getState(), [wx, wy] = clientToWorld(e.clientX, e.clientY);
+    const s = useApp.getState(), [wx, wy] = clientToFrame(e.clientX, e.clientY);
     const z = Math.min(64, Math.max(0.02, s.view.zoom * Math.pow(1.0015, -e.deltaY)));
     const r = box.current!.getBoundingClientRect(), ox = e.clientX - r.left - r.width / 2, oy = e.clientY - r.top - r.height / 2;
     s.setView({ zoom: z, cx: wx - ox / z, cy: wy - oy / z });
