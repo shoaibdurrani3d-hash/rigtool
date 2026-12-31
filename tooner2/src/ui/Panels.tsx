@@ -20,6 +20,7 @@ import { tmOf } from "../core/textmotion";
 import { SHADE_TYPES, defaultShade, lightSources, type ShadeSpec } from "../core/shading";
 import { bumpOf, castOf, defaultBump, defaultCast, isMaskSrc, makeMask, maskOf, releaseMask, setExtra, type BumpSpec, type CastSpec, type MaskSpec } from "../core/masks";
 import { OntoPick } from "../gen/panel";
+import { openTrace, traceable } from "./traceWindow";
 import { useApp } from "./store";
 import { activeMode } from "../modes/registry";
 import { drawOrder } from "../core/doc";
@@ -216,7 +217,9 @@ function TextureEditor({ f, setF }: { f: Extract<Paint, { type: "texture" }>; se
   const inScene = Object.values(scene.textures ?? {}), all = [...inScene, ...mine.filter((m) => !scene.textures?.[m.id])];
   const T = <K extends keyof typeof f>(k: K, v: (typeof f)[K], label: string) => setF(label, (p) => (p.type === "texture" ? { ...p, [k]: v } : p));
   const use = (t: Texture, label: string) => { const s = useApp.getState(), ids = s.selection; s.setScene(updateNodes(withTexture(s.doc.scene, t), ids, (n) => (n.kind === "shape" && n.fill?.type === "texture" ? { ...n, fill: { ...n.fill, tex: t.id } } : n)), label); };
+  const pic = useApp((s) => traceable(s.doc.scene, s.selection.length === 1 ? s.selection[0] : undefined)?.layer);
   return <div className="tex-edit">
+    {pic ? <button className="tex-trace primary" title="The picture becomes flat vector shapes: recolour them, bend them, edit their points" onClick={() => { const q = traceable(useApp.getState().doc.scene, pic); if (q) openTrace(q); }}>✨ Make shapes of this picture…</button> : null}
     <div className="tex-grid">{all.map((t) => <button key={t.id} data-tex={t.id} title={t.name + (t.kind === "vector" ? " (vector pattern)" : " (picture)")} className={"tex-thumb" + (f.tex === t.id ? " on" : "")} onClick={() => use(t, "Texture: " + t.name)}><TexThumb t={t} />
       {!scene.textures?.[t.id] ? <span className="tex-del" title="Remove from My textures" onClick={(e) => { e.stopPropagation(); forgetTexture(t.id); setMine(myTextures()); }}>×</span> : null}</button>)}
       {!all.length ? <p className="dim">No textures yet: upload a picture or make a pattern from shapes.</p> : null}</div>

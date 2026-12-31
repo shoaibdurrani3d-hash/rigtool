@@ -110,6 +110,23 @@ const G: Record<string, Guide> = {
     anim: [["A talk with feelings", "Lip-sync first (Voice & Lips), then record the faces while the voice plays, then a second take with the camera shots."], ["A reaction", "Surprise on 5, a jump motion on Q, Hit / quake sound on Z: press all three at the same moment."]],
     tips: ["At a slower speed it is easier: set fps to 12 while you record and back afterwards."],
   },
+  trace: {
+    title: "Picture to shapes",
+    intro: "A drawing or a photo (PNG, JPEG, WebP) becomes flat vector shapes: sharp at every size, every colour can be changed, every piece can be moved, bent and rigged. Open it with File › Picture to shapes, with ✨ in the Properties of a picture layer, or in the 🧩 Part window to use the result as a hand, a head, a jacket.",
+    options: [
+      ["The picture", "Left of the line = your picture, right of it = the shapes. Drag the line, wheel = nearer. Show the outlines = where the points run."],
+      ["Cartoon · Logo · Line art · Painting · Poster", "Good settings to begin with. Everything below can be changed after it."],
+      ["Colours", "The most colours it may use. Fewer = calmer. Join near colours makes one colour of two that are nearly the same."],
+      ["Smooth", "Takes the shakes out of the lines. Real corners stay."],
+      ["Round corners", "What counts as a corner: left = every bend stays sharp, right = only the sharpest."],
+      ["Fewer points", "Left follows the picture exactly; right makes simple curves that are easy to edit by hand."],
+      ["Drop small bits", "Dots and dirt smaller than this go to the colour around them."],
+      ["Without the background", "Everything from the edge of the picture inwards that has its colour is left out. Background reach = how different it may be."],
+      ["Colours found", "Click one to change it everywhere; ✕ leaves it out."],
+      ["✔ In place of the picture · Use as … · On the canvas · SVG file", "The group takes the place, size and turn of the picture layer; or becomes the drawing of the picked part of a character from this frame on; or is new on the canvas; or a file for another program."],
+    ],
+    tips: ["Small pictures work too: they are read at a finer size first.", "Big areas run on under the small ones on them, so nothing gapes when you move a piece.", "For a character cut in pieces: one picture for each part, then ✨ in the 🧩 Part window."],
+  },
   files: {
     title: "Files, and what happens when something goes wrong",
     intro: "Several files can be open at once (tabs). Unsaved work is looked after: a copy is kept while you work, and one broken panel does not take the app with it.",

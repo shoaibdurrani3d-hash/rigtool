@@ -42,6 +42,7 @@ import { Orbit3D } from "./orbit3d";
 import { XfHud } from "./xfHud";
 import { PartBar } from "./partPanel";
 import { Guard } from "./guard";
+import { TraceWindow } from "./traceWindow";
 import { installRecover, keepWork } from "./recover";
 import "./transformKeys";
 
@@ -134,7 +135,7 @@ export default function App() {
       <Guard name="This window"><ShortcutsDialog /><ExprMakerWindow />
       <RecolorDialog />
       <BrushSettingsHost />
-      <GuideHost /></Guard>
+      <GuideHost /><TraceWindow /></Guard>
       <AskDialog />
       <Guard name="An editor window"><FloatingWindows /></Guard>
     </div>
