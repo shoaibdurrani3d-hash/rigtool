@@ -10,9 +10,9 @@
 import type { Geom, Id, Paint, Scene, SceneNode, ShapeNode, Stroke, Texture } from "../types";
 import { addNodes, uid } from "../doc";
 import { affApply, affInv, affMul, geomBox, type Aff } from "../geom";
-import { parseD as readD, toD } from "../paths";
+import { parseD as readD, toD, type SubPath } from "../paths";
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
-import { SLOTS, applyRigs, bipedBones, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
+import { SLOTS, applyRigs, bipedBones, partBind, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
 import type { FaceEl, Head360, HPoint, HXf } from "../head360";
 import type { JointMerge } from "../outlineMerge";
 import type { ShadeSpec } from "../shading";
@@ -462,7 +462,7 @@ export function joinBody(s: Scene, cid: Id, old = false): Scene {      // old = 
   // a skirt or a dress (it reaches down over the thighs): always over the legs, its edges go with them
   const th = r.bones.find((b) => b.id === "thL")!.rest[0]!, low = (id: Id): number => { const n = s.nodes[id]; if (!n) return -Infinity; if (n.kind === "group") return Math.max(-Infinity, ...n.children.map(low)); const g = n.kind === "shape" && n.fill ? ((n.extra as { views?: Views } | undefined)?.views?.[0] ?? n.geom) : null; return g ? geomBox(g).y1 : -Infinity; }, skirt = new Set([...own("hips"), ...own("chest")].filter((p) => low(p.node) > th.y + th.len * 0.14).map((p) => p.node)); for (const p of r.parts) if (skirt.has(p.node)) want.set(p.node, { bones: [...new Set([p.bone, "hips", "thL", "thR"])], soft: 0.35, cloth: true, seat: true });
   const parts = r.parts.map((p) => { if (!old && /^th[LR]$/.test(p.bone) && p.skin && p.skin.hip === undefined) { any = true; return { ...p, skin: { ...p.skin, hip: 0.3, hipUp: 0.2 } }; } const w = want.get(p.node); if (!w || p.skin) return p; any = true; return { ...p, skin: w, ...(skirt.has(p.node) ? { cover: "legs" as const } : skirt.size && !p.cover ? { cover: "hem" as const } : {}) }; });
-  return jacketBack(any ? setRig(s, cid, (q) => ({ ...q, parts })) : s, cid);
+  return hipJoin(farFront(jacketBack(any ? setRig(s, cid, (q) => ({ ...q, parts })) : s, cid), cid), cid);
 }
 /** characters of the builder and bodies of the Body Creator from an older file */
 export function joinOld(s: Scene): Scene {
@@ -479,6 +479,35 @@ export function jacketBack(s: Scene, cid: Id): Scene {
   const nodes = { ...s.nodes }, made: Id[] = []; for (const [q, ink] of [[body, false], [line, true]] as const) { if (!q) continue; const ex = q.extra as { views?: Views; viewsL?: Views } | undefined, id = `${L.id}_back${ink ? "_line" : ""}`; made.push(id);
     nodes[id] = { ...q, id, parent: L.id, name: ink ? "Jacket back line" : "Jacket back", visible: false, fill: ink ? null : front.fill, stroke: ink ? edge?.stroke ?? q.stroke : null, extra: { ...(q.extra as object), views: wide(ex?.views), ...(ex?.viewsL ? { viewsL: wide(ex.viewsL) } : {}) } } as SceneNode; }
   nodes[L.id] = { ...L, children: [...made, ...L.children] } as SceneNode; return { ...s, nodes };
+}
+/** the top of the trousers was a little wider than the legs under it: a step at the hip, seen best from the side. Its sides now run into the
+ *  outer edges of the legs, at every angle; what is drawn on it (pockets, folds) comes along */
+export function hipJoin(s: Scene, cid: Id): Scene {
+  const r = rigOf(s.nodes[cid]); if (!r) return s; const G = r.parts.map((p) => s.nodes[p.node]).filter((q): q is SceneNode & { children: Id[] } => q?.kind === "group"), top = G.find((g) => /^(trousers|shorts) top$/i.test(g.name)); if (!top || (top.extra as { hj?: 1 } | undefined)?.hj) return s;
+  type X = { views?: Views; viewsL?: Views }; const kids = (g: { children: Id[] }) => g.children.map((c) => s.nodes[c]).filter((n): n is ShapeNode => n?.kind === "shape"), main = kids(top).find((n) => !!n.fill), legs = G.filter((g) => /^leg_[LR]$/i.test(g.name)).flatMap((g) => kids(g).filter((n) => !!n.fill && /leg$/i.test(n.name)));
+  // (from the side the hip joints stand elsewhere: a leg is taken where it is drawn at that angle, in the space of the trousers top)
+  const MV = new Map<number, Map<string, Aff>>(), rest: Rig = { ...r, pose: {}, fw: {}, vo: undefined, z: {}, root: undefined, pins: undefined, sd: undefined }, mat = (node: Id, v: Slot): Aff => { let M = MV.get(v); if (!M) MV.set(v, (M = poseBones({ ...rest, view: v }, v))); const p = r.parts.find((q) => q.node === node)!, m = M.get(p.bone); return m ? affMul(m, partBind(r, p)) : [1, 0, 0, 1, 0, 0]; }; if (!main || !legs.length) return s;
+  const cut = new Map<string, (number[] | null)[]>();
+  const move = (k: "views" | "viewsL", v: Slot): ((x: number, y: number) => number) | null => { const of = (n: ShapeNode) => ((n.extra as X)?.[k] ?? (n.extra as X)?.views)?.[v], g = of(main); if (g?.type !== "path") return null; const N = parseD(g.d).flatMap((q) => q.nodes), b = geomBox(g), xm = (b.x0 + b.x1) / 2, back = affInv(mat(top.id, v)), L = legs.flatMap((n) => { const q = of(n); return q?.type === "path" ? [{ d: q.d, m: affMul(back, mat(n.parent!, v)) }] : []; }).map((q) => parseD(q.d).flatMap((sp) => { const f = flatOf(sp).map(([x, y]) => affApply(q.m, x, y) as XY); return f.map((a, i): [XY, XY] => [a, f[(i + 1) % f.length]]); })); if (!L.length) return null;
+    const legX = (y: number, sg: number) => { let m: number | null = null; for (const F of L) for (const [a, c] of F) if ((a[1] - y) * (c[1] - y) <= 0 && a[1] !== c[1]) { const x = a[0] + ((c[0] - a[0]) * (y - a[1])) / (c[1] - a[1]); if (m === null || x * sg > m * sg) m = x; } return m; };
+    const side = [-1, 1].map((sg) => { const far = Math.max(...N.map((q) => (q.x - xm) * sg)), c = N.filter((q) => (q.x - xm) * sg > far - 2.6 && q.y > b.y0 + (b.y1 - b.y0) * 0.25).sort((p, q) => q.y - p.y)[0]; if (!c) return null; const x = legX(c.y + 1.5, sg), dx = x === null ? 0 : x - c.x; return { x: c.x, y: c.y, dx: Math.abs(dx) > 5 ? 0 : dx }; }); if (!side[0] && !side[1]) return null; cut.set(k + v, [side[0], side[1]].map((q) => (q ? [q.x, q.y] : null)));
+    return (x, y) => { const q = side[x < xm ? 0 : 1]; if (!q) return x; const u = Math.max(0, Math.min(1, (y - b.y0) / Math.max(1, q.y - b.y0))), w = Math.max(0, Math.min(1.15, (x - xm) / (q.x - xm || 1))); return x + q.dx * w * u * u * (3 - 2 * u); }; };
+  const nodes = { ...s.nodes }; for (const n of kids(top)) { const ex = n.extra as X | undefined; if (!ex) continue; const nx = { ...ex }; for (const k of ["views", "viewsL"] as const) { const V = ex[k]; if (!V) continue; const make = (short: boolean) => Object.fromEntries(Object.entries(V).map(([v, g]) => { const f = g?.type === "path" ? move(k, +v as Slot) : null; if (!f || g?.type !== "path") return [v, g]; const C = cut.get(k + v)!, trim = (sp: SubPath): SubPath => { if (!short || n.fill || sp.closed || !/line$/i.test(n.name)) return sp; const at = C.map((c) => (c ? sp.nodes.findIndex((q) => Math.hypot(q.x - c[0], q.y - c[1]) < 0.4) : -1)).filter((q) => q >= 0).sort((a, b) => a - b); if (at.length < 2) return sp; const N = sp.nodes.slice(at[0], at[1] + 1); N[0] = { ...N[0], ix: 0, iy: 0 }; N[N.length - 1] = { ...N[N.length - 1], ox: 0, oy: 0 }; return { ...sp, nodes: N }; };      // (its line ends at the corners: from there on it ran a little way across the leg)
+    return [v, { ...g, d: toD(parseD(g.d).map(trim).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((q) => { const x = f(q.x, q.y); return { x: r2(x), y: q.y, ix: r2(f(q.x + q.ix, q.y + q.iy) - x), iy: q.iy, ox: r2(f(q.x + q.ox, q.y + q.oy) - x), oy: q.oy }; }) }))) }]; })) as Views; const a = make(true), len = (q: Geom | null | undefined) => (q?.type === "path" ? parseD(q.d).map((z) => z.nodes.length).join() : ""), L = Object.values(a).filter((q) => !!q).map(len), L0 = Object.values(V).filter((q) => !!q).map(len); nx[k] = L.some((q) => q !== L[0]) && !L0.some((q) => q !== L0[0]) ? make(false) : a; } nodes[n.id] = { ...n, geom: nx.views?.[0] ?? n.geom, extra: nx } as SceneNode; }
+  nodes[top.id] = { ...top, extra: { ...(top.extra as object), hj: 1 } } as SceneNode; return { ...s, nodes };
+}
+/** the far half of an open jacket (its front and its lapel) had no drawing from the side, so it went out all at once at 67 degrees and the
+ *  shirt jumped wider: from the side it is now a thin strip on the edge of the chest, and it gets there bit by bit as the body turns */
+export function farFront(s: Scene, cid: Id): Scene {
+  const r = rigOf(s.nodes[cid]); if (!r) return s; const G = r.parts.map((p) => s.nodes[p.node]).filter((q): q is SceneNode & { children: Id[] } => q?.kind === "group"), nodes = { ...s.nodes }; let any = false; type X = { views?: Views; viewsL?: Views };
+  const chest = G.filter((g) => /^(right .*front|torso|shirt under it)$/i.test(g.name)).flatMap((g) => g.children.map((c) => s.nodes[c])).filter((n): n is ShapeNode => n?.kind === "shape" && !!n.fill && /front$|^torso$|^shirt under it$/i.test(n.name));
+  for (const g of G) { if (!/^left .*(front|lapel)$/i.test(g.name)) continue;
+    for (const c of g.children) { const n = nodes[c]; if (n?.kind !== "shape") continue; const ex = n.extra as X | undefined; let nx: X | null = null;
+      for (const k of ["views", "viewsL"] as const) { const V = ex?.[k], g45 = V?.[45]; if (!V || V[90] || g45?.type !== "path") continue; const E = chest.map((q) => ((q.extra as X)?.[k] ?? (q.extra as X)?.views)?.[90]).filter((q): q is Geom & { type: "path" } => q?.type === "path"); if (!E.length) continue; const F = E.flatMap((q) => parseD(q.d)).flatMap((sp) => { const f = flatOf(sp); return f.map((a, i): [XY, XY] => [a, f[(i + 1) % f.length]]); });
+        const bs = E.map(geomBox), eb = { y0: Math.max(...bs.map((b) => b.y0)), y1: Math.min(...bs.map((b) => b.y1)), x1: Math.max(...bs.map((b) => b.x1)) }, edge = (y: number) => { const Y = Math.max(eb.y0 + 0.5, Math.min(eb.y1 - 0.5, y)); let m = -Infinity; for (const [a, b] of F) if ((a[1] - Y) * (b[1] - Y) <= 0 && a[1] !== b[1]) m = Math.max(m, a[0] + ((b[0] - a[0]) * (Y - a[1])) / (b[1] - a[1])); return Number.isFinite(m) ? m : eb.x1; }, gb = geomBox(g45), w = Math.max(1, gb.x1 - gb.x0), at = (x: number, y: number) => edge(y) + 0.35 - ((gb.x1 - x) / w) * (/lapel/i.test(g.name) ? 0.3 : 1.4);
+        const d = toD(parseD(g45.d).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((q) => { const x = at(q.x, q.y); return { x: r2(x), y: q.y, ix: r2(at(q.x + q.ix, q.y + q.iy) - x), iy: q.iy, ox: r2(at(q.x + q.ox, q.y + q.oy) - x), oy: q.oy }; }) }))); nx = { ...(nx ?? ex), [k]: { ...V, 90: { ...g45, d } } }; }
+      if (nx) { nodes[c] = { ...n, extra: nx } as SceneNode; any = true; } } }
+  return any ? { ...s, nodes } : s;
 }
 /** skin that lies under a piece of clothing with the very same edge showed as a thin light line round it: there it goes in a little */
 export function tuckSkin(s: Scene, cid: Id): Scene {
