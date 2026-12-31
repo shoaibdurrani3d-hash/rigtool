@@ -56,7 +56,7 @@ export function placeSprite(set: SpriteSet, sp: Sprite, J: [number, number], dir
   const k = ((set.size ?? 1) * own) / Math.max(1e-6, medianDiag(set.list)), th = ((dir + 90 + (set.rot ?? 0)) * Math.PI) / 180, co = Math.cos(th), si = Math.sin(th), fx = set.flip ? -1 : 1;
   const ax = (sp.box.x0 + sp.box.x1) / 2, ay = sp.box.y1;      // the wrist: the bottom middle of the drawing
   const M: Aff = [co * k * fx, si * k * fx, -si * k, co * k, 0, 0], f = (x: number, y: number): [number, number] => { const [X, Y] = affApply(M, x - ax, y - ay); return [J[0] + X + (set.dx ?? 0), J[1] + Y + (set.dy ?? 0)]; };
-  const out = sp.items.map((it) => ({ ...it, d: toD(mapPaths(parseD(it.d), f)) }));
+  const out = sp.items.map((it) => ({ ...it, d: toD(mapPaths(parseD(it.d), f)), ...(it.stroke ? { stroke: { ...it.stroke, width: it.stroke.width * k } } : {}) }));      // its line gets as large as the drawing (a small file's outline was a black blob)
   if (c.size > 40) c.clear(); c.set(key, out); return out;
 }
 export const SLOT = (part: Id, k: number) => `${part}~sp${k}`;

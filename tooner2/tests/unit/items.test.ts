@@ -71,6 +71,11 @@ describe("〰 rubber and elastic limbs", () => {
     const h = (v: number, bend: number) => { const s = applyRigs(setRig(Z.s, Z.id, (r) => turnBone({ ...r, hose: { uaR: v } }, "faR", bend, 0))), a = named(s, "arm_R"), d: string[] = []; const w = (q: Id) => { const n = s.nodes[q]; if (n.kind === "group") n.children.forEach(w); else if (n.kind === "shape" && n.geom.type === "path") d.push(n.geom.d); }; w(a); return d.join(); };
     expect(h(0, 90)).not.toBe(h(1, 90)); let s = setRig(Z.s, Z.id, (r) => ({ ...r, hose: { uaR: 0 } })); s = setKey(setKey(s, Z.id, "rig.hose.uaR", 0, 0), Z.id, "rig.hose.uaR", 20, 1); expect(rig(applyPose(s, 10)).hose!.uaR).toBeGreaterThan(0.2); expect(rig(applyPose(s, 20)).hose!.uaR).toBe(1);
   });
+  it("Rubber: the hand pulled close to the body: the arm curves in the picture (it does not come towards you) and keeps its length", () => {
+    const s = setRig(Z.s, Z.id, (r) => ({ ...r, hose: { uaR: 1 } })), M0 = poseBones(viewRig(rig(s)), 0), u = M0.get("uaR")!, h = M0.get("haR")!, L0 = Math.hypot(h[4] - u[4], h[5] - u[5]);
+    for (const [dx, dy] of [[-L0 * 0.6, -L0 * 0.5], [-L0 * 0.5, -L0 * 0.6], [-20, -L0 * 0.7]]) { let r = rig(s); for (let i = 0; i < 4; i++) r = moveEnd(r, "haR", dx / 4, dy / 4); const M = poseBones(viewRig(r), 0), a = M.get("uaR")!, e = M.get("faR")!, w = M.get("haR")!; expect(Math.hypot(w[4] - h[4] - dx, w[5] - h[5] - dy)).toBeLessThan(0.5);
+      expect((Math.hypot(e[4] - a[4], e[5] - a[5]) + Math.hypot(w[4] - e[4], w[5] - e[5])) / L0, dx + " " + dy).toBeGreaterThan(0.93); expect(Math.sign(e[4] - (a[4] + w[4]) / 2)).toBe(Math.sign(a[4] - M.get("chest")![4])); }
+  });
   it("Elastic: a fast arm gets longer and comes back, 0 = exactly as before", () => {
     const go = (el: number) => { let s = setRig(Z.s, Z.id, (r) => (el ? { ...r, el: { uaR: el } } : r)); s = setKey(s, Z.id, "rig.f.uaR", 0, 0); s = setKey(s, Z.id, "rig.f.uaR", 10, 0); s = setKey(s, Z.id, "rig.f.uaR", 15, 150); s = setKey(s, Z.id, "rig.f.uaR", 60, 150); return Array.from({ length: 56 }, (_, f) => dist(applyPose(s, f))); };
     const a = go(0), b = go(1); expect(Math.max(...b) / Math.max(...a)).toBeGreaterThan(1.08); expect(Math.abs(b[5] - a[5])).toBeLessThan(1); expect(Math.abs(b[55] - a[55]) / a[55]).toBeLessThan(0.05);

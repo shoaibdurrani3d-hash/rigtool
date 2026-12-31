@@ -9,7 +9,7 @@ import { attachRest } from "../../src/core/charImport";
 import { importCharacter } from "../../src/modes/character";
 import { autoFitPerson } from "../../src/ui/charEditor";
 import { BASE_CHARACTER_SVG } from "../fixtures/baseCharacter";
-import { handLibrary, isSpriteSlot, ownSprite, setSprites, spritesFromSvg } from "../../src/core/sprites";
+import { handLibrary, isSpriteSlot, ownSprite, placeSprite, setSprites, spritesFromSvg } from "../../src/core/sprites";
 import { affApply, affInv, geomBox, worldAff } from "../../src/core/geom";
 import { parseD } from "../../src/core/paths";
 import type { Id, Scene } from "../../src/core/types";
@@ -68,5 +68,9 @@ describe("shoe direction + Flip", () => {
     const h0 = off(s); s = setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [hand]: 1 } })); const h1 = off(s); expect(Math.abs(h1[0] + h0[1])).toBeLessThan(0.5); expect(Math.abs(h1[1] + h0[0])).toBeLessThan(0.5); expect(h1[2]).toBeCloseTo(-h0[2], 1); expect(Math.abs(h0[2])).toBeGreaterThan(0.3);
     s = setKey(s, id, "rig.x." + foot, 0); s = setKey(setRig(s, id, (r) => ({ ...r, flip: { ...r.flip, [foot]: 0 } })), id, "rig.x." + foot, 10);
     expect(s.anim!.tracks[id]["rig.x." + foot][0].o).toBe("hold"); expect(rigOf(applyPose(s, 9).nodes[id])!.flip![foot]).toBe(1);
+  });
+  it("a drawing from a file gets its outline sized with it, whatever size the file has", () => {
+    const at = (k: number) => { const sp = spritesFromSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${100 * k} ${100 * k}"><rect x="${10 * k}" y="${10 * k}" width="${80 * k}" height="${80 * k}" fill="#fff" stroke="#000" stroke-width="${4 * k}"/></svg>`, "Box")[0]; return placeSprite({ list: [{ own: sp }] }, sp, [0, 0], 90, 50)[0].stroke!.width; };
+    expect(at(1)).toBeCloseTo((4 * 50) / Math.hypot(80, 80), 3); expect(at(10)).toBeCloseTo(at(1), 3);
   });
 });
