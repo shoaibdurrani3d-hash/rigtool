@@ -462,13 +462,23 @@ export function joinBody(s: Scene, cid: Id, old = false): Scene {      // old = 
   // a skirt or a dress (it reaches down over the thighs): always over the legs, its edges go with them
   const th = r.bones.find((b) => b.id === "thL")!.rest[0]!, low = (id: Id): number => { const n = s.nodes[id]; if (!n) return -Infinity; if (n.kind === "group") return Math.max(-Infinity, ...n.children.map(low)); const g = n.kind === "shape" && n.fill ? ((n.extra as { views?: Views } | undefined)?.views?.[0] ?? n.geom) : null; return g ? geomBox(g).y1 : -Infinity; }, skirt = new Set([...own("hips"), ...own("chest")].filter((p) => low(p.node) > th.y + th.len * 0.14).map((p) => p.node)); for (const p of r.parts) if (skirt.has(p.node)) want.set(p.node, { bones: [...new Set([p.bone, "hips", "thL", "thR"])], soft: 0.35, cloth: true, seat: true });
   const parts = r.parts.map((p) => { if (!old && /^th[LR]$/.test(p.bone) && p.skin && p.skin.hip === undefined) { any = true; return { ...p, skin: { ...p.skin, hip: 0.3, hipUp: 0.2 } }; } const w = want.get(p.node); if (!w || p.skin) return p; any = true; return { ...p, skin: w, ...(skirt.has(p.node) ? { cover: "legs" as const } : skirt.size && !p.cover ? { cover: "hem" as const } : {}) }; });
-  return any ? setRig(s, cid, (q) => ({ ...q, parts })) : s;
+  return jacketBack(any ? setRig(s, cid, (q) => ({ ...q, parts })) : s, cid);
 }
 /** characters of the builder and bodies of the Body Creator from an older file */
 export function joinOld(s: Scene): Scene {
   let out = s; for (const id in s.nodes) { const n = s.nodes[id], r = rigOf(n), ex = n.extra as { dexter?: unknown; body?: unknown } | undefined; if (!r || !ex) continue;
     if (ex.dexter !== undefined) out = joinBody(tuckSkin(out, id), id, true); else if (ex.body && r.parts.some((p) => p.bone === "neck" && !p.skin)) out = setRig(out, id, (q) => ({ ...q, parts: q.parts.map((p) => (p.bone === "neck" && !p.skin ? { ...p, skin: { bones: ["chest", "neck", "head"], soft: 0.5, ...bendPreset("round", ["chest", "neck", "head"]) } } : p)) })); }
   return out;
+}
+/** an open jacket was drawn as its two fronts only: seen from behind one of them covered half of the back and the bare shoulder and hip showed beside it
+ *  in a motion (owner 2026-12-31). It gets a back: the outline of the body, a little wider, in the colour of the jacket */
+export function jacketBack(s: Scene, cid: Id): Scene {
+  const r = rigOf(s.nodes[cid]); if (!r) return s; const part = (n: RegExp) => r.parts.map((p) => s.nodes[p.node]).find((q): q is SceneNode & { children: Id[] } => q?.kind === "group" && n.test(q.name)), L = part(/^left jacket front$/i), R = part(/^right jacket front$/i), T = part(/^torso$/i); if (!L || !R || !T || L.children.some((c) => s.nodes[c]?.name === "Jacket back")) return s;
+  const sh = (g: { children: Id[] }, n: RegExp) => g.children.map((c) => s.nodes[c]).find((q): q is ShapeNode => q?.kind === "shape" && n.test(q.name)), body = sh(T, /^torso$/i), line = sh(T, /^torso line$/i), front = sh(R, /^right jacket front$/i), edge = sh(R, /line$/i); if (!body || !front?.fill) return s;
+  const wide = (V?: Views): Views => Object.fromEntries(SLOTS.map((v) => { const g = v >= 135 ? V?.[v] : null; if (!g || g.type !== "path") return [v, null]; const b = geomBox(g), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, kx = 1.05, ky = 1.012; return [v, { ...g, d: xfPath(g.d, [kx, 0, 0, ky, cx - kx * cx, cy - ky * cy]) }]; })) as Views;
+  const nodes = { ...s.nodes }, made: Id[] = []; for (const [q, ink] of [[body, false], [line, true]] as const) { if (!q) continue; const ex = q.extra as { views?: Views; viewsL?: Views } | undefined, id = `${L.id}_back${ink ? "_line" : ""}`; made.push(id);
+    nodes[id] = { ...q, id, parent: L.id, name: ink ? "Jacket back line" : "Jacket back", visible: false, fill: ink ? null : front.fill, stroke: ink ? edge?.stroke ?? q.stroke : null, extra: { ...(q.extra as object), views: wide(ex?.views), ...(ex?.viewsL ? { viewsL: wide(ex.viewsL) } : {}) } } as SceneNode; }
+  nodes[L.id] = { ...L, children: [...made, ...L.children] } as SceneNode; return { ...s, nodes };
 }
 /** skin that lies under a piece of clothing with the very same edge showed as a thin light line round it: there it goes in a little */
 export function tuckSkin(s: Scene, cid: Id): Scene {

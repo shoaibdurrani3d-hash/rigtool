@@ -199,7 +199,7 @@ export function fixKeysAt(old: Key[] | undefined, f: number, nv: number, from: n
 /** end every fix at f: held until just before, then the clip as it is */
 export const fixEndKeys = (old: Key[], f: number, from: number): { f: number; v: number }[] => { const a = Math.max(from, f - fixReach.ease), v = kv(old, a); return [...(Math.abs(v) > 1e-6 && a < f && !old.some((k) => k.f >= a && k.f < f) ? [{ f: a, v }] : []), { f, v: 0 }]; };
 /** the switches of a character that are on the motion layer too: flip, layer order, another drawing, a part moved on its own */
-export const fixSwitch = (p: string) => /^rig\.(x|p|t|mx|my|bs|ls)\./.test(p) || p === "rig.lay";
+export const fixSwitch = (p: string) => /^rig\.(x|p|t|mx|my|bs|ls|fy|fd)\./.test(p) || p === "rig.lay";
 // fix keys: the frames with a fix (any mfix prop) on a character, and whether all its values there are 0 ("back to the clip")
 export function fixFrames(tracks: Record<string, Key[]> | undefined): { f: number; zero: boolean }[] {
   const by = new Map<number, boolean>();

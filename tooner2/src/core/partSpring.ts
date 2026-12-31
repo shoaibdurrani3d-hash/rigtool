@@ -99,9 +99,10 @@ function lagToTurn(r: Rig, F: Fr, lag: Map<string, number>): Record<string, numb
 /** the characters' springs at frame f on their rigs (before they are posed); a rig without springs loses the old turn */
 export function springRigs(s: Scene, f: number): Scene {
   let nodes: Record<Id, SceneNode> | null = null;
-  for (const id in s.nodes) { const r = rigOf(s.nodes[id]); if (!r || (!r.spr && !r.sd)) continue; let sd: Record<string, number> | undefined;
+  for (const id in s.nodes) { const r = rigOf(s.nodes[id]); if (!r) continue; if (r.mc && !s.anim?.mclips?.some((c) => c.char === id)) { const { mc: _m, ...q } = r; void _m; nodes ??= { ...s.nodes }; nodes[id] = { ...s.nodes[id], extra: { ...(s.nodes[id].extra as object), rig: q } } as SceneNode; }
+    if (!r.spr && !r.sd) continue; let sd: Record<string, number> | undefined;
     if (r.spr && s.anim && Object.keys(r.spr).length) { const step = r.step && r.step > 1 ? r.step : 1, g = Math.max(0, step > 1 ? Math.floor(f / step + 1e-6) * step : f), o = lagToTurn(r, rawAt(s, id, Math.floor(g)), boneLag(s, id, g)); if (Object.keys(o).length) sd = o; }
-    if (JSON.stringify(sd) === JSON.stringify(r.sd)) continue; nodes ??= { ...s.nodes }; const { sd: _o, ...rest } = r; void _o; nodes[id] = { ...s.nodes[id], extra: { ...(s.nodes[id].extra as object), rig: sd ? { ...rest, sd } : rest } } as SceneNode; }
+    if (JSON.stringify(sd) === JSON.stringify(r.sd)) continue; nodes ??= { ...s.nodes }; const { sd: _o, ...rest } = rigOf(nodes[id])!; void _o; nodes[id] = { ...nodes[id], extra: { ...(nodes[id].extra as object), rig: sd ? { ...rest, sd } : rest } } as SceneNode; }
   return nodes ? { ...s, nodes } : s;
 }
 /** the bones with their springs at frame k (hair on a head that itself springs) */

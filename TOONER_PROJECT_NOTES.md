@@ -4238,6 +4238,16 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - Body Creator bodies: the neck bends the same way (`bodyMaker/scene.ts`). Older files: `joinOld` when a file is opened (without the leg / trousers top part).
 - Tests: `tests/unit/bodyJoins.test.ts`. Looked at: 13 ready people in a jog, a boxing move, a turning walk; comic, shapes, chibi bodies.
 
+## 2026-12-31 (feet in 3D) 👟 Feet, head and jacket in a motion seen from the front or the back (owner, video of Brock running at 2 degrees: "fix these issues, check how cartoon animator solve this and make the system so I can fix these things easily")
+
+- **Cartoon Animator** (manual, Ignoring Foot Rotation / Optimizing the Converted Motions): nothing is automatic; you put front foot sprites in (S), switch Foot Rotation off, set layer keys (L), hold E to move a bone.
+- **Ours**: `src/core/foot3d.ts` makes the foot from the character's own SIDE drawing (length, height, shaft, sole, colours) as a simple solid and draws it as it is seen (hulls). It starts at the ankle, the shaft runs along the shin. Shown when a motion plays (`rig.mc`, set in `clipPose`) and the body is seen within 38 degrees of front or back, or when picked by hand. From the side: the own drawing.
+- `rig.fq.<foot bone>` = toes down, recorded, baked in `motion3d` (0 with Foot Rotation off; old clips: from the pose); `rig.fy` = turned round; `rig.fd` = view (`FEET` in rig.ts: 0 auto, 1 as drawn, 2 front, 3 back, 4 / 5 side, 6 toes down, 7 sole, 8 = 3D at this angle, set by the sliders); `rig.feet = "drawn"` switches it off. By bone, so sides stay right when the body is mirrored. A foot lifted behind (shin away from us) goes behind its own leg (`feetOver`).
+- **By hand**: a row of pictures of the character's own shoe in the bar beside a part and in the Part window (`FootRow`), + Round and Toes down, Both feet, keys / on / only here / end as every fix. The bar now also comes up in the **Pose tool** (Character › Pose, 3D Motion) for the bone you clicked (`partNow`). The foot bone on the canvas points where the toes are (`toeSeen`).
+- **Head** of the ready people: turned a little past the front it was mirrored twice (part FLIP + own left drawings) and jumped to the other side; and the standing look to the side (`rig.hl`) is off in a motion.
+- **Jacket** of the ready people: from behind only one front was drawn, bare shoulder and hip beside it. `jacketBack` (toRig.ts) gives it a back at 135 / 180, also in older files (`joinOld`).
+- Tests: `tests/unit/foot3d.test.ts` (4).
+
 ## 2026-12-31 (spring, FFD) 🌀 Spring and ▦ FFD on an animated character: whole body or picked parts (owner: "in cartoon animtor after you create an animation then you can add spring or FFD on whole body or on selected parts, make that working")
 
 - Window **🌀 Spring · FFD** (Alt+W; Animate start buttons; 🌀 and ▦ in the bar beside a part and in the 🧩 Part window; button in the FFD Editor and in the Spring Editor when a part of a character is picked). `src/ui/springPart.tsx`, state `springState.ts`, guide `ch-spring`.

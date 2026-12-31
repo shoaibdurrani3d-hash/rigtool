@@ -72,7 +72,7 @@ export function setPartVal(s: Scene, char: Id, part: Id, whole: boolean, k: "x" 
 /** keep = the bone's turn stays (it belongs to a motion with keys at other frames) */
 export function restPart(s: Scene, char: Id, part: Id, keep = false): Rig | null {
   const r = rigOf(s.nodes[char]), sb = r ? shownBone(s, r, part) : null; if (!r || !sb) return null; const id = sb.bone, b = r.bones.find((q) => q.id === id)!, set = <T,>(o: Record<string, T> | undefined, k: string, v: T) => (o && k in o ? { ...o, [k]: v } : o);
-  const o: Rig = { ...r, mv: set(r.mv, id, [0, 0] as [number, number]), bs: set(r.bs, id, 1), ls: set(r.ls, id, 1), flip: set(r.flip, part, 0), sprite: set(r.sprite, part, 0), ...(keep ? {} : { pose: { ...r.pose, [id]: 0 }, ...(r.fw ? { fw: { ...r.fw, [id]: 0 } } : {}) }), ...(b.parent || keep ? {} : { root: { ...(r.root ?? {}), x: 0, y: 0 } }) };
+  const o: Rig = { ...r, mv: set(r.mv, id, [0, 0] as [number, number]), bs: set(r.bs, id, 1), ls: set(r.ls, id, 1), flip: set(r.flip, part, 0), sprite: set(r.sprite, part, 0), fd: set(r.fd, id, 0), fy: set(r.fy, id, 0), ...(keep ? {} : { pose: { ...r.pose, [id]: 0 }, ...(r.fw ? { fw: { ...r.fw, [id]: 0 } } : {}) }), ...(b.parent || keep ? {} : { root: { ...(r.root ?? {}), x: 0, y: 0 } }) };
   return partXf(o, part) ? withXf(o, part, { x: 0, y: 0, r: 0, w: 1, h: 1 }) : o;
 }
 

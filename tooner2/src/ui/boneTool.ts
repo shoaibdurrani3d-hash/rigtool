@@ -12,7 +12,7 @@ import { mke } from "./mkeState";
 import { create } from "zustand";
 import { affApply, affInv, affMul, worldAff, type Aff } from "../core/geom";
 import type { Id, Scene } from "../core/types";
-import { drawnRig, ikOn, isIkEnd, boneTip, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, BH_LAST, type Bone, type Rig, type Slot } from "../core/rig";
+import { drawnRig, ikOn, isIkEnd, boneTip, toeSeen, charOf, clampRig, getRigProp, rigKeyProps, moveRoot, pinFrom, counterparts, ikChain, pinPoint, poseBones, restAt, rigOf, setRig, solveIK2, turnBone, twinRig, viewRig, viewSide, withPins, twoAngles, SLOTS, BH_LAST, type Bone, type Rig, type Slot } from "../core/rig";
 import { curlsNow, keyFingers, keyJoint } from "../core/spriteEls";
 import { FINGER_LEN, SEG_LEN, type Curls, type Finger } from "../core/boneHand";
 import { rigAuto, setKey } from "../core/anim";
@@ -43,7 +43,7 @@ export function boneLines(sc: Scene, charId: Id): { id: string; h: [number, numb
   const ch = sc.nodes[charId], r0 = rigOf(ch); if (!ch || !r0) return []; const r = drawnRig(r0);      // 3D-6 Flip Hip: the bones as drawn
   const vr = viewRig(r), cp = vr !== r ? counterparts(r) : null, by = new Map(r.bones.map((b) => [b.id, b]));
   const { a, mirror } = viewSide(r.view), M = poseBones(withPins(vr, a), a), W = affMul(worldAff(sc, ch), mirror ? FLIP : [1, 0, 0, 1, 0, 0]);
-  return vr.bones.map((b) => { const m = M.get(b.id)!, tip = boneTip(m, restAt(b, a).len), q = by.get(cp?.get(b.id) ?? b.id)!; return { id: q.id, role: q.role, side: q.side, name: q.name, root: !q.parent, lock: !!q.lock, h: affApply(W, m[4], m[5]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
+  return vr.bones.map((b) => { const m = M.get(b.id)!, up = b.parent ? vr.bones.find((z) => z.id === b.parent) : undefined, toe = b.role === "foot" ? toeSeen(vr, a, M, b.id, !!r.mc) : up?.role === "foot" ? toeSeen(vr, a, M, up.id, !!r.mc) : null, tip = toe ?? boneTip(m, restAt(b, a).len), hd = toe && b.role !== "foot" ? toe : [m[4], m[5]], q = by.get(cp?.get(b.id) ?? b.id)!; return { id: q.id, role: q.role, side: q.side, name: q.name, root: !q.parent, lock: !!q.lock, h: affApply(W, hd[0], hd[1]) as [number, number], t: affApply(W, tip[0], tip[1]) as [number, number] }; });
 }
 // edit a rig the way the current view shows it (mirrored views: on the twin, then back); ids given to f are the view rig's
 export function inView(r0: Rig, id: string, f: (vr: Rig, vid: string) => Rig): Rig {

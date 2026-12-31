@@ -6,7 +6,8 @@
 import { useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import type { Id, Scene } from "../core/types";
-import { setRig, rigOf, type Rig } from "../core/rig";
+import { FEET, footPics, footShows, setRig, rigOf, viewSide, type Rig } from "../core/rig";
+import { geomBox } from "../core/geom";
 import { captureDrawing, copyDrawing, followPicked, partVals, truePart, restPart, setPartVal, useDrawing as showDrawing } from "../core/partOps";
 import { fitDrawing, partLibrary, pictureDrawing, roleIn, type LibGroup } from "../core/partLib";
 import { heldBy, keyLay, layerMove, placeValue, type LayOp } from "../core/layerKeys";
@@ -21,7 +22,7 @@ import { workChar } from "./charMode";
 import { worldToClient } from "./Viewport";
 import { useOrbit } from "./orbit3d";
 import { useBones } from "./boneTool";
-import { fixReach, mclipsOf, mend } from "../core/motionClips";
+import { clipBase, fixReach, mclipsOf, mend } from "../core/motionClips";
 import { openGrid, quickSpring } from "./springPart";
 import { backToClip } from "./motionClipUI";
 import { partBox, pickedPart, setWhole, usePartUI } from "./partHandles";
@@ -38,6 +39,12 @@ const at = () => (keyed() ? ` at ${S().frame}` : ""), nameOf = (s: Scene, id: Id
 /** the bone's own name reads better than arm_R */
 export const partLabel = (s: Scene, char: Id, part: Id): string => { const m = /^(arm|hand|leg|foot|shoe)_([RL])$/.exec(nameOf(s, part)); if (m) return `${m[2] === "R" ? "Right" : "Left"} ${m[1] === "shoe" ? "foot" : m[1]}`; const N: Record<string, string> = { torso: "Body", hips: "Hips", neck: "Neck", outer: "Jacket", outer_low: "Coat, lower part", head: "Head" }; void char; return N[nameOf(s, part)] ?? nameOf(s, part); };
 
+/** the part you work on: the picked one, or (Pose tool, 3D Motion step) the drawing of the bone you clicked */
+export function partNow(sc: Scene, sel: Id[], tool: string, b: { char: Id; bone: string } | null): ReturnType<typeof pickedPart> {
+  const P = pickedPart(sc, sel); if (P || tool !== "bones" || !b) return P; const r = rigOf(sc.nodes[b.char]); if (!r) return null; const p = r.parts.find((q) => q.bone === b.bone) ?? r.parts.find((q) => q.skin?.bones.includes(b.bone) && r.bones.find((x) => x.id === q.bone)?.side !== "C") ?? null; if (!p) return null;
+  return { char: b.char, part: p.node, shown: r.parts.find((q) => truePart(sc, b.char, q.node, r) === p.node)?.node ?? p.node };
+}
+const usePartNow = (sc: Scene, sel: Id[]) => { const tool = useApp((s) => s.tool), b = useBones((q) => q.sel); return partNow(sc, sel, tool, b); };
 // ---- what the buttons do (the bar and the window) ----
 export const partActs = {
   flip(char: Id, part: Id) { const s = S().doc.scene, on = (rigOf(s.nodes[char])?.flip?.[part] ?? 0) >= 0.5; put(setRig(s, char, (r) => ({ ...r, flip: { ...(r.flip ?? {}), [part]: on ? 0 : 1 } })), `Flip ${partLabel(s, char, part)}${at()}`); },
@@ -75,7 +82,7 @@ function Tile({ sp, n, on, char, part, onUse, onDel }: { sp: Sprite | null; n: s
 const SL: [k: "x" | "y" | "r" | "k" | "w" | "h", n: string, lo: number, hi: number, st: number, d: number, pc?: boolean][] = [["x", "Move X", -200, 200, 1, 0], ["y", "Move Y", -200, 200, 1, 0], ["r", "Turn", -180, 180, 1, 0], ["k", "Size", 0.2, 3, 0.01, 1, true], ["w", "Width", 0.2, 3, 0.01, 1, true], ["h", "Length", 0.2, 3, 0.01, 1, true]];
 /** every frame this part has a key at, and which tracks */
 function keysOf(s: Scene, char: Id, part: Id): Map<number, string[]> {
-  const r = rigOf(s.nodes[char]), b = r?.parts.find((p) => p.node === part)?.bone, tr = s.anim?.tracks[char] ?? {}, out = new Map<number, string[]>(); const mine = (k: string) => k.startsWith(`rig.t.${part}.`) || k === "rig.x." + part || k === "rig.p." + part || (!!b && ["rig.mx.", "rig.my.", "rig.r.", "rig.f.", "rig.ls.", "rig.bs.", "mfix.rig.r.", "mfix.rig.f."].some((q) => k === q + b));
+  const r = rigOf(s.nodes[char]), b = r?.parts.find((p) => p.node === part)?.bone, tr = s.anim?.tracks[char] ?? {}, out = new Map<number, string[]>(); const mine = (k: string) => k.startsWith(`rig.t.${part}.`) || k === "rig.x." + part || k === "rig.p." + part || (!!b && ["rig.mx.", "rig.my.", "rig.r.", "rig.f.", "rig.ls.", "rig.bs.", "mfix.rig.r.", "mfix.rig.f.", "rig.fd.", "rig.fy.", "rig.fq.", "mfix.rig.fq."].some((q) => k === q + b));
   for (const [k, L] of Object.entries(tr)) if (mine(k)) for (const q of L) out.set(q.f, [...(out.get(q.f) ?? []), k]); for (const q of tr["rig.lay"] ?? []) if (String(q.v).split(/[;|+]/).includes(part)) out.set(q.f, [...(out.get(q.f) ?? []), "rig.lay"]); return new Map([...out.entries()].sort((a, c) => a[0] - c[0]));
 }
 /** every part, the front one on top: click = pick it, drag it onto another = in front of that one */
@@ -86,7 +93,7 @@ function OrderList({ char, on }: { char: Id; on: Id }) {
     <button className="mini" data-ppo="releaseall" onClick={() => put(keyLay(S().doc.scene, char, layAt(char), ""), "Order: release all" + at())}>↺ Release all parts</button></div>;
 }
 export function PartPanel() {
-  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), anim = useBones((q) => q.autoKey), pp = usePP(), whole = usePartUI((q) => q.whole), file = useRef<HTMLInputElement>(null), base = hover ?? sc, P = pickedPart(sc, sel), char = P?.char ?? workChar(sc), r = char ? rigOf(base.nodes[char]) : null;
+  const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), anim = useBones((q) => q.autoKey), pp = usePP(), whole = usePartUI((q) => q.whole), file = useRef<HTMLInputElement>(null), base = hover ?? sc, P = usePartNow(sc, sel), char = P?.char ?? workChar(sc), r = char ? rigOf(base.nodes[char]) : null;
   const libKey = P && r ? JSON.stringify([P.part, (sc.nodes[P.char].extra as { body?: unknown }).body, Object.keys(sc.nodes).filter((q) => rigOf(sc.nodes[q])).length]) : "", lib = useMemo<LibGroup[]>(() => (P ? partLibrary(sc, P.char, P.part) : []), [libKey]);      // eslint-disable-line react-hooks/exhaustive-deps
   const [near, setNear] = useState("");
   const parts = char && r ? r.parts.filter((p) => base.nodes[p.node]).map((p) => p.node) : [];
@@ -100,6 +107,7 @@ export function PartPanel() {
     {chips}
     <div className="pp-acts"><button data-ppa="flip" className={v.flip ? "on" : ""} onClick={() => partActs.flip(char, part)}>⇋ Flip</button><button data-ppa="edit" onClick={() => partActs.edit(char, anim ? part : on, anim)}>✎ Edit</button><button data-ppa="front" onClick={() => partActs.order(char, on, "front")}>▲ Front</button><button data-ppa="back" onClick={() => partActs.order(char, on, "back")}>▼ Back</button><button data-ppa="rest" title="Back to how it stands by itself: move, turn, size, flip, drawing and order" onClick={() => partActs.rest(char, part)}>↺ Release</button></div>
     <div className="pp-acts two"><button data-ppa="spring" title="This part lags behind the motion, swings and settles; it stays joined" onClick={quickSpring}>🌀 Spring</button><button data-ppa="ffd" title="Bend this part with a grid, on top of the motion" onClick={() => openGrid(false)}>▦ FFD</button></div>
+    <FootRow big />
     <div className="ced-seg pp-whole"><button className={whole ? "on" : ""} data-ppw="1" title="What hangs on it follows: the hand with the arm (a bone, as in Cartoon Animator)" onClick={() => setWhole(true)}>With what hangs on it</button><button className={whole ? "" : "on"} data-ppw="0" title="Only this part (or hold E while you drag)" onClick={() => setWhole(false)}>Only this part</button></div>
     {SL.filter((q) => !(q[0] === "h" && whole && ["hand", "foot", "head"].includes(roleIn(r, part)))).map(([k, n, lo, hi, st, d, pc]) => { const x = k === "k" && !whole ? Math.sqrt(v.w * v.h) : v[k]; return <label key={k} className="prop slider pp-sl"><span onDoubleClick={() => set(k, d)} title="Double-click = back">{n}</span><input type="range" data-pps={k} min={lo} max={hi} step={st} value={Math.max(lo, Math.min(hi, x))} onChange={(e) => set(k, +e.target.value)} /><input type="number" className="num" data-ppn={k} step={pc ? 1 : 1} value={Math.round(x * (pc ? 100 : 10)) / (pc ? 1 : 10)} onChange={(e) => { const y = parseFloat(e.target.value); if (Number.isFinite(y)) set(k, pc ? Math.max(0.05, y / 100) : y); }} /></label>; })}
     {anim ? <div className="pp-keys"><span className="dim">Keys</span>{[...keys.keys()].map((f) => <span key={f} className={"pp-key" + (f === frame ? " now" : "")} data-ppkey={f}><button onClick={() => S().setFrame(f)}>◆ {f}</button><button title="Delete the keys of this part at this frame" onClick={() => S().setScene(removeKeys(S().doc.scene, keys.get(f)!.map((p) => ({ id: char, p, f }))), `Delete keys at ${f}`, null, true)}>✕</button></span>)}{!keys.size ? <i className="dim">none yet: change something</i> : null}
@@ -120,20 +128,34 @@ export function PartPanel() {
       <p className="dim">{held ? "This part is held by a layer key. Release = the app's own order again." : "The app orders it by itself now (from the pose and the angle)."}</p><OrderList char={char} on={on} /></div>}
   </div>;
 }
+/** 👟 the foot turned in 3D: a picture = that view of the character's own foot, from this frame on; the sliders turn it further */
+function useFoot(): { char: Id; part: Id; bone: string; r: Rig } | null { const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), P = usePartNow(sc, sel), r = P ? rigOf(sc.nodes[P.char]) : null, b0 = r?.bones.find((q) => q.id === r.parts.find((p) => p.node === P!.part)?.bone), b = b0 && r ? footUnder(r, b0.id) : null, part = b && r?.parts.find((p) => p.bone === b)?.node; return P && r && b && part && r.template === "biped" ? { char: P.char, part, bone: b, r } : null; }
+/** the foot of a leg (the leg picked: its foot is turned with the same buttons) */
+const footUnder = (r: Rig, id: string): string | null => { const b = r.bones.find((q) => q.id === id); if (!b) return null; if (b.role === "foot") return id; if (b.role !== "thigh" && b.role !== "shin") return null; const k = r.bones.find((q) => q.parent === id && (q.role === "shin" || q.role === "foot")); return k ? footUnder(r, k.id) : null; };
+const useBoth = create<{ both: boolean }>(() => ({ both: false }));
+const footSet = (char: Id, bone: string, r0: Rig, p: { fd?: number; fy?: number; fq?: number }, label: string, key?: string) => { const all = useBoth.getState().both ? r0.bones.filter((b) => b.role === "foot").map((b) => b.id) : [bone]; put(setRig(S().doc.scene, char, (r) => { const o = { ...r }; for (const b of all) { if (p.fd !== undefined) o.fd = { ...(o.fd ?? {}), [b]: p.fd }; if (p.fy !== undefined) o.fy = { ...(o.fy ?? {}), [b]: p.fy }; if (p.fq !== undefined && (b === bone || p.fd === undefined)) o.fq = { ...(o.fq ?? {}), [b]: p.fq }; if (p.fd === undefined && !(r.fd?.[b]) && !footShows(r, viewSide(r.view).a, b, !!r.mc)) o.fd = { ...(o.fd ?? {}), [b]: 8 }; } return o; }), label + at(), key); };
+export function FootRow({ big }: { big?: boolean }) {
+  const F = useFoot(), sc = useApp((s) => s.doc.scene), both = useBoth((q) => q.both), pk = F ? F.part + "|" + (sc.nodes[F.part] as { children?: Id[] }).children?.length : "", pics = useMemo(() => (F ? footPics(sc, F.char, F.part) : null), [pk]);      // eslint-disable-line react-hooks/exhaustive-deps
+  if (!F || !pics) return null; const v = Math.round(F.r.fd?.[F.bone] ?? 0), box = (L: SpriteItem[]) => { const b = L.map((q) => geomBox({ type: "path", d: q.d })); return { x0: Math.min(...b.map((q) => q.x0)), y0: Math.min(...b.map((q) => q.y0)), x1: Math.max(...b.map((q) => q.x1)), y1: Math.max(...b.map((q) => q.y1)) }; };
+  const row = <div className={"foot-row" + (big ? " big" : "")}>{FEET.map((q) => { const L = pics.get(q.v); return <button key={q.v} data-foot={q.v} className={v === q.v ? "on" : ""} title={`${q.n}: ${q.t}${keyed() ? " (from this frame on)" : ""}`} onClick={() => { const base = clipBase(S().doc.scene, F.char, S().frame)?.["rig.fq." + F.bone]; footSet(F.char, F.bone, F.r, { fd: q.v, fy: 0, ...(base !== undefined ? { fq: base } : F.r.fq?.[F.bone] !== undefined ? { fq: 0 } : {}) }, "Foot: " + q.n); }}>{L ? <SpritePic sp={{ name: "ft" + q.v, items: L, box: box(L) }} /> : <b>{q.v ? "✎" : "Auto"}</b>}{big ? <span>{q.n}</span> : null}</button>; })}</div>;
+  if (!big) return row; const y = Math.round(F.r.fy?.[F.bone] ?? 0), p = Math.round(F.r.fq?.[F.bone] ?? 0), sl = (k: "fy" | "fq", n: string, x: number, lo: number, hi: number, tip: string) => <label className="prop slider pp-sl" title={tip}><span onDoubleClick={() => footSet(F.char, F.bone, F.r, { [k]: 0 }, n)}>{n}</span><input type="range" data-foots={k} min={lo} max={hi} value={x} onChange={(e) => footSet(F.char, F.bone, F.r, { [k]: +e.target.value }, n, `ft-${k}-${F.bone}-${S().frame}`)} /><input type="number" className="num" value={x} onChange={(e) => { const z = parseFloat(e.target.value); if (Number.isFinite(z)) footSet(F.char, F.bone, F.r, { [k]: Math.max(lo, Math.min(hi, z)) }, n); }} /></label>;
+  return <><h5>👟 Which way the foot points</h5>{row}{sl("fy", "Round", y, -180, 180, "The toes round to the right (+) or the left (-), as seen from the front")}{sl("fq", "Toes down", p, -45, 100, "Down (+) or up (-)")}<label className="prop chk"><input type="checkbox" data-footboth checked={both} onChange={(e) => useBoth.setState({ both: e.target.checked })} /><span>Both feet</span></label></>;
+}
 // ---- the small bar beside the picked part ----
 let shown = false;
 const useReach = create<{ reach: "on" | "here" }>(() => ({ reach: "on" })), setReach = (v: "on" | "here") => { fixReach.mode = v; useReach.setState({ reach: v }); };
 export function PartBar() {
   const frame = useApp((s) => s.frame), reach = useReach((q) => q.reach);
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), view = useApp((s) => s.view), tool = useApp((s) => s.tool), playing = useApp((s) => s.playing), mode = useApp((s) => s.mode), kd = useBones((q) => q.autoKey), ready = useApp((s) => s.modeReady), busy = usePartUI((q) => q.busy), o3 = useOrbit((q) => q.on); void view;
-  const P = pickedPart(sc, sel); if (!P || busy || playing || o3 || !ready || tool !== "select" || !(mode === "animate" || mode === "character")) return null;
+  const P = usePartNow(sc, sel); if (!P || busy || playing || o3 || !ready || (tool !== "select" && tool !== "bones") || !(mode === "animate" || mode === "character")) return null;
   if (mode === "animate" && !shown) { shown = true; setTimeout(() => wm.open("part"), 0); }      // the first part you click in Animate: its window opens too
-  const b = partBox(sc, P.shown), el = document.querySelector(".t2-viewport")?.getBoundingClientRect(); if (!b || !el) return null; const [x, y] = worldToClient((b[0] + b[2]) / 2, b[1]), [, y2] = worldToClient(0, b[3]), W = 312, { char, part, shown: on } = P, clip = kd && mclipsOf(sc, char).some((c) => frame >= c.at && frame < mend(c)), H = clip ? 66 : 36, all = partBox(sc, char), low = !!all && (b[1] + b[3]) / 2 > (all[1] + all[3]) / 2, over = y - el.top - H - 16, under = y2 - el.top + 22;
+  const b = partBox(sc, P.shown), el = document.querySelector(".t2-viewport")?.getBoundingClientRect(); if (!b || !el) return null; const [x, y] = worldToClient((b[0] + b[2]) / 2, b[1]), [, y2] = worldToClient(0, b[3]), W = 312, { char, part, shown: on } = P, clip = kd && mclipsOf(sc, char).some((c) => frame >= c.at && frame < mend(c)), foot = ["foot", "thigh", "shin"].includes(roleIn(rigOf(sc.nodes[char])!, part)) && rigOf(sc.nodes[char])!.template === "biped", H = (clip ? 66 : 36) + (foot ? 40 : 0), all = partBox(sc, char), low = !!all && (b[1] + b[3]) / 2 > (all[1] + all[3]) / 2, over = y - el.top - H - 16, under = y2 - el.top + 22;
   const [ax] = all ? worldToClient(all[0], 0) : [x], [bx] = all ? worldToClient(all[2], 0) : [x], L0 = ax - el.left - W - 44, R0 = bx - el.left + 44, right = x > (ax + bx) / 2, roomL = L0 > 6, roomR = R0 + W < el.width - 6, side = right ? (roomR ? R0 : roomL ? L0 : null) : roomL ? L0 : roomR ? R0 : null;      // beside the character, on the part's side: nothing of it is covered
   const left = side ?? Math.max(6, Math.min(el.width - W - 6, x - el.left - W / 2)), top = side !== null ? Math.max(6, Math.min(el.height - H - 6, (y + y2) / 2 - el.top - H / 2)) : low ? (under + H < el.height - 4 ? under : Math.max(4, over)) : over > 4 ? over : Math.min(el.height - H - 4, under);
   const B = (id: string, ic: string, t: string, f: () => void, on = false) => <button key={id} data-pbar={id} className={on ? "on" : ""} title={t} onClick={f}>{ic}</button>;
-  return <div className={"pbar" + (clip ? " two" : "")} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+  return <div className={"pbar" + (clip || foot ? " two" : "")} style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
     {B("replace", "⇄", "Replace this part (library, file)", () => { usePP.setState({ tab: "replace" }); wm.open("part"); })}{B("edit", "✎", kd ? "Edit its drawing from this frame on" : "Edit its drawing", () => partActs.edit(char, kd ? part : on, kd))}{B("flip", "⇋", "Flip", () => partActs.flip(char, part), (rigOf(sc.nodes[char])?.flip?.[part] ?? 0) >= 0.5)}{B("front", "▲", "One step to the front", () => partActs.order(char, on, "front"))}{B("back", "▼", "One step to the back", () => partActs.order(char, on, "back"))}{B("rest", "↺", "Release: back to how it stands by itself", () => partActs.rest(char, part))}{B("spring", "🌀", "Spring: this part lags, swings and settles (click = on, with its settings)", quickSpring)}{B("ffd", "▦", "FFD: bend this part with a grid, on top of the motion", () => openGrid(false))}{B("more", "🧩", "All about this part", () => wm.open("part"))}
+    <FootRow />
     {clip ? <div className="pbar-fix"><span title="What you change here rides on the 3D motion, as keys on its ✎ Motion layer row">Fix from {frame}</span><button data-pbar="fixon" className={reach === "on" ? "on" : ""} title="It holds from this frame on, until you end it" onClick={() => setReach("on")}>on</button><button data-pbar="fixhere" className={reach === "here" ? "on" : ""} title="Only about this frame: the motion goes on as it was after it" onClick={() => setReach("here")}>only here</button><button data-pbar="fixend" title="From this frame the motion plays as it was recorded again" onClick={() => backToClip(char, frame)}>■ end</button></div> : null}
   </div>;
 }

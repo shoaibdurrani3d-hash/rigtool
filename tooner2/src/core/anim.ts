@@ -254,6 +254,7 @@ function clipPose(A: Anim, id: Id, cl: MClip[], n: SceneNode, f: number): SceneN
   const vals = mclipVals(cl, f, A.tracks[id]), ct = camTurn(cl, f, A.tracks[id]?.["rig.m3cam"]); if (ct && vals["rig.view"] !== undefined) vals["rig.view"] += ct;
   let out = n; for (const p in vals) if (getProp(out, p) !== vals[p]) out = setProp(out, p, vals[p]);
   if (cl.some((c) => c.ex && c.rb === "ik")) out = ikBlend(A, id, cl, n, out, f);
+  { const r = rigOf(out), on = cl.some((c) => f >= c.at); if (r && !!r.mc !== on) { const { mc: _m, ...q } = r; void _m; out = { ...out, extra: { ...(out.extra as object), rig: on ? { ...q, mc: 1 } : q } } as never; } }      // 👟 a motion plays: feet seen from the front are turned like the motion's
   return out;
 }
 // Phase 0.6 "IK hands / feet" turn blend: while a clip fades, each hand / foot it moves travels in a straight line from where the motion
@@ -394,7 +395,7 @@ const withTracks = (s: Scene, id: Id, tr: Record<string, Key[]> | null): Scene =
 export const isAnimated = (s: Scene, id: Id, p: string) => !!s.anim?.tracks[id]?.[p]?.length;
 // the stopwatch: on = a key with the current value at frame f; off = the track goes, the property keeps its current value
 // values that switch instead of blending: a hand / foot sprite (rig.p.<part>)
-const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p.startsWith("rig.sk.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip" || p === "seq";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
+const holdProp = (p: string) => p.startsWith("rig.p.") || p.startsWith("rig.hf.") || p.startsWith("rig.x.") || p.startsWith("rig.sk.") || p.startsWith("rig.fd.") || p === "rig.lock" || p === "rig.lay" || p === "rig.fh" || p === "p.sprOn" || p === ORDER || p === "rig.lip" || p === "seq";      // F5: the Lips track (mouth shapes snap)      // + a hand / foot flip; P4 spring on / off; P6 layer order
 // ... unless its sprite list morphs (drawings blend from one to the next: a hand closing)
 const holds = (s: Scene, p: string) => holdProp(p) && !(p.startsWith("rig.p.") && (s.nodes[p.slice(6)]?.extra as { spr?: { morph?: boolean } } | undefined)?.spr?.morph);
 export function toggleTrack(s: Scene, id: Id, p: string, f: number): Scene {

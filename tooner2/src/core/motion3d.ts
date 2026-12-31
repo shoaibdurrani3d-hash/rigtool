@@ -314,6 +314,7 @@ export function applyMotion3D(s0: Scene, charId: Id, src0: M3Source, o: M3Opts):
   for (const t of [...kts].sort((x, y) => x - y)) {
     const v0 = sampleT(t), f = Math.round(fr(t)), v = v0.aim ? { ...v0, ...(was = solved(v0, viewAt(f, v0), was)) } : v0;
     for (const p of props) { const b = p.slice(6), isF = p.startsWith("rig.f."), sl = slot.get(p)!, kk = OFFS[sl] ? (o[OFFS[sl]] as number) / 100 : 1; let val = (isF ? v.fw[b] : v.pose[b]) ?? 0; if (!o.footRot && (sl === "ftR" || sl === "ftL")) val = 0; s = setKey(s, charId, p, f, val * kk + (isF ? degAdd[b] ?? 0 : 0)); }
+    if (v0.aim) { const am = aimOf(v0); for (const ft of [bm.ftR, bm.ftL]) { const q = ft ? am?.[ft] : undefined; if (q && "pitch" in q) { s = setKey(s, charId, "rig.fq." + ft, f, o.footRot ? Math.round(q.pitch * 10) / 10 : 0); } } }      // 👟 the foot's own turn, for the views where its side drawing would be wrong
     s = setKey(setKey(s, charId, "rig.root.x", f, v.rx), charId, "rig.root.y", f, v.ry + gOff);
     if (v.look !== undefined && bm.head) s = setKey(s, charId, "rig.v." + bm.head, f, lookOf(v));      // the head looks where the person looked
     if (!camOn && !pk) s = setKey(s, charId, "rig.view", f, viewAt(f, v));
@@ -477,7 +478,7 @@ export function clearMotion3D(s: Scene, charId: Id, f0: number, f1: number, trac
   const r0 = rigOf(s.nodes[charId]); if (!r0) return s;
   const tr0 = s.anim?.tracks[charId] ?? {}, sel: { id: Id; p: string; f: number }[] = [];
   const bmc = boneMap(r0), toeP = TOES.map((k) => bmc[k]).filter(Boolean).map((t) => "rig.f." + t);
-  for (const p of [...PROPS(r0), ...toeP, "rig.view", ...(bmc.head ? ["rig.v." + bmc.head] : []), "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
+  for (const p of [...PROPS(r0), ...toeP, ...[bmc.ftR, bmc.ftL].filter(Boolean).map((t) => "rig.fq." + t), "rig.view", ...(bmc.head ? ["rig.v." + bmc.head] : []), "rig.root.x", "rig.root.y", "t.x", "t.y", "t.sx", "t.sy"]) for (const q of tr0[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: charId, p, f: q.f });
   if (track) for (const p of ["x", "y"]) for (const q of s.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= f0 && q.f <= f1) sel.push({ id: CAMK, p, f: q.f });
   return sel.length ? removeKeys(s, sel) : s;
 }
