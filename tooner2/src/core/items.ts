@@ -32,7 +32,7 @@ const howOf = (s: Scene, id: Id, r: Rig): How => {
   const info = infoOf(s.nodes[id]), b = itemBox(s, id) ?? { x0: -50, y0: -50, x1: 50, y1: 50 }, A = info?.art ? ITEM_ART.find((q) => q.id === info.art) : undefined; if (A) return { grip: [0, 0], hand: A.hand, back: A.back, level: A.level ?? 0, size: rigHeight(r) / 1000 };
   const w = b.x1 - b.x0, h = b.y1 - b.y0, ax = longAx(b); return { grip: ax === undefined ? [(b.x0 + b.x1) / 2, b.y0 + h * 0.12] : ax === 90 ? [(b.x0 + b.x1) / 2, b.y0 + h * 0.62] : [b.x0 + w * 0.38, (b.y0 + b.y1) / 2], hand: ax === undefined ? 0 : ax === 90 ? 195 : 105, back: ax === undefined ? 0 : ax === 90 ? -32 : 58, level: ax === undefined ? 1 : 0, size: (rigHeight(r) * (ax === undefined ? 0.2 : 0.46)) / Math.max(w, h, 1) };
 };
-export interface ItemInfo { kind: string; art?: string; k?: number }
+export interface ItemInfo { kind: string; art?: string; k?: number; shot?: [number, number] }      // shot = seen only from .. to % of a clicked Motion Pilot motion (a muzzle flash)
 export const infoOf = (n: SceneNode | undefined): ItemInfo | null => ((n?.extra as { prop?: ItemInfo } | undefined)?.prop ?? null);
 /** how an item sits at a ready place of the front view */
 export function placeHold(s: Scene, char: Id, item: Id, place: PlaceId): Hold | null {

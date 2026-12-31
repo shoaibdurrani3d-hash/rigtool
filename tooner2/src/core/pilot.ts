@@ -19,7 +19,7 @@ export interface PilotOpts {
   space: PSpace;
   rot: boolean; rr: number; rAx: PAx;      // Rotate: R 1 = 60 degrees over one frame height of mouse travel
   scale: boolean; sw: number; swAx: PAx; sh: number; shAx: PAx; uni: boolean;      // Scale: 1 = twice the size over one frame height
-  faceOn: boolean; face: "flip" | "turn"; fwd: number; smooth: number;      // Face Cursor: Flip = mirrored, Turn = it points along its travel (overrides Rotate); fwd = where the drawing points (0 up, 90 right, 180 down, 270 left)
+  faceOn: boolean; face: "flip" | "turn"; fwd: number; smooth: number; bend: boolean; bNeck: number; bRip: number; bRipN: number; bHump: boolean;      // bend = with Turn: the body follows the curve its front went (core/pilotBend.ts). Face Cursor: Flip = mirrored, Turn = it points along its travel (overrides Rotate); fwd = where the drawing points (0 up, 90 right, 180 down, 270 left)
   // Wave (on top): every channel from .. to, its own tween and loop length (frames there and back)
   wm: boolean; wx0: number; wx1: number; wy0: number; wy1: number; wz0: number; wz1: number; wlx: boolean; wly: boolean; wlz: boolean; wmSpace: PSpace; wmTween: PTween; wmLen: number;      // move: 1 = 1% of the frame height
   wr: boolean; wr0: number; wr1: number; wlr: boolean; wrTween: PTween; wrLen: number;      // degrees
@@ -32,7 +32,7 @@ export interface PilotOpts {
 }
 export const PILOT_DEFAULT: PilotOpts = {
   zv: 1, move: true, mx: 1, my: 1, mz: 0, mzAx: "y", space: "world", rot: false, rr: 3, rAx: "x", scale: false, sw: 2, swAx: "y", sh: 2, shAx: "y", uni: true,
-  faceOn: false, face: "flip", fwd: 90, smooth: 3,
+  faceOn: false, face: "flip", fwd: 90, smooth: 3, bend: false, bNeck: 25, bRip: 0, bRipN: 1.5, bHump: false,
   wm: false, wx0: 0, wx1: 0, wy0: -2, wy1: 2, wz0: 0, wz1: 0, wlx: true, wly: true, wlz: true, wmSpace: "world", wmTween: "linear", wmLen: 12,
   wr: false, wr0: -90, wr1: 90, wlr: true, wrTween: "linear", wrLen: 32, ws: false, wsw0: 100, wsw1: 200, wsh0: 100, wsh1: 200, wsLock: true, wsTween: "linear", wsLen: 32, wMouse: false, wSpeed: 3,
   motion: false, mId: null, mName: "", mKind: "lib", inPlace: false, trig: "move", mSpeed: 3, reverse: false, click: "play",
@@ -42,7 +42,7 @@ export interface PuppetSet { lazy: number; start: "object" | "center"; blend: bo
 export const PUPPET_DEFAULT: PuppetSet = { lazy: 20, start: "object", blend: false, opt: true };
 // the sections' own settings (Reset All; a ready profile changes only its own section)
 export const SECTION: Record<"transform" | "wave" | "motion" | "flock", (keyof PilotOpts)[]> = {
-  transform: ["move", "mx", "my", "mz", "mzAx", "space", "rot", "rr", "rAx", "scale", "sw", "swAx", "sh", "shAx", "uni", "faceOn", "face", "smooth"],
+  transform: ["move", "mx", "my", "mz", "mzAx", "space", "rot", "rr", "rAx", "scale", "sw", "swAx", "sh", "shAx", "uni", "faceOn", "face", "smooth", "bend", "bNeck", "bRip", "bRipN", "bHump"],
   wave: ["wm", "wx0", "wx1", "wy0", "wy1", "wz0", "wz1", "wlx", "wly", "wlz", "wmSpace", "wmTween", "wmLen", "wr", "wr0", "wr1", "wlr", "wrTween", "wrLen", "ws", "wsw0", "wsw1", "wsh0", "wsh1", "wsLock", "wsTween", "wsLen", "wMouse", "wSpeed"],
   motion: ["motion", "mId", "mName", "mKind", "inPlace", "trig", "mSpeed", "reverse", "click"],
   flock: ["delay", "delayF", "delayMin", "delayMax"],
@@ -72,6 +72,7 @@ const wv = (id: string, name: string, note: string, o: Partial<PilotOpts>): PPro
 export const PILOT_PROFILES: PProfile[] = [
   tr("follow_flip", "Follow_Flip", "follows the cursor, mirrored to face its way", { faceOn: true, face: "flip" }),
   tr("follow_fwd", "Follow_Forward Angle", "follows the cursor and points along its travel (the object's own Forward Angle says where its drawing points)", { faceOn: true, face: "turn" }),
+  tr("follow_bend", "Follow_Body along the way", "it points along its travel and its body follows the same curve, from the front to the tail (a snake, a fish, a long tail)", { faceOn: true, face: "turn", smooth: 5, bend: true }),
   tr("move_depth", "Move_Depth", "left / right with the cursor; mouse down = nearer (bigger), up = further", { mx: 1, my: 0, mz: 1, mzAx: "y" }),
   tr("move_rot", "Move Rotate_X Clockwise", "follows the cursor and turns clockwise as the mouse goes right", { rot: true, rr: 3, rAx: "x" }),
   tr("move_scale", "Move Scale_X Right Enlarge", "follows the cursor and grows as the mouse goes right", { scale: true, sw: 2, swAx: "x", uni: true }),

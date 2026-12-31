@@ -4308,6 +4308,15 @@ Read: 31 pages Object Puppeteering, 23 pages Path Animation, 11 pages Puppet Sta
 - **Blend Motion** also takes: any clip of the timeline as it is (`clip:`, = Collect Clip), ★ My 3D motions (`my:`), own BVH / FBX files, all 3,174 motions (📂 `AllMotions`), and a dropped 3D motion tile.
 - **Paths** `core/routes.ts` (+ Path Properties for every object): pick a path at a frame (`pickPath`), jump (hold keys `p.path`, "" = free), let go at a frame (`letGo`), Progression over 100 = round again, Speed here (`setPace`), keys kept on the path (`extra.routeKeys`) for other objects, 13 ready paths, smooth / linear / close / turn round. The line (`extra.route`) is not exported any more unless "Show the line in the film" (`noRoutes` in exporter.ts) - a converted path used to be in the film.
 - **Puppet Stage** `core/padMotion.ts`, `ui/pilotPads.ts`: pads during a pilot take (`pilotTake`, `replay` on the finished take), pads for objects (elastic, prop, FFD, own keys, flip, fade; the next press backward), 💤 idle, speed, Move in Place, any of the 3,174 motions, several pads on one key.
-- **17 examples** (`PILOT_SAMPLES`): one for every example of the manual's pages, own drawings.
+- **17 examples** (`PILOT_SAMPLES`; 31 since the next section): one for every example of the manual's pages, own drawings.
 - Not copied on purpose: right-click entry on the canvas (Tooner has no canvas menu: Ctrl+M, toolbar, Windows menu), Motion Live / webcam (own branch), Puppet Stage's Mimic Leader and "Trigger Motion" folder (pads and their motions are inside the project file here).
 - Tests: `routes.test.ts` (6), `pads.test.ts` (8), `pilotSamples.test.ts` (7), `tests/browser/x13pilot.cjs` (20 checks by real mouse and keys).
+
+## 2026-12-31 (the two Motion Pilot page videos) 🐛 body along the way + 14 examples (owner: "check these 2 videos and confirm me")
+The two recordings of Reallusion's Motion Pilot page, looked at effect by effect. Most was there as settings; missing: one mechanism and the ready examples.
+- **Body along the way** `core/pilotBend.ts` (panel: Transform › Face Cursor › Turn): the drawing's front goes with the mouse, the body follows the headings it had (own FFD layer `BEND_NAME`, one per object, keys merged over takes; a take without it straightens its frames). Settings `bend, bNeck, bRip, bRipN, bHump`. Objects only, not rigged characters.
+- **31 examples**: `core/pilotArt2.ts` `ALL_SAMPLES` = `PILOT_SAMPLES` + skier (parts, click = Ski push) + 14 new. `own` = some objects with their own settings: `pilotSet.grp`, same group = one flock (hoops / dancer, cyclist / leaves). `person` + `dress` + `scenery` = the shooter.
+- **Its drawing / Plain arrow / Selected object** (`tryOn`) = Cartoon Animator's Samples and Templates.
+- New prop motions: Ski push, Pedalling (legs solved, `legAt`), Hula sway, Jellyfish pulse. Items: Pistol, Shot flash; `prop.shot` = seen only at the shot of a clicked motion.
+- Not copied: Reallusion's own drawings and paid packs ("240+ Assets", "Puppet Gems").
+- Tests: `pilotBend.test.ts` (7), `pilotSamples.test.ts` over all 31, `tests/browser/x14bend.cjs`.

@@ -16,9 +16,12 @@ import { fbMotionKeys } from "./fbMotion";
 import { clipFromMotion, type MyMotion } from "./myMotions";
 import { M3_DEFAULT, type M3Opts, type M3Source } from "./motion3d";
 import { CLIP_BY_ID, clipKeys } from "./ffdLib";
-import { keysAt, type FfdKey } from "./ffd";
-import { addFfdLayer, setFfdKeys } from "./ffdScene";
+import { keysAt, parseKeys, type FfdKey } from "./ffd";
+import { addFfdLayer, boxStr, setFfdKeys, setFfdP } from "./ffdScene";
+import { infoOf } from "./items";
 import { seqAnim, type OAnim } from "./objAnims";
+import { bendOf, bendPts, bendPush, type Bend } from "./pilotBend";
+import { targetBox } from "./deform";
 import { cutUnder, flockDelays, pilotStart, pilotStep, puppetClip, puppetName, takeKeys, thinKeys, type PilotOpts, type PIn, type PMotion, type POut, type PState, type PuppetSet } from "./pilot";
 
 export type PKind = "rig" | "fb" | "obj";
@@ -34,7 +37,7 @@ interface Tgt {
   id: Id; kind: PKind; st: PState; inv: Aff; L: [number, number, number, number]; pr: number; delay: number; pre: Record<string, number>; seq?: boolean; walk?: boolean;
   path?: { mid: string; o0: [number, number]; s0: [number, number] };      // it follows a path: the pilot moves it OFF the path - the take = Path Offset keys (the offset it had + the pilot's own travel from where it started)
   prox: { C?: Prox; R?: Prox; L?: Prox }; ffd?: { keys: FfdKey[]; n: number; nx: number; ny: number; name: string; mod: string; len: number };
-  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null; moved?: Set<string>;      // moved = what a layered take changed
+  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null; moved?: Set<string>; bend?: { B: Bend; mod: string; pts: number[] | null; frames: number[][]; x: number; y: number };      // moved = what a layered take changed
 }
 export interface PSession { o: PilotOpts; set: PuppetSet; fps: number; ref: number; tg: Tgt[]; hist: PIn[]; anchorW: [number, number]; base: Scene; n: number; name: string; f0: number }
 const PO = "~po.";      // a frame's offset from its path (x / y)
@@ -42,6 +45,8 @@ export const FWD = "pilotFwd";      // the object's own Forward Angle (Cartoon A
 export const fwdOf = (n: SceneNode | undefined): number | undefined => { const v = (n?.extra as Record<string, unknown> | undefined)?.[FWD]; return typeof v === "number" ? v : undefined; };
 export type PSource = { kind: "lib"; src: M3Source; id: string; name: string; rec?: boolean } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | { kind: "my"; m: MyMotion; id: string; name: string } | null;      // my = a motion of your own: a saved ★ one, or a clip of the timeline (Cartoon Animator: Collect Clip)
 
+export const BEND_NAME = "🕹 Body along the way";
+const bendLayer = (s: Scene, id: Id) => (s.mods ?? []).find((m) => m.type === "ffd" && m.name === BEND_NAME && m.targets[0] === id);
 const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
 function proxOf(keys: Record<string, Key[]>, len: number): Prox {
   const t = keys["t.x"], tx: number[] = [0], raw: number[] = [0]; let best = 0;
@@ -70,6 +75,7 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
       else { tgt.prox.R = bake(90); if (kind === "rig") tgt.prox.L = bake(-90); }
     }
     if (o.motion && src?.kind === "my" && kind === "rig") { const c = clipFromMotion(s, t.id, src.m, { id: src.id, name: src.name }, 0).clip; if (c) tgt.prox.C = proxOf(Object.fromEntries(Object.entries(c.keys).filter(([, ks]) => ks.every((k) => typeof k.v === "number"))), c.len); }
+    if (r && o.trig === "click") for (const p of r.parts) { const w = p.holds ? infoOf(s.nodes[p.node])?.shot : undefined; if (!w) continue; for (const pr of Object.values(tgt.prox)) if (pr) { const L0 = pr.M.len, h = { i: "linear" as const, o: "hold" as const }; pr.keys["rig.it." + p.node] = [{ f: 0, v: -1, ...h }, { f: Math.round((L0 * w[0]) / 100), v: 0, ...h }, { f: Math.round((L0 * w[1]) / 100), v: -1, ...h }]; } }      // an item that is seen only for a moment of the clicked motion (the flash of a shot)
     for (const pr of Object.values(tgt.prox)) for (const p of Object.keys(pr?.keys ?? {})) {
       if (p.startsWith("t.") || p in tgt.pre) continue;
       if (p[0] === "@") { const j = p.indexOf("|"), v = readVal(s, p.slice(1, j), p.slice(j + 1)); tgt.pre[p] = typeof v === "number" ? v : p.includes("|p.s_") ? 1 : 0; }
@@ -86,6 +92,10 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
       if (oa.tr.opacity) tgt.pre.opacity = n.opacity; if (oa.tr.depth) tgt.pre.depth = n.depth;
       if (oa.tr.seq && n.kind === "group") { tgt.seq = true; let k = seqOf(n); if (k === undefined) { k = Math.max(0, n.children.findIndex((c) => s.nodes[c]?.visible !== false)); base = setSeq(base, t.id, k); } tgt.pre.seq = k; }
       if (oa.ffd) ffdOn(oa.ffd.keys, oa.ffd.nx, oa.ffd.ny, oa.name, Math.max(1, oa.len));
+    }
+    if (o.bend && o.faceOn && o.face === "turn" && kind === "obj") {      // the body along the way: its own FFD layer (one per object: a new take goes on in it)
+      const B = bendOf(targetBox(s, t.id), fwdOf(n) ?? o.fwd, st.head, o.bRip > 0 ? o.bRipN : 1), old = bendLayer(base, t.id), p = { nx: B.nx, ny: B.ny, box: boxStr(B.box), arc: false };
+      if (old) base = setFfdP(base, old.id, p); else base = addFfdLayer(base, t.id, BEND_NAME, { ...p, keys: "[]" }).scene; tgt.bend = { B, mod: bendLayer(base, t.id)!.id, pts: null, frames: [], x: st.x, y: st.y };
     }
     tg.push(tgt);
   });
@@ -141,6 +151,7 @@ export function stepSession(S: PSession, inp: PIn, keep: boolean): void {
     if (S.set.blend) blendOn(S, t, v);
     t.last = v; if (keep) t.frames.push(v);
     if (t.ffd) { const pts = keysAt(t.ffd.keys, t.ffd.n, q.mu).map((x) => x * q.mw); t.lastPts = pts; if (keep) t.ffdFrames.push(pts); }
+    if (t.bend) { const b = t.bend; bendPush(b.B, Math.hypot(t.st.x - b.x, t.st.y - b.y), t.st.head); b.x = t.st.x; b.y = t.st.y; b.pts = bendPts(b.B, { neck: S.o.bNeck, rip: S.o.bRip, ripN: S.o.bRipN, hump: S.o.bHump }, Math.sqrt(Math.abs(q.sx * q.sy)), q.sx * q.sy < 0); if (keep) b.frames.push(b.pts); }
   }
 }
 // the scene with every target's last values on top (s = the scene posed at the frame shown)
@@ -156,6 +167,7 @@ export function showSession(S: PSession, s: Scene, f: number): Scene {
     if (t.seq) { const nn = seqApply(out, t.id); if (nn) out = { ...out, nodes: nn }; }
     if (t.path) out = posePaths(out, f);
     if (t.ffd && t.lastPts) out = setFfdKeys(out, t.ffd.mod, [{ f, pts: t.lastPts, c: "linear" }]);
+    if (t.bend?.pts) out = setFfdKeys(out, t.bend.mod, [{ f, pts: t.bend.pts, c: "linear" }]);
   }
   return out;
 }
@@ -190,6 +202,10 @@ export function finishSession(S: PSession, before: Scene, f0: number): { scene: 
     const c = puppetClip(s, t.id, puppetName(S.name), f0, fr, t.pre, t.kind === "fb", k.resid);
     if (c) { s = settleClips(putMClips(s, [...mclipsOf(s), c]), t.id); clips.push(c.id); }
     if (t.ffd && t.ffdFrames.length) { const r = addFfdLayer(s, t.id, puppetName(t.ffd.name), { nx: t.ffd.nx, ny: t.ffd.ny, keys: JSON.stringify(thinFfd(t.ffdFrames, f0)) }); s = r.scene; ffd.push(r.id); }
+    const old = bendLayer(s, t.id);      // the body along the way: the same layer over its takes; a take without it straightens the body inside its own frames
+    if (t.bend?.frames.length) { const b = t.bend, p = { nx: b.B.nx, ny: b.B.ny, box: boxStr(b.B.box), arc: false }, n = p.nx * p.ny * 2, rest = parseKeys(old?.p.keys).filter((k) => k.pts.length === n && (k.f < f0 || k.f > f0 + N - 1)); let id = old?.id;
+      if (id) s = setFfdP(s, id, p); else { const r = addFfdLayer(s, t.id, BEND_NAME, p); s = r.scene; id = r.id; } s = setFfdKeys(s, id, [...rest, ...thinFfd(b.frames, f0)]); ffd.push(id); }
+    else if (old && !S.set.blend) { const K = parseKeys(old.p.keys), z = K[0]?.pts.map(() => 0); if (z) s = setFfdKeys(s, old.id, [...K.filter((k) => k.f < f0 || k.f > f0 + N - 1), { f: f0, pts: z, c: "linear" }, { f: f0 + N - 1, pts: z, c: "linear" }]); }
   }
   if (s.anim && s.anim.frames < f0 + S.n) s = { ...s, anim: { ...s.anim, frames: f0 + S.n } };
   return { scene: s, clips, keyed, ffd };

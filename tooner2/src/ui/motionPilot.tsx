@@ -19,7 +19,8 @@ import { captureOAnim, ELASTIC, PROP_MOTIONS, type OAnim } from "../core/objAnim
 import { dragStart, onDragDrop } from "./dragDrop";
 import { worldBox } from "./hit";
 import { toLib3D } from "../core/lib3d";
-import { PILOT_SAMPLES, SAMPLE_SECS, sampleOpts } from "../core/pilotArt";
+import { K as artK, SAMPLE_SECS, placeArt, sampleOpts } from "../core/pilotArt";
+import { ALL_SAMPLES, ARROW } from "../core/pilotArt2";
 import { loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
 import type { LibAnim } from "../core/motionLib";
 import { CLIPS } from "../core/ffdLib";
@@ -42,8 +43,9 @@ import { SCENE_DEFAULT, SCENE_PROFILES, cloudGroups, lightTargets, sceneTake, up
 import type { Ptr, ToolHandler } from "./tools";
 
 type MPState = "" | "armP" | "armR" | "preview" | "rec";
-interface MPUI { mode: "obj" | "scene" | "fx"; xo: FxPilotOpts; xprof: string; so: SceneOpts; sprof: string; o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showLib: boolean; showFwd: boolean; pick: boolean; pickPath: boolean; each: boolean; askPath: { path: Id; at: number } | null; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
-export const useMP = create<MPUI>((set) => ({ mode: "obj", xo: upFxPilot(null), xprof: "", so: { ...SCENE_DEFAULT }, sprof: "", o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showLib: false, showFwd: false, pick: false, pickPath: false, each: false, askPath: null, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
+interface MPUI { tryOn: TryOn; mode: "obj" | "scene" | "fx"; xo: FxPilotOpts; xprof: string; so: SceneOpts; sprof: string; o: PilotOpts; set: PuppetSet; prof: string; state: MPState; showSet: boolean; showLib: boolean; showFwd: boolean; pick: boolean; pickPath: boolean; each: boolean; askPath: { path: Id; at: number } | null; drag: "prog" | "off"; lib: LibAnim[]; frames: number; put: (p: Partial<MPUI>) => void }
+export type TryOn = "own" | "arrow" | "sel";
+export const useMP = create<MPUI>((set) => ({ mode: "obj", xo: upFxPilot(null), xprof: "", so: { ...SCENE_DEFAULT }, sprof: "", o: { ...PILOT_DEFAULT }, set: { ...PUPPET_DEFAULT }, prof: "", state: "", showSet: false, showLib: false, showFwd: false, pick: false, pickPath: false, each: false, tryOn: "own", askPath: null, drag: "prog", lib: [], frames: 0, put: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useMP.getState();
 // the flock's boxes on the canvas show as soon as the flock changes (not on the next mouse move)
 if (typeof window !== "undefined") useMP.subscribe((s, p) => { if (s.askPath !== p.askPath && !s.askPath) hoverPath = null; if (s.o.members !== p.o.members || s.o.leader !== p.o.leader) (window as unknown as { __t2overlay?: () => void }).__t2overlay?.(); });
@@ -51,9 +53,9 @@ const setO = (p: Partial<PilotOpts>) => { U().put({ o: { ...U().o, ...p }, prof:
 const setS = (p: Partial<PuppetSet>) => { U().put({ set: { ...U().set, ...p } }); keepOn(); };
 // every object keeps its own settings (Cartoon Animator: a copy of an object takes its Motion Pilot settings along; each character of a
 // Puppet Stage has its own): the panel writes them on the selected object, and shows them when it is picked again
-const PILOT = "pilotSet"; interface Kept { o: PilotOpts; set: PuppetSet; prof?: string }
-const keptOf = (n: SceneNode | undefined): Kept | null => { const k = (n?.extra as Record<string, unknown> | undefined)?.[PILOT] as { o: unknown; set: unknown; prof?: string } | undefined; return k ? { o: upOpts(k.o), set: upSet(k.set), prof: k.prof } : null; };
-function keepOn(id = pilotTarget(S().doc.scene, S().selection[0])?.id) { const s = S().doc.scene, n = id ? s.nodes[id] : undefined; if (!n || running()) return; const u = U(), k = { o: { ...u.o, leader: null, members: [] }, set: u.set, ...(u.prof ? { prof: u.prof } : {}) }; if (JSON.stringify((n.extra as Record<string, unknown> | undefined)?.[PILOT]) === JSON.stringify(k)) return;
+const PILOT = "pilotSet"; interface Kept { o: PilotOpts; set: PuppetSet; prof?: string; grp?: number }      // grp = objects of one example that go as one flock beside the others (the leaves behind a cyclist)
+const keptOf = (n: SceneNode | undefined): Kept | null => { const k = (n?.extra as Record<string, unknown> | undefined)?.[PILOT] as { o: unknown; set: unknown; prof?: string; grp?: number } | undefined; return k ? { o: upOpts(k.o), set: upSet(k.set), prof: k.prof, grp: k.grp } : null; };
+function keepOn(id = pilotTarget(S().doc.scene, S().selection[0])?.id) { const s = S().doc.scene, n = id ? s.nodes[id] : undefined; if (!n || running()) return; const u = U(), k = { o: { ...u.o, leader: null, members: [] }, set: u.set, ...(u.prof ? { prof: u.prof } : {}), ...(keptOf(n)?.grp !== undefined ? { grp: keptOf(n)!.grp } : {}) }; if (JSON.stringify((n.extra as Record<string, unknown> | undefined)?.[PILOT]) === JSON.stringify(k)) return;
   useApp.setState((q) => ({ doc: { ...q.doc, scene: { ...q.doc.scene, nodes: { ...q.doc.scene.nodes, [n.id]: { ...n, extra: { ...(n.extra ?? {}), [PILOT]: k } } as SceneNode } } } })); }      // (settings, not a step to undo)
 if (typeof window !== "undefined") useApp.subscribe((s, p) => { if (s.selection === p.selection || s.selection[0] === p.selection[0] || U().state) return; const t = pilotTarget(s.doc.scene, s.selection[0]), k = t ? keptOf(s.doc.scene.nodes[t.id]) : null; if (k) { const o = U().o; U().put({ o: { ...k.o, leader: o.leader, members: o.members }, set: k.set, prof: k.prof ?? "" }); } });
 const setSO = (p: Partial<SceneOpts>) => U().put({ so: { ...U().so, ...p }, sprof: "" });
@@ -98,7 +100,7 @@ export async function startPilot(rec: boolean) {
   if (!ids.length) { S().say("🕹 Select a character or an object to pilot (a flock: its leader and followers, then Apply to Selected Objects)"); U().put({ state: "" }); return; }
   // each with its own settings = one session per object; else one for all (the leader's settings)
   const runs: { o: PilotOpts; set: PuppetSet; ids: Id[]; src: PSource }[] = [];
-  if (U().each && ids.length > 1) for (const id of ids) { const k = keptOf(s0.nodes[id]), po = k && id !== pilotTarget(s0, S().selection[0])?.id ? k.o : o; runs.push({ o: po, set: k && po === k.o ? k.set : set, ids: [id], src: await sourceOf(po, id) }); }
+  if (U().each && ids.length > 1) { const of: Record<number, (typeof runs)[number]> = {}; for (const id of ids) { const k = keptOf(s0.nodes[id]), g = k?.grp; if (g !== undefined && of[g]) { of[g].ids.push(id); continue; } const po = k && id !== pilotTarget(s0, S().selection[0])?.id ? k.o : o; runs.push({ o: po, set: k && po === k.o ? k.set : set, ids: [id], src: await sourceOf(po, id) }); if (g !== undefined) of[g] = runs[runs.length - 1]; } }
   else runs.push({ o, set, ids, src: await sourceOf(o) });
   if (runs.some((r) => r.o.motion && r.o.mId && !r.src)) S().say("🕹 The Blend Motion could not be loaded: piloting without it");
   if (!cur.ok) { const n = s0.nodes[ids[0]]; cur.x = n?.t.x ?? 0; cur.y = n?.t.y ?? 0; }
@@ -330,12 +332,16 @@ async function dropMotion(ref: string) { const my = ref.startsWith("my:"), b = r
   else if (b) { const mine = loadMine().find((q) => q.id === id), rc = recordedNow().find((q) => q.id === id), big = mine || rc ? null : await bigClip(id).catch(() => null); const c = mine ?? rc ?? big; if (!c) { S().say("This motion could not be read"); return; } setO({ motion: true, mKind: mine ? "bvh" : rc ? "rec" : "big", mId: id, mName: c.name }); }
   else { const a = (await libReady()).find((q) => q.id === id) ?? presetsOf<LibAnim>("anim").filter((q) => q.id === id).map((q) => ({ ...q.data, n: q.name }))[0]; if (a) setO({ motion: true, mKind: "lib", mId: id, mName: a.n }); }
   S().say(`🕹 Blend Motion: ${U().o.mName}. Preview, Space, move the mouse`); }
-/** 🕹 a ready sample: its art is put in the scene (a walking person: the one that is there, or a ready one) and the whole panel is set for it */
-export async function trySample(id: string) {
-  const q = PILOT_SAMPLES.find((z) => z.id === id); if (!q) return; const s = S().doc.scene; let ids: Id[] = [], out = s; if (!s.anim) out = { ...s, anim: newAnim() };
-  if (q.make) { const r = q.make(out); out = r.scene; ids = r.ids; }
-  else { const sel = pilotTarget(s, S().selection[0]), who = sel?.kind === "rig" ? sel.id : s.root.find((z) => pilotTarget(s, z)?.kind === "rig"); if (who) ids = [who]; else { const [{ addDexChar }, { makeReady }] = await Promise.all([import("../core/dexter/toRig"), import("./dexReady")]), r = addDexChar(out, await makeReady(3), s.frame.w * 0.25, s.frame.h * 0.9); out = r.scene; ids = [r.id]; } }
-  if (out !== s) S().setScene(out, "Motion Pilot: " + q.name, null, true); S().select([ids[0]]); const p = sampleOpts(q, ids); U().put({ ...p, prof: "", mode: "obj", showLib: false, each: false, state: "" }); keepOn(ids[0]); U().put({ state: "armP" }); S().setTool("pilot"); S().say(`🕹 ${q.name}: put the mouse on it and press Space. ${q.note}`);
+/** 🕹 a ready example: its drawing is put in the scene and the whole panel is set for it. on = "own" its own drawing; "arrow" the same settings on
+ *  a plain arrow, "sel" on what is selected (Cartoon Animator's Samples and Templates) */
+export async function trySample(id: string, on: TryOn = U().tryOn) {
+  const q = ALL_SAMPLES.find((z) => z.id === id); if (!q) return; const s = S().doc.scene; let ids: Id[] = [], out = s; if (!s.anim) out = { ...s, anim: newAnim() };
+  if (on === "sel") { ids = selTargets(s); if (!ids.length) { S().say("🕹 Select the object that shall get these settings first"); return; } }
+  else if (on === "arrow") { const m = q.make?.(out), n = m?.ids ?? [""], src = m?.scene ?? out; for (const z of n) { const t = src.nodes[z]?.t ?? { x: s.frame.w / 2, y: s.frame.h / 2 }, r = placeArt(out, ARROW, t.x, t.y, artK(s, n.length > 1 ? 0.5 : 1), 90); out = r.scene; ids.push(r.id); } }
+  else if (q.make) { const r = q.make(out); out = r.scene; ids = r.ids; }
+  else { const sel = pilotTarget(s, S().selection[0]), who = sel?.kind === "rig" ? sel.id : s.root.find((z) => pilotTarget(s, z)?.kind === "rig"); if (q.scenery) out = q.scenery(out).scene; if (who) ids = [who]; else { const [{ addDexChar }, { makeReady }] = await Promise.all([import("../core/dexter/toRig"), import("./dexReady")]), r = addDexChar(out, await makeReady(3), s.frame.w * (q.px ?? 0.25), s.frame.h * 0.9); out = r.scene; ids = [r.id]; if (q.pk) { const n = out.nodes[r.id]; out = { ...out, nodes: { ...out.nodes, [r.id]: { ...n, t: { ...n.t, sx: n.t.sx * q.pk, sy: n.t.sy * q.pk } } as SceneNode } }; } } if (q.dress) out = q.dress(out, ids[0]); }
+  const p = sampleOpts(q, ids), own = on === "sel" ? undefined : q.own; if (own) { const nodes = { ...out.nodes }; ids.forEach((z, i) => { const w = own.ids.includes(i), k: Kept = w ? { o: { ...PILOT_DEFAULT, ...own.o }, set: { ...PUPPET_DEFAULT, ...own.set }, grp: 1 } : { o: { ...p.o, leader: null, members: [] }, set: p.set, grp: 0 }; nodes[z] = { ...nodes[z], extra: { ...(nodes[z].extra ?? {}), [PILOT]: k } } as SceneNode; }); out = { ...out, nodes }; }      // some of them have their own settings
+  if (out !== s) S().setScene(out, "Motion Pilot: " + q.name, null, true); S().select([ids[0]]); U().put({ ...p, prof: "", mode: "obj", showLib: false, each: !!own, state: "" }); keepOn(ids[0]); U().put({ state: "armP" }); S().setTool("pilot"); S().say(`🕹 ${q.name}: put the mouse on it and press Space. ${q.note}`);
 }
 // ---- 🌿 Scene panel (mockup sheet 1) ----
 const Sel = <T extends string>({ k, v, set, opts, dis }: { k: string; v: T; set: (v: T) => void; opts: [T, string][]; dis?: boolean }) => <select data-mp={k} value={v} disabled={dis} onChange={(e) => set(e.target.value as T)}>{opts.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>;
@@ -459,7 +465,9 @@ export function MotionPilotPanel() {
     {seg}
     {fxm ? <FxPilotPanel /> : scene ? <ScenePanel /> : <>
     <div className="mp-who">{tn ? <>🕹 <b>{tn.name}</b> <span className="dim">({kindLabel[tg!.kind]}{ids.length > 1 ? ` · ${ids.length} go together` : ""})</span></> : <span className="dim">Select a character or any object to pilot.</span>}</div>
-    <details className="mp-try" open={!tn}><summary title="Ready things with the whole panel set for them: click one, put the mouse on it and press Space">Examples ({PILOT_SAMPLES.length})</summary>{SAMPLE_SECS.map((sec) => <div key={sec}><span className="dim">{sec}</span>{PILOT_SAMPLES.filter((q) => q.sec === sec).map((q) => <button key={q.id} className="mini" data-mptry={q.id} title={q.note} disabled={busy} onClick={() => void trySample(q.id)}>{q.icon} {q.name}</button>)}</div>)}</details>
+    <details className="mp-try" open={!tn}><summary title="Ready things with the whole panel set for them: click one, put the mouse on it and press Space">Examples ({ALL_SAMPLES.length})</summary>
+      <div className="mp-seg mp-tryon" data-mp="tryon" title="Whose drawing gets the settings of an example">{([["own", "Its drawing", "The example with its own drawing"], ["arrow", "Plain arrow", "Only the settings, on a plain blue arrow: to see what they do"], ["sel", "Selected object", "The settings on what you have selected: your own drawing"]] as const).map(([v, n, t]) => <button key={v} data-mptryon={v} title={t} className={ui.tryOn === v ? "on" : ""} disabled={busy} onClick={() => U().put({ tryOn: v })}>{n}</button>)}</div>
+      {SAMPLE_SECS.map((sec) => <div key={sec}><span className="dim">{sec}</span>{ALL_SAMPLES.filter((q) => q.sec === sec).map((q) => <button key={q.id} className="mini" data-mptry={q.id} title={q.note} disabled={busy} onClick={() => void trySample(q.id)}>{q.icon} {q.name}</button>)}</div>)}</details>
     <div className="mp-row"><span>Puppet Profile</span><select data-mp="prof" value={ui.prof} onChange={(e) => pickProf(e.target.value)}><option value="">(your settings)</option>
       {PFOLDERS.map((f) => <optgroup key={f} label={f}>{PILOT_PROFILES.filter((p) => p.folder === f).map((p) => <option key={p.id} value={p.id} title={p.note}>{p.name}</option>)}</optgroup>)}
       {mine.length ? <optgroup label="User Created">{mine.map((p) => <option key={p.id} value={"u:" + p.id}>★ {p.name}</option>)}</optgroup> : null}</select>
@@ -490,6 +498,11 @@ export function MotionPilotPanel() {
         <Rad k="faceFlip" on={o.face === "flip"} dis={dis} set={() => setO({ face: "flip" })}>Flip</Rad>
         <Rad k="faceTurn" on={o.face === "turn"} dis={dis} set={() => setO({ face: "turn" })}>Turn (Override Rotation)</Rad>
         <SN wide k="smooth" label="Smoothness" v={o.smooth} min={0} max={20} step={1} dis={!turn} set={(v) => setO({ smooth: v })} />
+        <Chk k="bend" on={o.bend} set={(v) => setO({ bend: v })} dis={!turn || (!!tg && tg.kind !== "obj")} title="With Turn: the body follows the curve its front went, down to the tail (a caterpillar, a snake, a long tail). Any drawing bends, in one piece">Body along the way</Chk>
+        {turn && o.bend ? <div className="mp-ind" data-mp="bendset"><SN wide k="bNeck" label="Stiff front" v={o.bNeck} min={0} max={90} step={1} set={(v) => setO({ bNeck: v })} />
+          <SN wide k="bRip" label="Crawl wave" v={o.bRip} min={0} max={30} step={1} set={(v) => setO({ bRip: v })} />
+          <SN wide k="bRipN" label="Waves" v={o.bRipN} min={0.5} max={5} step={0.1} dis={!o.bRip} set={(v) => setO({ bRipN: v })} />
+          <div className={"mp-row2" + (o.bRip ? "" : " off")}><span className="long">The wave goes:</span><select data-mp="bHump" value={o.bHump ? "hump" : "side"} disabled={!o.bRip} onChange={(e) => setO({ bHump: e.target.value === "hump" })}><option value="side">Both ways (snake, fish)</option><option value="hump">Humps (caterpillar)</option></select></div></div> : null}
       </div>
       <button className="mini mp-wide" data-mpb="resetTr" onClick={() => reset("transform")}>Reset All</button>
     </Sec>

@@ -1,4 +1,4 @@
-// 🕹 Motion Pilot: the six ready samples, what is seen while recording = what is kept, and Blend with current motion = the takes add up (as
+// 🕹 Motion Pilot: the ready samples, what is seen while recording = what is kept, and Blend with current motion = the takes add up (as
 // Cartoon Animator's multi-layer recording: a fish swims its way, a second take makes it smaller)
 import { describe, expect, it } from "vitest";
 import { applyPose, newAnim, readVal, valueAt } from "../../src/core/anim";
@@ -6,17 +6,18 @@ import { emptyScene } from "../../src/core/doc";
 import { mclipsOf } from "../../src/core/motionClips";
 import { PROP_MOTIONS } from "../../src/core/objAnims";
 import { PILOT_DEFAULT, PUPPET_DEFAULT } from "../../src/core/pilot";
-import { PILOT_SAMPLES, sampleOpts } from "../../src/core/pilotArt";
+import { sampleOpts } from "../../src/core/pilotArt";
+import { ALL_SAMPLES as PILOT_SAMPLES } from "../../src/core/pilotArt2";
 import { finishSession, partsNamed, pilotPath, showSession, startSession, stepSession, type PSource } from "../../src/core/pilotRun";
 import type { Scene } from "../../src/core/types";
 
 const src = (id: string | null | undefined): PSource => { const a = PROP_MOTIONS.find((q) => q.id === id); return a ? { kind: "anim", anim: a } : null; };
 const scene = (): Scene => ({ ...emptyScene(), anim: { ...newAnim(), frames: 120 } });
-const OBJ = PILOT_SAMPLES.filter((q) => q.id !== "walk"), of = (id: string) => { const q = PILOT_SAMPLES.find((z) => z.id === id)!, m = q.make!(scene()), k = sampleOpts(q, m.ids); return { ...m, ...k, src: src(k.o.mId) }; };
+const OBJ = PILOT_SAMPLES.filter((q) => !!q.make), of = (id: string) => { const q = PILOT_SAMPLES.find((z) => z.id === id)!, m = q.make!(scene()), k = sampleOpts(q, m.ids); return { ...m, ...k, src: src(k.o.mId) }; };
 const way = (x: number, y: number) => (i: number) => ({ x: x + i * 8, y: y - i * 3, click: i === 3 });
 describe("Motion Pilot samples", () => {
   it("every sample makes its art, its motion exists and finds the parts it moves", () => {
-    expect(PILOT_SAMPLES.length).toBeGreaterThanOrEqual(17); expect(PILOT_SAMPLES.every((q) => !!q.sec && !!q.note)).toBe(true);
+    expect(PILOT_SAMPLES.length).toBe(31); expect(PILOT_SAMPLES.every((q) => !!q.sec && !!q.note)).toBe(true);
     for (const q of OBJ) { const m = of(q.id); expect(m.ids.length, q.id).toBeGreaterThan(0); if (!m.o.mId || m.o.mKind !== "anim" || m.o.mId.startsWith("el_")) continue; const a = PROP_MOTIONS.find((z) => z.id === m.o.mId); expect(a, q.id).toBeTruthy();
       expect(Object.keys(a!.kids ?? {}).some((n) => partsNamed(m.scene, m.ids[0], n).length), q.id).toBe(true); }
   });

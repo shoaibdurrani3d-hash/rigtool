@@ -119,7 +119,7 @@ describe("Motion Pilot simulator: Motion and Flock", () => {
 describe("Puppet Profiles and settings", () => {
   it("the ready profiles sit in Cartoon Animator's four folders; a profile carries its own section only", () => {
     expect(PFOLDERS).toEqual(["1. Transform", "2. Wave", "3. Motion", "4. Flock"]);
-    expect(PILOT_PROFILES.filter((p) => p.folder === "1. Transform").map((p) => p.name)).toEqual(["Follow_Flip", "Follow_Forward Angle", "Move_Depth", "Move Rotate_X Clockwise", "Move Scale_X Right Enlarge", "Move Rotate Scale_X Right Enlarge", "Rotate", "Rotate Scale_X Right Enlarge", "Scale_Keep Symmetry"]);
+    expect(PILOT_PROFILES.filter((p) => p.folder === "1. Transform").map((p) => p.name)).toEqual(["Follow_Flip", "Follow_Forward Angle", "Follow_Body along the way", "Move_Depth", "Move Rotate_X Clockwise", "Move Scale_X Right Enlarge", "Move Rotate Scale_X Right Enlarge", "Rotate", "Rotate Scale_X Right Enlarge", "Scale_Keep Symmetry"]);
     for (const f of PFOLDERS) expect(PILOT_PROFILES.some((p) => p.folder === f)).toBe(true);
     const tr = Object.keys(sectionOf(PILOT_DEFAULT, "transform")), wv = Object.keys(sectionOf(PILOT_DEFAULT, "wave"));
     for (const p of PILOT_PROFILES) { const ks = Object.keys(p.o); if (p.folder === "1. Transform") expect(ks.every((k) => tr.includes(k))).toBe(true); if (p.folder === "2. Wave") expect(ks.every((k) => wv.includes(k))).toBe(true); }
