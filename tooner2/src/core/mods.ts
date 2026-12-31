@@ -141,6 +141,8 @@ function pathOf(s: Scene, id: string) {
   }
   m.set(id, r!); return r;
 }
+/** a follower on its path (pose): an open path starts again after each 100 % */
+const round = (P: { closed: boolean }, u: number) => (P.closed || (u >= 0 && u <= 1) ? u : ((u % 1) + 1) % 1 < 1e-9 ? 1 : ((u % 1) + 1) % 1);
 function pathAt(P: { pts: [number, number][]; cum: number[]; closed: boolean }, u: number) {
   const L = P.cum[P.cum.length - 1] || 1, f = P.closed ? (((u % 1) + 1) % 1) * L : Math.max(0, Math.min(1, u)) * L;
   let i = 1; while (i < P.pts.length - 1 && P.cum[i] < f) i++;
@@ -160,7 +162,7 @@ export function posePaths(s: Scene, f: number): Scene {
   const list = (s.mods ?? []).filter((m) => m.on && m.type === "path" && m.p.pose && m.p.path); if (!list.length) return s; let out = s;
   for (const m of list) {
     if (m.p.part && (f < num(m.p.f0) || f > num(m.p.f1))) continue; const P = pathOf(out, String(m.p.path)); if (!P) continue;
-    m.targets.forEach((id, i) => { const n = out.nodes[id]; if (!n) return; const q = pathAt(P, num(m.p.progress) / 100 - i * num(m.p.spread)); let qx = q.x, qy = q.y;
+    m.targets.forEach((id, i) => { const n = out.nodes[id]; if (!n) return; const q = pathAt(P, round(P, num(m.p.progress) / 100 - i * num(m.p.spread))); let qx = q.x, qy = q.y;
       const par = n.parent ? out.nodes[n.parent] : null; if (par) [qx, qy] = affApply(affInv(worldAff(out, par, false)), qx, qy);
       const cl = mclipsOf(out, id), x = qx + num(m.p.ox) + takeOffset(cl, f, "x"), y = qy + num(m.p.oy) + takeOffset(cl, f, "y");      // a walk's own steps ride on the path too
       if (Math.abs(x - n.t.x) > 1e-9 || Math.abs(y - n.t.y) > 1e-9) out = { ...out, nodes: { ...out.nodes, [id]: { ...n, t: { ...n.t, x, y } } } }; });
@@ -182,7 +184,7 @@ export function effectOf(s: Scene, id: Id, list: { m: Modifier; i: number }[], t
       case "wave": { const v = waveOf(String(p.shape ?? "sine"), t * num(p.freq, 0.5) + num(p.phase) + i * num(p.spread)) * num(p.amp), pr = String(p.prop ?? "y");
         if (pr === "x") e.dx += v; else if (pr === "y") e.dy += v; else if (pr === "rot") e.drot += v; else if (pr === "scale") e.ds += v / 100; else { const w = v / Math.max(1e-6, num(p.amp)); e.op *= Math.max(0, Math.min(1, 1 - (num(p.amp) / 100) * (0.5 - 0.5 * w))); } break; }      // opacity: Amount % = how far it fades
       case "orbit": { const a = (t * num(p.speed, 0.25) * num(p.dir, 1) + i * num(p.spread)) * Math.PI * 2; e.dx += Math.cos(a) * num(p.rx) - num(p.rx); e.dy += Math.sin(a) * num(p.ry); if (p.turn) e.drot += (a * 180) / Math.PI; break; }
-      case "path": { const P = p.path ? pathOf(s, String(p.path)) : null; if (!P || !n) break; const u = (p.auto !== false ? t * num(p.speed, 0.1) : 0) + num(p.progress) / 100 - i * num(p.spread); const q = pathAt(P, u);
+      case "path": { const P = p.path ? pathOf(s, String(p.path)) : null; if (!P || !n) break; const u = (p.auto !== false ? t * num(p.speed, 0.1) : 0) + num(p.progress) / 100 - i * num(p.spread); const q = pathAt(P, p.pose ? round(P, u) : u);
         let qx = q.x, qy = q.y; const par = n.parent ? s.nodes[n.parent] : null; if (par) [qx, qy] = affApply(affInv(worldAff(s, par, false)), qx, qy);      // the path is in the world; the object moves in its parent
         if (!p.pose) { e.dx += qx - n.t.x + num(p.ox); e.dy += qy - n.t.y + num(p.oy); }      // pose = its place is written into the scene itself (posePaths: the selection box, handles and hit test follow it)
         if (p.orient !== false && p.orient !== 0) e.drot += q.ang + (p.oax === "-x" ? 180 : p.oax === "y" ? 90 : p.oax === "-y" ? -90 : 0);

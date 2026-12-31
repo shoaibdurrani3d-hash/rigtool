@@ -138,7 +138,9 @@ export function duplicateNodes(s: Scene, ids: Id[], dx = 20, dy = 20): { scene: 
 export function zSorted(s: Scene, ids: Id[]): Id[] {
   let any = false; for (const id of ids) if (s.nodes[id]?.t.z) { any = true; break; }
   if (!any) return ids;
-  return ids.map((id, i) => [id, s.nodes[id]?.t.z ?? 0, i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((q) => q[0]);
+  // scenery (a generator's sky, hills, grass) without a Z of its own keeps its place: a dog that runs behind the fountain does not go behind the sky
+  const still = (id: Id) => { const n = s.nodes[id]; return n?.kind === "group" && !!n.gen && !n.t.z; }, slots = ids.flatMap((id, i) => (still(id) ? [] : [i])), out = [...ids];
+  slots.map((i) => [ids[i], s.nodes[ids[i]]?.t.z ?? 0, i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).forEach((q, k) => { out[slots[k]] = q[0]; }); return out;
 }
 export function drawOrder(s: Scene): ShapeNode[] {
   const out: ShapeNode[] = [];

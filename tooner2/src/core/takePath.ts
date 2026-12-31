@@ -12,7 +12,7 @@ import { thinKeys } from "./pilot";
 
 // where on its path an object is at frame f (its parent's space, without the offset): the progress keys, else the progress setting
 export function pathPlace(s: Scene, m: Modifier, f: number): [number, number] {
-  const pk = s.anim?.tracks[MODK + m.id]?.["p.progress"], u = (pk?.length ? Number(valueAt(pk, f)) : Number(m.p.progress ?? 0)) / 100, q = pathPoint(s, String(m.p.path), u), n = s.nodes[m.targets[0]];
+  const T = s.anim?.tracks[MODK + m.id], pk = T?.["p.progress"], jk = T?.["p.path"], u0 = (pk?.length ? Number(valueAt(pk, f)) : Number(m.p.progress ?? 0)) / 100, pid = String(jk?.length ? valueAt(jk, f) : m.p.path), pn = s.nodes[pid], u = u0 >= 0 && u0 <= 1 ? u0 : pn?.kind === "shape" && (pn.geom.type !== "path" || /z\s*$/i.test(pn.geom.d)) ? u0 : ((u0 % 1) + 1) % 1 || 1, q = pathPoint(s, pid, u), n = s.nodes[m.targets[0]];
   if (!q || !n) return [n?.t.x ?? 0, n?.t.y ?? 0];
   const par = n.parent ? s.nodes[n.parent] : null; return par ? affApply(affInv(worldAff(s, par, false)), q.x, q.y) : [q.x, q.y];
 }
@@ -40,7 +40,7 @@ export function takeToPath(s: Scene, id: Id, f0?: number, f1?: number): { scene:
   let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (len < 1) return null;      // it never moved
   const ref = s.frame?.h || 1080, idx = simplify(pts, ref * 0.006), C = idx.map((i) => pts[i]);
   const sp: SubPath = { closed: false, nodes: C.map((p, i) => { const q0 = C[Math.max(0, i - 1)], q1 = C[Math.min(C.length - 1, i + 1)], tx = (q1[0] - q0[0]) / 6, ty = (q1[1] - q0[1]) / 6, end = i === 0 || i === C.length - 1; return { x: p[0], y: p[1], ix: end && i === 0 ? 0 : -tx, iy: end && i === 0 ? 0 : -ty, ox: end && i > 0 ? 0 : tx, oy: end && i > 0 ? 0 : ty }; }) };
-  const pid = uid("n"), shape: ShapeNode = { id: pid, kind: "shape", name: n.name + " path", parent: null, visible: true, locked: false, opacity: 1, depth: n.depth, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: toD([sp]) }, fill: null, stroke: { color: "#2f9e44", width: Math.max(2, ref / 400), dash: Math.max(6, ref / 120) } };
+  const pid = uid("n"), shape: ShapeNode = { id: pid, kind: "shape", name: n.name + " path", parent: null, visible: true, locked: false, opacity: 1, depth: n.depth, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "path", d: toD([sp]) }, fill: null, stroke: { color: "#2f9e44", width: Math.max(2, ref / 400), dash: Math.max(6, ref / 120) }, extra: { route: 1 } as never };
   let out = addNodes(s, [shape], null);
   // Path progress at every frame (it passes where it was at the same frame), thinned to keys. Each frame is matched on ITS OWN stretch of
   // the path (between the two path points its frame lies between), going forward only - a path that runs back over itself or crosses

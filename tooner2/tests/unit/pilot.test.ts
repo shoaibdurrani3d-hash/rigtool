@@ -40,8 +40,8 @@ describe("Motion Pilot simulator: Transform", () => {
     expect(run({ move: false, rot: false, rr: 3 }, right)[39].rot).toBe(0);
     const s = run({ move: false, scale: true, sw: 2, swAx: "-y", uni: true }, up)[39]; expect(s.sx).toBeCloseTo(0.5, 4); expect(s.sy).toBeCloseTo(0.5, 4);      // smaller as the mouse goes up (depth)
     const s2 = run({ move: false, scale: true, sw: 1, swAx: "x", sh: 2, shAx: "y", uni: false }, (i) => [300 + Math.min(i, 20) * 54, 400 - Math.min(i, 20) * 27])[39]; expect(s2.sx).toBeCloseTo(2, 4); expect(s2.sy).toBeCloseTo(2, 4);
-    const z = run({ mx: 1, my: 0, mz: 1, mzAx: "-y" }, (i) => [300, 400 + Math.min(i, 20) * 54])[39]; expect(z.z).toBeCloseTo(1080, 4); expect(z.sx).toBe(1); expect(z.y).toBe(400);      // mouse down = nearer (Z is depth: a multiplier of the mouse's travel, like X and Y)
-    expect(run({ mx: 0, my: 0, mz: 0.5, mzAx: "y" }, (i) => [300, 400 - Math.min(i, 20) * 10])[39].z).toBeCloseTo(100, 4); expect(run({}, (i) => [300 + i, 400], 10, SET, { ...ST, z: -250 })[9].z).toBe(-250);      // its own depth when Z is 0
+    const z = run({ mx: 1, my: 0, mz: 1, mzAx: "y" }, (i) => [300, 400 + Math.min(i, 20) * 54])[39]; expect(z.z).toBeCloseTo(1080, 4); expect(z.sx).toBe(1); expect(z.y).toBe(400);      // mouse down = nearer (Z is depth: a multiplier of the mouse's travel, like X and Y)
+    expect(run({ mx: 0, my: 0, mz: 0.5, mzAx: "y" }, (i) => [300, 400 - Math.min(i, 20) * 10])[39].z).toBeCloseTo(-100, 4); /* Y: up = further (Cartoon Animator) */ expect(upOpts({ ...PILOT_DEFAULT, zv: undefined, mz: 1, mzAx: "-y" }).mzAx).toBe("y"); expect(run({}, (i) => [300 + i, 400], 10, SET, { ...ST, z: -250 })[9].z).toBe(-250);      // its own depth when Z is 0
   });
   it("Face Cursor Flip mirrors when the cursor turns back (after two frames that way); off never flips; Forward Angle 270 = the drawing faces left", () => {
     const path = (i: number): [number, number] => [300 + (i < 20 ? i : 40 - i) * 12, 400];

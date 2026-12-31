@@ -1,5 +1,6 @@
 // Export (A6): the animation rendered frame by frame on an offscreen renderer (no frame border / dimming), every raster job finished before a
 // frame is taken. Outputs: PNG sequence, WebM (VP9) or MP4 (H.264) through the browser's built-in video encoder (WebCodecs).
+import { noRoutes } from "../core/routes";
 import { applyPose, viewAt } from "../core/anim";
 import type { Scene } from "../core/types";
 import { Renderer } from "./renderer";
@@ -20,7 +21,7 @@ export function frameCount(o: ExportOpts, sceneFps: number) { return Math.max(1,
 
 // draws frame f of the scene onto the renderer's canvas, waiting for the background raster jobs (and loading textures) first
 async function drawFrame(rd: Renderer, scene: Scene, f: number, w: number, h: number, sceneFps: number, dirty: { v: boolean }) {
-  const fi = Math.round(f), sc = viewAt(applyPose(scene, fi), fi), view = { cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: w / scene.frame.w }, t = f / sceneFps;
+  const fi = Math.round(f), sc = noRoutes(viewAt(applyPose(scene, fi), fi)), view = { cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: w / scene.frame.w }, t = f / sceneFps;
   dirty.v = false;
   let st = rd.render(sc, view, w, h, 1, undefined, t);
   for (let k = 0; k < 40 && (st.queued > 0 || dirty.v); k++) {

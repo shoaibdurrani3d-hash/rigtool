@@ -13,6 +13,7 @@ import { affInv, worldAff, type Aff } from "./geom";
 import { bakeMClip, settleClips } from "./motionClipOps";
 import { mclipsOf, putMClips, type MSrc } from "./motionClips";
 import { fbMotionKeys } from "./fbMotion";
+import { clipFromMotion, type MyMotion } from "./myMotions";
 import { M3_DEFAULT, type M3Opts, type M3Source } from "./motion3d";
 import { CLIP_BY_ID, clipKeys } from "./ffdLib";
 import { keysAt, type FfdKey } from "./ffd";
@@ -39,7 +40,7 @@ export interface PSession { o: PilotOpts; set: PuppetSet; fps: number; ref: numb
 const PO = "~po.";      // a frame's offset from its path (x / y)
 export const FWD = "pilotFwd";      // the object's own Forward Angle (Cartoon Animator keeps it on the object): extra.pilotFwd
 export const fwdOf = (n: SceneNode | undefined): number | undefined => { const v = (n?.extra as Record<string, unknown> | undefined)?.[FWD]; return typeof v === "number" ? v : undefined; };
-export type PSource = { kind: "lib"; src: M3Source; id: string; name: string; rec?: boolean } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | null;
+export type PSource = { kind: "lib"; src: M3Source; id: string; name: string; rec?: boolean } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | { kind: "my"; m: MyMotion; id: string; name: string } | null;      // my = a motion of your own: a saved ★ one, or a clip of the timeline (Cartoon Animator: Collect Clip)
 
 const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
 function proxOf(keys: Record<string, Key[]>, len: number): Prox {
@@ -48,7 +49,7 @@ function proxOf(keys: Record<string, Key[]>, len: number): Prox {
   return { keys, M: { len, travel: best / Math.max(1, len), tx, raw } };
 }
 const m3o = (proj: number): M3Opts => ({ ...M3_DEFAULT, proj, blend: 0, loops: 1, start: 0, turnWith: false, track: false, speed: 1, zOn: false });
-const sourceName = (src: PSource) => (!src ? "" : src.kind === "lib" ? src.name : src.kind === "ffd" ? CLIP_BY_ID.get(src.id)?.name ?? "" : src.kind === "anim" ? src.anim.name : "Picture sequence");
+const sourceName = (src: PSource) => (!src ? "" : src.kind === "lib" ? src.name : src.kind === "ffd" ? CLIP_BY_ID.get(src.id)?.name ?? "" : src.kind === "anim" ? src.anim.name : src.kind === "my" ? src.name : "Picture sequence");
 // a session: s = the scene as shown (posed at the frame), ids = leader first; cursorW = the cursor (world) when it starts
 export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, src: PSource, cursorW: [number, number], centerW?: [number, number], f0 = 0): PSession {
   const fps = s.anim?.fps ?? 24, ref = s.frame?.h || 1080, delays = flockDelays(ids.length, ids.length > 1 ? o.delay : "none", o.delayF, o.delayMin, o.delayMax);
@@ -67,11 +68,12 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
         const b = fbMotionKeys(s, t.id, src.src, ref, m3o(proj)); return b ? proxOf(b.keys, b.len) : undefined; };
       if (!flip) tgt.prox.C = bake(kind === "rig" ? view : 0);
       else { tgt.prox.R = bake(90); if (kind === "rig") tgt.prox.L = bake(-90); }
-      for (const pr of Object.values(tgt.prox)) for (const p of Object.keys(pr?.keys ?? {})) {
-        if (p.startsWith("t.") || p in tgt.pre) continue;
-        if (p[0] === "@") { const j = p.indexOf("|"), v = readVal(s, p.slice(1, j), p.slice(j + 1)); tgt.pre[p] = typeof v === "number" ? v : p.includes("|p.s_") ? 1 : 0; }
-        else { const v = getProp(n, p); if (typeof v === "number") tgt.pre[p] = v; }
-      }
+    }
+    if (o.motion && src?.kind === "my" && kind === "rig") { const c = clipFromMotion(s, t.id, src.m, { id: src.id, name: src.name }, 0).clip; if (c) tgt.prox.C = proxOf(Object.fromEntries(Object.entries(c.keys).filter(([, ks]) => ks.every((k) => typeof k.v === "number"))), c.len); }
+    for (const pr of Object.values(tgt.prox)) for (const p of Object.keys(pr?.keys ?? {})) {
+      if (p.startsWith("t.") || p in tgt.pre) continue;
+      if (p[0] === "@") { const j = p.indexOf("|"), v = readVal(s, p.slice(1, j), p.slice(j + 1)); tgt.pre[p] = typeof v === "number" ? v : p.includes("|p.s_") ? 1 : 0; }
+      else { const v = getProp(n, p); if (typeof v === "number") tgt.pre[p] = v; }
     }
     const ffdOn = (keys: FfdKey[], nx: number, ny: number, name: string, len: number) => { const r2 = addFfdLayer(base, t.id, puppetName(name), { nx, ny, keys: "[]" }); base = r2.scene; tgt.ffd = { keys, n: nx * ny * 2, nx, ny, name, mod: r2.id, len }; };
     if (o.motion && src?.kind === "ffd") { const c = CLIP_BY_ID.get(src.id); if (c) ffdOn(clipKeys(c), c.nx ?? 5, c.ny ?? 5, c.name, c.len); }
@@ -103,6 +105,7 @@ function blendOn(S: PSession, t: Tgt, v: Record<string, number>) {
   for (const p of LAYER) { const ks = rows[p], b = t.pre[p]; if (!ks?.length || v[p] === undefined) continue; if (Math.abs(v[p] - b) > 1e-6) (t.moved ??= new Set()).add(p);
     const c = kv(ks, f); v[p] = p === "t.sx" || p === "t.sy" ? (Math.abs(b) > 1e-9 ? (c * v[p]) / b : v[p]) : c + v[p] - b; }
 }
+const SW = /^rig\.(p|x|hf|it|fd)\./;      // drawings that switch (a hand, an item's place): never half way
 const motionOf = (t: Tgt, dir: number): Prox | undefined => t.prox.C ?? (dir < 0 ? t.prox.L ?? t.prox.R : t.prox.R);
 // one frame: the cursor (world), a click this frame -> every target's values (kept when recording)
 export function stepSession(S: PSession, inp: PIn, keep: boolean): void {
@@ -130,7 +133,7 @@ export function stepSession(S: PSession, inp: PIn, keep: boolean): void {
       for (const [p, ks] of Object.entries(pr.keys)) {
         if (p === "t.x" || p === "t.sx" || p === "t.sy" || (p === "rig.view" && q.view !== undefined)) continue;
         if (p === "t.y" || p === "t.rot") { v[p] += (kv(ks, q.mu) - kv(ks, 0)) * q.mw; continue; }      // a jump's height / a step's bob / a lean
-        const mv = kv(ks, q.mu), b = t.pre[p] ?? mv; v[p] = b + (mv - b) * q.mw;
+        const mv = kv(ks, q.mu), b = t.pre[p] ?? mv; v[p] = SW.test(p) ? (q.mw > 0.5 ? Math.round(mv) : b) : b + (mv - b) * q.mw;
       }
       if (!S.o.inPlace && S.o.trig === "click") v["t.x"] += (kv(pr.keys["t.x"], q.mu) - kv(pr.keys["t.x"], 0)) * q.mw;      // Move in Place off: a clicked motion carries its own travel (a leap forward)
     }

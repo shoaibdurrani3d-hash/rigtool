@@ -12,10 +12,11 @@ export const PAXES: [PAx, string][] = [["x", "X"], ["-x", "-X"], ["y", "Y"], ["-
 export type PTween = "linear" | "cycle" | "noise" | "step";
 export const PTWEENS: [PTween, string][] = [["linear", "Linear"], ["cycle", "Random Cyclic"], ["noise", "Noise"], ["step", "Step"]];
 export type PSpace = "world" | "local";
-export type PMKind = "lib" | "ffd" | "anim" | "seq" | "own" | "rec";      // rec = ● a recorded motion (core/recorded.ts)      // own = the object's own keys (and its parts') at the moment it starts      // a character motion / an FFD clip / an object animation (elastic, your own) / this group's pictures
+export type PMKind = "my" | "clip" | "big" | "bvh" | "lib" | "ffd" | "anim" | "seq" | "own" | "rec";      // rec = ● a recorded motion (core/recorded.ts)      // own = the object's own keys (and its parts') at the moment it starts      // a character motion / an FFD clip / an object animation (elastic, your own) / this group's pictures
 export interface PilotOpts {
   // Transform: Move = how strongly it follows the cursor on each axis (1 = with the cursor, 0 = locked); Z (nearer = bigger) by a mouse direction
-  move: boolean; mx: number; my: number; mz: number; mzAx: PAx; space: PSpace;
+  move: boolean; mx: number; my: number; mz: number; mzAx: PAx; zv?: number;      // Z: that mouse direction pushes it AWAY, as in Cartoon Animator (Y = up is further); zv = saved since that rule
+  space: PSpace;
   rot: boolean; rr: number; rAx: PAx;      // Rotate: R 1 = 60 degrees over one frame height of mouse travel
   scale: boolean; sw: number; swAx: PAx; sh: number; shAx: PAx; uni: boolean;      // Scale: 1 = twice the size over one frame height
   faceOn: boolean; face: "flip" | "turn"; fwd: number; smooth: number;      // Face Cursor: Flip = mirrored, Turn = it points along its travel (overrides Rotate); fwd = where the drawing points (0 up, 90 right, 180 down, 270 left)
@@ -30,7 +31,7 @@ export interface PilotOpts {
   leader: Id | null; members: Id[]; delay: "none" | "uniform" | "random"; delayF: number; delayMin: number; delayMax: number;
 }
 export const PILOT_DEFAULT: PilotOpts = {
-  move: true, mx: 1, my: 1, mz: 0, mzAx: "y", space: "world", rot: false, rr: 3, rAx: "x", scale: false, sw: 2, swAx: "y", sh: 2, shAx: "y", uni: true,
+  zv: 1, move: true, mx: 1, my: 1, mz: 0, mzAx: "y", space: "world", rot: false, rr: 3, rAx: "x", scale: false, sw: 2, swAx: "y", sh: 2, shAx: "y", uni: true,
   faceOn: false, face: "flip", fwd: 90, smooth: 3,
   wm: false, wx0: 0, wx1: 0, wy0: -2, wy1: 2, wz0: 0, wz1: 0, wlx: true, wly: true, wlz: true, wmSpace: "world", wmTween: "linear", wmLen: 12,
   wr: false, wr0: -90, wr1: 90, wlr: true, wrTween: "linear", wrLen: 32, ws: false, wsw0: 100, wsw1: 200, wsh0: 100, wsh1: 200, wsLock: true, wsTween: "linear", wsLen: 32, wMouse: false, wSpeed: 3,
@@ -48,8 +49,9 @@ export const SECTION: Record<"transform" | "wave" | "motion" | "flock", (keyof P
 };
 export function sectionOf(o: PilotOpts, sec: keyof typeof SECTION): Partial<PilotOpts> { const out: Record<string, unknown> = {}; for (const k of SECTION[sec]) out[k] = o[k]; return out as Partial<PilotOpts>; }
 // settings saved by MP-1 (its own Rotate / Scale / Turn / one wave length) -> today's
+const AXO: Record<PAx, PAx> = { x: "-x", "-x": "x", y: "-y", "-y": "y" };
 export function upOpts(raw: unknown): PilotOpts {
-  const r = (raw ?? {}) as Record<string, unknown>; if (!("moveX" in r)) return { ...PILOT_DEFAULT, ...(r as Partial<PilotOpts>) };
+  const r = (raw ?? {}) as Record<string, unknown>; if (!("moveX" in r)) return { ...PILOT_DEFAULT, ...(r as Partial<PilotOpts>), ...(r.zv ? {} : { zv: 1, mzAx: AXO[(r.mzAx as PAx) ?? "y"] ?? "-y" }) };      // (saved before: the direction was the one that brings it nearer)
   const n = (k: string, d: number) => (typeof r[k] === "number" ? (r[k] as number) : d), b = (k: string) => r[k] === true, k = n("strength", 100) / 100, len = Math.max(2, n("wLen", 24));
   return { ...PILOT_DEFAULT, move: b("moveX") || b("moveY") || b("moveZ"), mx: b("moveX") ? k : 0, my: b("moveY") ? k : 0, mz: b("moveZ") ? 1 : 0,
     faceOn: r.face === "flip" || r.face === "turn" || (b("rot") && n("rotLimit", 45) >= 180), face: b("rot") && r.face === "off" ? "turn" : "flip", fwd: b("faceLeft") ? 270 : 90,
@@ -70,7 +72,7 @@ const wv = (id: string, name: string, note: string, o: Partial<PilotOpts>): PPro
 export const PILOT_PROFILES: PProfile[] = [
   tr("follow_flip", "Follow_Flip", "follows the cursor, mirrored to face its way", { faceOn: true, face: "flip" }),
   tr("follow_fwd", "Follow_Forward Angle", "follows the cursor and points along its travel (the object's own Forward Angle says where its drawing points)", { faceOn: true, face: "turn" }),
-  tr("move_depth", "Move_Depth", "left / right with the cursor; mouse down = nearer (bigger), up = further", { mx: 1, my: 0, mz: 1, mzAx: "-y" }),
+  tr("move_depth", "Move_Depth", "left / right with the cursor; mouse down = nearer (bigger), up = further", { mx: 1, my: 0, mz: 1, mzAx: "y" }),
   tr("move_rot", "Move Rotate_X Clockwise", "follows the cursor and turns clockwise as the mouse goes right", { rot: true, rr: 3, rAx: "x" }),
   tr("move_scale", "Move Scale_X Right Enlarge", "follows the cursor and grows as the mouse goes right", { scale: true, sw: 2, swAx: "x", uni: true }),
   tr("move_rot_scale", "Move Rotate Scale_X Right Enlarge", "follows, turns and grows as the mouse goes right", { rot: true, rr: 3, rAx: "x", scale: true, sw: 2, swAx: "x", uni: true }),
@@ -139,7 +141,7 @@ export function timeAt(M: PMotion, d: number): number {
   const span = tx[i + 1] - tx[i]; return k * L + i + (span > 1e-9 ? (r - tx[i]) / span : 0);
 }
 export interface PEnv { fps: number; ref: number; anchor: [number, number]; motion?: PMotion | null; L?: [number, number, number, number]; pr?: number; hold?: boolean }      // ref = the frame's height (mouse travel is measured against it); cursor and anchor are in the WORLD; L = world -> parent space (2 x 2, the parent's inverse), pr = the parent's turn in the world (deg); hold = a flock follower still waiting for its delay (its wave and motion wait too)
-export interface PState { s: PStart; face0: 1 | -1; wx: number | null; cx: number; cy: number; x: number; y: number; vx: number; vy: number; dir: 1 | -1; dc: number; head: number; pm: number; pr: number; ps: number; ww: number; mu: number; mw: number; mt: number; mplay: boolean; go: boolean; idle: number; n: number }
+export interface PState { s: PStart; face0: 1 | -1; wx: number | null; cx: number; cy: number; x: number; y: number; vx: number; vy: number; dir: 1 | -1; dc: number; head: number; pm: number; pr: number; ps: number; ww: number; mu: number; mw: number; mt: number; mplay: boolean; go: boolean; idle: number; n: number; ux: number; uy: number; rs: 1 | -1 }
 export interface POut { x: number; y: number; z: number; rot: number; sx: number; sy: number; view?: number; dir: 1 | -1; mu: number; mk: number; mw: number }
 const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), DEG = 180 / Math.PI;
 const h1 = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -158,31 +160,33 @@ const toPar = (L: PEnv["L"], x: number, y: number): [number, number] => (L ? [L[
 export const facesLeft = (fwd: number) => { const a = ((fwd % 360) + 360) % 360; return a > 180 && a < 360; };
 export function pilotStart(s: PStart, o: PilotOpts): PState {
   const face0: 1 | -1 = s.flipSx ? ((s.sx < 0 ? -1 : 1) * (facesLeft(s.fwd ?? o.fwd) ? -1 : 1) as 1 | -1) : (s.view ?? 0) < 0 ? -1 : 1;
-  return { s, face0, wx: null, cx: 0, cy: 0, x: s.x, y: s.y, vx: 0, vy: 0, dir: face0, dc: 0, head: s.rot, pm: 0, pr: 0, ps: 0, ww: 0, mu: 0, mw: 0, mt: 0, mplay: false, go: false, idle: 99, n: 0 };
+  return { s, face0, wx: null, cx: 0, cy: 0, x: s.x, y: s.y, vx: 0, vy: 0, dir: face0, dc: 0, head: s.rot, pm: 0, pr: 0, ps: 0, ww: 0, mu: 0, mw: 0, mt: 0, mplay: false, go: false, idle: 99, n: 0, ux: 0, uy: 0, rs: 1 };
 }
 export function pilotStep(st: PState, o: PilotOpts, set: PuppetSet, inp: PIn, env: PEnv): POut {
   const s = st.s, fps = env.fps, dt = 1 / fps, ref = env.ref, fwd = s.fwd ?? o.fwd;
   // Lazy Mouse: the cursor's travel (in the world) from where it started, eased (0 = glued, 100 = about 1.2 s behind)
-  const tau = Math.pow(cl(set.lazy, 0, 100) / 100, 2) * 1.2, a = tau > 1e-4 ? 1 - Math.exp(-dt / tau) : 1, px = st.x, py = st.y, pcx = st.cx;
+  const tau = Math.pow(cl(set.lazy, 0, 100) / 100, 2) * 1.2, a = tau > 1e-4 ? 1 - Math.exp(-dt / tau) : 1, px = st.x, py = st.y, pcx = st.cx, pcy = st.cy;
   st.cx += (inp.x - env.anchor[0] - st.cx) * a; st.cy += (inp.y - env.anchor[1] - st.cy) * a;
   // Move: X / Y strengths along the screen (World) or along the object's own facing in the world (Local); then into its parent's space
   let ox = o.move ? st.cx * o.mx : 0, oy = o.move ? st.cy * o.my : 0;
   if (o.move && o.space === "local") [ox, oy] = turnV(ox, oy, (env.pr ?? 0) + s.rot + (fwd - 90));      // Local: the mouse's right = the object's own forward (its turn + Forward Angle): objects aimed outward fly outward
   const [pox, poy] = toPar(env.L, ox, oy); st.x = s.x + pox; st.y = s.y + poy;
-  const dx = st.x - px, dy = st.y - py, wdx = st.cx - pcx; st.vx += (dx - st.vx) * 0.5; st.vy += (dy - st.vy) * 0.5;
+  const dx = st.x - px, dy = st.y - py, wdx = st.cx - pcx, wdy = st.cy - pcy, wd = Math.hypot(wdx, wdy); st.ux += (wdx - st.ux) * 0.5; st.uy += (wdy - st.uy) * 0.5;      // the mouse's own speed: it drives the waves, the motion and the facing also when Move is off
+  st.vx += (dx - st.vx) * 0.5; st.vy += (dy - st.vy) * 0.5;
   const sp = Math.hypot(st.vx, st.vy) * fps, slow = ref * 0.04;      // units a second
-  st.idle = Math.hypot(dx, dy) * fps > slow ? 0 : st.idle + 1; st.n++;
+  const ms = Math.hypot(st.ux, st.uy) * fps; st.idle = wd * fps > slow ? 0 : st.idle + 1; st.n++;
   // Face Cursor. Flip: the cursor's left / right travel on the screen (two frames the same way before it turns - no jitter)
-  if (o.faceOn && o.face === "flip") { const v = (o.move && o.mx ? (env.L ? wdx : st.vx) : 0) * fps, want = v > slow ? 1 : v < -slow ? -1 : 0; if (want && want !== st.dir) { if (++st.dc >= 2) { st.dir = want as 1 | -1; st.dc = 0; } } else st.dc = 0; }
+  if (o.faceOn && o.face === "flip") { const v = st.ux * fps, want = v > slow ? 1 : v < -slow ? -1 : 0; if (want && want !== st.dir) { if (++st.dc >= 2) { st.dir = want as 1 | -1; st.dc = 0; } } else st.dc = 0; }
   // Turn (Override Rotation): it points along its travel (Smoothness = how gently); it keeps its heading while it stands
   const turn = o.faceOn && o.face === "turn";
-  if (turn && sp > slow) { let h = Math.atan2(st.vy, st.vx) * DEG - (fwd - 90); while (h - st.head > 180) h -= 360; while (h - st.head < -180) h += 360; st.head += (h - st.head) / (1 + Math.max(0, o.smooth)); }
+  const goes = o.move && (o.mx > 0 || o.my > 0), [hx, hy] = goes ? [st.vx, st.vy] : toPar(env.L, st.ux, st.uy);
+  if (turn && (goes ? sp : ms) > slow) { let h = Math.atan2(hy, hx) * DEG - (fwd - 90); while (h - st.head > 180) h -= 360; while (h - st.head < -180) h += 360; st.head += (h - st.head) / (1 + Math.max(0, o.smooth)); }
   // Rotate / Scale / Move Z: an amount and the mouse direction that drives it
   const rAxis = o.rot && !turn ? o.rr * 60 * along(o.rAx, st.cx, st.cy, ref) : 0;
-  const zm = o.move && o.mz ? o.mz * along(o.mzAx, st.cx, st.cy, 1) : 0;      // Move Z: depth, a multiplier of the mouse's travel like X and Y (Z 1.0 = one unit nearer per pixel)
+  const zm = o.move && o.mz ? -o.mz * along(o.mzAx, st.cx, st.cy, 1) : 0;      // Move Z: depth, a multiplier of the mouse's travel like X and Y (Z 1.0 = one unit nearer per pixel)
   const sxF = o.scale ? Math.pow(2, o.sw * along(o.swAx, st.cx, st.cy, ref)) : 1, syF = o.scale ? (o.uni ? sxF : Math.pow(2, o.sh * along(o.shAx, st.cx, st.cy, ref))) : 1;
   // Wave on top (it eases in over the first frames; Use Mouse Movement: it runs with the mouse's speed)
-  const run = env.hold ? 0 : o.wMouse ? cl((sp / (ref * 0.5)) * (Math.max(0, o.wSpeed) / 3), 0, 4) : 1; if (!env.hold) st.ww = Math.min(1, st.ww + 1 / 8);
+  const run = env.hold ? 0 : o.wMouse ? cl((ms / (ref * 0.5)) * (Math.max(0, o.wSpeed) / 3), 0, 4) : 1; if (!env.hold) st.ww = Math.min(1, st.ww + 1 / 8);
   st.pm += run / Math.max(2, o.wmLen); st.pr += run / Math.max(2, o.wrLen); st.ps += run / Math.max(2, o.wsLen);
   const wav = (a0: number, a1: number, t: PTween, ph: number, seed: number, rest: number) => rest + (a0 + (a1 - a0) * tweenAt(t, ph, seed) - rest) * st.ww;
   const U = ref / 100; let wxo = 0, wyo = 0, wz = 0, wr = 0, wsx = 1, wsy = 1;
@@ -197,12 +201,13 @@ export function pilotStep(st: PState, o: PilotOpts, set: PuppetSet, inp: PIn, en
   if (M) {
     const rate = Math.max(0.1, o.mSpeed) / 3, L = Math.max(1, M.len);
     if (o.trig === "move") {
-      const ground = M.travel > 1e-3, dist = o.my > 0 ? Math.hypot(dx, dy) : Math.abs(dx);
-      let sg = ground && !(o.faceOn && o.face === "flip") && Math.abs(dx) > 1e-6 ? (dx * st.face0 >= 0 ? 1 : -1) : 1; if (o.reverse) sg = -sg;      // a walk against its facing (no Flip) steps backward
+      const ground = M.travel > 1e-3, moves = o.move && (o.mx > 0 || o.my > 0), dist = !moves ? wd : o.my > 0 ? Math.hypot(dx, dy) : Math.abs(dx);      // (Move off: the mouse's own travel plays it)
+      let sg = 1; if (ground) { sg = moves && !(o.faceOn && o.face === "flip") && Math.abs(dx) > 1e-6 ? (dx * st.face0 >= 0 ? 1 : -1) : 1; if (o.reverse) sg = -sg; }      // a walk against its facing (no Flip) steps backward
+      else if (o.reverse) { if (wd > 1e-6) st.rs = (Math.abs(wdx) > Math.abs(wdy) * 0.3 ? wdx * st.face0 : -wdy) >= 0 ? 1 : -1; sg = st.rs; }      // Reverse Animation: forward along its facing (or up), backward the other way
       const step = ground ? timeAt(M, Math.max(0, travelAt(M, Math.abs(st.mu)) + dist * rate)) - Math.abs(st.mu) : st.idle < 3 ? rate : 0;      // Speed 3 = the feet keep up with the ground exactly
       const u0 = st.mu; st.mu += Math.min(step, L / 3) * sg; const active = st.idle < 3; if (active) st.go = true;
       // walking along the ground (Move X only): the body goes where the motion's own steps put it - the standing foot stays planted
-      if (M.raw && ground && o.move && o.mx > 0 && o.my === 0) { st.wx = (st.wx ?? s.x) + bodyAt(M, st.mu) - bodyAt(M, u0); }
+      if (M.raw && ground && ((o.move && o.mx > 0 && o.my === 0) || (!moves && !o.inPlace))) { st.wx = (st.wx ?? s.x) + bodyAt(M, st.mu) - bodyAt(M, u0); }
       st.mw = M.hold ? (st.go ? 1 : 0) : st.mw + ((active ? 1 : 0) - st.mw) * (active ? 0.35 : 0.12);
     } else {
       if (inp.click) { st.go = true; if (o.click === "play") { st.mplay = true; st.mt = 0; } else st.mplay = !st.mplay; }
