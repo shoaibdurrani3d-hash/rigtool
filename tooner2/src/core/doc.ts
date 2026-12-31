@@ -2,6 +2,7 @@
 import { FORMAT, VERSION, type Doc, type Geom, type GroupNode, type Id, type Look, type Scene, type SceneNode, type ShapeNode, type Transform } from "./types";
 import { dropAreas } from "./fxArea";
 import { dropBurns } from "./fxBurn";
+import { bindCopy } from "./charParts";
 import { affInv, affMul, affOf, worldAff, type Aff } from "./geom";
 
 let seq = 0;
@@ -126,6 +127,7 @@ export function duplicateNodes(s: Scene, ids: Id[], dx = 20, dy = 20): { scene: 
     for (const c of copies) nodes[c.id] = c;
     const nl = [...list]; nl.splice(at, 0, map.get(id)!);
     out = withChildren(out, parent, nl, nodes);
+    out = bindCopy(out, id, map.get(id)!);      // a copy of a character's part hangs on the same bone
     made.push(map.get(id)!);
   }
   return { scene: out, ids: made };

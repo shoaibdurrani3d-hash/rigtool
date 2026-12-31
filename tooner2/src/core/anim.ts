@@ -483,7 +483,8 @@ export function scaleKeys(s: Scene, sel: { id: Id; p: string; f: number }[], piv
 }
 // auto-key: an edit changed animated properties -> keys at frame f with the new values (the edit itself stays as the pose)
 // characters' Auto-key (Character > Bones and pose): on = EVERY character value that changes gets a key, animated before or not
-export const rigAuto = { on: false };
+// (soft = on by itself because the character moves: a colour and the place of the whole character are still set for every frame)
+export const rigAuto = { on: false, soft: false };
 export function autoKey(before: Scene, after: Scene, f: number): Scene {
   let out = after;
   // 3D-4: while a motion clip plays, a value it drives that changed becomes a FIX on top (mfix.<value> = the difference, added to the clip)
@@ -503,11 +504,11 @@ export function autoKey(before: Scene, after: Scene, f: number): Scene {
   if (rigAuto.on) for (const id in after.nodes) {
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b) continue; const r = rigOf(b); if (!r || !rigOf(a)) continue;
     for (const p of [...rigKeyProps(r, b), "t.x", "t.y", "t.rot", "t.sx", "t.sy"]) {      // the character's own move / turn / size too (not while the 3D stage places it)
-      if (fixed(id, p)) continue;
+      if (fixed(id, p) || (rigAuto.soft && p.startsWith("t."))) continue;
       const va = getProp(a, p), vb = getProp(b, p); if (typeof vb === "number" && va !== vb && Math.abs(Number(va ?? 0) - vb) > 1e-9 && !(r.stage?.on && p.startsWith("t."))) { const had = out.anim?.tracks[id]?.[p]?.some((k) => k.f > f && k.f <= f + fixReach.ease + 1); out = keyFirst(out, id, p, f, va, vb); if (fixReach.mode === "here" && !had && fixSwitch(p) && va !== undefined && (out.anim?.mclips ?? []).some((c) => c.char === id && f >= c.at && f < mend(c))) out = setKey(out, id, p, f + fixReach.ease + 1, va as number, true); }
     }
   }
-  if (rigAuto.on) for (const id in after.nodes) {      // Phase 0.5 Animate: a shape / part of a character recoloured or faded = a key (the colour / opacity before stays at frame 0)
+  if (rigAuto.on && !rigAuto.soft) for (const id in after.nodes) {      // Phase 0.5 Animate: a shape / part of a character recoloured or faded = a key (the colour / opacity before stays at frame 0)
     const a = before.nodes[id], b = after.nodes[id]; if (!a || !b || a === b || rigOf(b) || A0?.tracks[id] || !charOf(after, id)) continue;
     for (const p of ["fill", "opacity"]) { const va = getProp(a, p), vb = getProp(b, p); if (vb !== undefined && va !== undefined && va !== vb) out = keyFirst(out, id, p, f, va, vb); }
   }

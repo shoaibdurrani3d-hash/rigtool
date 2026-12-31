@@ -28,7 +28,7 @@ function Win() {
   const loaded = () => { try { const b = page(); if (!b) throw new Error("the page did not start"); b.open(bodyHost, structuredClone(had ?? newSpec("shapes")), useBM.getState().at); setReady(true); setMsg(had && id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Style and body type first, then the sliders, then draw on it"); } catch (e) { console.error(e); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
   const put = (then?: (id: Id) => void, fresh = false) => { const b = page(); if (!b || !ready) return;
     try { const spec = b.get(), sc = S().doc.scene;
-      if (!fresh && id && rigOf(sc.nodes[id])) { S().setScene(applyBody(sc, id, spec), "Change the body"); S().select([id]); S().say("The body is changed: its place, pose, keys and head stayed"); close(); then?.(id); }
+      if (!fresh && id && rigOf(sc.nodes[id])) { S().setScene(applyBody(sc, id, spec), "Change the body", null, true); S().select([id]); S().say("The body is changed: its place, pose, keys and head stayed"); close(); then?.(id); }
       else { const [x, y] = useBM.getState().spot(), r = addBody(sc, { ...spec, name: spec.name || styleOf(spec.style).name + " body" }, x, y); S().setScene(r.scene, "Add a body"); S().select([r.id]); viewOnChars(); S().say("The body is on the canvas: pose it in step 5 Rig, move it in step 6 3D Motion"); close(); then?.(r.id); }
     } catch (e) { console.error(e); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
   const quit = () => { let ch = false; try { ch = !!page()?.changed(); } catch { /* close anyway */ } if (ch && !sure) { setSure(true); setMsg("These changes are not on the canvas yet: press ✕ again to close without them"); return; } close(); };

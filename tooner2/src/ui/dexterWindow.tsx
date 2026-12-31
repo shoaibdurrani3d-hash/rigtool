@@ -26,7 +26,7 @@ function Win() {
     try { const st = id ? dexOf(S().doc.scene, id) : null; if (st) b.set(st); setReady(true); setMsg(id ? `You are changing "${S().doc.scene.nodes[id]?.name}"` : "Make the face and the body, then press ✔ Put into Tooner"); } catch (e) { setReady(true); setMsg("⚠ " + ((e as Error)?.message || String(e))); } };
   const put = (fresh: boolean) => { const b = tn(); if (!b || busy) return; setBusy(true); setMsg("Making the character…");
     setTimeout(() => { try { const D = b.get(), sc = S().doc.scene, same = !fresh && id && rigOf(sc.nodes[id]);
-      if (same) { S().setScene(applyDexChar(sc, id, D), "Change the Dexter character"); S().select([id]); S().say("The character is changed: its place, poses and keys stayed"); }
+      if (same) { S().setScene(applyDexChar(sc, id, D), "Change the Dexter character", null, true); S().select([id]); S().say("The character is changed: its place, poses and keys stayed"); }
       else { const [x, y] = useDex.getState().spot(), r = addDexChar(sc, D, x, y); S().setScene(r.scene, "Add a Dexter character"); S().select([r.id]); viewOnChars(); S().say("The character is on the canvas: turn it in the Turn card, or with the head pad"); }
       close(); } catch (e) { console.error(e); setBusy(false); setMsg("⚠ " + ((e as Error)?.message || String(e))); } }, 30); };
   const [sure, setSure] = useState(false), quit = () => { let ch = false; try { ch = !!tn()?.changed(); } catch { /* close anyway */ } if (ch && !sure) { setSure(true); setMsg("This character is not on the canvas yet: press ✕ again to close without it"); return; } close(); };

@@ -7,6 +7,7 @@ import { newDoc } from "../core/doc";
 import { newHistory, record, redo, undo, type History } from "../core/history";
 import type { Doc, Id, Scene } from "../core/types";
 import { applyPose, autoKey, focusRoots, rigAuto } from "../core/anim";
+import { healParts } from "../core/charParts";
 import { foldRigEdits } from "../core/rigEdit";
 import { followPicked } from "../core/partOps";
 import { applyFollow, rebaseFollow } from "../core/callout";
@@ -98,7 +99,7 @@ export const useApp = create<AppState>((set, get) => ({
   setScene: (next0, label, key = null, noAutoKey = false) => {
     const s = get();
     if (next0 === s.doc.scene) return;
-    next0 = foldRigEdits(s.doc.scene, next0, rigAuto.on && !noAutoKey);      // Phase 0.5: hand edits on rigged parts kept on the rig (never written over)
+    next0 = foldRigEdits(s.doc.scene, healParts(next0, s.doc.scene), rigAuto.on && !noAutoKey);      // Phase 0.5: hand edits on rigged parts kept on the rig (never written over)
     const next = rebaseFollow(s.doc.scene, noAutoKey ? next0 : autoKey(s.doc.scene, next0, s.frame));      // animated properties edited -> keys at the playhead; callout labels re-based / following
     const soloKey = (q: typeof next) => (q.anim?.layers ? q.root.filter((id) => q.anim!.layers![id]?.solo).join(",") : "");
     const posed = soloKey(next) !== soloKey(s.doc.scene) ? applyPose(next, s.frame, focusRoots(next)) : applyRigs(posePaths(next, s.frame));      // solo changed: every layer it now shows is brought to this frame

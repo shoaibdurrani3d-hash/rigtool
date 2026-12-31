@@ -321,7 +321,7 @@ function View3D() {
       const solve = () => { q = 0; if (recState.on) { recState.held = { char: id, bones: moved }; recState.apply = pull; } S().preview(pull(S().doc.scene)); };
       drag((ev) => { last = unZ(ev.clientX - b.left, ev.clientY - b.top); if (!q) q = requestAnimationFrame(solve); }, () => { if (q) { cancelAnimationFrame(q); solve(); }
         if (recState.on) { recState.held = null; recState.apply = null; return; }
-        if (useBones.getState().autoKey) S().preview(keyRigChanges(base, S().doc.scene, id, S().frame, true));
+        if (useBones.getState().autoKey) S().preview(keyRigChanges(base, S().doc.scene, id, S().frame, !useBones.getState().soft));
         S().commitFrom(base, end ? "Pose in 3D (IK)" : "Pose in 3D"); });
       return;
     }

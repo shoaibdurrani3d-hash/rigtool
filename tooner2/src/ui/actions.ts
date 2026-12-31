@@ -11,6 +11,7 @@ import { register } from "./shortcuts";
 import { useApp, vp } from "./store";
 import { worldBox } from "./hit";
 import { deletable } from "./createState";
+import { partOwner } from "../core/charParts";
 // the editor tools: Esc does not leave them (their own Esc only cancels what is in progress: a chain, a drag, a lasso)
 export const EDITOR_TOOLS = new Set(["ffd", "fbones", "fpose", "spring", "cmask"]);
 
@@ -48,6 +49,7 @@ export async function openDoc() {
       const { doc, warnings } = fromJSON(f.text), nm = f.name.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, "");
       const older = Object.values(doc.scene.nodes).some((n) => n.name === "head_back" || !!(n.extra as { faceCreator?: object } | undefined)?.faceCreator);      // (heads made before 2026-12-31: one drawing that turns, in place of a front, a side and two backs)
       const d = { ...doc, ...(older ? { scene: await import("../core/composer").then((C) => C.drawnFacesToo(C.sideHeadsToo(doc.scene))) } : {}), meta: { ...doc.meta, name: nm || doc.meta.name } };
+      if (Object.values(d.scene.nodes).some((n) => { const q = n.extra as { dexter?: unknown; body?: unknown } | undefined; return q?.dexter !== undefined || !!q?.body; })) d.scene = (await import("../core/dexter/toRig")).joinOld(d.scene);      // (bodies made before 2026-12-31: the neck and the shirt bend with the bones next to them)
       const open = S().snapTabs().findIndex((t) => t.fileName === f.name && isDesktop());
       if (open >= 0) { S().switchTab(open); continue; }      // already open: just show it
       if (blank()) S().loadDoc(d, f.name); else S().newTab(d, f.name);
@@ -81,6 +83,7 @@ export async function confirmQuit(): Promise<boolean> {
 // Group (Ctrl+G): generated items in the selection become plain shapes first (a generator can be grouped whole)
 export function groupSel() {
   const s = S(); if (!s.selection.length) { s.say("Select what to group"); return; }
+  if (s.selection.some((id) => partOwner(s.doc.scene, id))) { s.say("Parts of a character stay on their bones, so they are not grouped. Shift+click picks several to move together"); return; }
   let sc = s.doc.scene; const ids: string[] = [], byGen = new Map<string, Set<number>>();
   for (const id of s.selection) { const n = sc.nodes[id]; if (n?.kind === "shape" && n.gi !== undefined && n.parent) { if (!byGen.has(n.parent)) byGen.set(n.parent, new Set()); byGen.get(n.parent)!.add(n.gi); } else if (n) ids.push(id); }
   for (const [gid, gis] of byGen) { const r = detachItems(sc, gid, gis); sc = r.scene; ids.push(...r.groups); }
@@ -90,6 +93,7 @@ export function groupSel() {
 // Ungroup (Ctrl+Shift+G): the selected groups (or the groups of the selected shapes) open up; a generator becomes plain shapes
 export function ungroupSel() {
   const s = S(), sc = s.doc.scene, gs = new Set<string>();
+  if (s.selection.some((id) => partOwner(sc, id))) { s.say("This is a part of a character: ungrouping would take its drawing off the bone. Double-click it to change its shapes"); return; }
   for (const id of s.selection) { const n = sc.nodes[id]; if (n?.kind === "group") gs.add(id); else if (n?.parent && sc.nodes[n.parent]?.kind === "group") gs.add(n.parent); }
   if (!gs.size) { s.say("Select a group to ungroup"); return; }
   const r = ungroupNodes(sc, [...gs]); if (r.scene === sc) { s.say("Nothing to ungroup (locked?)"); return; }

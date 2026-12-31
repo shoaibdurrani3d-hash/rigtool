@@ -40,7 +40,7 @@ function jobs(charId: Id | null) {
         const fps = sc.anim?.fps ?? 24, f0 = S().frame, n = Math.round((tk.hx.length / tk.fps) * fps);
         for (let i = 0; i <= n; i += 2) { const j = Math.min(tk.hx.length - 1, Math.round((i / fps) * tk.fps)); sc = setKey(setKey(sc, tg.id, "rig.hx", f0 + i, tk.hx[j]), tg.id, "rig.hy", f0 + i, tk.hy[j]); }
       }
-      S().setScene(sc, "Face Creator: face on " + tg.name); S().select([r.face]); S().say("Face on " + tg.name + (what === "head" ? " (whole head)" : " (face only)") + ": named layers, it moves with it");
+      S().setScene(sc, "Face Creator: face on " + tg.name, null, true); S().select([r.face]); S().say("Face on " + tg.name + (what === "head" ? " (whole head)" : " (face only)") + ": named layers, it moves with it");
     } else { const v = S().view, r = addFaceObject(s0, v.cx, v.cy, P, what); S().setScene(r.scene, "Face Creator: face"); S().select([r.id]); S().say("The face is an object of its own: drag it onto anything, or pick an object and Apply again"); }
     closeFaceCreator();
   };

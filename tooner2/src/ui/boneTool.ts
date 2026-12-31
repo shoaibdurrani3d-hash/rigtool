@@ -17,19 +17,25 @@ import { curlsNow, keyFingers, keyJoint } from "../core/spriteEls";
 import { FINGER_LEN, SEG_LEN, type Curls, type Finger } from "../core/boneHand";
 import { rigAuto, setKey } from "../core/anim";
 import { useApp } from "./store";
+import { workChar } from "./charMode";
 import type { Ptr, ToolHandler } from "./tools";
 
 type Sel = { char: Id; bone: string } | null;
 // sel = the bone the panel shows; multi = every selected bone of that character (drag a box over bones, Shift+click adds): I keys them
-type BState = { sel: Sel; multi: string[]; restEdit: boolean; autoKey: boolean };
-export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, set: (p) => { if (p.autoKey !== undefined) rigAuto.on = p.autoKey; set(p); } }));      // Auto-key on = every character value that changes gets a key (core/anim rigAuto)
+// autoKey = "Edits go to: Animate (keys)". Nothing picked there: a character that moves (a 3D motion or keys of its own) gets keys at the
+// playhead, one that does not is built as it is (soft = switched on that way, not by hand)
+type BState = { sel: Sel; multi: string[]; restEdit: boolean; autoKey: boolean; soft: boolean };
+let picked: boolean | null = null;
+export const useBones = create<BState & { set: (p: Partial<BState>) => void }>((set) => ({ sel: null, multi: [], restEdit: false, autoKey: false, soft: false, set: (p) => { if (p.autoKey !== undefined) { if (p.soft === undefined) { p = { ...p, soft: false }; if (S().mode !== "animate") picked = p.autoKey!; } rigAuto.on = p.autoKey!; rigAuto.soft = !!p.soft; } set(p); } }));      // Auto-key on = every character value that changes gets a key (core/anim rigAuto)
 import { recState } from "./motionRec";
 const S = () => useApp.getState();
 // Animate mode: every change of a character is a key at the playhead (Cartoon Animator's stage). Before, the switch of Character mode ruled
 // here too, unseen: a part moved in Animate changed on every frame. Leaving Animate puts your own choice back.
-let was: boolean | null = null;
-const forMode = (m: string) => { if (m === "animate") { if (was === null) was = useBones.getState().autoKey; useBones.getState().set({ autoKey: true }); } else if (was !== null) { useBones.getState().set({ autoKey: was }); was = null; } };
-useApp.subscribe((s, p) => { if (s.mode !== p.mode) forMode(s.mode); }); forMode(S().mode);
+// In Character mode (owner 2026-12-31: "the moment in later frames I put the hand behind the body it replace it on all motion"): a character
+// that moves gets keys there too, unless you picked Setup (base) by hand; a new motion forgets that pick.
+const moves = (sc: Scene, c: Id | null) => !!c && (!!sc.anim?.mclips?.some((m) => m.char === c) || Object.values(sc.anim?.tracks[c] ?? {}).some((k) => k.some((q) => q.f > 0)));
+const follow = () => { const s = S(), a = s.mode === "animate" || (picked ?? (s.mode === "character" && moves(s.doc.scene, workChar(s.doc.scene)))), soft = a && s.mode !== "animate" && picked === null, b = useBones.getState(); if (b.autoKey !== a || b.soft !== soft) b.set({ autoKey: a, soft }); };
+useApp.subscribe((s, p) => { const A = s.doc.scene.anim, B = p.doc.scene.anim; if ((A?.mclips?.length ?? 0) > (B?.mclips?.length ?? 0)) picked = null; if (s.mode !== p.mode || (s.mode !== "animate" && (A !== B || s.selection !== p.selection))) follow(); }); if (S().mode === "animate") follow();
 const FLIP: Aff = [-1, 0, 0, 1, 0, 0];
 // every bone of a character on the canvas: head, tip (view units). In a mirrored view the drawn bones are the twin's (left / right
 // exchanged, flipped): each line carries the REAL bone it shows
@@ -227,7 +233,7 @@ export function boneTool(mode: "pose" | "fit" = "pose"): () => ToolHandler {
         if (!drag) return;
         const d = drag; drag = null;
         if (recState.on) { recState.held = null; recState.apply = null; return; }      // Motion record keys and commits each pass itself
-        if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, S().mode !== "animate"); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key (Character mode): the WHOLE pose gets keys (every bone + the body)
+        if (!fit && useBones.getState().autoKey) { const sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, S().mode !== "animate" && !useBones.getState().soft); if (sc !== S().doc.scene) S().preview(sc); }      // Auto-key (picked by hand in Character mode): the WHOLE pose gets keys (every bone + the body)
         else if (!fit && mke.open()) { let sc = keyRigChanges(d.base, S().doc.scene, d.char, S().frame, false); const pa = rigOf(d.base.nodes[d.char])?.pins, pb = rigOf(sc.nodes[d.char])?.pins; if (JSON.stringify(pa) !== JSON.stringify(pb) || sc.anim?.tracks[d.char]?.["rig.lock"]?.length) sc = keyLocks(sc, d.char, S().frame); if (sc !== S().doc.scene) S().preview(sc); }      // 3D-6: with the Motion Key Editor open every change is a key (CTA)
         S().commitFrom(d.base, fit ? "Fit joints" : d.what === "hips" ? "Move body" : d.ik ? "Pose (IK)" : "Pose");
       },

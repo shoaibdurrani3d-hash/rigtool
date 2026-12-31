@@ -47,6 +47,9 @@ export function cleanLimb(sps: SubPath[], L: Aff, Lp: Aff, chain: BendChain, lin
     const D = dense(sp, step); if (D.length < 3) { d += curve(D.map((q) => ({ p: posed(q.r), c: true })), sp.closed); continue; }
     const past = D.map((q) => { const [x, y] = affApply(L, q.r[0], q.r[1]); return pastJoint(chain, x, y); }), hi = Math.max(...past), lo = Math.min(...past), ring = hi > 0.05 && lo < -0.05 && (sp.closed || past[0] < 0 === past[past.length - 1] < 0);
     const Q = D.map((q) => ({ p: posed(q.r), c: q.c }));
+    // the line along one side of the limb only: on the inside of the bend it crosses itself (a small spike in the elbow): cut there and rounded as the shape under it
+    if (!ring && !sp.closed && hi > 0.05 && lo < -0.05) { const C = uncross(Q), ux = (chain.c[o + 8] - chain.c[o + 6]) / len, uy = (chain.c[o + 9] - chain.c[o + 7]) / len; let w = 0; D.forEach((q, i) => { if (past[i] < -0.1 || past[i] > 0.25) return; const [x, y] = affApply(L, q.r[0], q.r[1]); w = Math.max(w, 2 * Math.abs(-uy * (x - chain.c[o + 6]) + ux * (y - chain.c[o + 7]))); }); w = Math.max(0.05 * len, w) / sc;
+      const cs = Q.filter((q) => q.c).map((q) => q.p), near = 1e-3 * w + 0.02; did = true; d += curve(even(C, (p) => cs.some((q) => Math.abs(q[0] - p[0]) < near && Math.abs(q[1] - p[1]) < near), w * (0.1 + 0.5 * (chain.clean ?? 0.4)), false), false); continue; }
     if (!ring) { d += curve(even2(Q), sp.closed); continue; }
     did = true;
     // how wide the limb is near the joint
@@ -64,6 +67,13 @@ export function cleanLimb(sps: SubPath[], L: Aff, Lp: Aff, chain: BendChain, lin
   // how much of a bone's length shows (1 = it lies across the picture, 0 = it points at you)
   function shown(k: number): number { const c = chain.c, x = c[k + 8] - c[k + 6], y = c[k + 9] - c[k + 7], m = Math.hypot(x, y) || 1; return Math.hypot(c[k] * x + c[k + 2] * y, c[k + 1] * x + c[k + 3] * y) / m; }
   function posed(r: V): V { const [x, y] = affApply(L, r[0], r[1]), [px, py] = bendPoint(chain, x, y); return affApply(Li, px, py); }
+}
+/** an open line without the loops where it crosses itself (the biggest first) */
+function uncross(Q: { p: V; c: boolean }[]): V[] {
+  let P = Q.map((q) => q.p); for (let go = 0; go < 6; go++) {
+    let hit: [number, number, V] | null = null; for (let i = 0; i < P.length - 3 && !hit; i++) for (let j = P.length - 2; j > i + 1; j--) { const a = P[i], b = P[i + 1], c = P[j], e = P[j + 1], rx = b[0] - a[0], ry = b[1] - a[1], sx = e[0] - c[0], sy = e[1] - c[1], k = rx * sy - ry * sx; if (Math.abs(k) < 1e-12) continue; const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / k, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / k; if (t < 0 || t > 1 || u < 0 || u > 1) continue; hit = [i, j, [a[0] + rx * t, a[1] + ry * t]]; break; }
+    if (!hit) break; P = [...P.slice(0, hit[0] + 1), hit[2], ...P.slice(hit[1] + 1)]; }
+  return P;
 }
 const even2 = (Q: { p: V; c: boolean }[]) => Q.filter((q, i) => q.c || i % 3 === 0 || i === Q.length - 1);
 const long = (P: V[]) => { let l = 0; for (let i = 1; i < P.length; i++) l += d2(P[i - 1], P[i]); return l; };

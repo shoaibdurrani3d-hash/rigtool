@@ -853,12 +853,12 @@ export function swingBehind(rig: Rig, a: number, kids: Id[]): Map<Id, number> {
 }
 /** a skirt over two thighs: its two edges follow the legs as they show on screen - the left edge the leg that points more to the left, the right edge the
  *  other - so crossing legs (a stride seen from the side) open it like cloth instead of folding it over */
-function drape(bones: SkinBone[], own: string): SkinBone[] {
-  const legs = bones.filter((b) => b.id !== own); if (legs.length !== 2) return bones;
+function drape(bones: SkinBone[], own: string, seat = false): SkinBone[] {
+  const legs = bones.filter((b) => b.id !== own && b.id !== "hips"); if (legs.length !== 2) return bones;
   const len = Math.max(...legs.map((b) => Math.hypot(b.t[0] - b.h[0], b.t[1] - b.h[1]))), hx = (legs[0].h[0] + legs[1].h[0]) / 2, hy = (legs[0].h[1] + legs[1].h[1]) / 2, w = Math.max(Math.abs(legs[0].h[0] - legs[1].h[0]) / 2, len * 0.12);
   const P = legs.map((b) => affApply(b.D, b.h[0], b.h[1])), px = (P[0][0] + P[1][0]) / 2, py = (P[0][1] + P[1][1]) / 2, dir = legs.map((b, i) => affApply(b.D, b.t[0], b.t[1])[0] - P[i][0] - (b.t[0] - b.h[0]));
-  const L = dir[0] <= dir[1] ? 0 : 1, body = bones.find((b) => b.id === own), hipM = body ? body.D : null;
-  return [...bones.filter((b) => b.id === own), ...([[L, -1], [1 - L, 1]] as const).map(([i, sd]) => {
+  const L = dir[0] <= dir[1] ? 0 : 1, body = bones.find((b) => b.id === "hips") ?? bones.find((b) => b.id === own), hipM = body ? body.D : null;
+  return [...bones.filter((b) => !legs.includes(b)), ...(seat && body ? [-1, 1].map((sd): SkinBone => ({ id: body.id, D: body.D, h: [hx + sd * w * 2.4, hy - len * 0.45], t: [hx + sd * w * 2.4, hy - len * 0.08] })) : []), ...([[L, -1], [1 - L, 1]] as const).map(([i, sd]) => {
     const D = legs[i].D, h: [number, number] = [hx + sd * w, hy], t: [number, number] = [hx + sd * w * 1.6, hy + len], off = hipM ? [hipM[0] * sd * w, hipM[1] * sd * w] : [sd * w, 0];
     return { id: legs[i].id, h, t, D: [D[0], D[1], D[2], D[3], px + off[0] - D[0] * h[0] - D[2] * h[1], py + off[1] - D[1] * h[0] - D[3] * h[1]] as Aff };
   })];
@@ -929,8 +929,8 @@ export function pairPart(s: Scene, r: Rig, p: RigPart, cp = counterparts(r)): Id
   const o = cp.get(p.bone); if (!o) return null; const mine = r.parts.filter((q) => q.bone === p.bone), them = r.parts.filter((q) => q.bone === o), nm = mirrorName(s.nodes[p.node]?.name ?? ""); return (them.find((q) => s.nodes[q.node]?.name === nm) ?? (mine.length === 1 && them.length === 1 ? them[0] : undefined))?.node ?? null;
 }
 export function personalPairs(s: Scene, r: Rig, cp = counterparts(r)): Map<Id, Id> {
-  const out = new Map<Id, Id>(), lay = r.lay ? new Set(parseLay(r.lay).flatMap((e) => e.ids)) : null;
-  const val = (id: Id) => JSON.stringify([Math.round(r.sprite?.[id] ?? 0), (r.flip?.[id] ?? 0) >= 0.5, PT_KEYS.map((k) => r.pt?.[id + "." + k] ?? null), PA_KEYS.map((k) => r.pa?.[id + "." + k] ?? null), !!lay?.has(id), r.hf?.[id] ?? 0]);
+  const out = new Map<Id, Id>(), lay = r.lay ? new Map(parseLay(r.lay).flatMap((e) => e.ids.map((q) => [q, e.op] as const))) : null;      // (one hand in front and the other behind = not alike: each stays on its own side)
+  const val = (id: Id) => JSON.stringify([Math.round(r.sprite?.[id] ?? 0), (r.flip?.[id] ?? 0) >= 0.5, PT_KEYS.map((k) => r.pt?.[id + "." + k] ?? null), PA_KEYS.map((k) => r.pa?.[id + "." + k] ?? null), lay?.get(id) ?? null, r.hf?.[id] ?? 0]);
   for (const p of r.parts) { if (out.has(p.node)) continue; const t = pairPart(s, r, p, cp); if (t && val(p.node) !== val(t)) { out.set(p.node, t); out.set(t, p.node); } }
   return out;
 }
@@ -1248,7 +1248,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       const sb = (id: string): SkinBone | null => { const b = rig.bones.find((q) => q.id === id), m = M.get(id), r = RM.get(id); if (!b || !m || !r) return null; return { id, D: affMul(m, affInv(r)), h: [r[4], r[5]], t: boneTip(r, restAt(b, ev.get(id)?.a ?? a).len) }; };
       for (const p of rig.parts) {
         if (!p.skin?.bones.length) continue;
-        let bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q); if (p.skin.cloth) bones = drape(bones, p.bone);
+        let bones = [...new Set([p.bone, ...p.skin.bones])].map(sb).filter((q): q is SkinBone => !!q); if (p.skin.cloth) bones = drape(bones, p.bone, p.skin.seat);
         const bm = M.get(p.bone), br = RM.get(p.bone); if (!bm || !br || bones.length < 1) continue;
         const F = ev.get(p.bone)?.mirror ? FLIP : ([1, 0, 0, 1, 0, 0] as Aff);
         // V3: bones that form one chain (upper arm + forearm...) bend along a curved centre line (core/bend.ts); others the old way
@@ -1269,7 +1269,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
             const f = cb[0], k = p.skin.hip!, fb = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), wb = Math.max(0, Math.min(1, (-fb - 0.75) / 0.2)), wb2 = wb * wb * (3 - 2 * wb), synD = par.D.map((v, i) => v + (f.D[i] - v) * wb2) as Aff;      // from straight behind the thigh points away (folds to nothing on screen): the link fades out there
             const syn = { D: synD, h: [f.h[0] - (f.t[0] - f.h[0]) * k, f.h[1] - (f.t[1] - f.h[1]) * k] as [number, number], t: f.h };
             const c2 = [syn, ...cb], l2 = [lens[0] * k, ...lens], hzS = p.skin.hipZone ?? 0.3, hzF = p.skin.hipZoneFront ?? hzS, hzB = p.skin.hipZoneBack ?? hzF, fc = Math.cos(((ev.get(order[0])?.a ?? a) * Math.PI) / 180), hz = hzS + (hzF - hzS) * Math.max(0, fc) + (hzB - hzS) * Math.max(0, -fc);      // its own width seen from the front, the side (the seat's corner) and the back
-            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep, ...(fold ? { fold } : {}) };
+            chain = { c: c2.flatMap((q) => [...q.D, q.h[0], q.h[1], q.t[0], q.t[1]]), z: zoneLengths(l2, [{ a: p.skin.hipUp ?? 0.95, b: hz }, ...order.slice(1).map((q) => o.zones[q])]), r: roundOf(o.smooth), keep: o.keep, ...(fold ? { fold } : {}) };
           }
         }
         const sharp = !!chain && creased({ ...chain }); if (chain && rig0.smooth?.shape !== false) { chain.clean = 0.25 + 0.75 * (rig0.smooth?.round ?? 0.4); chain.line = rig0.smooth?.fold ?? 1; }

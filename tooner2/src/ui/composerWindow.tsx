@@ -85,7 +85,7 @@ function Composer() {
   const wearFace = (P: FaceParams, n: string) => change((c) => putFace(c.scene, c.id, P), n);
   const openFace = () => openFaceFor(face, "✔ Use this face", (P) => wearFace(P, "Your face is on"));
   const save = () => { const c = cur.current; if (!c) return; const p = packPart(c.scene, c.id, T.slots, `${name} ${lo}`); if (p) void saveMyPart({ ...p, tab }).then(() => setMsg(`★ "${p.name}" is in My ${lo}`)).catch(fail); };
-  const apply = () => { if (!w || !start.current) return; S().setScene(applyPose(w.scene, S().frame), "Composer: " + name); S().select([w.id]); S().say(`Composer: ${name} is changed`); close(); };
+  const apply = () => { if (!w || !start.current) return; S().setScene(applyPose(w.scene, S().frame), "Composer: " + name, null, true); S().select([w.id]); S().say(`Composer: ${name} is changed`); close(); };
   const fresh = () => { if (!w) return; try { const nm = start.current ? name + " 2" : name, c = packCharacter(atRest(w.scene, w.id), w.id, nm); if (!c) return; const s0 = S().doc.scene, n = Object.values(s0.nodes).filter((q) => rigOf(q) && !q.parent).length, p = placeCharacter(s0, c, s0.frame.w / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 260, s0.frame.h * 0.85);
     S().setScene(applyPose({ ...p.scene, nodes: { ...p.scene.nodes, [p.id]: { ...p.scene.nodes[p.id], name: nm } } }, S().frame), "Composer: new character"); S().select([p.id]); viewOnChars(); S().say("New character from the Composer"); close(); } catch (e) { fail(e); } };
   const main = colors[0], stick = !!w && isStick(w.scene, w.id), paper = stick ? "#3a4a68" : undefined;      // a stick person is white lines: dark paper

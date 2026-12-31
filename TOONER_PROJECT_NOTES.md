@@ -4216,3 +4216,24 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - **Face Puppet**: click = blink, 1 2 3... = another preset while it runs (as in the manual). Templates start at 100 %.
 - Not in Tooner: face capture from a webcam or iPhone (Motion LIVE 2D). Not checked: Cartoon Animator 5's own pages (the manual read is 4.4).
 
+
+## 2026-12-31 (order at a frame, two heads) Changes start at the playhead in Character mode too (owner, two videos: "the moment in later frames I put the hand behind the body it replace it on all motion and on previous keyframes")
+- Cause: `ui/partPanel.tsx` wrote the order at frame 0 in Character mode, and "Edits go to" stood on Setup. Now "Edits go to" follows the character
+  (`ui/boneTool.ts` `follow`, `moves`): it has a motion clip or keys after frame 0 = Animate (keys), else Setup. A click on either button is kept
+  (`picked`) until the next motion is added. `rigAuto.soft` = on by itself: colours and the character's own place stay for every frame. Changing the body,
+  clothes or head never makes keys (setScene with noAutoKey). With Setup picked by hand an order change goes into the order key that rules at the playhead (`layAt`).
+- Two hands with different order entries traded sides when the body turned left (`personalPairs` in `core/rig.ts` only asked IF a part is held, not how). Fixed.
+- Two heads: the head was inside a plain group (Ctrl+G). The rig places and hides only direct children, so it stood still and stayed visible. `core/charParts.ts`:
+  `healParts` (setScene, fromJSON) takes parts out of plain groups again, `groupSel` / `ungroupSel` refuse parts of a character, `bindCopy` (duplicate,
+  Alt+drag) hangs a copied part on the same bone. Tests: `tests/unit/laterFrames.test.ts`.
+
+## 2026-12-31 (joins) The body holds together (owner, screenshot of Max in a Jog at 45 degrees: "body parts are working separately on bone and keep showing up disconnected")
+- On the builder's characters only arms and legs were bent; torso, shirt, neck and trousers top were stiff, each on one bone. `core/dexter/toRig.ts` `joinBody`:
+  chest parts bend over hips + chest (the hem stays on the hips), the neck over chest + neck + head, a leg's top follows the hips (`skin.hip` 0.3, `hipUp` 0.2 =
+  only the last stretch above the joint bends). `under` (build): below the top of the legs the trousers top runs in under them, no corner beside a swinging leg.
+- A skirt or a dress (reaches down over the thighs) = `cover: "legs"` + `cloth` + `seat` (as wide as the hips down to the joint); the other body parts get `cover: "hem"`,
+  so the sweater stays over the skirt. Before, a front leg was drawn over the skirt.
+- `tuckSkin`: skin under clothing with the very same edge showed as a thin light line; it goes in by 0.9.
+- `core/limbClean.ts` `uncross`: the line on the inside of an elbow (an open line) crossed itself = the small spike. Fixed.
+- Body Creator bodies: the neck bends the same way (`bodyMaker/scene.ts`). Older files: `joinOld` when a file is opened (without the leg / trousers top part).
+- Tests: `tests/unit/bodyJoins.test.ts`. Looked at: 13 ready people in a jog, a boxing move, a turning walk; comic, shapes, chibi bodies.

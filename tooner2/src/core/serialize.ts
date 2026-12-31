@@ -3,6 +3,7 @@ import { FORMAT, VERSION, type Doc, type Id, type Look, type SceneNode } from ".
 import { dropOrphans, emptyScene, defaultLook, defaultWind, DEFAULT_PALETTE } from "./doc";
 import { fixArmRests, type Rig } from "./rig";
 import { dropFalseHandEdits } from "./rigEdit";
+import { healParts } from "./charParts";
 
 export const toJSON = (doc: Doc) => JSON.stringify({ ...doc, format: FORMAT, version: VERSION }, null, 1);
 
@@ -69,5 +70,6 @@ export function fromJSON(text: string): { doc: Doc; warnings: string[] } {
   const out: { doc: Doc; warnings: string[] } = { doc: { format: FORMAT, version: VERSION, meta: { name: typeof meta.name === "string" ? meta.name : "Untitled", app: "Tooner 2" }, scene: { frame, nodes, root, look, camera: cam, palette, wind: merge(defaultWind(), sc.wind), ...(sc.lib && typeof sc.lib === "object" ? { lib: sc.lib as never } : {}), ...(Array.isArray(sc.lights) ? { lights: sc.lights as never } : {}), ...(typeof sc.autoLights === "boolean" ? { autoLights: sc.autoLights } : {}), ...(sc.fxMatch && typeof sc.fxMatch === "object" ? { fxMatch: sc.fxMatch as never } : {}), ...(typeof sc.depthSort === "boolean" ? { depthSort: sc.depthSort } : {}), ...(sc.textures && typeof sc.textures === "object" ? { textures: sc.textures as never } : {}), ...(sc.ground && typeof sc.ground === "object" ? { ground: sc.ground as never } : {}), ...(sc.world && typeof sc.world === "object" ? { world: sc.world as never } : {}), ...(sc.anim && typeof sc.anim === "object" && typeof (sc.anim as { fps?: unknown }).fps === "number" ? { anim: sc.anim as never } : {}), ...(Array.isArray(sc.mods) ? { mods: sc.mods as never } : {}), ...(sc.sun && typeof sc.sun === "object" && typeof (sc.sun as { time?: unknown }).time === "number" ? { sun: sc.sun as never } : {}), ...(sc.lookBase && typeof sc.lookBase === "object" ? { lookBase: sc.lookBase as never } : {}), ...(sc.fonts && typeof sc.fonts === "object" ? { fonts: sc.fonts as never } : {}), ...(sc.audio && typeof sc.audio === "object" && Array.isArray((sc.audio as { clips?: unknown }).clips) ? { audio: sc.audio as never } : {}), ...(sc.story && typeof sc.story === "object" && Array.isArray((sc.story as { nodes?: unknown }).nodes) && Array.isArray((sc.story as { links?: unknown }).links) ? { story: sc.story as never } : {}) } }, warnings };
   out.doc.scene = dropFalseHandEdits(out.doc.scene);      // Phase 0.7: false hand edits from a turn in the 0.5 / 0.6 builds
   out.doc.scene = dropOrphans(out.doc.scene);      // forces left behind by effects deleted in older builds
+  out.doc.scene = healParts(out.doc.scene);      // parts of a character that were put into a group (two heads)
   return out;
 }
