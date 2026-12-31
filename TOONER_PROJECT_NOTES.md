@@ -4286,3 +4286,14 @@ CHARACTER SYSTEM STEP 1 BUILT 2026-12-23 (owner: "Build step 1"): base format + 
 - `keyMany`: the first key of a face value at a later frame also keys what it was at the face keys before (none = frame 0): a new expression never shows on earlier frames.
 - The slider editor for heads of the 🎭 builder (Max, Mia ...) and own art came later: `ui/exprMix.tsx`.
 - Tests: `tests/unit/faceExpr.test.ts`.
+
+## 2026-12-31 (items, limbs, Motion Pilot samples) 🎒 art on any bone, 〰 rubber and elastic bones, 🕹 the Cartoon Animator samples (owner: "add some new art on any body part, it has to be control by the bone like a rifle on back, a water pot in hand. also the bone rubber, elastic options. also check the Motion Pilot and make some example videos and make same effects as the cartoon animator provided material")
+
+- **Replace a part with new art** was there: 🧩 Part window (Alt+P) › ⇄ Replace (library, SVG / picture file, ✨ Picture to shapes), for every frame or from a frame on.
+- **🎒 Items** (Alt+I, 🎒 in the bar beside a part and in the Part window; guide `ch-items`): `core/items.ts`, `core/itemPose.ts`, `core/itemArt.ts` (23 own drawings), `ui/itemsPanel.tsx`; own file, traced picture or an object of the scene, on a ready place or on any bone; My items = preset kind "item".
+  - An item is a RigPart with `holds` (its places: bone, bind, `d3` = depth off the body so it goes round it, `level` = keeps upright) and `swing` (dangles). Which place = `rig.it.<item>` (hold key, -1 = away). Order: under the fingers in a hand, behind / over the body by its depth (`itemOrder`), or fixed (`over`).
+- **〰 Limbs** (`LimbRow` in the Part window of an arm or leg): `rig.hose.<upper bone>` 0..1 (rubber hose, no elbow), `rig.el.<upper bone>` 0..2 (stretches with its speed, springs back: "=bone" / "@bone" in partSpring), `rig.reach` (pulled past its length it gets longer: `moveEnd`, `rig.ls`).
+- **🕹 Motion Pilot**: row "Try:" = six ready samples (`core/pilotArt.ts`, own drawings): walking person, phoenix (Turn, click = flap), plane (Scale by -Y), butterflies (Flock), fish (swims, 2nd take = Scale), car (Move X, engine wave, tires). Blend Motion also takes the ● recorded motions; walk / run / jump / wave of our people use them. New object motions `pm_wings`, `pm_flutter`, `pm_swim`.
+  - Faults found and fixed: while recording, an object whose parts move stood still (`showSession`); **Blend with current motion** now really adds the takes up (`blendOn`; as the manual's fish: way first, then only Scale) - before, the 2nd take wrote over the 1st; the size of a part in a Puppet Clip was kept too roughly (`tolOf`).
+- Saved expressions were lost after a restart (preset kind "fexpr" was not in `KINDS`): fixed.
+- Tests: `tests/unit/items.test.ts` (10), `tests/unit/pilotSamples.test.ts` (4), `tests/browser/x12items.cjs`.

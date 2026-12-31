@@ -1358,3 +1358,4 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .itp .it-name { background: none; border: 0; color: inherit; font-weight: 600; padding: 3px 0; cursor: pointer; } .itp .it-mine { display: inline-flex; gap: 1px; } .itp select { max-width: 150px; } .itp .it-over button { padding: 3px 6px; } .itp .it-hint { margin: 2px 0; min-height: 0; } .itp .pp-tile { min-height: 78px; }
 .limb { margin: 4px 0; }
 .pp-head { gap: 8px; } .itp .row, .limb .row { gap: 4px; flex-wrap: wrap; }
+.mp-try { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 4px 0 6px; } .mp-try .mini { padding: 3px 6px; }

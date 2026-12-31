@@ -11,7 +11,7 @@ import { rigOf, charOf as rigCharOf } from "./rig";
 import { charOf as fbCharOf } from "./freeBones";
 import { affInv, worldAff, type Aff } from "./geom";
 import { bakeMClip, settleClips } from "./motionClipOps";
-import { mclipsOf, putMClips } from "./motionClips";
+import { mclipsOf, putMClips, type MSrc } from "./motionClips";
 import { fbMotionKeys } from "./fbMotion";
 import { M3_DEFAULT, type M3Opts, type M3Source } from "./motion3d";
 import { CLIP_BY_ID, clipKeys } from "./ffdLib";
@@ -33,13 +33,13 @@ interface Tgt {
   id: Id; kind: PKind; st: PState; inv: Aff; L: [number, number, number, number]; pr: number; delay: number; pre: Record<string, number>; seq?: boolean; walk?: boolean;
   path?: { mid: string; o0: [number, number]; s0: [number, number] };      // it follows a path: the pilot moves it OFF the path - the take = Path Offset keys (the offset it had + the pilot's own travel from where it started)
   prox: { C?: Prox; R?: Prox; L?: Prox }; ffd?: { keys: FfdKey[]; n: number; nx: number; ny: number; name: string; mod: string; len: number };
-  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null;
+  frames: Record<string, number>[]; ffdFrames: number[][]; last: Record<string, number>; lastPts: number[] | null; moved?: Set<string>;      // moved = what a layered take changed
 }
 export interface PSession { o: PilotOpts; set: PuppetSet; fps: number; ref: number; tg: Tgt[]; hist: PIn[]; anchorW: [number, number]; base: Scene; n: number; name: string; f0: number }
 const PO = "~po.";      // a frame's offset from its path (x / y)
 export const FWD = "pilotFwd";      // the object's own Forward Angle (Cartoon Animator keeps it on the object): extra.pilotFwd
 export const fwdOf = (n: SceneNode | undefined): number | undefined => { const v = (n?.extra as Record<string, unknown> | undefined)?.[FWD]; return typeof v === "number" ? v : undefined; };
-export type PSource = { kind: "lib"; src: M3Source; id: string; name: string } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | null;
+export type PSource = { kind: "lib"; src: M3Source; id: string; name: string; rec?: boolean } | { kind: "ffd"; id: string } | { kind: "anim"; anim: OAnim } | { kind: "seq" } | null;
 
 const kv = (ks: Key[] | undefined, f: number) => (ks?.length ? Number(valueAt(ks, f) ?? 0) : 0);
 function proxOf(keys: Record<string, Key[]>, len: number): Prox {
@@ -62,8 +62,8 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
     const tgt: Tgt = { id: t.id, kind, st, inv: Pi, L, pr: prd, delay: delays[i] ?? 0, pre: { "t.x": n.t.x, "t.y": n.t.y, "t.z": n.t.z ?? 0, "t.rot": n.t.rot, "t.sx": n.t.sx, "t.sy": n.t.sy }, prox: {}, frames: [], ffdFrames: [], last: {}, lastPts: null, ...(pm && at0 ? { path: { mid: pm.id, o0: [Number(pm.p.ox ?? 0), Number(pm.p.oy ?? 0)], s0: [st.x, st.y] } } : {}) };
     if (kind === "rig") tgt.pre["rig.view"] = view;
     if (o.motion && src?.kind === "lib" && kind !== "obj") {
-      const ref = { kind: "lib" as const, id: src.id, d3: true }, bake = (proj: number): Prox | undefined => {
-        if (kind === "rig") { const c = bakeMClip(s, t.id, src.src, ref, m3o(proj), 0, src.name); return c ? proxOf(c.keys, c.len) : undefined; }
+      const ref: MSrc = src.rec ? { kind: "bvh", id: src.id, name: src.name } : { kind: "lib", id: src.id, d3: true }, bake = (proj: number): Prox | undefined => {
+        if (kind === "rig") { const c = bakeMClip(s, t.id, src.src, ref, { ...m3o(proj), ...(src.rec ? { travel: 1 as const } : {}) }, 0, src.name); return c ? proxOf(c.keys, c.len) : undefined; }
         const b = fbMotionKeys(s, t.id, src.src, ref, m3o(proj)); return b ? proxOf(b.keys, b.len) : undefined; };
       if (!flip) tgt.prox.C = bake(kind === "rig" ? view : 0);
       else { tgt.prox.R = bake(90); if (kind === "rig") tgt.prox.L = bake(-90); }
@@ -94,6 +94,14 @@ export function startSession(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, 
 export function partsNamed(s: Scene, id: Id, name: string): Id[] {
   const out: Id[] = [], key = name.toLowerCase(), eat = (q: Id) => { const n = s.nodes[q]; if (!n) return; if (q !== id && n.name.toLowerCase().startsWith(key)) { out.push(q); return; } if (n.kind === "group") n.children.forEach(eat); };
   eat(id); return out;
+}
+// Blend with current motion (multi-layer recording): what this take moves is added to the keys that are there (a fish that already swims its
+// round gets smaller on a second take); a row it does not move stays as it is
+const LAYER = ["t.x", "t.y", "t.z", "t.rot", "t.sx", "t.sy"];
+function blendOn(S: PSession, t: Tgt, v: Record<string, number>) {
+  const rows = S.base.anim?.tracks[t.id]; if (!rows) return; const f = S.f0 + S.n - 1;
+  for (const p of LAYER) { const ks = rows[p], b = t.pre[p]; if (!ks?.length || v[p] === undefined) continue; if (Math.abs(v[p] - b) > 1e-6) (t.moved ??= new Set()).add(p);
+    const c = kv(ks, f); v[p] = p === "t.sx" || p === "t.sy" ? (Math.abs(b) > 1e-9 ? (c * v[p]) / b : v[p]) : c + v[p] - b; }
 }
 const motionOf = (t: Tgt, dir: number): Prox | undefined => t.prox.C ?? (dir < 0 ? t.prox.L ?? t.prox.R : t.prox.R);
 // one frame: the cursor (world), a click this frame -> every target's values (kept when recording)
@@ -127,6 +135,7 @@ export function stepSession(S: PSession, inp: PIn, keep: boolean): void {
       if (!S.o.inPlace && S.o.trig === "click") v["t.x"] += (kv(pr.keys["t.x"], q.mu) - kv(pr.keys["t.x"], 0)) * q.mw;      // Move in Place off: a clicked motion carries its own travel (a leap forward)
     }
     if (t.path) { const P = t.path; v[PO + "x"] = P.o0[0] + v["t.x"] - P.s0[0]; v[PO + "y"] = P.o0[1] + v["t.y"] - P.s0[1]; }      // off its path by the pilot's own travel (the path keeps carrying it)
+    if (S.set.blend) blendOn(S, t, v);
     t.last = v; if (keep) t.frames.push(v);
     if (t.ffd) { const pts = keysAt(t.ffd.keys, t.ffd.n, q.mu).map((x) => x * q.mw); t.lastPts = pts; if (keep) t.ffdFrames.push(pts); }
   }
@@ -137,7 +146,7 @@ export function showSession(S: PSession, s: Scene, f: number): Scene {
   for (const t of S.tg) {
     let n = out.nodes[t.id]; if (!n) continue;
     if (t.path) { const mid = t.path.mid; out = { ...out, mods: (out.mods ?? []).map((m) => (m.id === mid ? { ...m, p: { ...m.p, ox: t.last[PO + "x"] ?? 0, oy: t.last[PO + "y"] ?? 0 } } : m)) }; }
-    for (const [p, v] of Object.entries(t.last)) { if (p.startsWith(PO)) continue; if (p[0] === "@") { const j = p.indexOf("|"); out = writeVal(out, p.slice(1, j), p.slice(j + 1), v); n = out.nodes[t.id]; } else n = setProp(n, p, v); }
+    for (const [p, v] of Object.entries(t.last)) { if (p.startsWith(PO)) continue; if (p[0] === "@") { const j = p.indexOf("|"); out = writeVal({ ...out, nodes: { ...out.nodes, [t.id]: n } }, p.slice(1, j), p.slice(j + 1), v); n = out.nodes[t.id]; } else n = setProp(n, p, v); }
     out = { ...out, nodes: { ...out.nodes, [t.id]: n } };
     if (t.seq) { const nn = seqApply(out, t.id); if (nn) out = { ...out, nodes: nn }; }
     if (t.path) out = posePaths(out, f);
@@ -171,6 +180,7 @@ export function finishSession(S: PSession, before: Scene, f0: number): { scene: 
       fr = fr.map((r) => { const { "t.x": _x, "t.y": _y, ...rest } = r; void _x; void _y; return rest; });
     }
     fr = fr.map((r) => { const o: Record<string, number> = {}; for (const k in r) if (!k.startsWith(PO)) o[k] = r[k]; return o; });
+    if (S.set.blend) { const rows = s.anim?.tracks[t.id] ?? {}, still = LAYER.filter((p) => rows[p]?.length && !t.moved?.has(p)); if (still.length) fr = fr.map((r) => { const o = { ...r }; still.forEach((p) => delete o[p]); return o; }); }
     const k = takeKeys(s, t.id, f0, fr, t.pre, S.set.opt, t.walk ? S.ref * 0.01 : 0); s = k.scene; if (k.props.length || t.path) keyed.push(t.id);
     const c = puppetClip(s, t.id, puppetName(S.name), f0, fr, t.pre, t.kind === "fb", k.resid);
     if (c) { s = settleClips(putMClips(s, [...mclipsOf(s), c]), t.id); clips.push(c.id); }
@@ -181,7 +191,7 @@ export function finishSession(S: PSession, before: Scene, f0: number): { scene: 
 }
 // a whole take from a drawn path (examples, tests): path(i) = the cursor in world space at frame i
 export function pilotPath(s: Scene, ids: Id[], o: PilotOpts, set: PuppetSet, src: PSource, f0: number, n: number, path: (i: number) => PIn): { scene: Scene; clips: string[]; keyed: Id[]; ffd: string[] } {
-  const posed = applyPose(s, f0), p0 = path(0), S = startSession(posed, ids, o, set, src, [p0.x, p0.y]);
+  const posed = applyPose(s, f0), p0 = path(0), S = startSession(posed, ids, o, set, src, [p0.x, p0.y], undefined, f0);
   for (let i = 0; i < n; i++) stepSession(S, path(i), true);
   return finishSession(S, posed, f0);
 }

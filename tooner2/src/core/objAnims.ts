@@ -30,6 +30,9 @@ export const PROP_CAT = "Prop motion";
 export const PROP_MOTIONS: OAnim[] = [
   { id: "pm_tires", name: "Rotating tires", cat: PROP_CAT, len: 24, loop: true, tr: {}, kids: { tire: { "t.rot": [K(0, 0, { i: "linear", o: "linear" }), K(24, 360, { i: "linear", o: "linear" })] }, wheel: { "t.rot": [K(0, 0, { i: "linear", o: "linear" }), K(24, 360, { i: "linear", o: "linear" })] } } },
   { id: "pm_flames", name: "Kindling flames", cat: PROP_CAT, len: 12, loop: true, tr: {}, kids: { flame: { "t.sx": [K(0, 1), K(3, 0.9), K(6, 1.08), K(9, 0.95), K(12, 1)], "t.sy": [K(0, 1), K(3, 1.15), K(6, 0.92), K(9, 1.1), K(12, 1)], "t.rot": [K(0, 0), K(4, -4), K(8, 3), K(12, 0)] } } },
+  { id: "pm_wings", name: "Flapping wings", cat: PROP_CAT, len: 14, loop: true, tr: {}, kids: { wing: { "t.sy": [K(0, 1), K(6, -0.75), K(14, 1)], "t.rot": [K(0, 0), K(6, 9), K(14, 0)] }, tail: { "t.rot": [K(0, 5), K(7, -6), K(14, 5)] } } },      // a bird from the side: the wings up and down, the tail after them
+  { id: "pm_flutter", name: "Fluttering wings", cat: PROP_CAT, len: 8, loop: true, tr: {}, kids: { flutter: { "t.sx": [K(0, 1), K(4, 0.22), K(8, 1)] } } },      // a butterfly from above
+  { id: "pm_swim", name: "Swimming tail", cat: PROP_CAT, len: 16, loop: true, tr: {}, kids: { tail: { "t.sx": [K(0, 1), K(4, 0.35), K(8, 1), K(12, 0.35), K(16, 1)], "t.rot": [K(0, 0), K(4, 8), K(8, 0), K(12, -8), K(16, 0)] }, fin: { "t.rot": [K(0, 0), K(8, 22), K(16, 0)] } } },
 ];
 export const OANIM_PROPS = ["opacity", "t.rot", "t.sx", "t.sy", "t.x", "t.y", "t.z", "depth", "seq"];
 // a row made relative (sizes as factors of how it ends, a turn from how it ends, a move from where it starts), from frame f0

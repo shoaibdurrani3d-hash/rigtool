@@ -12,7 +12,7 @@ export const PAXES: [PAx, string][] = [["x", "X"], ["-x", "-X"], ["y", "Y"], ["-
 export type PTween = "linear" | "cycle" | "noise" | "step";
 export const PTWEENS: [PTween, string][] = [["linear", "Linear"], ["cycle", "Random Cyclic"], ["noise", "Noise"], ["step", "Step"]];
 export type PSpace = "world" | "local";
-export type PMKind = "lib" | "ffd" | "anim" | "seq" | "own";      // own = the object's own keys (and its parts') at the moment it starts      // a character motion / an FFD clip / an object animation (elastic, your own) / this group's pictures
+export type PMKind = "lib" | "ffd" | "anim" | "seq" | "own" | "rec";      // rec = ● a recorded motion (core/recorded.ts)      // own = the object's own keys (and its parts') at the moment it starts      // a character motion / an FFD clip / an object animation (elastic, your own) / this group's pictures
 export interface PilotOpts {
   // Transform: Move = how strongly it follows the cursor on each axis (1 = with the cursor, 0 = locked); Z (nearer = bigger) by a mouse direction
   move: boolean; mx: number; my: number; mz: number; mzAx: PAx; space: PSpace;
@@ -224,7 +224,7 @@ export function flockDelays(n: number, how: PilotOpts["delay"], frames: number, 
 }
 
 // ---- a take: transform keys on the object's own rows + one Puppet Clip ----
-const tolOf = (p: string) => (p === "t.x" || p === "t.y" || p === "t.z" ? 1 : p === "t.sx" || p === "t.sy" ? 0.003 : p === "opacity" ? 0.004 : 0.12);      // px / size factor / degrees
+const tolOf = (q: string, p = q.slice(q.indexOf("|") + 1)) => (p === "t.x" || p === "t.y" || p === "t.z" ? 1 : p === "t.sx" || p === "t.sy" ? 0.003 : p === "opacity" ? 0.004 : 0.12);      // px / size factor / degrees
 export const TRK = ["t.x", "t.y", "t.z", "t.rot", "t.sx", "t.sy", "rig.view"];      // what a take writes as keys (the Transform track)
 const HOLD = (p: string) => p === "seq";      // values that switch (a picture sequence)
 // thin a row of per-frame values: a key stays where a straight line between its neighbours would be off by more than tol

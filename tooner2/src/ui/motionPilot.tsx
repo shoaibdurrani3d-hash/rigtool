@@ -19,6 +19,8 @@ import { captureOAnim, ELASTIC, PROP_MOTIONS, type OAnim } from "../core/objAnim
 import { dragStart, onDragDrop } from "./dragDrop";
 import { worldBox } from "./hit";
 import { toLib3D } from "../core/lib3d";
+import { PILOT_SAMPLES, sampleOpts } from "../core/pilotArt";
+import { loadRecorded, recordedNow, recordedOf } from "../core/recorded";
 import type { LibAnim } from "../core/motionLib";
 import { CLIPS } from "../core/ffdLib";
 import { loadLib } from "./motion3dPanel";
@@ -65,6 +67,7 @@ async function sourceOf(o: PilotOpts): Promise<PSource> {
   if (o.mKind === "seq") return { kind: "seq" };
   if (o.mKind === "anim") { const a = oanims().find((q) => q.id === o.mId); return a ? { kind: "anim", anim: a } : null; }
   if (o.mKind === "own") { const s0 = S().doc.scene, id = targetsNow(s0, o)[0], a = id ? captureOAnim(s0, id, s0.nodes[id].name + " animation") : null; return a ? { kind: "anim", anim: { ...a, id: "own" } } : null; }      // the object's own keys (and its parts')
+  if (o.mKind === "rec") { await loadRecorded(); const c = recordedOf(o.mId); return c ? { kind: "lib", src: { kind: "bvh", clip: c }, id: c.id, name: c.name, rec: true } : null; }
   const a = (await libReady()).find((q) => q.id === o.mId); return a ? { kind: "lib", src: { kind: "lib", anim: a }, id: a.id, name: a.n } : null;
 }
 
@@ -266,9 +269,10 @@ function FwdDial({ v, set, close, name }: { v: number; set: (v: number) => void;
         <div className="row wrap">{[[0, "↑"], [90, "→"], [180, "↓"], [270, "←"]].map(([d, l]) => <button key={d} className={"mini" + (v === d ? " on" : "")} data-mpfwd={d} onClick={() => set(d as number)}>{l}</button>)}</div></div></div>
     <p className="dim">The way the drawing's nose points: 90° = it is drawn facing right (most side views), 270° = facing left, 0° = pointing up (a plane or a bird seen from above).</p></div>;
 }
+const REAL: Record<string, [string, string]> = { walk: ["rec_Neutral_FW", "Walk"], jump: ["rec_k_Jump_Full_Short", "Cartoon jump"], wave: ["rec_k_Waving", "Cartoon wave"], run: ["rec_09_03", "Run"] };      // a rigged character takes the recorded one
 function applyProfile(p: PProfile, kind: PKind | null) {
   const u = U(); let o: PilotOpts = { ...u.o, ...p.o };
-  if (p.motion) { const m = kind === "obj" && p.motion.objKind ? { kind: p.motion.objKind, id: p.motion.objId!, name: p.motion.objName! } : p.motion;
+  if (p.motion) { const m = kind === "obj" && p.motion.objKind ? { kind: p.motion.objKind, id: p.motion.objId!, name: p.motion.objName! } : kind === "rig" && p.motion.kind === "lib" && REAL[p.motion.id] ? { kind: "rec" as PMKind, id: REAL[p.motion.id][0], name: REAL[p.motion.id][1] } : p.motion;
     if (kind === "obj" && m.kind === "lib") { o = { ...o, motion: false, mId: null, mName: "" }; S().say(`🕹 "${p.name}": its ${m.name} motion is for characters - pick an FFD clip, an elastic motion or a picture sequence in Motion`); }
     else o = { ...o, motion: true, mKind: m.kind as PMKind, mId: m.id, mName: m.name }; }
   U().put({ o, set: { ...u.set, ...(p.set ?? {}) }, prof: p.id });
@@ -285,6 +289,13 @@ if (typeof window !== "undefined") onDragDrop({
   drop: (d, a) => { if (d.kind !== "pprof") return false; const t = dropTarget(a); if (!t) { S().say("🕹 Drop a Puppet Profile on an object"); return true; }
     S().select([t.id]); const nm = applyProfileId(d.id, t.kind); S().setTool("pilot"); S().say(`🕹 ${nm}: on ${S().doc.scene.nodes[t.id].name} - 👁 Preview / ● Record, then Space`); return true; },
 });
+/** 🕹 a ready sample: its art is put in the scene (a walking person: the one that is there, or a ready one) and the whole panel is set for it */
+export async function trySample(id: string) {
+  const q = PILOT_SAMPLES.find((z) => z.id === id); if (!q) return; const s = S().doc.scene; let ids: Id[] = [], out = s; if (!s.anim) out = { ...s, anim: newAnim() };
+  if (q.make) { const r = q.make(out); out = r.scene; ids = r.ids; }
+  else { const sel = pilotTarget(s, S().selection[0]), who = sel?.kind === "rig" ? sel.id : s.root.find((z) => pilotTarget(s, z)?.kind === "rig"); if (who) ids = [who]; else { const [{ addDexChar }, { makeReady }] = await Promise.all([import("../core/dexter/toRig"), import("./dexReady")]), r = addDexChar(out, await makeReady(3), s.frame.w * 0.25, s.frame.h * 0.9); out = r.scene; ids = [r.id]; } }
+  if (out !== s) S().setScene(out, "Motion Pilot: " + q.name, null, true); S().select([ids[0]]); const p = sampleOpts(q, ids); U().put({ ...p, prof: "", mode: "obj", showLib: false, state: "armP" }); S().setTool("pilot"); S().say(`🕹 ${q.name}: put the mouse on it and press Space. ${q.note}`);
+}
 // ---- 🌿 Scene panel (mockup sheet 1) ----
 const Sel = <T extends string>({ k, v, set, opts, dis }: { k: string; v: T; set: (v: T) => void; opts: [T, string][]; dis?: boolean }) => <select data-mp={k} value={v} disabled={dis} onChange={(e) => set(e.target.value as T)}>{opts.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>;
 function pickSceneProf(v: string) {
@@ -363,7 +374,7 @@ function FxPilotPanel() {
 export function MotionPilotPanel() {
   const sc = useApp((s) => s.doc.scene), sel = useApp((s) => s.selection), frame = useApp((s) => s.frame), ui = useMP(), o = ui.o, st = ui.set, [name, setName] = useState<string | null>(null);
   const mine = usePresetList<{ o: PilotOpts; set: PuppetSet }>("pilot"), myAnims = usePresetList<OAnim>("oanim");
-  useEffect(() => { void libReady(); return () => { if (U().state) stopPilot(false); }; }, []);
+  const [recs, setRecs] = useState(recordedNow()); useEffect(() => { void loadRecorded().then((L) => setRecs([...L])); void libReady(); return () => { if (U().state) stopPilot(false); }; }, []);
   const tg = pilotTarget(sc, sel[0]), tn = tg ? sc.nodes[tg.id] : null, ids = targetsNow(sc, o), kind = tg?.kind ?? null, busy = ui.state === "preview" || ui.state === "rec";
   const pickProf = (v: string) => { if (v.startsWith("u:")) { const p = mine.find((q) => q.id === v.slice(2)); if (p) U().put({ o: { ...upOpts(p.data.o), leader: o.leader, members: o.members }, set: upSet(p.data.set), prof: v }); } else { const p = PILOT_PROFILES.find((q) => q.id === v); if (p) applyProfile(p, kind); else U().put({ prof: "" }); } };
   const reset = (sec: "transform" | "wave") => { const d = sectionOf(PILOT_DEFAULT, sec); setO(d); S().say(`🕹 ${sec === "transform" ? "Transform" : "Wave"}: Reset All`); };
@@ -371,6 +382,7 @@ export function MotionPilotPanel() {
   // Blend Motion: what can be dropped in for this target
   const nKids = tn?.kind === "group" && kind === "obj" ? tn.children.length : 0;
   const groups: [string, { v: string; l: string }[]][] = [];
+  if (kind === "rig" && recs.length) for (const cat of [...new Set(recs.map((c) => c.cat))]) groups.push(["● Recorded: " + cat, recs.filter((c) => c.cat === cat).map((c) => ({ v: "rec:" + c.id, l: c.name }))]);
   if (kind !== "obj") groups.push(["Character motions", ui.lib.map((a) => ({ v: "lib:" + a.id, l: `${a.n} · ${a.cat}` }))]);
   groups.push(["FFD clips (deform)", CLIPS.map((c) => ({ v: "ffd:" + c.id, l: `${c.name} · ${c.sub}` }))]);
   groups.push(["Elastic motions", ELASTIC.map((a) => ({ v: "anim:" + a.id, l: a.name }))]);
@@ -394,6 +406,7 @@ export function MotionPilotPanel() {
     {seg}
     {fxm ? <FxPilotPanel /> : scene ? <ScenePanel /> : <>
     <div className="mp-who">{tn ? <>🕹 <b>{tn.name}</b> <span className="dim">({kindLabel[tg!.kind]}{flock.length && ids.length > 1 ? ` · flock of ${ids.length}` : ""})</span></> : <span className="dim">Select a character or any object to pilot.</span>}</div>
+    <div className="mp-try" title="A ready thing with the whole panel set for it: put the mouse on it and press Space"><span className="dim">Try:</span>{PILOT_SAMPLES.map((q) => <button key={q.id} className="mini" data-mptry={q.id} title={q.name + ": " + q.note} disabled={busy} onClick={() => void trySample(q.id)}>{q.icon} {q.name}</button>)}</div>
     <div className="mp-row"><span>Puppet Profile</span><select data-mp="prof" value={ui.prof} onChange={(e) => pickProf(e.target.value)}><option value="">(your settings)</option>
       {PFOLDERS.map((f) => <optgroup key={f} label={f}>{PILOT_PROFILES.filter((p) => p.folder === f).map((p) => <option key={p.id} value={p.id} title={p.note}>{p.name}</option>)}</optgroup>)}
       {mine.length ? <optgroup label="User Created">{mine.map((p) => <option key={p.id} value={"u:" + p.id}>★ {p.name}</option>)}</optgroup> : null}</select>
@@ -517,7 +530,7 @@ export function MotionPilotPanel() {
       <p className="dim">0 = glued to the cursor · 100 = a slow, floaty follow (a spider 5, a snail 60).</p>
       <div className="mp-row"><span className="long">Cursor Start Position:</span></div>
       <div className="mp-ind"><Rad k="startObject" on={st.start === "object"} set={() => setS({ start: "object" })}>Object Pivot</Rad><Rad k="startCenter" on={st.start === "center"} set={() => setS({ start: "center" })}>Viewport Center</Rad></div>
-      <Chk k="blend" on={st.blend} set={(v) => setS({ blend: v })} title="Off: the take replaces the motion clips under it. On: they stay and the take plays over them">Blend with current motion</Chk>
+      <Chk k="blend" on={st.blend} set={(v) => setS({ blend: v })} title="Off: the take replaces the motion under it. On: the take is added to it (first the way, then a second take with only Scale or a click motion)">Blend with current motion</Chk>
       <Chk k="opt" on={st.opt} set={(v) => setS({ opt: v })} title="On: the fewest keys that keep the path. Off: a key on every frame">Transform Key Optimization</Chk>
     </div> : null}
     <div className="mp-foot">
