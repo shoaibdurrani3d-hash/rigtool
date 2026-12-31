@@ -192,7 +192,7 @@ export const PROFILES: Record<string, Preset[]> = {
     { name: "Head only", feats: ["head"], base: {} },
   ],
 };
-export interface PuppetIn { x: number; y: number; speed: number; t: number }      // x, y: -1..1 (y + = up), speed: 0.. (screens / s, smoothed), t: seconds
+export interface PuppetIn { x: number; y: number; speed: number; t: number; blink?: boolean }      // x, y: -1..1 (y + = up), speed: 0.. (screens / s, smoothed), t: seconds
 // the values the puppet gives now (every prop it drives, so a recording keys them all)
 export function puppetVals(s: Scene, charId: Id, feats: PF[], w: Partial<Record<PF, number>>, base: Record<string, number>, inp: PuppetIn): Record<string, number> {
   const r = rigOf(s.nodes[charId]); if (!r) return {};
@@ -201,7 +201,7 @@ export function puppetVals(s: Scene, charId: Id, feats: PF[], w: Partial<Record<
   const zero = (f: FFeat, e: string) => { if (has(s, charId, f, e) && out[propOf(f, e)] === undefined) out[propOf(f, e)] = 0; };
   if (on.has("head")) { if (r.h360) { out["rig.hx"] = clamp(inp.x * W("head"), -1, 1); out["rig.hy"] = clamp(inp.y * W("head"), -1, 1); } const hb = headBoneOf(s, charId); if (hb) out["rig.r." + hb] = -inp.x * 6 * W("head"); }
   if (on.has("eyes")) for (const f of ["irisL", "irisR"] as FFeat[]) { ["Look Left", "Look Right", "Look Up", "Look Down"].forEach((e) => zero(f, e)); const k = W("eyes"); put(f, inp.x < 0 ? "Look Left" : "Look Right", Math.abs(inp.x) * k); put(f, inp.y > 0 ? "Look Up" : "Look Down", Math.abs(inp.y) * k); }
-  if (on.has("blink")) { const ph = (inp.t % 3.2) / 3.2, b = ph > 0.94 ? Math.sin(((ph - 0.94) / 0.06) * Math.PI) : 0; for (const f of ["eyeL", "eyeR"] as FFeat[]) { zero(f, "Blink"); put(f, "Blink", b * W("blink")); } }
+  if (on.has("blink")) { const ph = (inp.t % 3.2) / 3.2, b = ph > 0.94 ? Math.sin(((ph - 0.94) / 0.06) * Math.PI) : 0, bw = inp.blink ? 1 : b * W("blink"); for (const f of ["eyeL", "eyeR"] as FFeat[]) { zero(f, "Blink"); put(f, "Blink", bw); } }
   if (on.has("brows")) for (const f of ["browL", "browR"] as FFeat[]) { zero(f, "Raise"); zero(f, "Drop"); put(f, inp.y > 0 ? "Raise" : "Drop", Math.abs(inp.y) * W("brows")); }
   if (on.has("mouth")) { zero("mouth", "Open"); put("mouth", "Open", clamp(inp.speed * 1.4) * (0.55 + 0.45 * Math.sin(inp.t * Math.PI * 2 * 4)) * W("mouth")); }
   if (on.has("nose")) { zero("nose", "Up"); zero("nose", "Down"); put("nose", inp.y > 0 ? "Up" : "Down", Math.abs(inp.y) * 0.6 * W("nose")); }

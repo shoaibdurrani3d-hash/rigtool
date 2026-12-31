@@ -17,7 +17,7 @@ import type { ToolHandler } from "./tools";
 
 type Tab = "morph" | "template" | "transform" | "deform";
 interface FKUI { tab: Tab; picks: MorphPick[]; head: "turn" | "tilt" | null; style: string; tpl: string | null; k: number; detail: boolean; fp: FPick; lock: boolean; set: (p: Partial<FKUI>) => void }
-export const useFKE = create<FKUI>((set) => ({ tab: "morph", picks: [], head: null, style: "Comic", tpl: null, k: 80, detail: false, fp: "mouth", lock: true, set: (p) => set(p) }));
+export const useFKE = create<FKUI>((set) => ({ tab: "morph", picks: [], head: null, style: "Comic", tpl: null, k: 100, detail: false, fp: "mouth", lock: true, set: (p) => set(p) }));
 const S = () => useApp.getState(), U = () => useFKE.getState();
 // the character the face windows work on: the selected one (or one of its layers), else the only character with a face set up
 export const faceChar = (sc: Scene): Id | null => { const c = charNow(sc); if (c) return c; const list = Object.values(sc.nodes).filter((n) => n.kind === "group" && rigOf(n)?.fx); return list.length === 1 ? list[0].id : null; };

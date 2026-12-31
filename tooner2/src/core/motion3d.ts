@@ -18,6 +18,7 @@ export interface M3Opts {
   proj: number; turnWith: boolean; lockHip: boolean; start: number; loops: number; blend: number;      // Projection tab + Apply
   ground: number; footContact: boolean; handContact: boolean; root: boolean; flip: boolean; speed: number;      // Motion tab (ground: % of the height, + = higher)
   neck: number; torso: number; hip: number; zOn: boolean; zAmount: number; footRot: boolean; backChar: boolean;      // Body tab (offsets in %)
+  head?: number;      // how far the head's own turn of the recording is played (1 = as recorded, 0 = the head stays with the body): its row is the Facial Clip row, core/headRow.ts
   track: boolean; follow: "x" | "xy"; smooth: number; lead: number;      // Camera tab (smooth in seconds, lead in % of the height)
   mIn?: number; mOut?: number;      // 3D-1 mark in / out: the part of the motion used (its own frames; none = all of it)
   // 3D-2 Body tab (Cartoon Animator's set): offsets in DEGREES (+ = leaning forward; the old % neck / torso / hip stay for bands made

@@ -19,7 +19,7 @@ export const FEATS: FFeat[] = ["browL", "browR", "eyeL", "eyeR", "irisL", "irisR
 export const FEAT_LABEL: Record<FFeat, string> = { browL: "Brow L", browR: "Brow R", eyeL: "Eye L", eyeR: "Eye R", irisL: "Iris L", irisR: "Iris R", nose: "Nose", mouth: "Mouth" };
 export type FMode = "sprite" | "smooth";
 export interface ExpLayer { dv?: number[]; xf?: HXf; spr?: number }      // dv = the 12 border handles' moves (dx, dy in box units)
-export interface Exp { layers: Record<Id, ExpLayer>; area?: number }
+export interface Exp { layers: Record<Id, ExpLayer>; area?: number; draw?: 1 }      // draw = the Face Creator draws the face again for it (core/faceDraw.ts); the layers' own moves come on top
 export interface FaceFx { frame: Id; mode: { eye: FMode; mouth: FMode }; exp: Partial<Record<FFeat, Record<string, Exp>>>; twin?: Record<Id, [Id, number]> }      // twin: the same layer in the side view's head (and how narrow it is there): it follows every expression, look and mouth shape
 
 export { VISEMES };      // the lip-sync set's mouths (12)
@@ -61,10 +61,12 @@ export function expDisp(dv32: number[], u: number, v: number): [number, number] 
 }
 
 // ---- the feature's layers ----
+/** a Face Creator head: its expressions are drawn */
+export const drawnFace = (s: Scene, charId: Id): boolean => { const f = rigOf(s.nodes[charId])?.h360?.frame ?? rigOf(s.nodes[charId])?.fx?.frame, x = f ? (s.nodes[f]?.extra as { faceCreator?: object; fcW?: number; fcWhat?: string } | undefined) : undefined; return !!x?.faceCreator && !!x.fcW && x.fcWhat !== "features"; };
 // the head layer that IS this feature (Eye L = the eye layer on the left of the face...), found by name / side / place
 export function featureLayer(s: Scene, charId: Id, f: FFeat, rows = headLayers(s, charId)): HeadLayer | null {
   const kind = f === "nose" || f === "mouth" ? f : f.slice(0, -1), side = f === "nose" || f === "mouth" ? null : (f.slice(-1) as "L" | "R");
-  const list = rows.filter((q) => q.feature === kind && !q.kids); if (!list.length) return null;
+  const list = rows.filter((q) => q.feature === kind && !q.kids); if (!list.length) return kind === "iris" && drawnFace(s, charId) ? featureLayer(s, charId, side === "L" ? "eyeL" : "eyeR", rows) : null;      // (a drawn face: the iris is part of the eye, it is drawn where it looks)
   if (!side) return list[0];
   const named = list.find((q) => q.side === side); if (named) return named;
   if (list.length === 1) return side === "L" ? list[0] : null;
@@ -187,8 +189,8 @@ function centreIn(s: Scene, charId: Id, frame: Id, id: Id): [number, number] | n
   if (!F) return null; const b = boxInParent((q) => s.nodes[q], n, own(n)); return b ? affApply(F, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : null;
 }
 // one expression's made default for a feature (on its own layer)
-export function defaultExp(s: Scene, charId: Id, frame: Id, f: FFeat, e: string): Exp {
-  const L = featureLayer(s, charId, f), face = faceLayer(s, charId); if (!L) return { layers: {} };
+export function defaultExp(s: Scene, charId: Id, frame: Id, f: FFeat, e: string, pulled = false): Exp {      // pulled = the default from before the faces were drawn (to know a setting nobody changed)
+  const L = featureLayer(s, charId, f), face = faceLayer(s, charId); if (!L) return { layers: {} }; if (!pulled && drawnFace(s, charId)) return { layers: {}, draw: 1 };
   const c = centreIn(s, charId, frame, L.id), lb = boxInParent((q) => s.nodes[q], s.nodes[L.id], own(s.nodes[L.id])), bh = lb ? Math.max(1e-3, lb.y1 - lb.y0) : 10, fc = face ? centreIn(s, charId, frame, face) : null, fb = face ? boxInParent((q) => s.nodes[q], s.nodes[face], own(s.nodes[face])) : null;
   const R = fb ? (fb.x1 - fb.x0) / 2 : 50, inner = c && fc ? (fc[0] >= c[0] ? 1 : -1) : f.endsWith("L") ? 1 : -1, g = gen(f, e, inner, R, bh), lay: ExpLayer = {};
   if (g.dv) lay.dv = REST12.flatMap(([u, v]) => g.dv!(u, v));
@@ -232,7 +234,7 @@ export function ensureFx(s: Scene, charId: Id): { scene: Scene; ok: boolean; why
   const fx: FaceFx = { frame, mode, exp: {} };
   for (const f of FEATS) { if (!featureLayer(s, charId, f, rows)) continue; const m: Record<string, Exp> = {}; for (const e of expList(fx, f)) m[e] = defaultExp(s, charId, frame, f, e); fx.exp[f] = m; }
   let out = setRig(s, charId, (r) => ({ ...r, fx, fv: {} }));
-  for (const [ir, ey] of [["irisL", "eyeL"], ["irisR", "eyeR"]] as [FFeat, FFeat][]) { const i = featureLayer(out, charId, ir, rows), e = featureLayer(out, charId, ey, rows); if (i && e) out = setClip(out, charId, [i.id], SLOTS, e.id); }      // the iris shows only inside its eye (a blink hides it), like Cartoon Animator
+  for (const [ir, ey] of [["irisL", "eyeL"], ["irisR", "eyeR"]] as [FFeat, FFeat][]) { const i = featureLayer(out, charId, ir, rows), e = featureLayer(out, charId, ey, rows); if (i && e && i.id !== e.id) out = setClip(out, charId, [i.id], SLOTS, e.id); }      // the iris shows only inside its eye (a blink hides it), like Cartoon Animator
   return { scene: out, ok: true };
 }
 // Sprite Mode / Smooth Mode for the eyes or the mouth: the list changes; the old settings of those features are cleared (made again)

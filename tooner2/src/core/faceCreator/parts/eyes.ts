@@ -267,10 +267,10 @@ function drawEye(P, G, id, lc, side) {
 }
 function lidCovers(P, G, id, SH, lcol, yTop, yBot, ew) {
   if (P.lidCovT < 0.01 && P.lidCovB < 0.01) return '';
-  const H = Math.max(2, yBot - yTop), B = ew, lc2 = P.lidCol || P.skin, lw = (1 + P.lidLine * 3) * Math.sqrt(ew / 44) * P.coverLine;
+  const H = Math.max(2, yBot - yTop), B = ew * 0.8, lc2 = P.lidCol || P.skin, lw = (1 + P.lidLine * 3) * Math.sqrt(ew / 44) * P.coverLine;
   // the lid passes through (0, yc); angle tilts it, curve bends the ends (+ = arch up)
   const lidPath = (yc, ang, cur, top) => {
-    const yIn = yc - ang + cur * H * 0.75, yOut = yc + ang + cur * H * 0.75, ctl = 2 * yc - (yIn + yOut) / 2, edge = top ? -B * 2 : B * 2;
+    const q = ew / B, b = cur * H * 0.75 / (q * q), yIn = yc - ang / q + b, yOut = yc + ang / q + b, ctl = 2 * yc - (yIn + yOut) / 2, edge = top ? Math.min(yTop - 3, yIn - 1, yOut - 1) : Math.max(yBot + 3, yIn + 1, yOut + 1);      // (the same curve, cut a little outside the eye: a lid as wide as the head bent wrongly when the head turned)
     return { fill: `M${f(-B)} ${f(edge)}L${f(B)} ${f(edge)}L${f(B)} ${f(yOut)}Q0 ${f(ctl)} ${f(-B)} ${f(yIn)}Z`, line: `M${f(-B)} ${f(yIn)}Q0 ${f(ctl)} ${f(B)} ${f(yOut)}` };
   };
   let s = '';

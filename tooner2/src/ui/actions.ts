@@ -46,8 +46,8 @@ export async function openDoc() {
   for (const f of files) {
     try {
       const { doc, warnings } = fromJSON(f.text), nm = f.name.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, "");
-      const older = Object.values(doc.scene.nodes).some((n) => n.name === "head_back");      // (heads made before 2026-12-31: one drawing that turns, in place of a front, a side and two backs)
-      const d = { ...doc, ...(older ? { scene: (await import("../core/composer")).sideHeadsToo(doc.scene) } : {}), meta: { ...doc.meta, name: nm || doc.meta.name } };
+      const older = Object.values(doc.scene.nodes).some((n) => n.name === "head_back" || !!(n.extra as { faceCreator?: object } | undefined)?.faceCreator);      // (heads made before 2026-12-31: one drawing that turns, in place of a front, a side and two backs)
+      const d = { ...doc, ...(older ? { scene: await import("../core/composer").then((C) => C.drawnFacesToo(C.sideHeadsToo(doc.scene))) } : {}), meta: { ...doc.meta, name: nm || doc.meta.name } };
       const open = S().snapTabs().findIndex((t) => t.fileName === f.name && isDesktop());
       if (open >= 0) { S().switchTab(open); continue; }      // already open: just show it
       if (blank()) S().loadDoc(d, f.name); else S().newTab(d, f.name);

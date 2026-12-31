@@ -12,7 +12,8 @@ import { decomposeT } from "./head360";
 import { geomToPaths } from "./paths";
 import { boneMap } from "./boneMap";
 import { noSlots, packCharacter, placeCharacter, shapesOf, type SavedChar } from "./myChars";
-import { ensureFx } from "./faceSetup";
+import { defaultExp, ensureFx, expList, featureLayer, FEATS, type Exp, type FFeat } from "./faceSetup";
+import { drawnHead, drawnP, markLids, withOpenMouth } from "./faceDraw";
 import type { FaceParams } from "./faceCreator";
 import { makeVolume } from "./headVolMake";
 import { engine } from "./faceCreator";
@@ -232,6 +233,17 @@ export function sideHeadsToo(s0: Scene, only?: Id): Scene {
       const v = volumeHead(sc, id, h.node, P, w); if (v) out = applyRigs(setRig(v, id, (q) => ({ ...q, view: r.view, pitch: r.pitch, pose: r.pose, fw: r.fw, z: r.z, vo: r.vo, root: r.root, pins: r.pins, m3: r.m3, hx: r.hx, hy: r.hy, fv: r.fv, lip: r.lip }))); } catch (e) { console.warn("a head as a volume", e); } }
   return out;
 }
+/** Characters made before the expressions were drawn (core/faceDraw.ts): their mouth gets its open drawing, every expression nobody changed is
+ *  drawn from now on; expressions you made yourself stay. Round eyes get their lids: that face is put on again (its keys stay). */
+export function drawnFacesToo(s0: Scene): Scene {
+  let out = s0; for (const id of Object.keys(s0.nodes)) { const r = rigOf(s0.nodes[id]), fx = r?.fx, hid = fx?.frame, H = hid ? s0.nodes[hid] : undefined, P = drawnHead(H); if (!r || !fx || !hid || !P || H?.kind !== "group" || Object.values(fx.exp).some((l) => Object.values(l!).some((e) => e.draw))) continue;
+    try { const own = JSON.stringify(Object.keys(fx.exp).map((f) => Object.entries(fx.exp[f as FFeat]!).filter(([e, x]) => JSON.stringify(x) !== JSON.stringify(defaultExp(s0, id, hid, f as FFeat, e, true))))) !== JSON.stringify(Object.keys(fx.exp).map(() => []));
+      if (drawnP(P) !== P && !own) { const at = (H.extra as { cmpFace?: { x: number; chin: number; w: number } }).cmpFace; if (at) { out = setRig(putFace(out, id, P, at), id, (q) => ({ ...q, fv: r.fv, lip: r.lip })); continue; } }
+      const w = (H.extra as { fcW: number }).fcW; let sc = withOpenMouth(out, hid, P, w); const fresh = Object.keys(sc.nodes).filter((q) => !out.nodes[q] && sc.nodes[q].kind === "shape"), exp: typeof fx.exp = {};
+      for (const f of FEATS) { if (!featureLayer(sc, id, f)) continue; const was = fx.exp[f] ?? {}, m: Record<string, Exp> = {}; for (const e of expList(fx, f)) m[e] = was[e] && JSON.stringify(was[e]) !== JSON.stringify(defaultExp(s0, id, hid, f, e, true)) ? was[e] : { layers: {}, draw: 1 }; exp[f] = m; }
+      sc = setRig(sc, id, (q) => ({ ...q, fx: { ...fx, exp }, ...(q.h360?.vol ? { h360: { ...q.h360, vol: { ...q.h360.vol, el: { ...q.h360.vol.el, ...Object.fromEntries(fresh.map((k) => [k, { k: "m" as const }])) } } } } : {}) })); out = applyRigs(sc); } catch (e) { console.warn("drawn expressions", e); } }
+  return out;
+}
 /** the face has 360 points of its own (made in the Face Creator's 360 turn) */
 const ownTurn = (P: FaceParams) => !!Object.keys((P.turn as { ed?: object } | undefined)?.ed ?? {}).length;
 /** Puts a Face Creator face on the character as its whole head (named layers that turn in 360); the body takes the face's skin colour. */
@@ -241,7 +253,7 @@ export function putFace(s0: Scene, charId: Id, P: FaceParams, spot?: { x: number
   const gone = new Set(old.map((p) => p.node)), swap = (l: Id[]): Id[] => { const o = main && l.includes(main.node) ? l.map((q) => (q === main.node ? hid : q)) : [...l, hid]; return o.filter((q) => !gone.has(q)); }, kids = swap(kidsOf(sc, charId));
   sc = deleteNodes(sc, [...gone]);
   sc = { ...sc, nodes: { ...sc.nodes, [hid]: { id: hid, kind: "group", name: FC_NAME, parent: charId, visible: true, locked: false, opacity: 1, depth: 1, t: { x: at.x, y: at.chin, rot: 0, sx: 1, sy: 1 }, children: [], extra: { cmpFace: at } } as unknown as SceneNode, [charId]: { ...(sc.nodes[charId] as G), children: kids } } };
-  sc = fillFace(sc, hid, P, "head", at.w);
+  sc = fillFace(sc, hid, drawnP(P), "head", at.w); sc = { ...sc, nodes: { ...sc.nodes, [hid]: { ...sc.nodes[hid], extra: { ...(sc.nodes[hid].extra as object), faceCreator: { ...P } } } as SceneNode } }; sc = markLids(withOpenMouth(sc, hid, P, at.w), hid, P, at.w);
   // the chin where the old one was (the layers are made round the face's middle)
   const face = kidsOf(sc, hid).find((q) => sc.nodes[q].name === "Face"), skinShape = face && kidsOf(sc, face).map((q) => sc.nodes[q]).find((n): n is ShapeNode => n.kind === "shape" && n.name === "Skin"), down = skinShape ? geomBox(skinShape.geom).y1 : at.w * 0.6;
   sc = { ...sc, nodes: { ...sc.nodes, [hid]: { ...sc.nodes[hid], t: { ...sc.nodes[hid].t, y: at.chin - down } } } };

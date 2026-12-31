@@ -85,7 +85,7 @@ function arcToCubics(x1: number, y1: number, rx: number, ry: number, phi: number
   const ang = (ux: number, uy: number, vx: number, vy: number) => { const a = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy); return a; };
   let t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry), dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
   if (!fs && dt > 0) dt -= 2 * Math.PI; else if (fs && dt < 0) dt += 2 * Math.PI;
-  const n = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2))), d = dt / n, k = (4 / 3) * Math.tan(d / 4), out: number[][] = [];
+  const n = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2) - 0.2)), d = dt / n, k = (4 / 3) * Math.tan(d / 4), out: number[][] = [];      // (a half circle with rounded numbers is a little over 180 degrees: still two curves, never three)
   const pt = (t: number) => [cx + rx * Math.cos(t) * cp - ry * Math.sin(t) * sp, cy + rx * Math.cos(t) * sp + ry * Math.sin(t) * cp];
   const dv = (t: number) => [-rx * Math.sin(t) * cp - ry * Math.cos(t) * sp, -rx * Math.sin(t) * sp + ry * Math.cos(t) * cp];
   for (let i = 0; i < n; i++) {

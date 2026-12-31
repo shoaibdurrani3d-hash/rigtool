@@ -3,6 +3,7 @@
 // off), current value, add / remove key, previous / next key and its keyframes. Keys: click / Shift+click to select, drag to move, Delete
 // removes, F9 easy ease (buttons for linear / ease in / ease out / hold), Ctrl+C / Ctrl+V copy keys and paste them at the playhead (onto
 // another selected layer too), Alt+drag drags out copies. Lights, modifiers and FX layer settings have rows too. Graph: the value curve of a property, keys dragged in value + time.
+import { headClips, headStrength, headToClip, setHeadStrength } from "../core/headRow";
 import { partLabel } from "./partPanel";
 import { EM_BY } from "../core/particles";
 import { SFX_BY } from "../core/shaderFx";
@@ -36,7 +37,7 @@ import { rigOf, twoAngles } from "../core/rig";
 import { useBones } from "./boneTool";
 import { editBand, useM3 } from "./motion3dPanel";
 import { backToClip, breakClip, copyClip, mclipLane, mfixLane, mweightLane, MotionClipBar, MotionClipMenus, MultiAnglePop, pasteClip, pickedClip, removeClip, useMC } from "./motionClipUI";
-import { mclipsOf } from "../core/motionClips";
+import { mclipsOf, mend } from "../core/motionClips";
 import { poseKeys, POSE_P, removePoseKeysAt } from "../core/rigKeys";
 import { refName, fingerKeys, fingerProps } from "../core/spriteEls";
 import { describeLay } from "../core/layerKeys";
@@ -113,7 +114,7 @@ function rigProps(s: Scene, n: SceneNode, selBones: string[], allBones: boolean)
     if (vc) out.push({ id: "voice", label: "🗣 Voice · " + vc.name, kind: "voice", group: "Voice", clip: vc.id });
     out.push({ id: LIP_P, label: "👄 Lips", kind: "lips", step: 1, group: vc ? undefined : "Voice" }); }
   // F6: the Facial Clip row (Face Puppet takes as clips)
-  if (fclipsOf(s, n.id).length) out.push({ id: "fclip", label: "🎬 Facial Clip", kind: "fclip", group: "Facial Clip" });
+  if (fclipsOf(s, n.id).length || headClips(s, n.id).length) out.push({ id: "fclip", label: "🎬 Facial Clip", kind: "fclip", group: "Facial Clip" });
   // F4: Cartoon Animator's head tracks - Head (the 360 turn), Face (expressions), Eye (looking / iris size), Face motion (per-frame T / D)
   if (r.h360 || tr["rig.hx"]?.length) out.push({ id: "rig.hx", label: "Head · turn (left / right)", kind: "num", step: 0.05, group: "Head" }, { id: "rig.hy", label: "Head · up / down", kind: "num", step: 0.05 });
   const fe = (eye: boolean) => Object.keys(tr).filter((k) => k.startsWith("rig.e.") && tr[k].length && k.startsWith("rig.e.iris") === eye).sort();
@@ -286,8 +287,10 @@ export function Timeline() {
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (df) S().commitFrom(base, mode === "move" ? "Facial clip: move" : mode === "bin" ? "Facial clip: blend in" : mode === "bout" ? "Facial clip: blend out" : ctrl ? "Facial clip: speed" : "Facial clip: loop"); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
+  const cutHead = (id: string) => { const r = headToClip(S().doc.scene, id); if (!r) return; useFP.getState().set({ sel: r.clip.id }); S().setScene(r.scene, "Head of the motion: its own clip"); S().say(`🎬 ${r.clip.name}: a facial clip of its own - drag it, loop it, blend it or delete it; the body stays`); };
   const fclipLane = (id: Id) => { const sel = fcSel;
-    return <div key={"fclip" + id} className="tl-lane tlprop grp fclip-lane" data-fclane={id} data-drop="fclip" onPointerDown={laneDown} onContextMenu={(e) => { if (!useFCB.getState().data) return; e.preventDefault(); setCm({ x: e.clientX, y: e.clientY, id: "", char: id, f: F(e.clientX - lane.current!.getBoundingClientRect().left) }); }}>{fclipsOf(scene, id).map((c) => { const w = Math.max(10, X(c.at + durOf(c)) - X(c.at)), pass = (c.len / (c.speed ?? 1)) * pxF;
+    return <div key={"fclip" + id} className="tl-lane tlprop grp fclip-lane" data-fclane={id} data-drop="fclip" onPointerDown={laneDown} onContextMenu={(e) => { if (!useFCB.getState().data) return; e.preventDefault(); setCm({ x: e.clientX, y: e.clientY, id: "", char: id, f: F(e.clientX - lane.current!.getBoundingClientRect().left) }); }}>{headClips(scene, id).filter((c) => headStrength(c) > 0 || !fclipsOf(scene, id).some((q) => q.at < mend(c) && q.at + durOf(q) > c.at)).map((c) => { const k = headStrength(c), put = (v: number, l: string) => S().setScene(setHeadStrength(S().doc.scene, c.id, v), l); return <div key={"h" + c.id} className={"fc-bar fc-head" + (k ? "" : " off")} data-headbar={c.id} style={{ left: X(c.at), width: Math.max(10, X(mend(c)) - X(c.at)) }} title={`The head's own turn in the 3D motion "${c.name}" (${Math.round(k * 100)} %). It moves with the body's clip. ✂ or double-click = a facial clip of its own, to move, change or delete without the body`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={() => cutHead(c.id)}>
+        <button data-headoff={c.id} title={k ? "The head stays with the body (off)" : "The head turns as recorded (on)"} onClick={() => put(k ? 0 : 1, k ? "Head of the motion: off" : "Head of the motion: on")}>{k ? "👁" : "🚫"}</button><button data-headcut={c.id} disabled={!k} title="Its own facial clip: cut loose from the body" onClick={() => cutHead(c.id)}>✂</button><span>🎥 Head · {c.name}{k && k !== 1 ? ` ${Math.round(k * 100)} %` : ""}</span></div>; })}{fclipsOf(scene, id).map((c) => { const w = Math.max(10, X(c.at + durOf(c)) - X(c.at)), pass = (c.len / (c.speed ?? 1)) * pxF;
       return <div key={c.id} className={"fc-bar" + (c.id === sel ? " on" : "")} data-fcbar={c.id} style={{ left: X(c.at), width: w }} title={`${c.name}: frames ${c.at} - ${c.at + durOf(c)} · speed ${Math.round((c.speed ?? 1) * 100)} % · loops ${c.loop ?? 1} (drag = move, right edge = loop, Ctrl + edge = speed, double-click = Face Puppet)`}
         onPointerDown={(e) => dragFClip(e, c, "move")} onDoubleClick={() => { useFP.getState().set({ sel: c.id }); S().setTool("fpup"); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); tl.focus = true; useFP.getState().set({ sel: c.id }); setCm({ x: e.clientX, y: e.clientY, id: c.id }); }}>
         {(() => { const all = fclipsOf(scene), fi = fadeIn(all, all.indexOf(c)), fo = Math.min(c.blendOut ?? 0, durOf(c)); return <>

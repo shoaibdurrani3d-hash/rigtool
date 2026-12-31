@@ -30,6 +30,7 @@ export const lipValue = (i: number, pct = 100) => Math.max(0, Math.min(LIPS.leng
 // Mode = the shape's drawing (below 25 % the mouth stays at rest - too small to see a drawing change)
 export function withLip(fx: FaceFx, fv: Record<string, number>, lip: number): Record<string, number> {
   const name = LIPS[lipIndex(lip)], w = lipStrength(lip) / 100; if (!name || name === "None") return fv;
+  if (fx.exp.mouth?.[name]?.draw) { const out: Record<string, number> = {}; for (const [k, v] of Object.entries(fv)) out[k] = k.startsWith("mouth.") ? v * (/Smile|Frown|Sad|Sneer/.test(k) ? 0.35 : 0) : v; out[`mouth.${name}`] = Math.min(1.4, w); return out; }      // a drawn face: the shape itself, the mood stays in the corners of the mouth
   if (fx.mode.mouth === "sprite" && fx.exp.mouth?.[name]) return w < 0.25 ? fv : { ...fv, [`mouth.${name}`]: 1.01 };      // (just above 1: its drawing wins over a held expression's)
   const out = { ...fv }; for (const [e, k] of Object.entries(LIP_SMOOTH[name] ?? {})) if (fx.exp.mouth?.[e]) out[`mouth.${e}`] = Math.min(1.5, (out[`mouth.${e}`] ?? 0) + k * w);
   return out;

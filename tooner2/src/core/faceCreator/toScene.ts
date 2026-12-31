@@ -69,7 +69,7 @@ export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts
     const a = e.attrs;
     if (e.tag === "path") return a.d || "";
     if (e.tag === "rect") { const x = num(a.x), y = num(a.y), w = num(a.width), h = num(a.height); return w > 0 && h > 0 ? `M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z` : ""; }
-    if (e.tag === "circle" || e.tag === "ellipse") { const rx = e.tag === "circle" ? num(a.r) : num(a.rx), ry = e.tag === "circle" ? num(a.r) : num(a.ry), cx = num(a.cx), cy = num(a.cy); return rx > 0 && ry > 0 ? `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z` : ""; }
+    if (e.tag === "circle" || e.tag === "ellipse") { const rx = e.tag === "circle" ? num(a.r) : num(a.rx), ry = e.tag === "circle" ? num(a.r) : num(a.ry), cx = num(a.cx), cy = num(a.cy); const kx = rx * 0.5522847, ky = ry * 0.5522847; return rx > 0 && ry > 0 ? `M ${cx - rx} ${cy} C ${cx - rx} ${cy + ky} ${cx - kx} ${cy + ry} ${cx} ${cy + ry} C ${cx + kx} ${cy + ry} ${cx + rx} ${cy + ky} ${cx + rx} ${cy} C ${cx + rx} ${cy - ky} ${cx + kx} ${cy - ry} ${cx} ${cy - ry} C ${cx - kx} ${cy - ry} ${cx - rx} ${cy - ky} ${cx - rx} ${cy} Z` : ""; }      // (always four curves: the same circle, moved or sized, has the same points - core/faceDraw.ts)
     if (e.tag === "polygon" || e.tag === "polyline") { const p = (a.points || "").trim(); return p ? "M " + p + (e.tag === "polygon" ? " Z" : "") : ""; }
     if (e.tag === "line") return `M ${num(a.x1)} ${num(a.y1)} L ${num(a.x2)} ${num(a.y2)}`;
     return "";

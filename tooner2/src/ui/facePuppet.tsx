@@ -21,12 +21,14 @@ export const useFP = create<FPUI>((set) => ({ profile: "Comic", preset: P0.name,
 const S = () => useApp.getState(), U = () => useFP.getState();
 
 // the mouse anywhere on the screen: -1..1 from the middle (y + = up) and how fast it moves (screens per second, smoothed)
-export const mouse = { x: 0, y: 0, speed: 0, at: 0 };
+export const mouse = { x: 0, y: 0, speed: 0, at: 0, down: false };
 if (typeof window !== "undefined") window.addEventListener("pointermove", (e) => {
   const W = window.innerWidth / 2 || 1, H = window.innerHeight / 2 || 1, x = Math.max(-1, Math.min(1, (e.clientX - W) / W)), y = Math.max(-1, Math.min(1, -(e.clientY - H) / H)), now = performance.now(), dt = Math.max(1, now - (mouse.at || now - 16)) / 1000;
   const v = Math.hypot(x - mouse.x, y - mouse.y) / 2 / dt; mouse.speed = mouse.speed * 0.8 + Math.min(4, v) * 0.2; mouse.x = x; mouse.y = y; mouse.at = now;
 }, { passive: true });
-const inp = (t: number) => { const idle = (performance.now() - mouse.at) / 1000; return { x: mouse.x, y: mouse.y, speed: idle > 0.12 ? mouse.speed * Math.max(0, 1 - (idle - 0.12) * 4) : mouse.speed, t }; };      // a still mouse stops talking
+// the left button = a blink while the puppet runs (Cartoon Animator); it clicks nothing else then
+if (typeof window !== "undefined") for (const [ev, on] of [["pointerdown", true], ["pointerup", false]] as const) window.addEventListener(ev, (e) => { if (e.button !== 0) return; const run = S().tool === "fpup" && (U().state === "preview" || U().state === "rec"), btn = (e.target as HTMLElement | null)?.closest?.("[data-fpb],[data-preset]"); mouse.down = on && run && !btn; if (run && on && !btn) { e.preventDefault(); e.stopPropagation(); } }, true);
+const inp = (t: number) => { const idle = (performance.now() - mouse.at) / 1000; return { x: mouse.x, y: mouse.y, blink: mouse.down, speed: idle > 0.12 ? mouse.speed * Math.max(0, 1 - (idle - 0.12) * 4) : mouse.speed, t }; };      // a still mouse stops talking
 
 let raf = 0, stopFn: (() => void) | null = null;
 export function stopPuppet() { const f = stopFn; stopFn = null; if (raf) cancelAnimationFrame(raf); raf = 0; if (f) f(); U().set({ state: "" }); }
@@ -61,6 +63,7 @@ export function startRecord(charId: Id) {
 if (typeof window !== "undefined") window.addEventListener("keydown", (e) => {
   if (S().tool !== "fpup") return; const t = e.target as HTMLElement | null; if (t && ((t.tagName === "INPUT" && !["checkbox", "radio", "range", "button"].includes((t as HTMLInputElement).type)) || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;      // (a ticked checkbox keeps the keys working)
   const id = faceChar(S().doc.scene), st = U().state, rec = (e.ctrlKey || e.metaKey) && e.key === "Enter";
+  if (st && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { const p = PROFILES[U().profile]?.[+e.key - 1]; if (p) { e.preventDefault(); e.stopImmediatePropagation(); pickPreset(U().profile, p.name); S().say(`🎎 ${e.key} · ${p.name}`); } return; }      // 1, 2, 3...: another preset while it runs
   if (e.code !== "Space" && !rec && !(e.key === "Escape" && st)) return;
   e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
   if (e.key === "Escape" || (st && st !== "armed")) { stopPuppet(); return; }
@@ -78,7 +81,7 @@ export function FacePuppetPanel() {
   return <div className="fp" data-fp-char={charId}>
     <label className="h3-q"><span>Profile</span><select data-fp="profile" value={ui.profile} onChange={(e) => { U().set({ profile: e.target.value }); pickPreset(e.target.value, PROFILES[e.target.value][0].name); }}>{Object.keys(PROFILES).map((k) => <option key={k}>{k}</option>)}</select></label>
     <div className="fp-h">Full Face Control</div>
-    <div className="fk-tpls">{(PROFILES[ui.profile] ?? []).map((p) => <button key={p.name} data-preset={p.name} className={"fk-tpl" + (ui.preset === p.name ? " on" : "")} onClick={() => pickPreset(ui.profile, p.name)}>{p.name}</button>)}</div>
+    <div className="fk-tpls">{(PROFILES[ui.profile] ?? []).map((p, i) => <button key={p.name} title={`Key ${i + 1} while the puppet runs`} data-preset={p.name} className={"fk-tpl" + (ui.preset === p.name ? " on" : "")} onClick={() => pickPreset(ui.profile, p.name)}>{p.name}</button>)}</div>
     <div className="fp-h">Solo Feature Selection <button className="mini" data-fpb="clear" onClick={() => U().set({ preset: null, feats: [], base: {} })}>✕ Clear Selection</button></div>
     <div className="row wrap fp-feats">{PFEATS.map((k) => <button key={k} data-pf={k} className={"mini fp-feat" + (ui.feats.includes(k) ? " on" : "")} onClick={() => tog(k)}>{k === "head" ? "🗣 Puppet Head" : PF_LABEL[k]}</button>)}</div>
     <details className="fp-adv" open={ui.adv} onToggle={(e) => U().set({ adv: (e.target as HTMLDetailsElement).open })}><summary>Advanced (weights)</summary>
@@ -91,7 +94,7 @@ export function FacePuppetPanel() {
       <button className={"mini fp-rec" + (ui.state === "rec" || ui.state === "armed" ? " on" : "")} data-fpb="record" onClick={() => { if (ui.state === "rec") stopPuppet(); else { stopPuppet(); U().set({ state: "armed" }); S().setTool("fpup"); S().say("● Record armed: press Space to start (Ctrl+Enter starts at once)"); } }}>{ui.state === "rec" ? "■ Stop recording" : ui.state === "armed" ? "● Press Space…" : "● Record (Ctrl+Enter)"}</button>
     </div>
     <FacialClips charId={charId} />
-    <p className="dim">{ui.state === "rec" ? "Recording: move the mouse anywhere. Space / Esc stops." : "The mouse anywhere on the screen drives the face: left / right, up / down; moving it fast = talking. Record keeps the take from the playhead as one clip on the 🎬 Facial Clip row (or keys, with Record as a clip off)."}</p>
+    <p className="dim">{ui.state === "rec" ? "Recording: move the mouse anywhere. Space / Esc stops." : "The mouse anywhere on the screen drives the face: left / right, up / down; moving it fast = talking, click = blink, 1 2 3… = another preset. Record keeps the take from the playhead as one clip on the 🎬 Facial Clip row (or keys, with Record as a clip off)."}</p>
   </div>;
 }
 export function facePuppetTool(): ToolHandler {

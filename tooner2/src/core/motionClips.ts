@@ -79,6 +79,7 @@ export function clipValue(c: MClip, p: string, f: number, base: number): number 
   if (ADD.has(p) && c.noTravel) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0);      // 0.6 No travel
   if (ADD.has(p)) return base + (c.ax !== undefined && p === "t.x" ? c.ax : 0) + (c.ay !== undefined && p === "t.y" ? c.ay : 0) + v - kv(ks, c.off) + acc * k;
   if (p === "rig.view") { const pk = c.o?.pk; const pd = pk?.length ? Number(valueAt(pk, c.off + c.len)) - Number(valueAt(pk, c.off)) : 0; return v + (acc - pd) * k + (c.av ?? 0); }      // 3D-9: a pass carries on the body's turn, not the projection keys' turn
+  if (p.startsWith("rig.v.") && c.o?.head !== undefined) return v * c.o.head;      // the head's own turn, stronger or off (core/headRow.ts)
   return v;
 }
 // CTA transition curves (0..1 -> 0..1); strength 0..1 makes Accelerate / Decelerate / Smooth / Pause and Move stronger

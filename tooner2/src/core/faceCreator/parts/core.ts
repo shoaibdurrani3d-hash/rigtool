@@ -119,7 +119,7 @@ X.CREATURE_KEYS = [];
 X.derive = function (P0) {
   const P = Object.assign(X.defaults(), P0);
   // Human / Creature (owner 2026-12-21): the human face never shows creature settings - they only work in Creature mode
-  if (P.kind !== 'creature') { for (const k of X.CREATURE_KEYS) P[k] = X.BY[k] ? X.BY[k].d : P[k]; for (const [k, l] of Object.entries(X.CREATURE_OPTS)) if (l.includes(P[k])) P[k] = X.BY[k].d; }
+  if (P.kind !== 'creature') { for (const k of X.CREATURE_KEYS) P[k] = X.BY[k] ? X.BY[k].d : P[k]; for (const [k, l] of Object.entries(X.CREATURE_OPTS)) if (l.includes(P[k]) && !(k === 'pupilShape' && P.fxPupil)) P[k] = X.BY[k].d; }      // (fxPupil: an expression's star or cross eyes, core/faceDraw.ts)
   const U = Object.assign({}, P);
   const c = P.caricature;
   // caricature works as in v1: only the classic shape sliders, kept inside their own range (+50%) unless you typed a bigger value

@@ -73,6 +73,9 @@ function Panel() {
       <button onClick={() => useApp.getState().setTool("fpose")}>🤸 Motion Key Editor (P) - pose a character or any bones (FK / IK keys, lock a hand / foot, layer order keys)</button>
       <button onClick={() => useApp.getState().setTool("spring")}>🌀 Spring Editor (Shift+S) - springs on the bones, templates, drag to try</button>
       <button onClick={() => useApp.getState().setTool("cmask")}>🎭 Mask Editor (Shift+M) - mask a picture layer (Duplicate Layer + Remove Background)</button>
+      <button data-open-fke title="Expressions, templates, eyes, head: keys at the playhead (Cartoon Animator's Face Key Editor)" onClick={() => useApp.getState().setTool("fke")}>😀 Face Key Editor (Ctrl+K) - happy, angry, blink, eyes, head turn: keys</button>
+      <button data-open-fpup title="The mouse moves the face; record it as a facial clip (Cartoon Animator's Face Puppet)" onClick={() => useApp.getState().setTool("fpup")}>🎎 Face Puppet (Ctrl+U) - move the mouse and the face acts; record it</button>
+      <button data-open-lips onClick={() => wm.open("lips")}>👄 Voice &amp; Lips - lip-sync from a voice or from typed words</button>
       <button data-open-smooth onClick={() => wm.open("smooth", false)}>✨ Smoother - clean shapes, even lines and a calmer motion for the characters</button>
     </div>
     <p className="dim">Open the timeline (under the canvas) to see the keys; Space plays.</p>

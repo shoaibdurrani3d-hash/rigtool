@@ -11,6 +11,7 @@ import { applyStage } from "./stage";
 import { applyFaces } from "./face";
 import { evenLines } from "./evenLine";
 import { meltPass, type Blend } from "./meltPass";
+import { drawHook } from "./faceDrawHook";
 import { isBent, isSkinned, skinPart, unskinPart, type Skin, type SkinBone } from "./skin";
 import { bendOpts, bendPreset, chainOf, roundOf, zoneLengths, type BendChain, creased } from "./bend";
 import { offsetAff, offsetAt, type ViewTable } from "./views";
@@ -1019,6 +1020,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     const hVol = !!rig0.h360?.vol && !!he, two9 = hVol ? mirror !== he!.mirror : mirror && h3f && !!rig0.headViews && !!rig0.h360?.two;      // (a volume head turns either way as it is seen: never a mirror picture)
     const hOwn = !!hb && !!rig0.vt && rig.parts.some((p) => p.bone === hb.id && get(p.node)?.name === "head_side");      // a head with its own side and back drawings: the front one turns fully by 60 deg, the side one takes over at 67
     const hxE = hVol ? (rig0.hx ?? 0) + ((two9 ? -1 : 1) * he!.a) / 90 + (rig0.hl ?? 0) / 90 : (rig0.hx ?? 0) + (h3f ? ((he!.mirror !== two9 ? -1 : 1) * (hOwn ? Math.min(90, he!.a * 1.45) : he!.a)) / 90 + (rig0.hl ? (rig0.hl / 90) * Math.max(0, 1 - he!.a / 45) : 0) : 0);
+    // a head that leans toward us or away (seen from the front it only got shorter): the face looks down or up with it
+    const hyE = (() => { const hy = rig0.hy ?? 0; if (!hVol || !hb) return hy; let lean = 0; for (let b: Bone | undefined = hb, d = 0; b && d < 8; b = rig.bones.find((q) => q.id === b!.parent), d++) lean += rig.fw?.[b.id] ?? 0; const v = lean * Math.max(0, Math.cos((he!.a * Math.PI) / 180)), n = Math.sign(v) * Math.max(0, Math.abs(v) - 4); return n ? Math.max(-1, Math.min(1, hy - n / 30)) : hy; })();
     const h3o = (n: SceneNode) => !!(n.extra as { h3only?: number } | undefined)?.h3only, h3vis = (n: SceneNode) => h3f && ((n.extra as { h3only?: number }).h3only !== 2 || he!.a <= 95);
     const pads = rig0.a360; if (pads) restore360(get, put, Object.keys(pads), rig0.a3ed, (g) => DERIVED.add(g), (g) => DERIVED.has(g) || isSkinned(g));      // 3D-A: the drawings back before the views work on them (a pen edit in the creator -> its point)
     // a head with its own side and back drawings (head_side, head_back34, head_back): the drawing follows the HEAD's own view (the body's + its own turn), the one looking left is the right one mirrored
@@ -1328,7 +1331,7 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
     kids = raisedArms(rig, M, a, kids); if (rig0.footOver) kids = handsAtFace(rig, M, a, kids);
     if (rig0.footOver) kids = feetOver(rig, a, kids, M);      // (Max / Mia) a shin pointing at the camera: its foot is nearer than the leg      // 3D-A finish: an arm raised above the shoulder goes behind the head at the side views
     if (rig0.h360 || h3c) {      // F2 (360 Head Creator): the head parts' order at this head turn (the drawing's own order kept on the node)
-      const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, hxE, rig0.hy ?? 0) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
+      const k2 = rig0.h360 ? headPartOrder(rig0.h360, id, kids, hxE, hyE) : kids, moved = k2.some((k, i) => k !== kids[i]), { h3c: _c, ...rest } = (cur.extra ?? {}) as Record<string, unknown>; void _c;
       if (moved || h3c) { cur = { ...cur, extra: (moved ? { ...rest, h3c: { base: kids, at: k2 } } : rest) as never }; put(cur); }
       kids = k2;
     }
@@ -1348,7 +1351,8 @@ export function applyRigs(s0: Scene, keep?: Set<Id> | null): Scene {      // kee
       };
       (get(id) as typeof ch).children.forEach(walkC);
     }
-    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, rig0.hy ?? 0, rig0.fx ? twinsToo(mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk), rig0.fx.twin) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
+    if (rig0.fx && drawHook.f) drawHook.f(get, put, rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {});      // 🙂 the expressions drawn (core/faceDraw.ts)
+    if (rig0.h360 || rig0.fx) applyHead360(get, put, id, rig0.h360 ?? emptyHead(rig0.fx!.frame), hxE, hyE, rig0.fx ? twinsToo(mergeFrameKeys(exprOut(rig0.fx, rig0.lip ? withLip(rig0.fx, rig0.fv ?? {}, rig0.lip) : rig0.fv ?? {}), rig0.lip ? lipFk(rig0.fx, rig0.lip, rig0.fk) : rig0.fk), rig0.fx.twin) : null);      // F5: + the Lips track's mouth shape      // F4: + the Face Key Editor's per-frame Transform / Deform keys      // F2: the head's layers at this head turn; F3: + the facial expressions
     if (rig0.blend) meltPass(get, put, id, rig0.blend, rig0.view);      // 🫧 parts that melt together: one outline, from the posed shapes
     evenLines(get, put, id, rig0.smooth?.line !== false);      // ✨ lines equally thick on a part that is drawn shorter
   }
