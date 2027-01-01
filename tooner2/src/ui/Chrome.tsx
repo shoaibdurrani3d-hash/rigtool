@@ -2,7 +2,7 @@
 import { MULTS, scrub, setMult } from "./scrub";
 import { useEffect, useState } from "react";
 import { MODES, activeMode, loadedModes, modeLog } from "../modes/registry";
-import { allActions, combosOf, comboOf, conflicts, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
+import { allActions, applyKeySet, combosOf, comboOf, conflicts, CTA_KEYS, onKeymapChange, rebind, resetKeymap } from "./shortcuts";
 import { closeFile, fitFrame, fitNodes, newFile, openDoc, saveDoc } from "./actions";
 import type React from "react";
 import { IMPORT_ACCEPT, importFiles } from "./importArt";
@@ -235,7 +235,7 @@ export function ShortcutsDialog() {
   return (
     <div className="t2-dialog-bg" onClick={() => useApp.setState({ dialog: null })}>
       <div className="t2-dialog shortcuts" onClick={(e) => e.stopPropagation()}>
-        <h3>Keyboard shortcuts</h3>
+        <h3><GuideButton id="shortcuts" />Keyboard shortcuts</h3>
         <p className="dim">Click a shortcut, then press the new keys (Esc cancels). A key already used in the same mode moves to the new action.</p>
         {note ? <p className="note">{note}</p> : null}
         {[...groups].map(([scope, list]) => (
@@ -248,7 +248,7 @@ export function ShortcutsDialog() {
             ))}
           </div>
         ))}
-        <div className="row"><button onClick={() => { resetKeymap(); setNote("All shortcuts reset"); }}>Reset all</button><button onClick={() => useApp.setState({ dialog: null })}>Close</button></div>
+        <div className="row"><button className="keys-cta" title="Cartoon Animator's keys where Tooner has the same thing. In Character and Animate mode: K = 2D Motion Key Editor, S = Sprite Editor (replace a drawing), L = Layer Editor (order), Ctrl+[ and Ctrl+] = mark in / out. Everywhere: Home / End = first / last frame. Space plays, Ctrl+K, Ctrl+U, Ctrl+B and F3 are the same already. Reset all brings Tooner's own keys back" onClick={() => { applyKeySet(CTA_KEYS); setNote("Cartoon Animator keys are on. In Character and Animate mode: K = Motion Key Editor, S = Sprite Editor, L = Layer Editor, Ctrl+[ / Ctrl+] = mark in / out. Home / End = first / last frame. In the other modes K, S and L stay as they were. Reset all = Tooner's own keys"); }}>Cartoon Animator keys</button><button onClick={() => { resetKeymap(); setNote("All shortcuts reset"); }}>Reset all</button><button onClick={() => useApp.setState({ dialog: null })}>Close</button></div>
       </div>
     </div>
   );

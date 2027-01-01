@@ -44,6 +44,23 @@ export function rebind(id: string, combo: string) {
   save();
 }
 export function resetKeymap() { overrides = {}; save(); }
+/** a ready key set on top of what is there: each action gets exactly these keys. A key of a mode's own action wins over the same key
+ *  "everywhere", so that one keeps it for the other modes; an action of the same scope that had the key loses it. Unknown actions are skipped */
+export function applyKeySet(set: Record<string, string[]>): number {
+  let n = 0;
+  for (const [id, combos] of Object.entries(set)) { const me = actions.get(id); if (!me) continue;
+    for (const c of combos) for (const a of allActions()) if (a.id !== id && a.scope === me.scope && combosOf(a.id).includes(c)) overrides[a.id] = combosOf(a.id).filter((q) => q !== c);
+    overrides[id] = [...combos]; n++; }
+  save(); return n;
+}
+/** Cartoon Animator 5's keys where Tooner has the same thing (manual: Global / Timeline / Editor shortcuts). In Character and Animate mode:
+ *  K = 2D Motion Key Editor, S = Sprite Editor (replace a drawing), L = Layer Editor (order), Ctrl+[ / Ctrl+] = mark in / out.
+ *  Everywhere: Home / End = first / last frame. NOT taken: Tab (picks parts in Tooner), V (Select tool), the arrows (they move points in the 360 windows) */
+export const CTA_KEYS: Record<string, string[]> = {
+  "mke.character": ["K"], "mke.animate": ["K"], "part.replace.character": ["S"], "part.replace.animate": ["S"], "part.order.character": ["L"], "part.order.animate": ["L"],
+  "mclip.markIn.character": ["Ctrl+["], "mclip.markIn.animate": ["Ctrl+["], "mclip.markOut.character": ["Ctrl+]"], "mclip.markOut.animate": ["Ctrl+]"],
+  frameFirst: ["Home"], frameLast: ["End"],
+};
 function save() { try { localStorage.setItem(KEY, JSON.stringify(overrides)); } catch { /* private mode */ } changed(); }
 
 export function findAction(combo: string, mode: string): Action | undefined {

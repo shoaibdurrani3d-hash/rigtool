@@ -10,6 +10,7 @@ import { applyRigs, charOf, depthNeighbours, getRigLock, getRigProp, ikChain, po
 import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
+import { curveAt, type MCurve } from "./curves";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow, calloutOf } from "./callout";
 import { PHYS, posePaths } from "./mods";
@@ -21,8 +22,8 @@ import { byTime, camTurn, clipBase, clipWeight, FIX, fixKeysAt, fixReach, fixSwi
 export type Ease = "linear" | "ease" | "hold" | "auto";      // auto = one smooth curve through all the keys: no stop at the keys in between, soft at the first and the last, never past a key
 // fx = an easing preset for the segment AFTER this key (overshoot, elastic, bounce, anticipate, smooth; a = amount, n = bounces / wiggles,
 // d = decay). ho / hi = Bezier handles (graph editor): [time fraction of the segment, value offset] for the segment after (ho) / before (hi)
-export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth";
-export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number }
+export type FxKind = "overshoot" | "elastic" | "bounce" | "anticipate" | "smooth" | "tc";      // tc = one of Cartoon Animator's 15 Transition Curves (c = which, a = its strength)
+export interface KeyFx { k: FxKind; a?: number; n?: number; d?: number; c?: MCurve }
 export interface Key { f: number; v: number | string; i?: "linear" | "ease" | "auto"; o?: Ease; fx?: KeyFx; ho?: [number, number]; hi?: [number, number] }
 export interface LayerOpt { inF?: number; outF?: number; solo?: boolean; shy?: boolean; label?: string; mb?: boolean }
 export interface Anim { fps: number; frames: number; tracks: Record<Id, Record<string, Key[]>>; layers?: Record<Id, LayerOpt>; mb?: { shutter: number; samples: number }; camStep?: number; fclips?: import("./faceClips").FClip[]; mclips?: MClip[]; gusts?: import("./scenePilot").Gust[]; shakes?: import("./scenePilot").Shake[] }      // camStep = the cameras move on ones / twos / threes (C2b)      // mb = motion blur settings for layers with LayerOpt.mb
@@ -157,11 +158,12 @@ function bez(x1: number, y1: number, x2: number, y2: number, u: number): number 
   return cy(t);
 }
 // easing presets: 0 -> 1 over u, allowed to go past 1 (overshoot / elastic) or below 0 (anticipate)
-export const FX_DEFAULTS: Record<FxKind, Required<Omit<KeyFx, "k">>> = { overshoot: { a: 1, n: 1, d: 0 }, elastic: { a: 1, n: 3, d: 6 }, bounce: { a: 0.5, n: 3, d: 0 }, anticipate: { a: 1, n: 1, d: 0 }, smooth: { a: 1, n: 1, d: 0 } };
+export const FX_DEFAULTS: Record<FxKind, Required<Omit<KeyFx, "k" | "c">>> = { overshoot: { a: 1, n: 1, d: 0 }, elastic: { a: 1, n: 3, d: 6 }, bounce: { a: 0.5, n: 3, d: 0 }, anticipate: { a: 1, n: 1, d: 0 }, smooth: { a: 1, n: 1, d: 0 }, tc: { a: 0.5, n: 1, d: 0 } };
 export function fxCurve(fx: KeyFx, u: number): number {
   const D = FX_DEFAULTS[fx.k], a = fx.a ?? D.a, n = Math.max(1, fx.n ?? D.n), d = fx.d ?? D.d;
   if (u <= 0) return 0; if (u >= 1) return 1;
   switch (fx.k) {
+    case "tc": return curveAt(u, fx.c ?? "smooth", a);
     case "overshoot": { const s = 1.70158 * a, t = u - 1; return 1 + (s + 1) * t * t * t + s * t * t; }
     case "anticipate": { const s = 1.70158 * a; return u * u * ((s + 1) * u - s); }
     case "smooth": { const sm = u * u * u * (u * (u * 6 - 15) + 10); return u + (sm - u) * Math.min(2, a); }
@@ -462,6 +464,14 @@ export function easeKeys(s: Scene, sel: { id: Id; p: string; f: number }[], how:
   return out;
 }
 // an easing preset on the selected keys (the motion from each key to the next one); null = remove it
+/** Cartoon Animator's Transition Curve: right-click the LATER key - it shapes the way from the key before to this key (kept on the key before,
+ *  where every easing of a segment lives). null = plain again. The first key of a row has no way into it: nothing happens there */
+export function transitionKeys(s: Scene, sel: { id: Id; p: string; f: number }[], c: MCurve | null, strength = 0.5): Scene {
+  const before: { id: Id; p: string; f: number }[] = []; for (const k of sel) { const prev = (s.anim?.tracks[k.id]?.[k.p] ?? []).filter((q) => q.f < k.f).at(-1); if (prev && !before.some((q) => q.id === k.id && q.p === k.p && q.f === prev.f)) before.push({ id: k.id, p: k.p, f: prev.f }); }
+  return before.length ? fxKeys(s, before, c ? { k: "tc", c, a: strength } : null) : s;
+}
+/** the Transition Curve on the way into a key (null = none) */
+export const transitionOf = (s: Scene, k: { id: Id; p: string; f: number }): KeyFx | null => { const prev = (s.anim?.tracks[k.id]?.[k.p] ?? []).filter((q) => q.f < k.f).at(-1); return prev?.fx?.k === "tc" ? prev.fx : null; };
 export function fxKeys(s: Scene, sel: { id: Id; p: string; f: number }[], fx: KeyFx | null): Scene {
   let out = s;
   for (const k of sel) {

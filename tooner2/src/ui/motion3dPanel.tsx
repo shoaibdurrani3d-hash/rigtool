@@ -27,17 +27,17 @@ import { keyRigChanges, useBones } from "./boneTool";
 import { recState } from "./motionRec";
 import { toLib3D } from "../core/lib3d";
 import { wm } from "./editorWindows";
-import { dragStart, onDragDrop } from "./dragDrop";
+import { dragStart, onDragDrop, type DropAt } from "./dragDrop";
 import { hitTest, worldBox } from "./hit";
 import { drawOrder } from "../core/doc";
 import { charOf } from "../core/rig";
 import { sourceLen } from "../core/motion3d";
-import { mclipsOf, mend, putMClips, type MClip, type MSrc } from "../core/motionClips";
-import { bakeMClip, dropMClip, settleClips } from "../core/motionClipOps";
+import { FIX, mclipsOf, mend, putMClips, type MClip, type MSrc } from "../core/motionClips";
+import { bakeMClip, dropMClip, replaceMClip, settleClips } from "../core/motionClipOps";
 import { deletePreset, exportPreset, importPresets, presetsOf, usePresetList } from "./presetStore";
-import { applyMyMotion } from "./motionClipUI";
+import { applyMyMotion, useMC } from "./motionClipUI";
 import { openFb3d } from "./fbHumanUI";
-import { motionInfo, type MyMotion } from "../core/myMotions";
+import { clipFromMotion, motionInfo, type MyMotion } from "../core/myMotions";
 import { USER_CAT, type Preset } from "../core/presets";
 import { bigClip, bigNow, bigThumb, loadBig, type BigItem } from "../core/bigLib";
 import { isToon, loadRecorded, recordedNow, recordedOf, recordedThumb } from "../core/recorded";
@@ -256,9 +256,27 @@ export function markIn() { const u = motionFrameNow(); if (u === null) return; c
 export function markOut() { const u = motionFrameNow(); if (u === null) return; const st = useM3.getState(), a = st.o.mIn ?? 0; setO({ mOut: Math.max(u, a + 1) }); S().say(`⇥ Mark out: the motion now ends at its frame ${Math.max(u, a + 1)}`); }
 // drag a motion of the grid onto a character on the canvas = it moves with it
 const bigSad = (e: unknown) => { S().say("This motion could not be read: " + (e instanceof Error ? e.message : e)); return null; };
+// the clip a dropped motion would take the place of: the bar under the pointer (timeline), or with Alt the character's clip at the playhead
+const barAt = (a: DropAt) => { const id = (a.el?.closest("[data-mcbar]") as HTMLElement | null)?.dataset.mcbar; return id ? clipOf(S().doc.scene, id) ?? null : null; };
+export const clipAtPlayhead = (s: Scene, char: Id, f: number): MClip | null => { const L = mclipsOf(s, char).filter((c) => f >= c.at && f < mend(c)), sel = useMC.getState().sel; return L.find((c) => c.id === sel) ?? L.filter((c) => !c.mask && c.mode !== "add").at(-1) ?? L.at(-1) ?? null; };
+/** Cartoon Animator: Alt + drag a motion onto the character (here also: drop it on a clip of the timeline) = it takes the place of that clip */
+export async function replaceClipWith(clipId: string, ref: string): Promise<boolean> {
+  const c0 = clipOf(S().doc.scene, clipId); if (!c0) return false; endSession(); let name = "", out: Scene;
+  if (ref.startsWith("my:")) { const p = presetsOf<MyMotion>("m3").find((q) => q.id === ref.slice(3)); if (!p) return false; name = p.name; out = replaceMClip(S().doc.scene, clipId, (w, c) => clipFromMotion(w, c.char, p.data, { id: p.id, name: p.name }, c.at).clip); }
+  else {
+    await loadLib(); if (ref.startsWith("bvh:rec_") && !recordedOf(ref.slice(4))) await bigClip(ref.slice(4)).catch(bigSad); const src = srcById(ref); if (!src) return false; name = sourceName(src);
+    const base = c0.o ?? { ...M3_DEFAULT, ...useM3.getState().o }, loops = (src.kind === "bvh" ? src.clip.loop : src.anim.loop) ? Math.max(1, Math.round(base.loops ?? 1)) : 1, { mIn: _a, mOut: _b, pk: _c, ...rest } = base; void _a; void _b; void _c;      // marks and projection keys belong to the old motion
+    const o: M3Opts = { ...rest, start: c0.at, loops, speed: 1 }; out = replaceMClip(S().doc.scene, clipId, (w, c) => { const n = bakeMClip(w, c.char, src, refOf(src), o, c.at, name); return n ? { ...n, o } : null; });
+  }
+  const s0 = S().doc.scene; if (out === s0) { S().say("This motion does not fit this character"); return false; }
+  own = true; S().setScene(out, "Replace motion: " + name); own = false; useMC.setState({ sel: clipId }); if (!S().timeline) useApp.setState({ timeline: true });
+  const n = clipOf(out, clipId)!, fixes = Object.entries(out.anim?.tracks[n.char] ?? {}).some(([p, ks]) => p.startsWith(FIX) && ks.some((k) => k.f >= n.at && k.f < mend(n) && Math.abs(Number(k.v)) > 1e-6));
+  S().say(`🎥 "${name}" took the place of "${c0.name}" (frames ${n.at} - ${mend(n)})${fixes ? " · your keys on top of the old motion (row ✎ Motion layer keys) are still there: delete them if they do not fit" : ""}`); return true;
+}
 onDragDrop({
-  hover(d, a) { if (d.kind !== "m3" || !a.canvas) return null; const c = m3CharAt(a.wx, a.wy, a.zoom); return c ? `→ ${S().doc.scene.nodes[c]?.name}: this motion` : "drop it on a character"; },
-  drop(d, a) { if (d.kind !== "m3" || !a.canvas) return false; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return true;
+  hover(d, a) { if (d.kind !== "m3") return null; const bar = barAt(a); if (bar) return `takes the place of "${bar.name}"`; if (!a.canvas) return null; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return "drop it on a character"; const at = a.alt ? clipAtPlayhead(S().doc.scene, c, S().frame) : null; return at ? `→ ${S().doc.scene.nodes[c]?.name}: takes the place of "${at.name}"` : `→ ${S().doc.scene.nodes[c]?.name}: this motion${mclipsOf(S().doc.scene, c).length ? " · hold Alt = in place of the clip at the playhead" : ""}`; },
+  drop(d, a) { if (d.kind !== "m3") return false; const bar = barAt(a); if (bar) { void replaceClipWith(bar.id, d.ref); return true; } if (!a.canvas) return false; const c = m3CharAt(a.wx, a.wy, a.zoom); if (!c) return true;
+    if (a.alt) { const at = clipAtPlayhead(S().doc.scene, c, S().frame); if (at) { void replaceClipWith(at.id, d.ref); return true; } S().say("No motion clip at the playhead: it is added as a new one"); }
     if (d.ref.startsWith("my:")) { const p = presetsOf<MyMotion>("m3").find((q) => q.id === d.ref.slice(3)); if (p) applyMyMotion(c, p.id, p.name, p.data); return true; }      // 3D-9 a ★ My 3D motion: a clip, retargeted
     void loadLib().then(async () => { if (d.ref.startsWith("bvh:rec_") && !recordedOf(d.ref.slice(4))) await bigClip(d.ref.slice(4)).catch(bigSad); const src = srcById(d.ref); if (src) open3DMotion([c], src); }); return true; },
 });

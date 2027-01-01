@@ -12,8 +12,8 @@
 import type { Id, Scene } from "./types";
 import { valueAt, type Key } from "./anim";
 
-export type MCurve = "linear" | "smooth" | "accelerate" | "decelerate" | "pausemove" | "momentum" | "damping" | "bounce" | "elastic" | "step";
-export const MCURVES: [MCurve, string][] = [["linear", "Linear"], ["smooth", "Smooth"], ["accelerate", "Accelerate"], ["decelerate", "Decelerate"], ["pausemove", "Pause and Move"], ["momentum", "Gain momentum before Move"], ["damping", "Damping"], ["bounce", "End in a Bounce"], ["elastic", "Elastic End"], ["step", "Step"]];
+export { MCURVES, curveAt, type MCurve } from "./curves";
+import { curveAt, type MCurve } from "./curves";
 export type MAlign = "off" | "feet" | "hip";
 export type MSrc = { kind: "lib2d"; id: string; pose?: 1; name?: string } | { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
 export const baked = (c: { src: MSrc }) => c.src.kind === "lib" || c.src.kind === "bvh";      // made from a 3D motion (it opens in Import 3D Motion)
@@ -82,22 +82,6 @@ export function clipValue(c: MClip, p: string, f: number, base: number): number 
   if (p === "rig.view") { const pk = c.o?.pk; const pd = pk?.length ? Number(valueAt(pk, c.off + c.len)) - Number(valueAt(pk, c.off)) : 0; return v + (acc - pd) * k + (c.av ?? 0); }      // 3D-9: a pass carries on the body's turn, not the projection keys' turn
   if (p.startsWith("rig.v.") && c.o?.head !== undefined) return v * c.o.head;      // the head's own turn, stronger or off (core/headRow.ts)
   return v;
-}
-// CTA transition curves (0..1 -> 0..1); strength 0..1 makes Accelerate / Decelerate / Smooth / Pause and Move stronger
-export function curveAt(t0: number, c: MCurve = "smooth", st = 0.5): number {
-  const t = Math.max(0, Math.min(1, t0)), e = 1 + 3 * Math.max(0, Math.min(1, st));
-  switch (c) {
-    case "linear": return t;
-    case "accelerate": return Math.pow(t, e);
-    case "decelerate": return 1 - Math.pow(1 - t, e);
-    case "pausemove": return t < 0.5 ? 0.5 * Math.pow(2 * t, e + 1) * 0.2 : 0.1 + 0.9 * (1 - Math.pow(1 - (t - 0.5) * 2, e));
-    case "momentum": return t * t * ((2.2 + 1) * t - 2.2);      // a little back first
-    case "damping": return 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 0.5);
-    case "bounce": { const n = 7.5625, d = 2.75; let x = t; if (x < 1 / d) return n * x * x; if (x < 2 / d) { x -= 1.5 / d; return n * x * x + 0.75; } if (x < 2.5 / d) { x -= 2.25 / d; return n * x * x + 0.9375; } x -= 2.625 / d; return n * x * x + 0.984375; }
-    case "elastic": return t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
-    case "step": return t < 1 ? 0 : 1;
-    default: { const k = 0.5 + st; const a = Math.pow(t, 1 + k), b = Math.pow(1 - t, 1 + k); return a / (a + b); }      // smooth: slow - fast - slow
-  }
 }
 // the fade-in length: its Blend in, or the overlap with an older clip still playing when it starts (the longer)
 export function mfadeIn(list: MClip[], i: number): number {

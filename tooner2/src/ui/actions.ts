@@ -130,6 +130,8 @@ export function registerGlobalActions() {
   g("recolor", "Recolor the selection (or the whole scene)", [], () => useApp.setState({ dialog: "recolor" }));
   g("timeline", "Timeline on / off", ["Shift+T", "F3"], () => useApp.setState((st) => ({ timeline: !st.timeline })));
   g("easyEase", "Easy ease the selected keys", ["F9"], () => { const s = S(); if (tl.sel.length) s.setScene(easeKeys(s.doc.scene, tl.sel, "ease"), "Easy ease"); else s.say("Select keyframes in the timeline first"); });
+  g("frameFirst", "Go to the first frame", [], () => S().setFrame(0));
+  g("frameLast", "Go to the last frame", [], () => S().setFrame(S().doc.scene.anim?.frames ?? 0));
   g("frameNext", "Next frame", ["."], () => S().setFrame(S().frame + 1));
   g("framePrev", "Previous frame", [","], () => S().setFrame(S().frame - 1));
   g("keyNext", "Next keyframe", ["Shift+."], () => { const s = S(), f = keyFrames(s.doc.scene).find((q) => q > s.frame); if (f !== undefined) s.setFrame(f); });

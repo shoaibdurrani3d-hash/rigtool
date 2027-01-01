@@ -6,7 +6,7 @@ import { useApp } from "./store";
 import { clientToWorld } from "./viewPos";
 
 export type DragLoad = { kind: "pprof"; id: string } | { kind: "preset"; id: string } | { kind: "bone"; target: string; bone: string } | { kind: "lib"; item: string } | { kind: "fclip"; ref: string } | { kind: "m3"; ref: string };      // m3 = a 3D motion of Pose › Animation 3D (3D-1)      // fclip = a 📚 Facial Clip Library item (F8)
-export interface DropAt { x: number; y: number; el: Element | null; canvas: boolean; wx: number; wy: number; zoom: number }
+export interface DropAt { x: number; y: number; el: Element | null; canvas: boolean; wx: number; wy: number; zoom: number; alt?: boolean }      // alt = the Alt key is down (Cartoon Animator: Alt + drag a motion = it takes the place of the clip)
 interface Handler { hover?: (d: DragLoad, a: DropAt) => string | null; drop: (d: DragLoad, a: DropAt) => boolean }
 const HANDLERS: Handler[] = [];
 export function onDragDrop(h: Handler) { HANDLERS.push(h); }
@@ -28,7 +28,7 @@ export function dragStart(e: { clientX: number; clientY: number; button?: number
   if (e && e.button) return; const x0 = e ? e.clientX : last.x, y0 = e ? e.clientY : last.y; let ghost: HTMLDivElement | null = null, hot: Element | null = null;
   const move = (ev: PointerEvent) => {
     if (!ghost) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return; ghost = document.createElement("div"); ghost.className = "t2-dragghost"; document.body.appendChild(ghost); document.body.classList.add("t2-dragging"); now = d; }
-    const a = dropAt(ev.clientX, ev.clientY); let say: string | null = null; for (const h of HANDLERS) { say = h.hover?.(d, a) ?? null; if (say) break; }
+    const a = { ...dropAt(ev.clientX, ev.clientY), alt: ev.altKey }; let say: string | null = null; for (const h of HANDLERS) { say = h.hover?.(d, a) ?? null; if (say) break; }
     const zone = a.el?.closest("[data-drop]") ?? null; if (zone !== hot) { hot?.classList.remove("drop-hot"); zone?.classList.add("drop-hot"); hot = zone; }
     ghost.innerHTML = ""; const i = document.createElement("span"); i.className = "dg-ico"; i.innerHTML = icon; const b = document.createElement("b"); b.textContent = label; ghost.append(i, b);
     if (say) { const s = document.createElement("small"); s.textContent = say; ghost.append(s); } ghost.classList.toggle("no", !say);
@@ -38,7 +38,7 @@ export function dragStart(e: { clientX: number; clientY: number; button?: number
     window.removeEventListener("pointermove", move, true); window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true);
     if (!ghost) return; ghost.remove(); document.body.classList.remove("t2-dragging"); hot?.classList.remove("drop-hot"); now = null;
     const stop = (c: Event) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener("click", stop, true); setTimeout(() => window.removeEventListener("click", stop, true), 0);      // the click that follows a drag is not a click
-    if (ev.type === "pointercancel") return; const a = dropAt(ev.clientX, ev.clientY); for (const h of HANDLERS) if (h.drop(d, a)) return;
+    if (ev.type === "pointercancel") return; const a = { ...dropAt(ev.clientX, ev.clientY), alt: ev.altKey }; for (const h of HANDLERS) if (h.drop(d, a)) return;
   };
   window.addEventListener("pointermove", move, true); window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true);
 }

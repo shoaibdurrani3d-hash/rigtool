@@ -20,7 +20,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Id, Scene, SceneNode } from "../core/types";
 import { CAMK, ORDER } from "../core/anim";
 import { CAM_PROPS } from "../core/camera";
-import { FXK, LITK, SCK, WINDK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
+import { CURVE_NAME, MCURVES, STRONG, curveAt, type MCurve } from "../core/curves";
+import { FXK, LITK, SCK, WINDK, copyKeys, dupKeys, lightPropsFor, pasteKeys, type KeyClip, MODK, readVal, writeVal, PROPS, FX_DEFAULTS, easeKeys, fxCurve, fxKeys, transitionKeys, transitionOf, getProp, handlesOf, isAnimated, keyFrames, moveKeys, newAnim, removeKeys, scaleKeys, setKey, setProp, toggleTrack, valueAt, type Anim, type FxKind, type Key, type LayerOpt } from "../core/anim";
 import { updateNodes } from "../core/doc";
 import { modMeta } from "../core/mods";
 import { parseKeys } from "../core/ffd";
@@ -173,6 +174,10 @@ export function Timeline() {
   const [pathM, setPathM] = useState<{ x: number; y: number; id: Id } | null>(null);
   useEffect(() => { if (!pathM) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-bonemenu")) setPathM(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setPathM(null); };
     window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [pathM]);
+  // Cartoon Animator: right-click a key > Transition Curve = the way from the key before to this key
+  const [km, setKm] = useState<{ x: number; y: number; keys: KSel[]; path?: Id } | null>(null);
+  useEffect(() => { if (!km) return; const c = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".tl-keymenu")) setKm(null); }, k = (e: KeyboardEvent) => { if (e.key === "Escape") setKm(null); }; window.addEventListener("pointerdown", c, true); window.addEventListener("keydown", k, true); return () => { window.removeEventListener("pointerdown", c, true); window.removeEventListener("keydown", k, true); }; }, [km]);
+  const keyMenu = (e: React.MouseEvent, id: Id, p: string, f: number) => { if (boneOfKey(p) && id.startsWith(MODK)) { boneMenu(e, id, p); return; } e.preventDefault(); e.stopPropagation(); const k = { id, p, f }, keys = isSel(k) ? ksel : [k]; if (!isSel(k)) setKsel([k]); setKm({ x: e.clientX, y: e.clientY, keys, ...((p === "t.x" || p === "t.y") && S().doc.scene.nodes[id] ? { path: id } : {}) }); };
   const boneMenu = (e: React.MouseEvent, track: string, p: string) => { if ((p === "t.x" || p === "t.y") && S().doc.scene.nodes[track]) { e.preventDefault(); e.stopPropagation(); setPathM({ x: e.clientX, y: e.clientY, id: track }); return; } const b = boneOfKey(p); if (!b || !track.startsWith(MODK)) return; e.preventDefault(); e.stopPropagation(); setBm({ x: e.clientX, y: e.clientY, track, bone: b.bone }); };
   tl.clear = () => setKsel([]);
   tl.selectAll = () => { const A0 = S().doc.scene.anim; if (!A0) return; const all: KSel[] = []; for (const id in A0.tracks) for (const p in A0.tracks[id]) for (const k of A0.tracks[id][p]) all.push({ id, p, f: k.f }); setKsel(all); S().say(`${all.length} keys selected - Ctrl+C copies, Delete removes them`); };
@@ -353,7 +358,7 @@ export function Timeline() {
   const ticks: number[] = []; { const step = [1, 2, 5, 10, 12, 24, 48, 60, 120, 240].find((s) => s * pxF >= 46) ?? 480; for (let f = Math.ceil(v0 / step) * step; f <= v1; f += step) ticks.push(f); }
   const frozen = useRef(scene); if (!playing) frozen.current = scene; const sceneL = playing ? frozen.current : scene, frameNow = playing ? -1 : frame;
   const diamond = (k: Key, id: Id, p: string) => { const ks = { id, p, f: k.f }, shape = k.o === "hold" ? "hold" : k.fx ? "fxk" : k.ho || k.hi ? "bez" : k.i === "ease" || k.o === "ease" ? "ease" : "lin";
-    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "") + (k.f === frameNow ? " now" : "") + (p === "p.sprOn" && k.v === 0 ? " off" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${k.fx ? k.fx.k : shape === "lin" ? "linear" : shape})`} onPointerDown={(e) => { if (e.button !== 0) return; pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onContextMenu={(e) => boneMenu(e, id, p)} onDoubleClick={() => S().setFrame(k.f)} />; };
+    return <span key={p + k.f} className={"kf " + shape + (isSel(ks) ? " sel" : "") + (k.f === frameNow ? " now" : "") + (p === "p.sprOn" && k.v === 0 ? " off" : "")} data-kf={`${id}|${p}|${k.f}`} style={{ left: X(k.f) }} title={`frame ${k.f}: ${fmt(k.v, 0.01)} (${k.fx ? (k.fx.k === "tc" ? "to the next key: " + (CURVE_NAME[k.fx.c ?? "smooth"] ?? "") : k.fx.k) : shape === "lin" ? "linear" : shape}) · right-click: Transition Curve`} onPointerDown={(e) => { if (e.button !== 0) return; pickKey(ks, e.shiftKey); dragKeys(e, ks); }} onContextMenu={(e) => keyMenu(e, id, p, k.f)} onDoubleClick={() => S().setFrame(k.f)} />; };
   // owner 2026-12-07 "the timeline lag": the key rows are drawn once and kept while playing (the playhead moves alone); they redraw
   // when the keys, rows, zoom or selection change, or when it stops
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -426,6 +431,7 @@ export function Timeline() {
           {fxK === "elastic" || fxK === "bounce" ? <label title={fxK === "bounce" ? "Number of bounces" : "Wobbles"}>n<input type="number" className="tl-fxn" min={1} max={12} value={fxN} onChange={(e) => setFxN(Math.max(1, Math.round(+e.target.value)))} /></label> : null}
           {fxK === "elastic" ? <label title="Decay (how fast the wobble dies)">decay<input type="number" className="tl-fxd" step={0.5} min={0} value={fxD} onChange={(e) => setFxD(+e.target.value)} /></label> : null}
           <button className="tl-fxapply" onClick={() => applyFx(fxK)}>Apply</button>
+          <button className="tl-tcopen" title="Transition Curve (Cartoon Animator): how the selected keys are reached from the key before - Accelerate, Damping, End in a Bounce… 15 curves. Also: right-click a key" onClick={(e) => { if (!ksel.length) { S().say("Select keyframes first (click a diamond), or right-click a key"); return; } const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setKm({ x: r.left, y: r.bottom + 4, keys: ksel }); }}>⌇ Curve…</button>
         </span>
         <span className="tl-ghost" title="Ghost frames (onion skin): the animated layers (or the selection) a few frames before / after, while paused">
           <label className="prop chk"><input type="checkbox" className="tl-ghost-on" checked={ghosts.on} onChange={(e) => useApp.setState({ ghosts: { ...ghosts, on: e.target.checked } })} /><span>👻 Ghosts</span></label>
@@ -536,6 +542,7 @@ export function Timeline() {
           <button data-tcm="lib" onClick={go(openFClipLib)}>📚 Open the Facial Clip Library</button>
           {c ? <button data-tcm="del" onClick={go(() => { commit(removeFClip(sc0, c.id), `Delete facial clip "${c.name}"`); useFP.getState().set({ sel: null }); })}>✕ Delete</button> : null}
         </div>; })() : null}
+      {km ? <KeyMenu km={km} close={() => setKm(null)} commit={commit} toPath={(id, a, b) => { setKm(null); if (convertToPath(id, a, b)) setKsel([]); }} /> : null}
       {pathM ? (() => { const mine = ksel.filter((q) => q.id === pathM.id && (q.p === "t.x" || q.p === "t.y")).map((q) => q.f), a = mine.length > 1 ? Math.min(...mine) : undefined, b = mine.length > 1 ? Math.max(...mine) : undefined;
         return <div className="tl-bonemenu" role="menu" style={{ left: pathM.x, top: Math.max(8, pathM.y - 70) }}>
           <b>{S().doc.scene.nodes[pathM.id]?.name}: position keys</b>
@@ -560,6 +567,21 @@ export function Timeline() {
   }
 }
 // a small picture of an easing preset's curve
+// the 15 Transition Curves for the way INTO the picked keys (Cartoon Animator: right-click the later key)
+function KeyMenu({ km, close, commit, toPath }: { km: { x: number; y: number; keys: KSel[]; path?: Id }; close: () => void; commit: (s: Scene, l: string) => void; toPath: (id: Id, a?: number, b?: number) => void }) {
+  const scene = useApp((s) => s.doc.scene), now = transitionOf(scene, km.keys[0]), [st, setSt] = useState(now?.a ?? 0.5), cur = now?.c ?? null, first = km.keys.every((k) => !(scene.anim?.tracks[k.id]?.[k.p] ?? []).some((q) => q.f < k.f));
+  const put = (c: MCurve | null, a = st) => commit(transitionKeys(S().doc.scene, km.keys, c, a), c ? "Transition curve: " + CURVE_NAME[c] : "Transition curve: none");
+  const pic = (c: MCurve) => { let d = ""; for (let i = 0; i <= 28; i++) { const u = i / 28, v = curveAt(u, c, st); d += (i ? " L " : "M ") + (1 + u * 26).toFixed(1) + " " + (13 - v * 10).toFixed(1); } return <svg width={28} height={16}><path d={d} fill="none" stroke="#ffd27a" strokeWidth={1.3} /></svg>; };
+  const mine = km.path ? km.keys.filter((q) => q.id === km.path && (q.p === "t.x" || q.p === "t.y")).map((q) => q.f) : [], a = mine.length > 1 ? Math.min(...mine) : undefined, b = mine.length > 1 ? Math.max(...mine) : undefined;
+  return <div className="tl-bonemenu tl-keymenu" role="menu" style={{ left: Math.min(km.x, window.innerWidth - 300), top: Math.max(8, Math.min(km.y, window.innerHeight - 470)) }}>
+    <b>Transition Curve <span className="dim">{km.keys.length > 1 ? `${km.keys.length} keys` : `frame ${km.keys[0].f}`}: how it gets here from the key before</span></b>
+    {first ? <p className="dim tl-kmnote">This is the first key of its row: nothing comes before it. Pick the later key.</p> : <>
+      <div className="tl-kmgrid">{MCURVES.map(([c, l]) => <button key={c} data-tc={c} className={cur === c ? "on" : ""} onClick={() => put(c)}>{pic(c)}<em>{l}</em></button>)}</div>
+      <label className="tl-kmst" title="Strength: works on Accelerate, Decelerate, Smooth and Pause and Move (as in Cartoon Animator)"><span>Strength</span><input type="range" min={0} max={1} step={0.05} value={st} disabled={!!cur && !STRONG.has(cur)} onChange={(e) => { const v = +e.target.value; setSt(v); if (cur && STRONG.has(cur)) put(cur, v); }} /><i>{Math.round(st * 100)}</i></label>
+      <button data-tc="none" disabled={!cur} onClick={() => { put(null); close(); }}>✕ No curve<span>plain again</span></button></>}
+    {km.path ? <button data-tpm="topath" onClick={() => toPath(km.path!, a, b)}>⤳ Convert to Path<span>{a !== undefined ? `frames ${a} - ${b}` : "all its position keys"}</span></button> : null}
+  </div>;
+}
 function FxPreview({ k, a, n, d }: { k: FxKind; a: number; n: number; d: number }) {
   let path = ""; for (let i = 0; i <= 40; i++) { const u = i / 40, v = fxCurve({ k, a, n, d }, u); path += (i ? " L " : "M ") + (2 + u * 40).toFixed(1) + " " + (19 - v * 13).toFixed(1); }
   return <svg className="tl-fxprev" width={44} height={24}><line x1={2} y1={6} x2={42} y2={6} stroke="#3a4150" /><line x1={2} y1={19} x2={42} y2={19} stroke="#3a4150" /><path d={path} fill="none" stroke="#ffd27a" strokeWidth={1.5} /></svg>;

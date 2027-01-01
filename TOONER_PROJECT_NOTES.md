@@ -4337,3 +4337,10 @@ Measured in the owner's recording of Reallusion's page (phoenix, 173 pictures): 
 - Flames stand with their visible foot on the paint (`q.fill` in `realAt`), not above it.
 - Water bursts (`splat`) end round, not on the straight sides of their picture (`uRing` -1 in realFx.ts).
 - Tests: `fxFill.test.ts` (11), `tests/browser/x16area.cjs` (8, by real mouse).
+
+## 2027-01-01 (the rest of the list, part 1: small gaps to Cartoon Animator) Owner: "leave the webcam now and continue with others"
+- **Alt + drag a motion = replace** (`replaceMClip` in core/motionClipOps.ts, `replaceClipWith` + the drop handler in ui/motion3dPanel.tsx): the clip at the playhead (`clipAtPlayhead`), or the clip bar a motion is dropped on in the timeline. Kept: id, start, blend / curve / align with the clip before, layer settings (mask, add, weight, fade out), the view angle. Gone: the old motion's marks, loops, speed, projection keys. `DropAt.alt` in ui/dragDrop.ts. Layer keys on top (`mfix.`) stay: the message says so.
+- **Transition Curve on keys** (core/curves.ts: all 15 of Cartoon Animator, was 10; `MCURVES`, `curveAt`, `STRONG`): `KeyFx` kind `tc` with `c` = curve, `a` = strength. `transitionKeys` puts it on the key BEFORE the clicked one (Cartoon Animator: right-click the later key; every easing of a segment lives on its first key). UI: right-click a key, or ⌇ Curve… in the timeline bar (`KeyMenu` in Timeline.tsx). Position keys keep "Convert to Path" in the same menu.
+- **Cartoon Animator keys** (`applyKeySet`, `CTA_KEYS` in ui/shortcuts.ts; button in the Keyboard shortcuts window): K / S / L in Character and Animate (a mode's own action wins over "everywhere", so S still scales elsewhere), Ctrl+[ and Ctrl+] = mark in / out (new actions `mclip.markIn.*`), Home / End (`frameFirst`, `frameLast`). Not taken on purpose: Tab, V, arrows.
+- Tests: unit `replaceClip`, `transitionCurves`, `keySet`; browser `x17gaps.cjs` (17 checks by real mouse and keys).
+

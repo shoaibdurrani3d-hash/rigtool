@@ -828,6 +828,8 @@ body.t2-dragging [data-drop] { outline: 1px dashed #4da3ff88; outline-offset: -1
 /* owner 2026-12-10: a bone row's menu in the timeline */
 .tl-bonemenu { position: fixed; z-index: 9000; display: flex; flex-direction: column; min-width: 230px; padding: 4px; background: #1d2230; border: 1px solid #3a4258; border-radius: 6px; box-shadow: 0 6px 18px #0008; }
 .tl-bonemenu b { padding: 4px 8px; font-size: 12px; } .tl-bonemenu button { display: flex; justify-content: space-between; gap: 12px; text-align: left; background: none; border: 0; padding: 5px 8px; font-size: 12px; }
+.tl-keymenu { width: 292px; } .tl-keymenu b span { font-weight: 400; margin-left: 4px; } .tl-kmgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; } .tl-kmgrid button { justify-content: flex-start !important; gap: 6px !important; align-items: center; padding: 3px 6px !important; } .tl-kmgrid button em { font-style: normal; font-size: 11px; line-height: 1.15; } .tl-kmgrid button.on { background: #34436b; outline: 1px solid #6d8cff; } .tl-kmgrid svg { flex: none; }
+.tl-kmst { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: 12px; } .tl-kmst input { flex: 1; } .tl-kmst i { font-style: normal; width: 24px; text-align: right; color: var(--dim); } .tl-kmnote { padding: 4px 8px; font-size: 12px; margin: 0; }
 .tl-bonemenu button:hover:not(:disabled) { background: #2b3550; } .tl-bonemenu button span { color: var(--dim); font-size: 11px; }
 /* owner 2026-12-10: parent / child links */
 .link-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid #3a6ea8; border-radius: 6px; background: #1f2c40; font-size: 12px; }

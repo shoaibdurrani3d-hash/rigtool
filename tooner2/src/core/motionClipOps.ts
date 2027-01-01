@@ -116,6 +116,14 @@ function reduceClipKeys(s: Scene, id: string): Scene {
 }
 export { mend };
 // ---- Remove: the clip goes with the camera keys its Camera Tracking wrote; the others re-align ----
+/** Cartoon Animator "hold Alt and drag a template onto the character": another motion takes the place of a clip. Its start, its join with the clip
+ *  before (blend, curve, align), its layer settings (mask, add, weight, fade out) and its id stay; the old motion's trims, loops and speed go.
+ *  make = the new clip, made for the scene without the old one */
+export function replaceMClip(s: Scene, id: string, make: (without: Scene, old: MClip) => MClip | null): Scene {
+  const c = mclipsOf(s).find((q) => q.id === id); if (!c) return s; const without = removeMClip(s, id), n = make(without, c); if (!n) return s;
+  const keep: Partial<MClip> = { id: c.id, at: c.at, char: c.char }; for (const k of ["blendIn", "curve", "strength", "align", "foot", "ex", "fadeOut", "weight", "mode", "mask", "moff", "rb", "t0", "pre"] as const) if (c[k] !== undefined) (keep as Record<string, unknown>)[k] = c[k];
+  return settleClips(putMClips(without, [...mclipsOf(without), { ...n, ...keep }]), c.char);
+}
 export function dropMClip(s: Scene, id: string): Scene {
   const c = mclipsOf(s).find((q) => q.id === id); if (!c) return s; let out = removeMClip(s, id);
   if (c.cam) { const sel: { id: Id; p: string; f: number }[] = []; for (const p of ["x", "y"]) for (const q of out.anim?.tracks[CAMK]?.[p] ?? []) if (q.f >= c.cam[0] && q.f <= c.cam[1]) sel.push({ id: CAMK, p, f: q.f }); if (sel.length) out = removeKeys(out, sel); }

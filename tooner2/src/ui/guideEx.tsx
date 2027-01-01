@@ -424,7 +424,7 @@ function MovePic({ ex }: { ex: ExMove }) {
     let s: Scene = { ...emptyScene(), nodes: { b: { id: "b", kind: "shape", name: "b", parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, geom: { type: "ellipse", rx: 5, ry: 5 }, fill: null, stroke: null } as never }, root: ["b"], anim: { fps: 24, frames: 24, tracks: {} } };
     s = setKey(setKey(s, "b", "t.x", 0, 0), "b", "t.x", 18, 100);
     if (ex.ease) s = easeKeys(s, [{ id: "b", p: "t.x", f: 0 }, { id: "b", p: "t.x", f: 18 }], ex.ease as never);
-    const tr = s.anim!.tracks.b["t.x"]; return ex.fx ? tr.map((q) => (q.f === 0 ? { ...q, fx: { k: ex.fx as never } } : q)) : tr;
+    const tr = s.anim!.tracks.b["t.x"]; return ex.tc ? tr.map((q) => (q.f === 0 ? { ...q, fx: { k: "tc" as const, c: ex.tc as never, a: 0.5 } } : q)) : ex.fx ? tr.map((q) => (q.f === 0 ? { ...q, fx: { k: ex.fx as never } } : q)) : tr;
   }, [ex]);
   useEffect(() => {
     const c = ref.current; if (!c) return; const x = c.getContext("2d")!; let f = 0, raf = 0, last = 0; const X = (v: number) => 12 + (v / 100) * (w - 24);
@@ -443,7 +443,7 @@ function MovePic({ ex }: { ex: ExMove }) {
 // the selected keys (the timeline's own Keys buttons)
 function tryAnim(ex: ExBones | ExMove): string {
   const S = useApp.getState();
-  if (ex.k === "move") return "Select keys on the timeline, then use its Keys buttons (" + (ex.ease ?? ex.fx) + ")";
+  if (ex.k === "move") return (ex.tc ? "Right-click a key on the timeline › Transition Curve (" + ex.tc + ")" : "Select keys on the timeline, then use its Keys buttons (" + (ex.ease ?? ex.fx) + ")");
   const t = S.selection[0], m = (S.doc.scene.mods ?? []).find((q) => q.type === "bones" && q.targets[0] === t); if (!m) return "Select an object with Free bones first";
   const pr = SPRING_PRESETS.find((q) => q.id === ex.spring); if (!pr) return "Nothing to put on";
   const def = fbDef(m.p), gs = [{ id: "g" + Date.now().toString(36), name: pr.name, bones: def.bones.map((b) => b.id), preset: pr.id, ...pr.s }];
