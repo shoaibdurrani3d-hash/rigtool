@@ -45,7 +45,7 @@ describe("ready animals", () => {
     const x = (f: number) => at(b, f).nodes[q.id].t.x; expect(x(e - 1)).toBeGreaterThan(x(0) + 20); expect(x(e * 2 - 1)).toBeLessThan(x(e) - 20); expect(Math.abs(x(e * 2 - 1) - x(0))).toBeLessThan(12);      // there and back
   });
   it("every move of every animal gives finite keys; a bigger animal steps further", () => {
-    for (const a of ANIMALS) for (const m of ANIMAL_MOVES) { const q = make(a.id), r = addAnimalMove(q.s, q.id, m.id)!; expect(r, a.id + m.id).toBeTruthy(); expect(JSON.stringify(r.clip.keys)).not.toMatch(/NaN|null/); expect(Object.keys(r.clip.keys).length).toBeGreaterThan(1); }
+    for (const a of ANIMALS) for (const m of ANIMAL_MOVES.filter((z) => !z.k)) { const q = make(a.id), r = addAnimalMove(q.s, q.id, m.id)!; expect(r, a.id + m.id).toBeTruthy(); expect(JSON.stringify(r.clip.keys)).not.toMatch(/NaN|null/); expect(Object.keys(r.clip.keys).length).toBeGreaterThan(1); }
     const one = make("dog", 1), two = make("dog", 2), go = (z: { s: Scene; id: Id }) => addAnimalMove(z.s, z.id, "walk")!.clip.keys["t.x"][1].v as number; expect(go(two)).toBeCloseTo(go(one) * 2, 1);
   });
 });

@@ -48,8 +48,8 @@ export function blob(p: P[], k = 0.5): string {
 }
 /** a limb along its bone: round at both ends, r0 thick at the joint, r1 at the far end */
 export const limb = (L: number, r0: number, r1: number, x0 = 0): string => blob([[x0 - r0 * 0.7, -r0 * 0.72], [x0 + (L - x0) * 0.45, -(r0 + r1) / 2], [L + r1 * 0.7, -r1 * 0.72], [L + r1, 0], [L + r1 * 0.7, r1 * 0.72], [x0 + (L - x0) * 0.45, (r0 + r1) / 2], [x0 - r0 * 0.7, r0 * 0.72], [x0 - r0, 0]], 0.55);
-const oval = (x: number, y: number, a: number, b = a): string => blob([[x - a, y], [x, y - b], [x + a, y], [x, y + b]], 0.83);
-interface Bit { d: string; fill: string | null; line?: string | null; w?: number; in?: boolean; op?: number }      // in = drawn only inside the part's first shape
+export const oval = (x: number, y: number, a: number, b = a): string => blob([[x - a, y], [x, y - b], [x + a, y], [x, y + b]], 0.83);
+export interface Bit { d: string; fill: string | null; line?: string | null; w?: number; in?: boolean; op?: number }      // in = drawn only inside the part's first shape
 
 // ---- the bones ----
 const rad = (a: number) => (a * Math.PI) / 180;
@@ -76,8 +76,8 @@ function bonesOf(sp: AnimalSpec): Bone[] {
 }
 
 // ---- the drawing: every part in its bone's own space (x along the bone from its joint) ----
-function partsOf(sp: AnimalSpec, B: Map<string, Bone>): { bone: string; name: string; bits: Bit[] }[] {
-  const c = sp.col, coat = c.coat, far = tone(coat, -0.2), line = tone(coat, -0.42), belly = c.belly ?? tone(coat, 0.35), point = c.point ?? "#2a2024", tip = c.tip ?? belly, L = (id: string) => B.get(id)!.rest[0]!.len, out: { bone: string; name: string; bits: Bit[] }[] = [];
+function partsOf(sp: AnimalSpec, B: Map<string, Bone>): Part[] {
+  const c = sp.col, coat = c.coat, far = tone(coat, -0.2), line = tone(coat, -0.42), belly = c.belly ?? tone(coat, 0.35), point = c.point ?? "#2a2024", tip = c.tip ?? belly, L = (id: string) => B.get(id)!.rest[0]!.len, out: Part[] = [];
   const has = (k: NonNullable<AnimalSpec["more"]>[number]) => !!sp.more?.includes(k), lw = Math.max(1.4, sp.h * 0.013), thick = sp.leg[2] ?? 1, lr = sp.leg[0], hoof = sp.leg[1] === "hoof", foot = c.foot ?? (hoof ? point : coat);
   const part = (bone: string, name: string, bits: Bit[]) => out.push({ bone, name, bits });
   const base = (d: string, fill: string): Bit => ({ d, fill, line: tone(fill, -0.42), w: lw });
@@ -145,12 +145,12 @@ function partsOf(sp: AnimalSpec, B: Map<string, Bone>): { bone: string; name: st
 }
 
 const T0 = { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
-/** A ready animal on the canvas: its feet at (x, y), `k` = its size. */
-export function addAnimal(s: Scene, id: string, x: number, y: number, k = 1): { scene: Scene; id: Id } | null {
-  const sp = animalSpec(id); if (!sp) return null;
-  const bones = bonesOf(sp), rig: Rig = { bones, parts: [], view: 0, pose: {}, template: "quadruped" }, M = poseBones(rig, 0), cid = uid("an"), nodes: Record<Id, SceneNode> = {}, kids: Id[] = [];
+export interface Part { bone: string; name: string; bits: Bit[] }
+/** a drawn creature as a character: its bones, every part a group bound to its bone; `kind` = the id kept on it (extra.animal) */
+export function makeCreature(s: Scene, o: { name: string; kind: string; template: string; bones: Bone[]; parts: Part[] }, x: number, y: number, k: number): { scene: Scene; id: Id } {
+  const rig: Rig = { bones: o.bones, parts: [], view: 0, pose: {}, template: o.template }, M = poseBones(rig, 0), cid = uid("an"), nodes: Record<Id, SceneNode> = {}, kids: Id[] = [];
   const shape = (pid: Id, name: string, b: Bit, more: object = {}): ShapeNode => ({ id: uid("p"), kind: "shape", name, parent: pid, visible: true, locked: false, opacity: b.op ?? 1, depth: 1, t: { ...T0 }, geom: { type: "path", d: b.d }, fill: b.fill ? { type: "solid", color: b.fill } : null, stroke: b.line ? { color: b.line, width: b.w ?? 1.5, join: "round", cap: "round" } : null, ...more }) as unknown as ShapeNode;
-  for (const p of partsOf(sp, new Map(bones.map((b) => [b.id, b])))) {
+  for (const p of o.parts) {
     const gid = uid("g"), ch: Id[] = [], add = (n: SceneNode) => { nodes[n.id] = n; return n.id; }, inner = p.bits.filter((b) => b.in);
     p.bits.filter((b) => !b.in).forEach((b, i) => { ch.push(add(shape(gid, i ? `${p.name} ${i + 1}` : p.name, b)));
       if (!i && inner.length) {      // marks drawn only inside the part's outline (belly, patches): a hidden copy of the outline cuts them
@@ -160,8 +160,13 @@ export function addAnimal(s: Scene, id: string, x: number, y: number, k = 1): { 
     nodes[gid] = { id: gid, kind: "group", name: p.name, parent: cid, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: ch } as unknown as SceneNode; kids.push(gid);
     rig.parts.push({ node: gid, bone: p.bone, bind: affMul(affInv(M.get(p.bone)!), M.get(p.bone)! as Aff) });
   }
-  nodes[cid] = { id: cid, kind: "group", name: sp.n, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: k, sy: k }, children: kids, extra: { rig, animal: sp.id } } as unknown as SceneNode;
+  nodes[cid] = { id: cid, kind: "group", name: o.name, parent: null, visible: true, locked: false, opacity: 1, depth: 1, t: { x, y, rot: 0, sx: k, sy: k }, children: kids, extra: { rig, animal: o.kind } } as unknown as SceneNode;
   return { scene: { ...s, nodes: { ...s.nodes, ...nodes }, root: [...s.root, cid] }, id: cid };
+}
+/** A ready animal on the canvas: its feet at (x, y), `k` = its size. */
+export function addAnimal(s: Scene, id: string, x: number, y: number, k = 1): { scene: Scene; id: Id } | null {
+  const sp = animalSpec(id); if (!sp) return null; const bones = bonesOf(sp);
+  return makeCreature(s, { name: sp.n, kind: sp.id, template: "quadruped", bones, parts: partsOf(sp, new Map(bones.map((b) => [b.id, b]))) }, x, y, k);
 }
 /** the animal a node is (its spec), or null */
 export const animalOf = (s: Scene, id: Id | null | undefined): AnimalSpec | null => { const a = id ? (s.nodes[id]?.extra as { animal?: string } | undefined)?.animal : undefined; return a ? animalSpec(a) ?? null : null; };

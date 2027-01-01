@@ -52,7 +52,8 @@ export function alignClips(s: Scene, charId: Id): Scene {
       const fp = feet(sp, charId, pe), sc2 = solo(out, { ...c0, ax }, first), fn = feet(sc2, charId, c.at), side = c.foot === "L" || c.foot === "R" ? c.foot : fp.down ?? "R";
       const a = fp[side], b = fn[side]; if (a && b) { const P = s.nodes[charId].parent ? worldAff(s, s.nodes[s.nodes[charId].parent!], false) : null, k = P ? Math.hypot(P[0], P[1]) || 1 : 1; ax += (a[0] - b[0]) / k; }
     }
-    out = putMClips(out, mclipsOf(out).map((q) => (q.id === c.id ? { ...q, ax: Number.isFinite(ax) ? ax : 0, av, ay: undefined } : q)));
+    const ay = c.src.kind === "animal" ? poseNode(sp, sp.nodes[charId], pe).t.y - poseNode(sc, sc.nodes[charId], c.at).t.y : 0;      // 🐾 a bird keeps the height the move before left it at (take off, then fly)
+    out = putMClips(out, mclipsOf(out).map((q) => (q.id === c.id ? { ...q, ax: Number.isFinite(ax) ? ax : 0, av, ay: Number.isFinite(ay) && Math.abs(ay) > 1e-6 ? ay : undefined } : q)));
   }
   return out;
 }
