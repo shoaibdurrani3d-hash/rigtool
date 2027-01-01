@@ -13,6 +13,7 @@ import type { Id, Scene } from "./types";
 import { valueAt, type Key } from "./anim";
 
 export { MCURVES, curveAt, type MCurve } from "./curves";
+import { actCurve } from "./actCurve";
 import { curveAt, type MCurve } from "./curves";
 export type MAlign = "off" | "feet" | "hip";
 export type MSrc = { kind: "lib2d"; id: string; pose?: 1; name?: string } | { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
@@ -38,6 +39,7 @@ export interface MClip {
   mode?: "add";      // Add on top: its change from its own first frame is added to what is under it (a nod over any walk)
   mask?: Record<string, number>;      // body-part mask: bone id / "@<part node>" / "_root" -> 0..1 (missing = 0); undefined = the whole body
   moff?: Record<string, number>;      // per part: its fades start this many frames later (the hand after the shoulder)
+  act?: "smooth" | "snap" | "windup" | "overshoot" | "bounce" | "heavy"; follow?: 1; drift?: 1;      // 🎭 core/acting.ts: a beat of the acting track - its blend in runs on an acting curve (bone turns may pass the pose), the parts start one after the other, it drifts while it holds
   rev?: 1; noTravel?: 1; rb?: "angle" | "arc" | "ik";      // ik = hands / feet travel in a straight line during a fade (core/anim.ts ikBlend)      // play backwards; no travel on the ground; turns blend by number or the shortest way round
   lo?: { loops?: number; speed?: number; travel?: boolean; exaggerate?: number; mirror?: boolean; u?: number; hold?: number };      // a library clip's settings (made again on Mirror)
 }
@@ -103,13 +105,13 @@ export function maskKey(p: string): string { const b = BONE_P.exec(p); if (b) re
 export function clipWeight(list: MClip[], i: number, f: number): number {
   const c = list[i]; if (f < c.at || f >= mend(c) + (c.moff ? Math.max(0, ...Object.values(c.moff)) : 0)) return 0;
   const fi = mfadeIn(list, i), fo = mfadeOut(c), e = mend(c);
-  let w = fi > 0 ? curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength) : 1;
+  let w = fi > 0 ? (c.act ? actCurve(c.act, (f - c.at + 1) / (fi + 1)) : curveAt((f - c.at + 1) / (fi + 1), c.curve, c.strength)) : 1;
   if (fo > 0) w *= f >= e ? 0 : curveAt((e - f) / (fo + 1), c.curve, c.strength);
   w *= c.weight ?? 1;
   if (c.wk?.length) w *= Math.max(0, Math.min(1, Number(valueAt(c.wk, f - c.at) ?? 1)));
-  return Math.max(0, Math.min(1, w));
+  return c.act ? Math.max(-0.5, Math.min(1.5, w)) : Math.max(0, Math.min(1, w));      // (a beat may pass its pose or go back first: mclipVals lets only bone turns do so)
 }
-const ANG = /^rig\.(r|f|view|hx|hy|pitch)\b/;
+const ANG = /^rig\.(r|f|view|hx|hy|pitch)\b/, LIMB = /^rig\.(r|f)\./;
 const mix = (p: string, a: number, b: number, w: number, rb?: "angle" | "arc" | "ik") => (rb !== "angle" && rb !== undefined && ANG.test(p) ? a + ((((b - a) % 360) + 540) % 360 - 180) * w : a + (b - a) * w);
 export const drivenProps = (list: MClip[]) => [...new Set(list.flatMap((c) => Object.keys(c.keys)))];
 // is a clip of these playing at f
@@ -134,7 +136,9 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
       if (!c.keys[p]) return; const base = addP ? baseOf() : 0, mw = c.mask ? c.mask[mk] ?? 0 : 1; if (mw <= 0) return;
       const o = c.moff?.[mk] ?? 0;
       if (c.ex) {      // 0.6 clips: weight (fades, mask, weight keys), Replace / Add, the turn blend
-        if (plays(c)) { const w = clipWeight(list, i, f - o) * mw, cv = clipValue(c, p, Math.min(f, mend(c) - 1), base); if (w <= 0) return;
+        if (plays(c)) { const w0 = clipWeight(list, i, f - o) * mw, w = c.act && !LIMB.test(p) ? Math.max(0, Math.min(1, w0)) : w0, cv = clipValue(c, p, Math.min(f, mend(c) - 1), base);
+          if (c.act && v === undefined) { const prev = list.slice(0, i).reverse().find((q) => q.keys[p] && holds(q) && mend(q) <= f); v = prev ? clipValue(prev, p, mend(prev) - 1, base) : c.pre?.[p]; }      // 🎭 a beat gets there from the pose before it: the held end of the clip before, else the character as it stood
+          if (w === 0 || (w < 0 && v === undefined)) return;
           if (c.mode === "add") { const ref = clipValue(c, p, c.at, base); v = (v ?? (addP ? base : 0)) + (cv - ref) * w; }
           else v = v === undefined ? cv : mix(p, v, cv, w, c.rb); }
         else if (holds(c) && f >= mend(c) && mend(c) > lastEnd && (!own || own[own.length - 1].f < mend(c)) && !list.some((q) => q !== c && q.keys[p] && f >= q.at && f < mend(q))) { v = clipValue(c, p, mend(c) - 1, base); lastEnd = mend(c); }

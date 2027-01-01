@@ -2,6 +2,7 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
+import { ActingPanel } from "../ui/actingPanel";
 import { ContactPanel } from "../ui/contactPanel";
 import { SpringPart } from "../ui/springPart";
 import { PartPanel } from "../ui/partPanel";
@@ -401,6 +402,7 @@ registerEditors("character", [
   { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, needs: "char", at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, needs: "char", at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
   { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, needs: "char", at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },
+  { id: "acting", title: "Acting", icon: "🎭", guide: "an-acting", Body: () => <ActingPanel />, tool: false, needs: "char", at: "right", off: [-80, 50], rail: true, w: 420, h: 820 },      // a row of poses with timing: wind-up, overshoot, limbs follow, moving hold
   { id: "contact", title: "Contact", icon: "🤝", guide: "an-contact", Body: () => <ContactPanel />, tool: false, needs: "char", at: "right", off: [-60, 60], rail: true, w: 400, h: 640 },      // a hand holds on to another character or an object: handshake, hug, hand on a shoulder      // what it carries: any art on any bone
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, needs: "char", at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip

@@ -4362,3 +4362,12 @@ Looked at Brock, Max and Zara every 2 to 5 degrees (scratch script: a ready pers
 - Not done: no row on the timeline (the list is in the window); a held hand keeps its own angle (no turn of the wrist toward the other hand); feet on another character work but were not looked at.
 - Tests: `holds.test.ts` (6), `tests/browser/x18contact.cjs` (12 checks by real clicks, Brock and Zara).
 
+## 2027-01-01 (the rest of the list, part 4) 🎭 Acting track (character plan C4)
+- A beat = a pose clip on the character's ONE Motion layer (`libPoseClip`) + `MClip.act` (core/acting.ts, curves in core/actCurve.ts): smooth, snap, windup, overshoot, bounce, heavy. `clipWeight` runs an act clip's blend on `actCurve` and lets it out of 0..1 (-0.5..1.5); `mclipVals` lets only bone turns (`rig.r.` / `rig.f.`) pass, the place and the turn of the body are clamped.
+- **A beat gets there from the pose before it**: the held end of the clip before, else the character as it stood (`c.pre`). Plain 0.6 clips still fade in only over what is under them (an older clip that has ended is not "under"): that was not changed.
+- `follow` = `moff` by standard slot (`LAG`: neck, head, upper arms 1, forearms 2, hands 3 frames later, never more than a third of the move); `drift` = keys inside the clip while it holds (`DRIFT`, degrees). `dress` makes both again when a beat changes.
+- `setBeat` (style, move, hold, follow, drift) and `removeBeat` move the clips behind it along: the row stays a row. `nextBeatAt` = after the last clip that is not a layer on top.
+- UI `ui/actingPanel.tsx` (window "acting", Alt+A, Character and Animate): styles with their curve, Takes / holds, Limbs follow, Moving hold, After the last / At the playhead, the row, the 665 poses + Mine, ＋ As it is now. Guide `an-acting`.
+- Not done: "auto acting from the script" (the plan calls it an idea); no head-leads option of its own (the head starts with the neck).
+- Tests: `acting.test.ts` (6), `tests/browser/x19acting.cjs` (11 checks, Zara).
+
