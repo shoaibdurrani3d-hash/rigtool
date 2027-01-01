@@ -75,10 +75,14 @@ export function deleteSelection(s: Scene, ids: Id[]): Scene {
   // an effect whose last layer went: its empty group goes too
   const bare = Object.values(out.nodes).filter((n) => n.kind === "group" && !n.children.length && (s.nodes[n.id] as GroupNode | undefined)?.children.some((c) => (s.nodes[c]?.extra as { emit?: unknown } | undefined)?.emit)).map((n) => n.id);
   if (bare.length) out = deleteNodes(out, bare);
-  return dropAreas(dropBurns(dropOrphans(out, s), s), s);
+  return dropHolds(dropAreas(dropBurns(dropOrphans(out, s), s), s));
 }
 
 // forces and other modifiers whose objects are all gone, and the keys of what is gone: nothing of a deleted effect stays in the timeline
+// 🤝 a hold (core/holds.ts) of a character or onto a thing that is gone goes too
+function dropHolds(s0: Scene): Scene { const l = (s0 as Scene & { holds?: { char: Id; to: Id }[] }).holds; if (!l) return s0; const k = l.filter((h) => s0.nodes[h.char] && s0.nodes[h.to]); if (k.length === l.length) return s0;
+  let nodes: Record<Id, SceneNode> | null = null; for (const id in s0.nodes) { const n = s0.nodes[id], r = (n.extra as { rig?: { hp?: unknown } } | undefined)?.rig; if (r?.hp) { const { hp: _p, ...rest } = r; void _p; (nodes ??= { ...s0.nodes })[id] = { ...n, extra: { ...(n.extra as object), rig: rest } } as SceneNode; } }      // (the locks of this frame: the hands are free at once; the holds that stay are made again at the next pose)
+  const q = (nodes ? { ...s0, nodes } : s0) as Scene & { holds?: unknown }; if (k.length) return { ...q, holds: k } as Scene; const { holds: _h, ...rest } = q; void _h; return rest as Scene; }
 export function dropOrphans(s: Scene, before?: Scene): Scene {
   const mods = (s.mods ?? []).filter((m) => !m.targets.length || m.targets.some((t) => s.nodes[t])), T = s.anim?.tracks, gone = new Set<string>((s.mods ?? []).filter((m) => !mods.includes(m)).map((m) => "mod:" + m.id));
   if (before) for (const id of Object.keys(before.nodes)) if (!s.nodes[id]) gone.add(id);

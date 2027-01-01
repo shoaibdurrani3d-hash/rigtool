@@ -2,6 +2,7 @@
 // (person, animal, bird, insect, fish / snake); turn the character with the View slider (every view is a drawing: parts swap / morph per
 // view, the joints move per view, the draw order changes per view, the left side is the mirror); pose with the Bones tool (FK, IK on hands
 // / feet); give any part its drawing for a view ("start from neighbour" keeps the points, so turning morphs).
+import { ContactPanel } from "../ui/contactPanel";
 import { SpringPart } from "../ui/springPart";
 import { PartPanel } from "../ui/partPanel";
 import { View3D, openView3D } from "../ui/view3d";
@@ -399,7 +400,8 @@ registerEditors("character", [
   { id: "mke", title: "2D Motion Key Editor", icon: "🤸", guide: "ch-mke", Body: () => <RigKeyPanel />, tool: false, needs: "char", at: "right", off: [-150, 60], rail: true, w: 470, h: 760 },      // 3D-6: Cartoon Animator's 2D Motion Key Editor for rigged characters (Shift+K)
   { id: "sprffd", title: "Spring · FFD", icon: "🌀", guide: "ch-spring", Body: () => <SpringPart />, tool: false, needs: "char", at: "right", off: [-70, 70], rail: true, w: 380, h: 640 },      // on the whole body or on picked parts of an animated character
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, needs: "char", at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
-  { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, needs: "char", at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },      // what it carries: any art on any bone
+  { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, needs: "char", at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },
+  { id: "contact", title: "Contact", icon: "🤝", guide: "an-contact", Body: () => <ContactPanel />, tool: false, needs: "char", at: "right", off: [-60, 60], rail: true, w: 400, h: 640 },      // a hand holds on to another character or an object: handshake, hug, hand on a shoulder      // what it carries: any art on any bone
   { id: "mclip", title: "Motion clip", icon: "🎞", guide: "an-mclips", Body: () => <MotionClipPanel />, tool: false, needs: "char", at: "right", off: [-110, 90], rail: true, w: 320, h: 640 },
   { id: "v3d", title: "3D View", icon: "🧊", guide: "an-3dview", Body: () => <View3D />, tool: false, at: "right", off: [-450, 60], rail: true, w: 340, h: 470 },      // 3D-9: the 3D stage from above (depth)      // 3D-4: the picked motion clip
   { id: "fas", title: "Facial Animation Setup", icon: "🙂", guide: "ch-facesetup", Body: () => <FaceSetupPanel />, needs: "char", at: "left", off: [26, 26], w: 360, h: 700 },      // F3: its canvas tool is the 🙂 tool

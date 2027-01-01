@@ -4353,3 +4353,12 @@ Looked at Brock, Max and Zara every 2 to 5 degrees (scratch script: a ready pers
 - NOT done: Face Creator faces have the eye as one piece in the 360 (the generator draws white, iris, lids, lashes, glows in one nested group for 8 eye types, and expressions are made by drawing the face again, so all of them must hand out the same three layers).
 - Tests: `dexterJoins.test.ts` (+4).
 
+## 2027-01-01 (the rest of the list, part 3) 🤝 Contact: two characters touching (the old "C3 rest: two-character contact")
+- **A hold** (`core/holds.ts`, `scene.holds`): a hand / foot (`char`, `end` = the end bone) holds on to a bone of another character (`to`, `bone`, `at` 0..1) or to an object (`dx`, `dy`), frames `f0..f1`, `ease` frames in and out, `meet` = the other one's hand comes half way. Not a key: worked out at every frame, so the motions can change afterwards.
+- **How it is posed**: `applyHolds(scene, f)` runs before the characters are posed (anim.ts `applyPose`, and store.ts `setScene` / `preview`, so a hand follows while the other one is dragged). It writes `rig.hp` = this frame's locks; `withPins` solves them like any lock (also with the constraints off). **The app carries the posed scene from frame to frame**: `hp` is cleared at every frame for every character that has holds, in `putHolds` (the list changed) and in doc.ts `dropHolds` (something deleted). Never put a per-frame result into `rig.pins`: it would stay after the hold.
+- The arm is solved for the wrist, the hold is for the middle of the hand: three passes with the hand as it then lies. All targets are read from the poses BEFORE any hold.
+- `meet`: the point half way goes up until both arms reach it (hanging arms cannot reach sideways at hip height). A hold never makes an arm longer: the window says "the arm does not reach" (`miss`).
+- UI `ui/contactPanel.tsx` (window "contact", Alt+H, Character and Animate): With / For / Ease, ready choices (`readyHolds`: shake, both hands, shoulder, waist, hug; the NEAR hand is taken by where the two stand), 📍 click the spot (`pickHoldTarget`: nearest bone of another character, else the object), the list of holds. Guide `an-contact`.
+- Not done: no row on the timeline (the list is in the window); a held hand keeps its own angle (no turn of the wrist toward the other hand); feet on another character work but were not looked at.
+- Tests: `holds.test.ts` (6), `tests/browser/x18contact.cjs` (12 checks by real clicks, Brock and Zara).
+

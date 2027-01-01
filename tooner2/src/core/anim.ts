@@ -11,6 +11,7 @@ import { FACE_KEYS, faceOf, getFaceProp, setFaceProp } from "./face";
 import { setWorld } from "../world/engine";
 import type { Id, Light, Scene, SceneNode } from "./types";
 import { curveAt, type MCurve } from "./curves";
+import { applyHolds } from "./holds";
 import { fxOf, fxVal, setFx } from "./layerfx";
 import { applyFollow, calloutOf } from "./callout";
 import { PHYS, posePaths } from "./mods";
@@ -326,7 +327,7 @@ export function focusRoots(s: Scene): Set<Id> | null {
 }
 // the scene posed at frame f (only animated properties change). keep (A2 focus): only the tracks / characters of these top layers
 export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
-  const A = s.anim; if (!A) return applyRigs(s);
+  const A = s.anim; if (!A) return applyRigs(applyHolds(s, f));
   let nodes: Record<Id, SceneNode> | null = null, out = s;
   // stepping (C2b): a character animated on twos / threes holds each pose that many frames; the cameras have their own step
   const stepped = (k: number) => (k > 1 ? Math.floor(f / k + 1e-6) * k : f);
@@ -377,7 +378,7 @@ export function applyPose(s: Scene, f: number, keep?: Set<Id> | null): Scene {
     for (const id of sq) { const nn = seqApply(out, id, nodes ?? undefined); if (nn) nodes = nn; } }
   // ✨ Smoother: a character's motion evened out (rig.smooth.motion): each frame is the middle of the frames round it
   for (const id in (A.mclips?.length || Object.keys(A.tracks).length ? nodes ?? {} : {})) { const n = nodes![id], r = rigOf(n), m = r?.smooth?.motion ?? 0; if (r && m > 0.01 && !r.step && (A.tracks[id] || mcl.has(id)) && !(keep && !keep.has(rootOf(out, id)))) nodes = { ...nodes!, [id]: evenPose(s, s.nodes[id], n, fOf(id), m) }; }
-  return applyRigs(springRigs(applyFollow(posePaths(nodes ? { ...out, nodes } : out, f)), f), keep);      // objects on a converted path sit on it (MP-2); callout labels that follow a moving target; characters posed by their rigs
+  return applyRigs(springRigs(applyHolds(applyFollow(posePaths(nodes ? { ...out, nodes } : out, f)), f), f), keep);      // objects on a converted path sit on it (MP-2); callout labels that follow a moving target; characters posed by their rigs
 }
 // layers hidden at frame f by their in / out points or by another layer's solo (for drawing only: the document keeps them visible)
 export function viewAt(s: Scene, f: number): Scene {

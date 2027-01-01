@@ -1362,3 +1362,9 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .limb { margin: 4px 0; }
 .pp-head { gap: 8px; } .itp .row, .limb .row { gap: 6px; flex-wrap: wrap; } .itp .row, .limb .row { display: flex; align-items: center; } .itp .row > .spr-gap, .limb .row > .spr-gap { flex: 1; } .itp .pp-head { gap: 8px; }
 .mp-try { margin: 4px 0 6px; } .mp-try summary { cursor: pointer; font-size: 12px; padding: 2px 0; } .mp-try > div { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 2px 0 5px; } .mp-try > div > .dim { flex: 1 0 100%; font-size: 11.5px; } .mp-file.drop-hot { outline: 2px solid var(--accent); } .pads-pilot { white-space: nowrap; } .mp-try .mini { padding: 3px 6px; }
+/* 🤝 Contact */
+.ctc .ced-row { display: flex; gap: 6px; align-items: center; } .ctc .ced-row > span:first-child { width: 42px; color: var(--dim); } .ctc select { flex: 1; } .ctc input[type=number] { width: 58px; }
+.ctc-ready { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } .ctc-ready button { display: flex; align-items: center; gap: 7px; text-align: left; padding: 7px 8px; } .ctc-ready button i { font-style: normal; font-size: 18px; }
+.ctc-hold { border: 1px solid #333b4f; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 5px; } .ctc-hold.on { border-color: #5fb878; background: #5fb87812; } .ctc-hold .row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; } .ctc-hold .spr-gap { flex: 1; } .ctc-hold b { font-size: 12px; }
+.ctc-at { display: flex; gap: 5px; align-items: center; flex: 1; } .ctc-at input { flex: 1; } .ctc-note { margin: 2px 0; } .ctc-far { margin: 0; } body.t2-picking .t2-viewport { cursor: crosshair !important; }
+
