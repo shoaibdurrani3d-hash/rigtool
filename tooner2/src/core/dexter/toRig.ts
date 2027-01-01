@@ -12,7 +12,7 @@ import { addNodes, uid } from "../doc";
 import { affApply, affInv, affMul, geomBox, type Aff } from "../geom";
 import { parseD as readD, toD, type SubPath } from "../paths";
 import { normalizePath, parseColor, parseTransform, parseXML } from "../../gen/svg";
-import { SLOTS, applyRigs, bipedBones, partBind, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views } from "../rig";
+import { SLOTS, applyRigs, bipedBones, partBind, poseBones, rigOf, setRig, type Bone, type BoneRest, type Rig, type Slot, type Views, type ShapeDraw } from "../rig";
 import type { FaceEl, Head360, HPoint, HXf } from "../head360";
 import type { JointMerge } from "../outlineMerge";
 import type { ShadeSpec } from "../shading";
@@ -462,7 +462,7 @@ export function joinBody(s: Scene, cid: Id, old = false): Scene {      // old = 
   // a skirt or a dress (it reaches down over the thighs): always over the legs, its edges go with them
   const th = r.bones.find((b) => b.id === "thL")!.rest[0]!, low = (id: Id): number => { const n = s.nodes[id]; if (!n) return -Infinity; if (n.kind === "group") return Math.max(-Infinity, ...n.children.map(low)); const g = n.kind === "shape" && n.fill ? ((n.extra as { views?: Views } | undefined)?.views?.[0] ?? n.geom) : null; return g ? geomBox(g).y1 : -Infinity; }, skirt = new Set([...own("hips"), ...own("chest")].filter((p) => low(p.node) > th.y + th.len * 0.14).map((p) => p.node)); for (const p of r.parts) if (skirt.has(p.node)) want.set(p.node, { bones: [...new Set([p.bone, "hips", "thL", "thR"])], soft: 0.35, cloth: true, seat: true });
   const parts = r.parts.map((p) => { if (!old && /^th[LR]$/.test(p.bone) && p.skin && p.skin.hip === undefined) { any = true; return { ...p, skin: { ...p.skin, hip: 0.3, hipUp: 0.2 } }; } const w = want.get(p.node); if (!w || p.skin) return p; any = true; return { ...p, skin: w, ...(skirt.has(p.node) ? { cover: "legs" as const } : skirt.size && !p.cover ? { cover: "hem" as const } : {}) }; });
-  return hipJoin(farFront(jacketBack(any ? setRig(s, cid, (q) => ({ ...q, parts })) : s, cid), cid), cid);
+  return napeTuck(softSwitch(hipJoin(farFront(jacketBack(any ? setRig(s, cid, (q) => ({ ...q, parts })) : s, cid), cid), cid), cid), cid);
 }
 /** characters of the builder and bodies of the Body Creator from an older file */
 export function joinOld(s: Scene): Scene {
@@ -507,6 +507,46 @@ export function farFront(s: Scene, cid: Id): Scene {
         const bs = E.map(geomBox), eb = { y0: Math.max(...bs.map((b) => b.y0)), y1: Math.min(...bs.map((b) => b.y1)), x1: Math.max(...bs.map((b) => b.x1)) }, edge = (y: number) => { const Y = Math.max(eb.y0 + 0.5, Math.min(eb.y1 - 0.5, y)); let m = -Infinity; for (const [a, b] of F) if ((a[1] - Y) * (b[1] - Y) <= 0 && a[1] !== b[1]) m = Math.max(m, a[0] + ((b[0] - a[0]) * (Y - a[1])) / (b[1] - a[1])); return Number.isFinite(m) ? m : eb.x1; }, gb = geomBox(g45), w = Math.max(1, gb.x1 - gb.x0), at = (x: number, y: number) => edge(y) + 0.35 - ((gb.x1 - x) / w) * (/lapel/i.test(g.name) ? 0.3 : 1.4);
         const d = toD(parseD(g45.d).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((q) => { const x = at(q.x, q.y); return { x: r2(x), y: q.y, ix: r2(at(q.x + q.ix, q.y + q.iy) - x), iy: q.iy, ox: r2(at(q.x + q.ox, q.y + q.oy) - x), oy: q.oy }; }) }))); nx = { ...(nx ?? ex), [k]: { ...V, 90: { ...g45, d } } }; }
       if (nx) { nodes[c] = { ...n, extra: nx } as SceneNode; any = true; } } }
+  return any ? { ...s, nodes } : s;
+}
+/** A piece of the chest that is drawn only from the front (a lapel, the far front of a jacket, the shirt under it) or only from behind (the
+ *  back of a jacket, a collar at the back) showed or went all at once half way between the side and the 3/4 back view (112 degrees): the
+ *  jacket jumped wider and its collar was suddenly there. Now such a piece has a drawing at the next angle too, pressed flat onto the edge
+ *  of the chest it goes round: it gets narrower bit by bit as the body turns, and is gone (or starts) at that angle. The back of a jacket
+ *  is the side of the body at 90 degrees, so it is already there, hidden, when the turn to the back begins. */
+export function softSwitch(s: Scene, cid: Id): Scene {
+  const r = rigOf(s.nodes[cid]); if (!r) return s; type X = ShapeDraw & { views?: Views }; const G = r.parts.filter((p) => p.bone === "chest").map((p) => s.nodes[p.node]).filter((q): q is SceneNode & { children: Id[] } => q?.kind === "group");
+  const shapes = G.flatMap((g) => g.children.map((c) => s.nodes[c])).filter((n): n is ShapeNode => n?.kind === "shape" && !!(n.extra as X | undefined)?.views), has = (V: Views | undefined, v: Slot) => V?.[v]?.type === "path";
+  const whole = shapes.filter((n) => !!n.fill && SLOTS.every((v) => has((n.extra as X).views, v))); if (!whole.length) return s;
+  // the edge of the chest at an angle: the furthest filled outline at a height (front = +1, back = -1: the drawings are turned to the right)
+  const edgeOf = (v: Slot) => { const E = whole.map((n) => (n.extra as X).views![v] as Geom & { type: "path" }), F = E.flatMap((q) => parseD(q.d)).flatMap((sp) => { const f = flatOf(sp); return f.map((a, i): [XY, XY] => [a, f[(i + 1) % f.length]]); }), bs = E.map(geomBox), y0 = Math.min(...bs.map((b) => b.y0)), y1 = Math.max(...bs.map((b) => b.y1));
+    return (y: number, side: 1 | -1) => { const Y = Math.max(y0 + 0.5, Math.min(y1 - 0.5, y)); let m = -Infinity; for (const [a, b] of F) if ((a[1] - Y) * (b[1] - Y) <= 0 && a[1] !== b[1]) m = Math.max(m, side * (a[0] + ((b[0] - a[0]) * (Y - a[1])) / (b[1] - a[1]))); return Number.isFinite(m) ? side * m : 0; }; };
+  const press = (g: Geom & { type: "path" }, edge: (y: number, side: 1 | -1) => number, side: 1 | -1): Geom => { const b = geomBox(g), w = Math.max(1, b.x1 - b.x0), at = (x: number, y: number) => edge(y, side) - side * (0.25 + ((side > 0 ? b.x1 - x : x - b.x0) / w) * 0.5);
+    return { ...g, flat: 1, d: toD(parseD(g.d).map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((q) => { const x = at(q.x, q.y); return { x: r2(x), y: q.y, ix: r2(at(q.x + q.ix, q.y + q.iy) - x), iy: q.iy, ox: r2(at(q.x + q.ox, q.y + q.oy) - x), oy: q.oy }; }) }))) }; };
+  const wider = (g: Geom & { type: "path" }): Geom => { const b = geomBox(g), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, kx = 1.05, ky = 1.012; return { ...g, d: xfPath(g.d, [kx, 0, 0, ky, cx - kx * cx, cy - ky * cy]) }; };
+  const torso = (ink: boolean) => shapes.find((n) => (ink ? /^torso line$/i : /^torso$/i).test(n.name)), nodes = { ...s.nodes }, cameRound = new Set<Id>(); let any = false, e90: ReturnType<typeof edgeOf> | null = null, e135: ReturnType<typeof edgeOf> | null = null;
+  for (const n of shapes) { const ex = n.extra as X, V = ex.views!; if (SLOTS.every((v) => has(V, v))) continue;
+    if (/^jacket back( line)?$/i.test(n.name)) { const t = torso(/line$/i.test(n.name)), g = (t?.extra as X | undefined)?.views?.[90]; if (has(V, 90) || g?.type !== "path") continue; nodes[n.id] = { ...n, extra: { ...ex, views: { ...V, 90: wider(g) }, span: [88, 181] } } as SceneNode; any = true; continue; }
+    if (has(V, 90) && !has(V, 135) && !has(V, 180)) { nodes[n.id] = { ...n, extra: { ...ex, views: { ...V, 135: press(V[90] as Geom & { type: "path" }, (e135 ??= edgeOf(135)), 1) }, span: [ex.span?.[0] ?? -1, 134] } } as SceneNode; any = true; }      // from the front only: it goes round the front edge
+    else if (has(V, 135) && !has(V, 90) && !has(V, 45)) { nodes[n.id] = { ...n, extra: { ...ex, views: { ...V, 90: press(V[135] as Geom & { type: "path" }, (e90 ??= edgeOf(90)), -1) }, span: [91, ex.span?.[1] ?? 181] } } as SceneNode; any = true; if (n.parent) cameRound.add(n.parent); } }      // from behind only: it comes round the back edge
+  if (!any) return s; let out: Scene = { ...s, nodes };
+  // a piece that comes round the back lies, from the side on, where it lies seen from behind (a collar at the back: over the neck, not under it until 112 degrees)
+  const o90 = r.order?.[90], o135 = r.order?.[135]; if (cameRound.size && o90 && o135) { let l = [...o90]; for (const g of cameRound) { if (!o135.includes(g) || !l.includes(g)) continue; l = l.filter((q) => q !== g); const prev = o135.slice(0, o135.indexOf(g)).reverse().find((q) => l.includes(q)); l.splice(prev ? l.indexOf(prev) + 1 : 0, 0, g); } out = setRig(out, cid, (q) => ({ ...q, order: { ...q.order, 90: l } })); }
+  return out;
+}
+/** From the side, the top corner of a T-shirt, dress or jacket stood behind the neck as a sharp spike: the neckline comes up to the nape
+ *  there, a little further back than the neck itself. That corner now ends on the neck, so the cloth runs from the shoulder up to the neck
+ *  as a collar does. Only the side drawing is changed; the turn takes it there bit by bit. */
+export function napeTuck(s: Scene, cid: Id): Scene {
+  const r = rigOf(s.nodes[cid]); if (!r) return s; type X = { views?: Views; nape?: 1 }; const grp = (bone: string) => r.parts.filter((p) => p.bone === bone).map((p) => s.nodes[p.node]).filter((q): q is SceneNode & { children: Id[] } => q?.kind === "group");
+  const neck = grp("neck").flatMap((g) => g.children.map((c) => s.nodes[c])).find((n): n is ShapeNode => n?.kind === "shape" && !!n.fill && (n.extra as X | undefined)?.views?.[90]?.type === "path"); if (!neck) return s;
+  const N = parseD(((neck.extra as X).views![90] as { d: string }).d).flatMap((sp) => { const f = flatOf(sp); return f.map((a, i): [XY, XY] => [a, f[(i + 1) % f.length]]); }), nb = geomBox((neck.extra as X).views![90]!), back = (y: number) => { const Y = Math.max(nb.y0 + 0.5, Math.min(nb.y1 - 0.5, y)); let m = Infinity; for (const [a, b] of N) if ((a[1] - Y) * (b[1] - Y) <= 0 && a[1] !== b[1]) m = Math.min(m, a[0] + ((b[0] - a[0]) * (Y - a[1])) / (b[1] - a[1])); return Number.isFinite(m) ? m : nb.x0; };
+  const nodes = { ...s.nodes }; let any = false;
+  for (const g of grp("chest")) for (const c of g.children) { const n = nodes[c]; if (n?.kind !== "shape") continue; const ex = n.extra as X | undefined, g90 = ex?.views?.[90]; if (!ex?.views || ex.nape || g90?.type !== "path") continue; const P = parseD(g90.d), b = geomBox(g90); let hit = false;
+    const Q = P.map((sp) => ({ closed: sp.closed, nodes: sp.nodes.map((q, i) => { const nx = back(q.y) + 0.8; if (q.y > b.y0 + 1 || q.x >= nx) return q; const around = [sp.nodes[(i + 1) % sp.nodes.length], sp.nodes[(i + sp.nodes.length - 1) % sp.nodes.length]];
+      const end = !sp.closed && !n.fill && (i === 0 || i === sp.nodes.length - 1);      // the neckline's own line ends in the same corner
+      if (!end && !around.some((o) => o !== q && Math.abs(o.x - q.x) < 2.2 && o.y - q.y > 2.5)) return q; hit = true; return { ...q, x: r2(nx) }; }) }));      // the corner on top of an upright edge at the back, behind the neck
+    if (hit) { nodes[c] = { ...n, extra: { ...ex, nape: 1, views: { ...ex.views, 90: { ...g90, d: toD(Q) } } } } as SceneNode; any = true; } }
   return any ? { ...s, nodes } : s;
 }
 /** skin that lies under a piece of clothing with the very same edge showed as a thin light line round it: there it goes in a little */

@@ -729,15 +729,28 @@ export function geomAt(v: Views, a: number, auto = false): Geom | null | undefin
   const g = !g0 || !g1 ? (r.u < 0.5 + 1e-9 ? g0 : g1) : morphGeom(g0, g1, r.u, auto);      // (exactly half way = still the angle before, as the layer order)
   if (c.size > 400) c.clear(); c.set(key, g); if (g && g !== g0 && g !== g1) kept.add(g); return g;
 }
-/** the drawing on the smooth curve through all 5 angles (drawings with the same points; anything else: as geomAt) */
-const CGEO = new WeakMap<object, { p: SubPath[][] | null; c: Map<number, Geom> }>();
+/** the drawing on the smooth curve through its drawn angles (drawings with the same points; anything else: as geomAt). A shape that is not
+ *  drawn at every angle (a shirt under a jacket: front to side only) runs on the same curve between the angles it has: where its next drawing
+ *  is missing, the curve goes on as its mirror image, which is what a body does at the side view. Before, such a shape went in a straight
+ *  line while the jacket over it ran on the curve, and a sliver of it showed at the jacket's edge between 68 and 82 degrees. */
+const CGEO = new WeakMap<object, { p: (SubPath[] | null)[] | null; full: boolean; eo: boolean; fl: boolean[]; c: Map<number, Geom> }>();
+const CR = (t: number) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
+function partW(i: number, u: number, has: boolean[], fl: boolean[]): number[] {
+  const w = [0, 0, 0, 0, 0], h = Math.SQRT1_2, d = 1 - 2 * h, ends = fl[i] || fl[i + 1];      // (a drawing pressed flat where the piece is not seen - geom.flat - is a place to arrive at, never a direction: the angles before it run as if it were not there)
+  CR(u).forEach((q, k) => { const j = i - 1 + k, mid = k === 1 || k === 2; if (j >= 0 && j <= 4 && has[j] && (mid || (!fl[j] && !ends))) { w[j] += q; return; }
+    if (!ends && (j < 0 || j > 4)) { const [a, b, e] = j < 0 ? [0, 1, 2] : [4, 3, 2]; if (has[a] && has[b] && has[e]) { w[a] += q * (-h / d + h); w[b] += q / d; w[e] += q * (-h / d - h); return; } }      // past the front / the back: as curveW
+    w[k === 0 ? i + 1 : i] += q; });      // not drawn there: the mirror image of the drawing on the other side
+  return w;
+}
 export function curveAt(v: Views, a: number, auto = false): Geom | null | undefined {
   if (SLOTS.includes(a as Slot)) return geomAt(v, a, auto);
-  let e = CGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k]), P = G.every((g) => !!g) ? G.map((g) => pathsOf(g!)) : null; CGEO.set(v, (e = { p: P && P.every((q) => same(P[0], q)) ? P : null, c: new Map() })); }
-  if (!e.p) return geomAt(v, a, auto); kept.stale(e.c); const k = Math.round(a * 8), hit = e.c.get(k); if (hit) return hit;
-  const x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), W = curveW(i, x / 45 - i), P = e.p, g0 = v[0]!, sum = (f: (q: SubPath[]) => number) => P.reduce((t, q, m) => t + (W[m] ? W[m] * f(q) : 0), 0);
-  const sp = P[0].map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
-  const g = geomOfPaths(sp, g0.type === "path" && g0.evenodd); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); kept.add(g); return g;
+  let e = CGEO.get(v); if (!e) { const G = SLOTS.map((k) => v[k] ?? null), P = G.map((g) => (g ? pathsOf(g) : null)), ref = P.find((q) => !!q) ?? null, ok = !!ref && P.filter((q) => !!q).length > 1 && P.every((q) => !q || same(ref, q)), g0 = G.find((g) => !!g); CGEO.set(v, (e = { p: ok ? P : null, full: ok && P.every((q) => !!q) && !G.some((g) => g?.type === "path" && g.flat), eo: g0?.type === "path" && !!g0.evenodd, fl: G.map((g) => g?.type === "path" && !!g.flat), c: new Map() })); }
+  if (!e.p) return geomAt(v, a, auto); const k = Math.round(a * 8), x = Math.max(0, Math.min(179.999, k / 8)), i = Math.min(3, Math.floor(x / 45)), P = e.p;
+  if (!P[i] || !P[i + 1]) return geomAt(v, a, auto);      // seen from one side only here: it shows / hides at the switch
+  kept.stale(e.c); const hit = e.c.get(k); if (hit) return hit;
+  const W = e.full ? curveW(i, x / 45 - i) : partW(i, x / 45 - i, P.map((q) => !!q), e.fl), sum = (f: (q: SubPath[]) => number) => P.reduce((t, q, m) => t + (W[m] && q ? W[m] * f(q) : 0), 0);
+  const sp = P[i]!.map((s0, m) => ({ closed: s0.closed, nodes: s0.nodes.map((_, n) => ({ x: sum((q) => q[m].nodes[n].x), y: sum((q) => q[m].nodes[n].y), ix: sum((q) => q[m].nodes[n].ix), iy: sum((q) => q[m].nodes[n].iy), ox: sum((q) => q[m].nodes[n].ox), oy: sum((q) => q[m].nodes[n].oy) })) }));
+  const g = geomOfPaths(sp, e.eo); if (e.c.size > 500) e.c.clear(); e.c.set(k, g); kept.add(g); return g;
 }
 /** the drawing on a smooth curve through the 5 angles that never swings past a drawing (every number of the outline runs monotone between two
  *  angles; for heads: a feature that goes round the edge stops there). Drawings with other points: as geomAt. */

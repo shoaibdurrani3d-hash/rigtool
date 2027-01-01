@@ -29,7 +29,7 @@ export type Geom =
   | { type: "rect"; w: number; h: number; r?: number }
   | { type: "ellipse"; rx: number; ry: number }
   | { type: "polygon"; sides: number; radius: number; star?: number }      // star = inner radius ratio (0..1) for stars
-  | { type: "path"; d: string; evenodd?: boolean }                        // absolute SVG path data (M L H V C Q Z); evenodd = inner sub-paths are holes
+  | { type: "path"; d: string; evenodd?: boolean; flat?: 1 }                        // absolute SVG path data (M L H V C Q Z); evenodd = inner sub-paths are holes
   | { type: "bezier"; nodes: BNode[]; closed: boolean }                   // pen / curve pen / freehand paths (editable nodes)
   | { type: "multi"; parts: Geom[] }
   | { type: "text"; text: string; size: number; font?: string; bold?: boolean; align?: "left" | "center" | "right"; lead?: number; italic?: boolean; weight?: number; skew?: number };      // skew = slant (deg)      // a line or lines of text (captions, dialogue); fill = text colour, stroke = outline                                    // several outlines painted as ONE silhouette (union; cast shadows)
