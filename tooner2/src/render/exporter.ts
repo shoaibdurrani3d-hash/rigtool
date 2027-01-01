@@ -21,7 +21,11 @@ export function frameCount(o: ExportOpts, sceneFps: number) { return Math.max(1,
 
 // draws frame f of the scene onto the renderer's canvas, waiting for the background raster jobs (and loading textures) first
 async function drawFrame(rd: Renderer, scene: Scene, f: number, w: number, h: number, sceneFps: number, dirty: { v: boolean }) {
-  const fi = Math.round(f), sc = noRoutes(viewAt(applyPose(scene, fi), fi)), view = { cx: scene.frame.w / 2, cy: scene.frame.h / 2, zoom: w / scene.frame.w }, t = f / sceneFps;
+  const fi = Math.round(f); await drawPosed(rd, noRoutes(viewAt(applyPose(scene, fi), fi)), w, h, f / sceneFps, dirty);
+}
+// a scene that is posed already, drawn until nothing is waiting any more
+async function drawPosed(rd: Renderer, sc: Scene, w: number, h: number, t: number, dirty: { v: boolean }) {
+  const view = { cx: sc.frame.w / 2, cy: sc.frame.h / 2, zoom: w / sc.frame.w };
   dirty.v = false;
   let st = rd.render(sc, view, w, h, 1, undefined, t);
   for (let k = 0; k < 40 && (st.queued > 0 || dirty.v); k++) {
@@ -30,6 +34,21 @@ async function drawFrame(rd: Renderer, scene: Scene, f: number, w: number, h: nu
     if (!st.queued) await new Promise((r) => setTimeout(r, 30));      // a texture still loading
     st = rd.render(sc, view, w, h, 1, undefined, t);
   }
+}
+
+/** still pictures of scenes that are posed already (the layers of a PSD): each one drawn on every background colour given and handed over
+ *  as pixels (i = which scene, b = which background) */
+export async function renderStills(scenes: Scene[], frame: number, scale: number, bgs: string[], take: (pix: ImageData, i: number, b: number) => void, job?: ExportJob) {
+  const base = scenes[0], sceneFps = base.anim?.fps ?? 24, { w, h } = outSize(base, scale), cv = document.createElement("canvas"), c2 = document.createElement("canvas"); cv.width = c2.width = w; cv.height = c2.height = h;
+  const x2 = c2.getContext("2d", { willReadFrequently: true })!, rd = new Renderer(cv), dirty = { v: false }; rd.showFrame = false; rd.onDirty = () => { dirty.v = true; };
+  try {
+    for (let i = 0; i < scenes.length && !job?.cancel; i++) for (let b = 0; b < bgs.length; b++) {
+      rd.background = bgs[b]; await drawPosed(rd, noRoutes(viewAt({ ...scenes[i], frame: { ...scenes[i].frame, bg: bgs[b] } }, Math.round(frame))), w, h, frame / sceneFps, dirty);
+      x2.clearRect(0, 0, w, h); x2.drawImage(cv, 0, 0); take(x2.getImageData(0, 0, w, h), i, b); job?.onProgress?.(i * bgs.length + b + 1, scenes.length * bgs.length);
+      if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
+    }
+  } finally { rd.dispose(); }
+  return { w, h };
 }
 
 // renders every frame and hands its canvas to `take` straight after drawing (the WebGL picture is only readable in the same task)

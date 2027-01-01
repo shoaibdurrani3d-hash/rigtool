@@ -42,17 +42,18 @@ export function artFromImage(s: Scene, t: Texture): { scene: Scene; id: Id } {
   return { scene: { ...s1, nodes: { ...s1.nodes, [id]: n }, root: [...s1.root, id] }, id };
 }
 
-export const IMPORT_ACCEPT = ".svg,image/svg+xml,image/png,image/jpeg,image/webp";
+export const IMPORT_ACCEPT = ".svg,image/svg+xml,image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop";
 // at = where it was dropped on the canvas (world units); P3 (Cartoon Animator): in Animate an import is a bone character at once - a picture
 // = the layer "Root" with Add Bone on; an SVG = one layer per group, each with a bone in its middle named after it; the Bone Editor and
 // the Layer Manager open
 export async function importFiles(files: FileList | File[] | null | undefined, at?: [number, number]) {
   const st = useApp.getState(), list = [...(files ?? [])]; if (!list.length) return;
-  let s = st.doc.scene; const ids: Id[] = [], bad: string[] = [];
+  let s = st.doc.scene; const ids: Id[] = [], bad: string[] = [], psd: string[] = [];
   for (const f of list) {
     const name = f.name.replace(/\.[^.]+$/, "");
     try {
       if (/\.svg$/i.test(f.name) || f.type === "image/svg+xml") { const r = artFromSvg(s, await f.text(), name); s = r.scene; ids.push(r.id); }
+      else if (/\.psd$/i.test(f.name) || f.type === "image/vnd.adobe.photoshop") { const { artFromPsd } = await import("./psd"), r = await artFromPsd(s, f); s = r.scene; ids.push(r.id); psd.push(`${f.name}: ${r.layers} layer${r.layers > 1 ? "s" : ""}${r.notes.length ? " (" + r.notes.join("; ") + ")" : ""}`); }
       else if (/^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)) { const r = artFromImage(s, await textureFromFile(f)); s = r.scene; ids.push(r.id); }
       else bad.push(f.name);
     } catch (e) { bad.push(`${f.name} (${(e as Error).message})`); }
@@ -62,5 +63,5 @@ export async function importFiles(files: FileList | File[] | null | undefined, a
   if (anim) for (const id of ids) if (s.nodes[id]?.kind === "group" && (s.nodes[id] as { children: Id[] }).children.length > 1) s = makeBoneChar(s, id);
   if (ids.length) { st.setScene(s, ids.length > 1 ? `Import ${ids.length} files` : "Import " + list[0].name); useApp.getState().select(ids.slice(0, anim ? 1 : ids.length)); }
   if (anim && ids.length) { useApp.getState().setTool("fbones"); wm.open("lmgr", false); }
-  useApp.getState().say(bad.length ? "Could not import: " + bad.join(", ") : anim && ids.length ? (s.nodes[ids[0]]?.kind === "group" ? "Imported as a bone character: one layer per group, each with a bone in its middle - Transform Bone (3) puts each on its joint, Connect joins them" : "Imported: Add Bone is on - click the joints (hip, chest, neck, head...), right-click ends a chain") : `Imported ${ids.length} file${ids.length > 1 ? "s" : ""} - selected (Animate > FFD / Bones to bend it)`);
+  useApp.getState().say(bad.length ? "Could not import: " + bad.join(", ") : psd.length && !anim ? "PSD opened, " + psd.join(" · ") + ". Every layer is a picture in the group: Layers panel" : anim && ids.length ? (s.nodes[ids[0]]?.kind === "group" ? "Imported as a bone character: one layer per group, each with a bone in its middle - Transform Bone (3) puts each on its joint, Connect joins them" : "Imported: Add Bone is on - click the joints (hip, chest, neck, head...), right-click ends a chain") : `Imported ${ids.length} file${ids.length > 1 ? "s" : ""} - selected (Animate > FFD / Bones to bend it)`);
 }

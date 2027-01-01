@@ -40,11 +40,12 @@ export function TopBar() {
         <div className="mh"><GuideButton id="files" />Files</div>
         <button className="file-new" onClick={newFile}><span className="ck" />New<span className="key">Ctrl+N</span></button>
         <button className="file-open" onClick={() => void openDoc()}><span className="ck" />Open…<span className="key">Ctrl+O</span></button>
-        <label className="file-import mi" title="Import an SVG or a picture (PNG / JPEG / WebP) onto the canvas"><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} /><span className="ck" />Import…</label>
+        <label className="file-import mi" title="Import an SVG, a picture (PNG / JPEG / WebP) or a Photoshop file (PSD: every layer comes in as its own layer) onto the canvas"><input type="file" multiple accept={IMPORT_ACCEPT} hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} /><span className="ck" />Import…</label>
         <button className="file-trace" title="A drawing or photo (PNG, JPEG) becomes flat vector shapes you can colour, bend and rig" onClick={() => pickAndTrace()}><span className="ck" />Picture to shapes…</button>
         <hr />
         <button className="save" onClick={() => void saveDoc()}><span className="ck" />Save{dirty ? " •" : ""}<span className="key">Ctrl+S</span></button>
         <button className="save-as" onClick={() => void saveDoc(true)}><span className="ck" />Save as…<span className="key">Ctrl+Shift+S</span></button>
+        <button className="save-psd" title="The scene as it looks at the playhead, as a Photoshop file: one PSD layer per layer, see-through where nothing is painted; a character or a group is a PSD group with one layer per part" onClick={() => void import("./psd").then((m) => m.savePsd())}><span className="ck" />Save as PSD (layers)…</button>
         <hr />
         <button className="file-close" onClick={() => void closeFile(useApp.getState().active)}><span className="ck" />Close file<span className="key">Ctrl+W</span></button>
       </Menu>
