@@ -9,6 +9,7 @@ import type { Id, Scene, SceneNode } from "./types";
 type G = SceneNode & { children: Id[] };
 /** a layer's plain name (the same ones as in the Face Creator's 360 Turn); eye_r is the one on the picture's left */
 export function plainName(n: string): string | null {
+  if (/^(Eye|Iris|Brow|Ear) [LR]$/.test(n)) return n;      // a Face Creator head: its layers already have these names (L = on the picture's left)
   const q = n.toLowerCase().replace(/_line$/, ""), S = /[_ ]r$/.test(q) ? " L" : /[_ ]l$/.test(q) ? " R" : "", b = q.replace(/[_ ][lr]$/, "");
   if (/^(iris|pupil)s?$/.test(b)) return "Iris" + S;      // its own name (owner 2026-12-26: the iris apart from the eye's white): it goes with its eye and can be moved inside it
   if (/^(eye|white|lid)s?$/.test(b)) return "Eye" + S; if (/^(eye)?brows?$/.test(b)) return "Brow" + S; if (/^ears?$/.test(b)) return "Ear" + S;
@@ -16,19 +17,33 @@ export function plainName(n: string): string | null {
   if (/^hair_(front|far)$/.test(b) || b === "hair front") return "Hair front"; if (b === "hair_cap") return "Hair cap"; if (b === "hair_back" || b === "back hair" || b === "hair back") return "Hair back"; if (b === "hair_style" || b === "hat") return "Hat, styling";
   return null;
 }
+/** the iris group inside an eye's layer (a Face Creator eye), or null */
+export function irisIn(s: Scene, eye: Id): Id | null {
+  const find = (id: Id, d: number): Id | null => { const n = s.nodes[id]; if (!n || n.kind !== "group" || d > 4) return null; if (d && /^Iris [LR]$/.test(n.name)) return id; for (const c of n.children) { const r = find(c, d + 1); if (r) return r; } return null; };
+  return find(eye, 0);
+}
 const first = (n: string) => n.charAt(0).toUpperCase() + n.slice(1).replace(/_/g, " ");
 /** the head's layers by name: every child of the head parts, those that belong together under one name */
 export function headSets(s: Scene, id: Id): Record<string, Id[]> {
   const ch = s.nodes[id], r = rigOf(ch); if (!ch || ch.kind !== "group" || !r) return {}; const hb = new Set(r.bones.filter((b) => b.role === "head").map((b) => b.id)), out: Record<string, Id[]> = {};
   for (const p of r.parts) { if (!hb.has(p.bone)) continue; const n = s.nodes[p.node] as G | undefined; if (!n || n.kind !== "group") continue;
-    for (const c of n.children) { const q = s.nodes[c]; if (!q || (q.extra as { isMask?: boolean } | undefined)?.isMask) continue; const nm = plainName(q.name) ?? first(q.name.replace(/_line$/, "")); (out[nm] ??= []).push(c); } }
+    for (const c of n.children) { const q = s.nodes[c]; if (!q || (q.extra as { isMask?: boolean } | undefined)?.isMask) continue; const nm = plainName(q.name) ?? first(q.name.replace(/_line$/, "")); (out[nm] ??= []).push(c);
+      const iris = /^Eye [LR]$/.test(q.name) ? irisIn(s, c) : null; if (iris) out["Iris" + q.name.slice(3)] = [iris]; } }      // (a Face Creator eye: its iris is a group inside it)
   return out;
 }
 /** ready for the window: the names and the head's width on it (nothing else changes) */
 export function readyTurn(s: Scene, id: Id): Scene {
   const h = rigOf(s.nodes[id])?.h360; if (!h) return s; const sets = headSets(s, id); if (h.sets && h.fw && JSON.stringify(h.sets) === JSON.stringify(sets)) return s;      // (names made by an older version are made again: Iris L / R were inside Eye L / R)
   const t = applyRigs(setRig(s, id, (r) => ({ ...r, view: 0, hx: 0, hy: 0, hl: 0 }))), b = headBoxes(t, id, { ...h, sets }).Face;
-  return setRig(s, id, (r) => ({ ...r, h360: { ...r.h360!, sets, fw: b ? b.x1 - b.x0 : 60 } }));
+  // names an older version gave the wrong way round (a Face Creator head's "Eye L" was listed as "Eye R"): what you changed stays on the same eye
+  const swap = h.sets && h.fix ? ["Eye", "Brow", "Ear"].filter((k) => { const a = h.sets![k + " L"], c = sets[k + " R"]; return !!a && !!c && a.join() === c.join() && a.join() !== (sets[k + " L"] ?? []).join(); }) : [];
+  const fix = swap.length && h.fix ? swapSides(h.fix, swap) : h.fix;
+  return setRig(s, id, (r) => ({ ...r, h360: { ...r.h360!, sets, fw: b ? b.x1 - b.x0 : 60, ...(fix ? { fix } : {}) } }));
+}
+function swapSides(f: TurnFix, kinds: string[]): TurnFix {
+  const nm = (n: string) => { const m = /^(.*) ([LR])$/.exec(n); return m && kinds.includes(m[1]) ? `${m[1]} ${m[2] === "L" ? "R" : "L"}` : n; }, keys = <T,>(o: Record<string, T> | undefined) => (o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [nm(k), v])) : o);
+  const pts = Object.fromEntries(Object.entries(f.pts).map(([k, p]) => [k, { ...p, ...(p.xf ? { xf: keys(p.xf) } : {}), ...(p.dv ? { dv: keys(p.dv) } : {}), ...(p.order?.head ? { order: { ...p.order, head: p.order.head.map(nm), ...(p.order.was ? { was: (p.order.was as string[]).map(nm) } : {}) } } : {}) }]));
+  return { ...f, pts, ...(f.grid ? { grid: keys(f.grid) } : {}), ...(f.ed ? { ed: Object.fromEntries(Object.entries(f.ed).map(([k, l]) => [k, l.map(nm)])) } : {}) } as TurnFix;
 }
 export const newFix = (layout: HLayout = "9"): TurnFix => ({ layout, quick: { ...QUICK_DEFAULT }, pts: {} });
 export const fixOnRig = (s: Scene, id: Id): TurnFix => rigOf(s.nodes[id])?.h360?.fix ?? newFix();
@@ -64,7 +79,7 @@ export function setPitch(s: Scene, id: Id, u: number, d: number): Scene {
 export interface HeadAt { box: Record<string, [number, number, number, number]>; T: Record<string, Aff | null>; order: string[]; hide: Record<string, boolean> }
 /** the head at this turn: every name's box as drawn (character space), your move on it there, and the order of the names, back to front. `s` = posed at (hx, hy) */
 export function headAt(s: Scene, id: Id, hx: number, hy: number): HeadAt {
-  const r = rigOf(s.nodes[id])!, h = r.h360!, B = headBoxes(s, id, h), f = h.fix, W = h.fw ?? 1, A = headBoxes.space(s, h), Ai = affInv(A), out: HeadAt = { box: {}, T: {}, order: [], hide: {} };
+  const r = rigOf(s.nodes[id])!, h = r.h360!, B = headBoxes(s, id, h, !!h.vol), f = h.fix, W = h.fw ?? 1, A = headBoxes.space(s, h), Ai = affInv(A), out: HeadAt = { box: {}, T: {}, order: [], hide: {} };
   for (const [n, b] of Object.entries(B)) { const P = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => affApply(A, x, y)), X = P.map((p) => p[0]), Y = P.map((p) => p[1]); out.box[n] = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; out.T[n] = null; }
   if (f) { const [x, y] = fixPlace(f, hx, hy), H = { layout: f.layout, frame: h.frame, pts: f.pts, grid: f.grid } as Head360; for (const n of xfLayers(H)) { const b = B[n]; if (!b) continue; const o0 = xfAt(H, n, x, y), o = { ...o0, x: o0.x * W, y: o0.y * W }; out.hide[n] = o.h >= 0.5; if (!isZero(o)) out.T[n] = affMul(affMul(A, xfAff(o, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)), Ai); } }
   for (const n of Object.keys(B)) { const p = withName(n); if (!p || !B[p]) continue; const e = out.T[p]; if (e) out.T[n] = out.T[n] ? affMul(e, out.T[n]!) : e; if (out.hide[p]) out.hide[n] = true; }      // an iris goes with its eye

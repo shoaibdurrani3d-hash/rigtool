@@ -31,6 +31,8 @@ const box = (d: string) => { const n = (d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi) |
 const LAYER: Record<string, string> = { "Hat back": "Hat back", Aura: "Aura", "Hair back": "Hair back", Neck: "Neck", Shirt: "Shirt", Ears: "Ear", Face: "Face", Marks: "Marks", Nose: "Nose", Mouth: "Mouth", Eyes: "Eye", Brows: "Brow", Beard: "Beard", Moustache: "Moustache", "Hair strands": "Hair strands", "Hair tail": "Hair tail", "Hair fall": "Hair fall", Glasses: "Glasses", Hat: "Hat", Horns: "Horns", "Hair front": "Hair front", Accessories: "Accessories", "Creature FX": "Creature FX" };
 const PART_NAME: Record<string, string> = { hat: "Hat", glasses: "Glasses", horns: "Horns" };
 
+/** the iris of an eye: a group inside the eye's layer ("L" = the eye on the left of the picture) */
+export const irisId = (hid: Id, side: string): Id => `${hid}_Iris_${side}`;
 export interface FaceLayers { nodes: Record<Id, SceneNode>; kids: Id[]; textures: Texture[]; names: string[]; blend?: Blend[] }
 /** The face as named layers in head space: the face shape `width` wide, its middle at (0, dy). */
 export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts: { body?: boolean; view?: "side" | "back34"; neck?: [number, number]; neckW?: number; neckCol?: string } = {}): FaceLayers {      // view: the head from the side / from 3/4 back (parts/side.ts), in the front's size and place
@@ -91,7 +93,12 @@ export function faceToLayers(P: FaceParams, hid: Id, width: number, dy = 0, opts
           into = group(parent.name + " (masked)", parent.id); parent.children.push(into.id); (into as SceneNode).extra = { mask: { id: mk.id, mode: "alpha", invert: false } };
         }
       }
+      // the iris (iris, pupil, shine) is a layer of its own inside its eye: "Iris L / R" in the 360 turn; it moves inside the eye's white and
+      // stays under the lids. Its id is a fixed one, so every other shape keeps the id it always had (the drawn expressions go by them)
+      const sd = e.attrs["data-part"] === "iris" ? /^Eye ([LR])/.exec(parent.name)?.[1] : undefined;
+      if (sd && !nodes[irisId(hid, sd)]) { const g = { id: irisId(hid, sd), kind: "group", name: "Iris " + sd, parent: into.id, visible: true, locked: false, opacity: 1, depth: 1, t: { ...T0 }, children: [] as Id[] } as unknown as SceneNode & { children: Id[] }; nodes[g.id] = g; into.children.push(g.id); into = g; }
       for (const q of e.kids) visit(q, e.tag === "svg" ? I : mm, o, st, f2, into);
+      if (sd && into.id === irisId(hid, sd) && !into.children.length) { const up = nodes[into.parent!] as SceneNode & { children: Id[] }; up.children.splice(up.children.indexOf(into.id), 1); delete nodes[into.id]; }
       return;
     }
     if (e.tag === "image") {
@@ -272,7 +279,8 @@ export function turnOnChar(s: Scene, charId: Id, hid: Id, P: FaceParams, width: 
   const T: FcTurn = P.turn && Object.keys((P.turn as FcTurn).pts ?? {}).length ? (P.turn as FcTurn) : quickTurn(P, (P.turn as FcTurn) ?? defaultTurn());
   const g = s.nodes[hid] as SceneNode & { children: Id[] }; if (!g) return s;
   const ids: Record<string, Id> = {}; for (const c of g.children) { const n = s.nodes[c]; if (n && !ids[n.name]) ids[n.name] = c; }
-  let out = setRig(s, charId, (r) => ({ ...r, h360: toCharHead(T, hid, ids, width), hx: r.hx ?? 0, hy: r.hy ?? 0 }));
+  const inner: Record<string, Id> = {}; for (const sd of ["L", "R"]) if (s.nodes[irisId(hid, sd)]) inner["Iris " + sd] = irisId(hid, sd);      // the iris inside each eye: its own moves at the points
+  let out = setRig(s, charId, (r) => ({ ...r, h360: toCharHead(T, hid, { ...ids, ...inner }, width), hx: r.hx ?? 0, hy: r.hy ?? 0 }));
   const melt = (g.extra as { fcBlend?: Blend[] } | undefined)?.fcBlend; out = setRig(out, charId, (r) => { const rest = (r.blend ?? []).filter((b) => !b.id.startsWith("fc")); return melt?.length || r.blend ? { ...r, blend: [...rest, ...(melt ?? [])] } : r; });      // 🫧 parts of the face that melt together
   const masked = Object.entries(T.mask ?? {}).filter(([, on]) => on).map(([n]) => ids[n]).filter(Boolean), face = ids.Face;
   if (face && headLayers(out, charId).length) { const all = Object.values(ids).filter((q) => q !== face); out = setMasked(out, charId, all, false, face); if (masked.length) out = setMasked(out, charId, masked, true, face); }

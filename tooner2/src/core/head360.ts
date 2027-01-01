@@ -262,12 +262,12 @@ export function restoreHead(get: (id: Id) => SceneNode | undefined, put: (n: Sce
 }
 const boxCache = new WeakMap<object, { x0: number; y0: number; x1: number; y1: number }>();
 // the box of a node's drawing in its PARENT's space (its own transform as drawn = `base`)
-export function boxInParent(get: (id: Id) => SceneNode | undefined, n: SceneNode, base: Transform = n.t): { x0: number; y0: number; x1: number; y1: number } | null {
+export function boxInParent(get: (id: Id) => SceneNode | undefined, n: SceneNode, base: Transform = n.t, seen = false): { x0: number; y0: number; x1: number; y1: number } | null {      // seen: the shapes as the turn has bent them now (a head that is a volume)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const walk = (q: SceneNode, M: Aff, d: number) => {
     if (d > 12) return;
     if (q.kind === "shape" && !q.visible && (q.extra as { views?: unknown } | undefined)?.views) return;      // a piece this angle does not show (it still holds the drawing of another angle)
-    if (q.kind === "shape") { const gq = baseGeom(q); let b = boxCache.get(gq); if (!b) { b = geomBox(gq); boxCache.set(gq, b); } for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(M, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } return; }
+    if (q.kind === "shape") { const gq = seen ? q.geom : baseGeom(q); let b = boxCache.get(gq); if (!b) { b = geomBox(gq); boxCache.set(gq, b); } for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(M, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } return; }
     if (q.kind === "group") for (const c of q.children) { const k = get(c); if (k) walk(k, affMul(M, affOf((k.extra as { h3?: H3 } | undefined)?.h3?.t ?? k.t)), d + 1); }
   };
   walk(n, affOf(base), 0);
@@ -447,25 +447,28 @@ function topLayer(get: (id: Id) => SceneNode | undefined, list: Id[], own: Map<I
 /** the names in the order they lie now, back to front */
 export function nameOrder(get: (id: Id) => SceneNode | undefined, h: Head360, list: Id[]): string[] {
   const own = new Map<Id, string>(); for (const [n, ids] of Object.entries(h.sets ?? {})) for (const id of ids) own.set(id, n);
-  return Object.keys(h.sets ?? {}).map((n) => { const t = topLayer(get, list, own, n); return [n, t ? list.indexOf(t) : -1] as const; }).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
+  const inList = (id: Id): number => { for (let q = get(id), d = 0; q && d < 8; q = q.parent ? get(q.parent) : undefined, d++) { const i = list.indexOf(q.id); if (i >= 0) return i; } return -1; };      // (an iris inside its eye's layer lies right in front of that eye)
+  return Object.keys(h.sets ?? {}).map((n) => { const t = topLayer(get, list, own, n), i = t ? list.indexOf(t) : -1, j = i < 0 ? Math.max(-1, ...(h.sets![n] ?? []).map(inList)) : -1; return [n, i >= 0 ? i : j >= 0 ? j + 0.5 : -1] as const; }).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
 }
 /** the box a name's layers fill at this turn, in the head's space (as drawn: without your changes) */
-export function setBox(get: (id: Id) => SceneNode | undefined, ids: Id[], frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): { x0: number; y0: number; x1: number; y1: number } | null {
+export function setBox(get: (id: Id) => SceneNode | undefined, ids: Id[], frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform, bent = false): { x0: number; y0: number; x1: number; y1: number } | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const seen = (n: SceneNode | undefined, d = 0): boolean => !!n && n.visible && d < 12 && (n.kind !== "group" || n.children.some((c) => seen(get(c), d + 1))), two = ids.some((q) => { const n = get(q); return !!n && !/_(line|side)$/.test(n.name) && seen(n); });      // (a nose from the side waits behind the face while the front nose shows: not part of what you see)
   for (const id of ids) { const n = get(id); if (!n || !n.visible || /_line$/.test(n.name) || (two && /_side$/.test(n.name))) continue; const rest = n.kind === "group" ? n.children.map((c) => get(c)).find((c) => c?.name === "Neutral") : undefined;      // (a mouth: its shape at rest, so the box stays the same while it speaks)
-    const F0 = frameOf(n), F = F0 && rest ? affMul(F0, affOf(baseT(n))) : F0, b = F && boxInParent(get, rest ?? n, rest ? rest.t : baseT(n)); if (!F || !b) continue; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }
+    const F0 = frameOf(n), F = F0 && rest ? affMul(F0, affOf(baseT(n))) : F0, b = F && boxInParent(get, rest ?? n, rest ? rest.t : baseT(n), bent); if (!F || !b) continue; for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) { const [X, Y] = affApply(F, x, y); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); } }
   return x1 > x0 ? { x0, y0, x1, y1 } : null;
 }
 /** every name's box at this turn (the head's space, as drawn), and that space on the character */
-export function headBoxes(s: { nodes: Record<Id, SceneNode> }, charId: Id, h: Head360): Record<string, { x0: number; y0: number; x1: number; y1: number }> {
+export function headBoxes(s: { nodes: Record<Id, SceneNode> }, charId: Id, h: Head360, seen = false): Record<string, { x0: number; y0: number; x1: number; y1: number }> {      // seen: where the turn shows them now (a volume head bends its shapes), still without your changes
   const get = (q: Id) => s.nodes[q], H = get(h.frame); if (!H) return {}; const Ai = affInv(affOf(H.t)), bt = (n: SceneNode): Transform => { if (n.parent === charId) return n.t; const e = (n.extra as { h3?: H3 } | undefined)?.h3; return e && sameT(n.t, e.at) ? e.t : n.t; };
   const up = (id: Id | null | undefined, d = 0): Aff | null => { if (!id || d > 12) return null; if (id === h.frame) return [1, 0, 0, 1, 0, 0]; if (id === charId) return Ai; const n = get(id); if (!n) return null; const u = up(n.parent, d + 1); return u ? affMul(u, affOf(bt(n))) : null; };
-  const out: ReturnType<typeof headBoxes> = {}; for (const [n, ids] of Object.entries(h.sets ?? {})) { const b = setBox(get, ids, (q) => up(q.parent), bt); if (b) out[n] = b; } return out;
+  const out: ReturnType<typeof headBoxes> = {}; for (const [n, ids] of Object.entries(h.sets ?? {})) { const b = setBox(get, ids, (q) => up(q.parent), bt, seen); if (b) out[n] = b; } return out;
 }
 headBoxes.space = (s: { nodes: Record<Id, SceneNode> }, h: Head360): Aff => affOf(s.nodes[h.frame]!.t);
 /** the name whose changes a name also takes: an iris goes with its eye (Iris L -> Eye L); null = it stands alone */
 export const withName = (n: string): string | null => (/^Iris( [LR])?$/.test(n) ? "Eye" + n.slice(4) : null);
+/** is this node inside one of these nodes */
+const under = (get: (id: Id) => SceneNode | undefined, id: Id, ids: Id[]): boolean => { for (let q = get(id)?.parent, d = 0; q && d < 12; q = get(q)?.parent, d++) if (ids.includes(q)) return true; return false; };
 export interface FixAt { M: Map<Id, { M: Aff; hide: boolean }>; B: Map<Id, BendD>; order: string[] | null; was?: string[] }
 function fixOf(get: (id: Id) => SceneNode | undefined, _charId: Id, h: Head360, hx: number, hy: number, frameOf: (n: SceneNode) => Aff | null, baseT: (n: SceneNode) => Transform): FixAt {
   const f = h.fix!, H: Head360 = { layout: f.layout, frame: h.frame, pts: f.pts, grid: f.grid }, [x, y] = fixPlace(f, hx, hy), W = h.fw ?? 1, out: FixAt = { M: new Map(), B: new Map(), order: null };
@@ -480,7 +483,7 @@ function fixOf(get: (id: Id) => SceneNode | undefined, _charId: Id, h: Head360, 
   // an iris goes with its eye (the eye's move / turn / size / bend / hide), its own change on top
   const names = new Set([...xf, ...dv]); for (const n of Object.keys(h.sets ?? {})) { const p = withName(n); if (p && (xf.has(p) || dv.has(p))) names.add(n); }
   for (const n of names) {
-    const a = one(n); if (!a) continue; const p = withName(n), e = p ? one(p) : null;
+    const a = one(n); if (!a) continue; const p = withName(n), e0 = p ? one(p) : null, e = e0 && a.ids.some((q) => under(get, q, e0.ids)) ? null : e0;      // (an iris INSIDE its eye's layer moves with that layer anyway)
     const M = a.M && e?.M ? affMul(e.M, a.M) : a.M ?? e?.M ?? null, hide = a.hide || !!e?.hide, B = a.B ?? e?.B ?? null;
     if (M) for (const id of a.ids) out.M.set(id, { M, hide });
     if (B) for (const id of a.ids) out.B.set(id, B);

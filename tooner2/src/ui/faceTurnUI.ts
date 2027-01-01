@@ -190,7 +190,7 @@ export function mountTurn(root, ctx) {
       const n = row.dataset.n;
       row.onclick = (e) => { if (e.target.closest("button")) return; layer = n; drawLayers(); drawHand(); drawFix(); };
       const mk = row.querySelector(".mk"); if (mk) mk.onclick = () => { ctx.push(); src.setMask(n, !src.mask(n)); drawLayers(); drawStage(); };
-      row.querySelector(".eye").onclick = () => { if (!key || key === "0:0") { tip("Pick a point (not the Front) to hide a part there"); return; } ctx.push(); const [a, b] = key.split(":").map(Number), cur = val(n, a, b); putXf(key, n, { ...pick(cur), h: cur.h >= 0.5 ? 0 : 1 }); drawLayers(); if (B) drawStage(); };
+      row.querySelector(".eye").onclick = () => { if (!key || key === "0:0") { tip("Pick a point (not the Front) to hide a part there"); return; } ctx.push(); const [a, b] = key.split(":").map(Number), cur = val(n, a, b); putXf(key, n, { ...pick(cur), h: cur.h >= 0.5 ? 0 : 1 }); refresh(); };      // (the picture too: it showed the part until the next click)
       row.ondragstart = (e) => { e.dataTransfer.setData("text/plain", n); };
       row.ondragover = (e) => { e.preventDefault(); row.classList.add("drop"); }; row.ondragleave = () => row.classList.remove("drop");
       row.ondrop = (e) => { e.preventDefault(); row.classList.remove("drop"); const from = e.dataTransfer.getData("text/plain"); if (!from || from === n) return; if (!key || key === "0:0") { tip("Pick a point (not the Front) to change the order there"); return; }

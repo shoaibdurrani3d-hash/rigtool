@@ -50,7 +50,7 @@ export async function openDoc() {
     try {
       const { doc, warnings } = fromJSON(f.text), nm = f.name.split(/[\\/]/).pop()!.replace(/\.t2\.json$|\.json$/, "");
       const older = Object.values(doc.scene.nodes).some((n) => n.name === "head_back" || !!(n.extra as { faceCreator?: object } | undefined)?.faceCreator);      // (heads made before 2026-12-31: one drawing that turns, in place of a front, a side and two backs)
-      const d = { ...doc, ...(older ? { scene: await import("../core/composer").then((C) => C.drawnFacesToo(C.sideHeadsToo(doc.scene))) } : {}), meta: { ...doc.meta, name: nm || doc.meta.name } };
+      const d = { ...doc, ...(older ? { scene: await import("../core/composer").then((C) => C.irisLayersToo(C.drawnFacesToo(C.sideHeadsToo(doc.scene)))) } : {}), meta: { ...doc.meta, name: nm || doc.meta.name } };
       if (Object.values(d.scene.nodes).some((n) => { const q = n.extra as { dexter?: unknown; body?: unknown } | undefined; return q?.dexter !== undefined || !!q?.body; })) d.scene = (await import("../core/dexter/toRig")).joinOld(d.scene);      // (bodies made before 2026-12-31: the neck and the shirt bend with the bones next to them)
       const open = S().snapTabs().findIndex((t) => t.fileName === f.name && isDesktop());
       if (open >= 0) { S().switchTab(open); continue; }      // already open: just show it

@@ -7,11 +7,13 @@
 // The record lives on the face (P.turn) with layer NAMES and moves in face widths; Apply turns it into the character's head settings.
 import "../rig";      // (load order: the rig first, as in the app - head360 <-> faceSetup <-> lips import each other)
 import type { Id } from "../types";
-import { parseXML } from "../../gen/svg";
-import { affApply, type Aff } from "../geom";
+import { parseTransform, parseXML } from "../../gen/svg";
+import { affApply, affInv, affMul, type Aff } from "../geom";
 import { ballXf, dvAt, dvLayers, full, gridOf, isZero, latticeAt, orderAt, padPoints, pkey, ROLE_DEPTH, xfAff, xfAt, type Head360, type HGrid, type HLayout, type HPoint, type HXf, type QuickSet } from "../head360";
 import { engine, type FaceParams } from "./index";
 import { fragBox, warpFragFn, type Box } from "./ffdWarp";
+// The iris (iris, pupil, shine) is a layer of its own INSIDE its eye: "Iris L / R". It turns with the eye, keeps under the lids and inside the
+// eye's white, and takes its own move / size / bend / hide at a point on top (`inner`: where it sits in the eye's drawing).
 
 export interface FcTurn {
   layout: HLayout; quick: QuickSet; ball?: boolean;
@@ -30,29 +32,33 @@ type El = ReturnType<typeof parseXML>;
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const ser = (e: El): string => `<${e.tag}${Object.entries(e.attrs).map(([k, v]) => ` ${k}="${esc(v)}"`).join("")}>${e.kids.map(ser).join("")}${e.text.trim() ? esc(e.text) : ""}</${e.tag}>`;
 const PART_NAME: Record<string, string> = { hat: "Hat", glasses: "Glasses", horns: "Horns" };
-export interface Split { order: string[]; frag: Record<string, string>; box: Record<string, Box>; skin: string; defs: string; W: number; Hf: number; cy: number }
+export interface Split { order: string[]; frag: Record<string, string>; box: Record<string, Box>; skin: string; defs: string; W: number; Hf: number; cy: number; inner: Record<string, { of: string; frag: string; E: Aff }> }
+const irisOpen = (n: string) => `<g data-iris="${n}">`;
 let cacheKey = "", cacheVal: Split | null = null;
 export function splitFace(P: FaceParams): Split {
   const { turn: _t, ...rest } = P; void _t; const key = JSON.stringify(rest);
   if (key === cacheKey && cacheVal) return cacheVal;
   const E = engine(), r = E.render(P, { id: "tn", layers: true }), G = r.G, doc = parseXML(r.svg), svg = doc.kids.find((k) => k.tag === "svg")!;
   const defs = svg.kids.filter((k) => k.tag === "defs" || k.tag === "clipPath").map(ser).join("");
-  const order: string[] = [], frag: Record<string, string> = {}; let skin = "";
+  const order: string[] = [], frag: Record<string, string> = {}, inner: Split["inner"] = {}; let skin = "";
+  const irisOf = (e: El, m: Aff): { up: El; i: number; E: Aff } | null => { for (let i = 0; i < e.kids.length; i++) { const q = e.kids[i]; if (q.attrs["data-part"] === "iris") return { up: e, i, E: m }; if (q.tag === "g") { const r = irisOf(q, affMul(m, parseTransform(q.attrs.transform) as Aff)); if (r) return r; } } return null; };
   const add = (n: string, s: string) => { if (!s) return; if (!frag[n]) { order.push(n); frag[n] = ""; } frag[n] += s; };
   const walk = (e: El) => {
     const L = e.attrs["data-layer"]; if (!L) { e.kids.forEach(walk); return; }
     for (const k of e.kids) {
       const side = k.attrs["data-side"], part = k.attrs["data-part"];
-      if ((L === "Ears" || L === "Eyes" || L === "Brows") && side) { add(`${L.slice(0, -1)} ${+side < 0 ? "L" : "R"}`, ser(k)); continue; }
+      if ((L === "Ears" || L === "Eyes" || L === "Brows") && side) { const nm = `${L.slice(0, -1)} ${+side < 0 ? "L" : "R"}`, ir = L === "Eyes" && !frag[nm] ? irisOf(k, parseTransform(k.attrs.transform) as Aff) : null;
+        if (ir) { const el = ir.up.kids[ir.i], n2 = "Iris" + nm.slice(3); inner[n2] = { of: nm, frag: ser(el), E: ir.E }; ir.up.kids[ir.i] = { ...el, tag: "g", attrs: { "data-iris": n2 }, kids: [el], text: "" } as El; }
+        add(nm, ser(k)); if (ir) { const n2 = "Iris" + nm.slice(3); order.push(n2); frag[n2] = ""; } continue; }
       if ((L === "Accessories" || L === "Creature FX") && part && PART_NAME[part]) { add(PART_NAME[part], ser(k)); continue; }
       if (L === "Face" && !skin && k.tag === "path" && k.attrs.fill && k.attrs.fill !== "none") skin = k.attrs.d;
       add(L, ser(k));
     }
   };
   walk(svg);
-  const box: Record<string, Box> = {}; for (const n of order) { const b = fragBox(frag[n]); if (b) box[n] = b; }
+  const box: Record<string, Box> = {}; for (const n of order) { const q = inner[n], b = fragBox(q ? `<g transform="matrix(${q.E.join(" ")})">${q.frag}</g>` : frag[n]); if (b) box[n] = b; }
   let x0 = 1e9, x1 = -1e9; for (const [x] of G.dense as [number, number][]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
-  cacheKey = key; cacheVal = { order, frag, box, skin, defs, W: x1 - x0, Hf: G.chinY - G.top, cy: (G.top + G.chinY) / 2 };
+  cacheKey = key; cacheVal = { order, frag, box, skin, defs, W: x1 - x0, Hf: G.chinY - G.top, cy: (G.top + G.chinY) / 2, inner };
   return cacheVal;
 }
 
@@ -115,7 +121,7 @@ export const turnHead = (t: FcTurn): Head360 => ({ layout: t.layout, frame: "hea
 
 // ---- one frame: the face at a pad place (hx, hy), drawn as SVG ----
 const fm = (m: Aff) => `matrix(${m.map((v) => Math.round(v * 1000) / 1000).join(" ")})`;
-export interface LayerAt { name: string; T: Aff | null; bend: ((x: number, y: number) => [number, number]) | null; hide: boolean }
+export interface LayerAt { name: string; T: Aff | null; bend: ((x: number, y: number) => [number, number]) | null; hide: boolean; own?: Aff | null }      // own: an iris' own move (T = with its eye's, where it is seen)
 /** Every layer's place at (hx, hy): its move / turn / size (around its box centre) and its lattice bend. */
 export function layersAt(P: FaceParams, t: FcTurn, hx: number, hy: number): { S: Split; order: string[]; at: Record<string, LayerAt> } {
   const S = splitFace(P), H = turnHead(t), order = orderAt(H, "head", hx, hy)?.filter((n) => S.frag[n] !== undefined) ?? S.order;
@@ -127,14 +133,26 @@ export function layersAt(P: FaceParams, t: FcTurn, hx: number, hy: number): { S:
     if (b && dvs.has(n)) { const g = gridOf(H, n), dv = dvAt(H, n, hx, hy); if (dv.some((v) => Math.abs(v) > 1e-6)) { const bw = b[2] - b[0] || 1, bh = b[3] - b[1] || 1; bend = (x, y) => { const m = latticeAt(g, dv, (x - b[0]) / bw, (y - b[1]) / bh); return [x + m[0] * bw, y + m[1] * bh]; }; } }
     at[n] = { name: n, T: isZero(o) || !b ? null : xfAff(o, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2), bend, hide: o.h >= 0.5 };
   }
+  for (const [n, q] of Object.entries(S.inner)) {      // an iris goes with its eye, and lies right in front of it
+    const a = at[n], e = at[q.of]; if (a) { a.own = a.T; a.T = a.T && e?.T ? affMul(e.T, a.T) : a.T ?? e?.T ?? null; if (e?.hide) a.hide = true; }
+    const i = order.indexOf(n); if (i >= 0) order.splice(i, 1); order.splice(order.indexOf(q.of) + 1, 0, n);
+  }
   return { S, order, at };
+}
+/** a layer's drawing with the layers inside it (an eye with its iris) as they are at this point */
+function fragWith(S: Split, n: string, at: Record<string, LayerAt>, tag: boolean): string {
+  let s = S.frag[n];
+  for (const [m, q] of Object.entries(S.inner)) { if (q.of !== n) continue; const whole = irisOpen(m) + q.frag + "</g>", a = at[m]; if (!s.includes(whole)) continue; let body = "";
+    if (!a || !(a.hide && !at[n]?.hide)) { const Ei = affInv(q.E), b = a?.bend, f = b ? warpFragFn(q.frag, (x, y) => { const p = affApply(q.E, x, y), w = b(p[0], p[1]); return affApply(Ei, w[0], w[1]); }) : q.frag, T = a?.own ? affMul(affMul(Ei, a.own), q.E) : null; body = `<g${tag ? ` data-tl="${m}"` : ""}${T ? ` transform="${fm(T)}"` : ""}>${f}</g>`; }
+    s = s.replace(whole, () => body); }
+  return s;
 }
 export function turnSVG(P: FaceParams, hx: number, hy: number, opt: { id?: string; w?: number | string; h?: number | string; vb?: string; masked?: boolean; ghost?: [number, number][]; tag?: boolean } = {}): string {
   const t = turnOf(P), id = opt.id ?? "t", body = (hx0: number, hy0: number, pre: string) => {
     const { S, order, at } = layersAt(P, t, hx0, hy0), face = at.Face;
     const skinD = S.skin ? (face?.bend ? warpFragFn(`<path d="${S.skin}"/>`, face.bend) : `<path d="${S.skin}"/>`) : "";
     const clip = skinD ? `<clipPath id="${pre}fm">${face?.T ? `<g transform="${fm(face.T)}">${skinD}</g>` : skinD}</clipPath>` : "";
-    const out = order.map((n) => { const a = at[n]; if (!a || a.hide) return ""; let s = S.frag[n]; if (a.bend) s = warpFragFn(s, a.bend); if (a.T) s = `<g transform="${fm(a.T)}">${s}</g>`;
+    const out = order.map((n) => { const a = at[n]; if (!a || a.hide || S.inner[n]) return ""; let s = fragWith(S, n, at, !!opt.tag); if (a.bend) s = warpFragFn(s, a.bend); if (a.T) s = `<g transform="${fm(a.T)}">${s}</g>`;
       s = opt.masked !== false && t.mask[n] && skinD ? `<g clip-path="url(#${pre}fm)">${s}</g>` : s; return opt.tag ? `<g data-tl="${n}">${s}</g>` : s; }).join("");
     return clip + out;
   };
@@ -194,7 +212,7 @@ export function toCharHead(t: FcTurn, frame: Id, ids: Record<string, Id>, width:
     const xf: Record<Id, HXf> = {}, dv: Record<Id, number[]> = {};
     for (const [n, o] of Object.entries(p.xf ?? {})) if (id(n)) xf[id(n)] = { ...o, ...(o.x !== undefined ? { x: o.x * width } : {}), ...(o.y !== undefined ? { y: o.y * width } : {}) };
     for (const [n, v] of Object.entries(p.dv ?? {})) if (id(n)) dv[id(n)] = v;
-    const order = p.order?.head ? { [frame]: p.order.head.map(id).filter(Boolean) } : undefined;
+    const order = p.order?.head ? { [frame]: p.order.head.filter((n) => !/^Iris [LR]$/.test(n)).map(id).filter(Boolean) } : undefined;      // (an iris lies inside its eye: it has no place of its own in the order)
     pts[k] = { ...(Object.keys(xf).length ? { xf } : {}), ...(Object.keys(dv).length ? { dv } : {}), ...(order ? { order } : {}), ...(p.w !== undefined ? { w: p.w } : {}) };
   }
   const grid: Record<Id, HGrid> = {}; for (const [n, g] of Object.entries(t.grid ?? {})) if (id(n)) grid[id(n)] = g;

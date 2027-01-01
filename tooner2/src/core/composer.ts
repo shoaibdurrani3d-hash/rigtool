@@ -17,7 +17,7 @@ import { drawnHead, drawnP, markLids, withOpenMouth } from "./faceDraw";
 import type { FaceParams } from "./faceCreator";
 import { makeVolume } from "./headVolMake";
 import { engine } from "./faceCreator";
-import { faceToLayers, fillFace, turnOnChar } from "./faceCreator/toScene";
+import { faceToLayers, fillFace, irisId, turnOnChar } from "./faceCreator/toScene";
 import { ensure360 } from "./head360Edit";
 import { applyRigs, bindPart, fitPart, partBind, restAt, rigHeight, rigOf, setRig, SLOTS, turnMode, type Rig, type RigPart, type Slot } from "./rig";
 import { setOff } from "./views";
@@ -244,6 +244,17 @@ export function drawnFacesToo(s0: Scene): Scene {
       for (const f of FEATS) { if (!featureLayer(sc, id, f)) continue; const was = fx.exp[f] ?? {}, m: Record<string, Exp> = {}; for (const e of expList(fx, f)) m[e] = was[e] && JSON.stringify(was[e]) !== JSON.stringify(defaultExp(s0, id, hid, f, e, true)) ? was[e] : { layers: {}, draw: 1 }; exp[f] = m; }
       sc = setRig(sc, id, (q) => ({ ...q, fx: { ...fx, exp }, ...(q.h360?.vol ? { h360: { ...q.h360, vol: { ...q.h360.vol, el: { ...q.h360.vol.el, ...Object.fromEntries(fresh.map((k) => [k, { k: "m" as const }])) } } } } : {}) })); out = applyRigs(sc); } catch (e) { console.warn("drawn expressions", e); } }
   return out;
+}
+/** Faces made before the iris was a layer of its own inside the eye ("Iris L / R" in the 360 turn): their iris, pupil and shine go into
+ *  that group. Nothing looks different and every shape keeps its id. */
+export function irisLayersToo(s0: Scene): Scene {
+  let nodes: Scene["nodes"] | null = null;
+  for (const H of Object.values(s0.nodes)) { const x = H.extra as { faceCreator?: FaceParams; fcWhat?: string } | undefined; if (!x?.faceCreator || H.kind !== "group" || (s0.nodes[irisId(H.id, "L")] && s0.nodes[irisId(H.id, "R")])) continue;
+    try { const L = faceToLayers(x.fcWhat === "features" ? x.faceCreator : drawnP(x.faceCreator), H.id, 100);
+      for (const sd of ["L", "R"]) { const gid = irisId(H.id, sd), g = L.nodes[gid], N = nodes ?? s0.nodes; if (g?.kind !== "group" || N[gid]) continue; const kids = g.children.filter((c) => N[c]), up = kids.length ? N[kids[0]].parent : null, P = up ? N[up] : undefined;
+        if (!kids.length || P?.kind !== "group" || kids.some((c) => N[c].parent !== up)) continue; const at = P.children.indexOf(kids[0]), rest = P.children.filter((c) => !kids.includes(c)); rest.splice(Math.min(at, rest.length), 0, gid);
+        nodes ??= { ...s0.nodes }; nodes[gid] = { ...g, parent: up, children: kids } as SceneNode; nodes[up!] = { ...P, children: rest } as SceneNode; for (const c of kids) nodes[c] = { ...nodes[c], parent: gid } as SceneNode; } } catch (e) { console.warn("the iris of an older face", e); } }
+  return nodes ? { ...s0, nodes } : s0;
 }
 /** the face has 360 points of its own (made in the Face Creator's 360 turn) */
 const ownTurn = (P: FaceParams) => !!Object.keys((P.turn as { ed?: object } | undefined)?.ed ?? {}).length;

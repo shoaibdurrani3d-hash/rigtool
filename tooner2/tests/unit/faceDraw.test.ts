@@ -35,7 +35,7 @@ describe("drawn expressions", () => {
     expect(white(face(q, { "eyeL.Blink": 1 }))).toBeLessThan(w0 * 0.12); expect(white(face(q, { "eyeL.Blink": 1, "eyeL.Angry": 0.8 }))).toBeLessThan(w0 * 0.15); const h = white(face(q, { "eyeL.Blink": 0.5 })); expect(h).toBeGreaterThan(w0 * 0.35); expect(h).toBeLessThan(w0 * 0.7);
   });
   it("the eyes look left and right (both the same way), and lip shapes are drawn, stronger at more strength", () => {
-    const q = make("cartoon"), mid = (s: Scene, e: string) => { const L = shapes(s, layer(s, q.id, e)).filter((n) => /masked/.test(n.name)), b = L.map((n) => geomBox(n.geom)).sort((a, c) => (a.x1 - a.x0) * (a.y1 - a.y0) - (c.x1 - c.x0) * (c.y1 - c.y0))[0]; return (b.x0 + b.x1) / 2; };
+    const q = make("cartoon"), mid = (s: Scene, e: string) => { const L = shapes(s, layer(s, q.id, e)).filter((n) => /masked|^Iris /.test(n.name)), b = L.map((n) => geomBox(n.geom)).sort((a, c) => (a.x1 - a.x0) * (a.y1 - a.y0) - (c.x1 - c.x0) * (c.y1 - c.y0))[0]; return (b.x0 + b.x1) / 2; };
     for (const e of ["Eye L", "Eye R"]) { const f = e.endsWith("L") ? "irisL" : "irisR", x0 = mid(q.s, e); expect(mid(face(q, { [`${f}.Look Left`]: 1 }), e)).toBeLessThan(x0 - 1); expect(mid(face(q, { [`${f}.Look Right`]: 1 }), e)).toBeGreaterThan(x0 + 1); }
     const t = (lip: number) => tall(shapes(face(q, {}, { lip }), layer(face(q, {}, { lip }), q.id, "Mouth"))); expect(t(1)).toBeGreaterThan(t(7) * 1.8); expect(t(1 - 0.05)).toBeLessThan(t(1));
   });
