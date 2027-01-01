@@ -3,6 +3,7 @@
 // groups, presets, templates, a Null + live drag), 🎭 Character Mask (a picture cut into parts by painted masks). The timeline (under
 // the canvas) plays it all; scrubbing, playback and export agree.
 import { ActingPanel } from "../ui/actingPanel";
+import { AnimalPanel } from "../ui/animalPanel";
 import { ContactPanel } from "../ui/contactPanel";
 import { SpringPart, openSpring } from "../ui/springPart";
 import { PartPanel } from "../ui/partPanel";
@@ -56,6 +57,7 @@ registerEditors("animate", [
   { id: "part", title: "Part", icon: "🧩", guide: "ch-part", Body: () => <PartPanel />, tool: false, at: "right", off: [-40, 40], rail: true, w: 400, h: 800 },      // any part of a character at any frame: replace, edit, flip, order, move, turn, scale
   { id: "items", title: "Items", icon: "🎒", guide: "ch-items", Body: () => <ItemsPanel />, tool: false, at: "right", off: [-50, 50], rail: true, w: 400, h: 780 },
   { id: "acting", title: "Acting", icon: "🎭", guide: "an-acting", Body: () => <ActingPanel />, tool: false, at: "right", off: [-80, 50], rail: true, w: 420, h: 820 },      // a row of poses with timing: wind-up, overshoot, limbs follow, moving hold
+  { id: "animals", title: "Animals", icon: "🐾", guide: "ch-animals", Body: () => <AnimalPanel />, tool: false, at: "right", off: [-120, 70], rail: true, w: 420, h: 760 },      // ready animals and what they do (walk, trot, run, sit, lie down, eat…)
   { id: "contact", title: "Contact", icon: "🤝", guide: "an-contact", Body: () => <ContactPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 400, h: 640 },      // a hand holds on to another character or an object: handshake, hug, hand on a shoulder      // what a character carries: any art on any bone, from the back into the hand at a frame
   { id: "pads", title: "Puppet Stage", icon: "🎛", guide: "an-pads", Body: () => <PadStage />, tool: false, at: "right", off: [-90, 40], rail: true, w: 380, h: 620 },      // E8: keys of the keyboard that act: faces, poses, motions, shots, sounds
   { id: "smooth", title: "Smoother", icon: "✨", guide: "smoother", Body: () => <SmootherPanel />, tool: false, at: "right", off: [-60, 60], rail: true, w: 330, h: 330 },

@@ -16,7 +16,7 @@ export { MCURVES, curveAt, type MCurve } from "./curves";
 import { actCurve } from "./actCurve";
 import { curveAt, type MCurve } from "./curves";
 export type MAlign = "off" | "feet" | "hip";
-export type MSrc = { kind: "lib2d"; id: string; pose?: 1; name?: string } | { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
+export type MSrc = { kind: "lib2d"; id: string; pose?: 1; name?: string } | { kind: "lib"; id: string; d3?: boolean } | { kind: "bvh"; id: string; name: string } | { kind: "collect" } | { kind: "my"; id: string; name: string } | { kind: "pilot" } | { kind: "animal"; id: string };      // my = a saved ★ My 3D motion (3D-9); pilot = a 🕹 Motion Pilot take (MP-1)
 export const baked = (c: { src: MSrc }) => c.src.kind === "lib" || c.src.kind === "bvh";      // made from a 3D motion (it opens in Import 3D Motion)
 export interface MClip {
   id: string; char: Id; name: string; at: number;
@@ -138,6 +138,7 @@ export function mclipVals(list0: MClip[], f: number, tracks: Record<string, Key[
       if (c.ex) {      // 0.6 clips: weight (fades, mask, weight keys), Replace / Add, the turn blend
         if (plays(c)) { const w0 = clipWeight(list, i, f - o) * mw, w = c.act && !LIMB.test(p) ? Math.max(0, Math.min(1, w0)) : w0, cv = clipValue(c, p, Math.min(f, mend(c) - 1), base);
           if (c.act && v === undefined) { const prev = list.slice(0, i).reverse().find((q) => q.keys[p] && holds(q) && mend(q) <= f); v = prev ? clipValue(prev, p, mend(prev) - 1, base) : c.pre?.[p]; }      // 🎭 a beat gets there from the pose before it: the held end of the clip before, else the character as it stood
+          if (c.src.kind === "animal" && c.blendIn) { const prev = list.slice(0, i).reverse().find((q) => q.keys[p] && holds(q) && mend(q) <= f); if (prev) v = clipValue(prev, p, mend(prev) - 1, base); }      // 🐾 an animal's move starts from where the move before it stopped (its pose and its place), not from where the animal first stood
           if (w === 0 || (w < 0 && v === undefined)) return;
           if (c.mode === "add") { const ref = clipValue(c, p, c.at, base); v = (v ?? (addP ? base : 0)) + (cv - ref) * w; }
           else v = v === undefined ? cv : mix(p, v, cv, w, c.rb); }

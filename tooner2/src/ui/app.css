@@ -1373,3 +1373,8 @@ polyline.v3d-o { fill: none; stroke-linecap: round; stroke-linejoin: round; } po
 .act-row { display: flex; flex-direction: column; gap: 4px; max-height: 230px; overflow: auto; } .act-beat { border: 1px solid #333b4f; border-radius: 6px; padding: 5px 6px; display: flex; flex-direction: column; gap: 4px; } .act-beat.on { border-color: #ffd27a; } .act-beat i { font-style: normal; color: var(--dim); width: 14px; } .act-beat b { cursor: pointer; font-size: 12px; } .act-beat select { max-width: 96px; } .act-beat input[type=number] { width: 46px; }
 .act-search { flex: 1; } .act-grid { max-height: 300px; overflow: auto; } .act-where { margin-left: auto; } .act-where button { padding: 2px 8px; font-size: 11px; }
 
+
+/* 🐾 Animals: the tiles of the ready animals and the moves */
+.ani-grid { grid-template-columns: repeat(4, 1fr); } .ani-grid .lib-item img { background: #e9eedc; border-radius: 4px; width: 100%; height: 62px; object-fit: contain; } .ani-grid .lib-item span { font-size: 11px; }
+.ani-moves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 4px 0; } .ani-moves button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; } .ani-moves button i { font-style: normal; font-size: 17px; } .ani-moves button em { font-style: normal; font-size: 11px; }
+.ani input[type=number] { width: 58px; }

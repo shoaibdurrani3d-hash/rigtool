@@ -1,0 +1,23 @@
+// 🐾 Animals (2027-01-01): the ready animals and their moves, by real clicks. A fox is added from the Character list, walks, sits; turned
+// round at the end it walks back; the clips are ordinary motion clips; a horse and a rabbit come in too; nothing throws.
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:1700,height:1000}});let errs=0;p.on('pageerror',e=>{errs++;console.log('ERR',e.message.slice(0,300))});p.on('console',m=>{if(m.type()==='error'){errs++;console.log('CON',m.text().slice(0,200))}});
+let fails=0;const ok=(n,c,v)=>{if(!c)fails++;console.log((c?'ok  ':'BAD ')+n+(c||v===undefined?'':' '+JSON.stringify(v)))};const shot=n=>process.env.SHOTS?p.screenshot({path:process.env.SHOTS+'/x22_'+n+'.png'}):Promise.resolve();
+await p.goto(process.env.URL||'http://localhost:5200/');await p.click('[role=tab][data-mode=character]');await p.waitForSelector('[data-ready=animals]');await p.click('[data-ready=animals]');await p.waitForSelector('[data-animals]');
+ok('8 animal tiles with pictures',await p.locator('[data-animal]').count()===8&&await p.locator('[data-animal] img').evaluateAll(e=>e.every(q=>q.naturalWidth>0)));
+await p.click('[data-animal=fox]');await p.waitForTimeout(800);
+const st=()=>p.evaluate(()=>{const q=window.__t2.useApp.getState(),s=q.doc.scene,n=Object.values(s.nodes).filter(z=>z.extra&&z.extra.animal).pop();return n?{id:n.id,name:n.name,animal:n.extra.animal,parts:n.children.length,x:n.t.x,sx:n.t.sx,sel:q.selection[0]===n.id,clips:(s.anim?.mclips??[]).filter(c=>c.char===n.id).map(c=>[c.name,c.at,c.len,c.loop]),frame:q.frame,frames:s.anim?.frames}:null}),setF=f=>p.evaluate(f=>window.__t2.useApp.getState().setFrame(f),f);
+let s=await st();ok('the fox is on the canvas, picked, a character of many parts',s&&s.animal==='fox'&&s.sel&&s.parts>20,s);
+ok('the window shows its 10 moves',await p.locator('[data-amove]').count()===10);await shot('fox');
+await p.click('[data-amove=walk]');await p.waitForTimeout(500);s=await st();ok('Walk: one clip on its Motion row, 4 passes',s.clips.length===1&&/Walk/.test(s.clips[0][0])&&s.clips[0][3]===4,s.clips);
+const x0=s.x;await setF(60);await p.waitForTimeout(300);const x60=(await st()).x;ok('it goes forward while it walks',x60>x0+60,{x0,x60});await shot('walk');
+await p.click('[data-amove=sit]');await p.waitForTimeout(500);s=await st();ok('Sit goes after the walk',s.clips.length===2&&s.clips[1][1]===s.clips[0][1]+s.clips[0][2]*s.clips[0][3],s.clips);
+const end=s.clips[1][1]+s.clips[1][2]-1;await setF(end);await p.waitForTimeout(400);const xs=(await st()).x;await setF(s.clips[1][1]-1);await p.waitForTimeout(200);const xw=(await st()).x;ok('it sits where the walk ended (no jump back)',Math.abs(xs-xw)<6,{xs,xw});await setF(end);await p.waitForTimeout(300);await shot('sit');
+ok('the rows list both moves',await p.locator('[data-aclip]').count()===2);
+await setF(end+1);await p.waitForTimeout(200);await p.click('.ani-turn');await p.waitForTimeout(400);await p.click('[data-amove=trot]');await p.waitForTimeout(500);s=await st();const e2=s.clips[2][1]+s.clips[2][2]*s.clips[2][3]-1;await setF(e2);await p.waitForTimeout(400);const back=await st();
+ok('turned round at the playhead it trots back',back.sx<0&&back.x<xs-60,{sx:back.sx,x:back.x,xs});await shot('back');await setF(30);await p.waitForTimeout(200);ok('before the turn it still looks the first way',(await st()).sx>0);
+await p.locator('[data-aclip] .ani-del').last().click();await p.waitForTimeout(400);ok('✕ takes a move off',(await st()).clips.length===2);
+await p.keyboard.press('Control+z');await p.waitForTimeout(400);ok('undo brings it back',(await st()).clips.length===3);
+for(const a of ['horse','rabbit','cow']){await p.click('[data-animal='+a+']');await p.waitForTimeout(600);s=await st();if(s.animal!==a){ok(a+' added',false,s);continue}for(const m of ['idle','run','lie','eat','look','wag','ears'])await p.click('[data-amove='+m+']');await p.waitForTimeout(500);s=await st();ok(a+': every other move goes on, one after another',s.clips.length===7&&s.clips.every((c,i)=>!i||c[1]>=s.clips[i-1][1]),s.clips.length)}
+for(const f of [5,40,100,180,260]){await setF(f);await p.waitForTimeout(150)}await shot('all');
+await p.click('[role=tab][data-mode=animate]');await p.waitForTimeout(800);await p.keyboard.press('Alt+n');await p.waitForTimeout(500);ok('Alt+N opens the window in Animate mode too',await p.locator('[data-animals]').count()>=1);
+ok('no page errors',!errs,errs);console.log(fails?fails+' FAILED':'all ok');await b.close();process.exit(fails?1:0)})()
